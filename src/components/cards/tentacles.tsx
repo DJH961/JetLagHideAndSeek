@@ -5,11 +5,7 @@ import { useEffect, useState } from "react";
 
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { answerPreviews, pickAnswer } from "@/lib/answerPreviews";
-import {
-    hiderMode,
-    triggerLocalRefresh,
-    updateQuestionData,
-} from "@/lib/context";
+import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
 import { EDITIONS, formatDistance, tentacleDistance } from "@/lib/edition";
 import { cn } from "@/lib/utils";
 import {
@@ -32,7 +28,7 @@ import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls } from "./CustomControls";
 import { DistancePicker } from "./DistancePicker";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
-import { BUTTON, BUTTON_SELECTED, FIELD, useEdition } from "./shared";
+import { BUTTON, BUTTON_SELECTED, FIELD, useEdition, useOnMap } from "./shared";
 
 export const TentacleQuestionComponent = ({
     data,
@@ -93,24 +89,42 @@ export const TentacleQuestionComponent = ({
             questionKey={questionKey}
             type="tentacles"
             color={data.color}
-            line={`${category.line} within ${formatDistance(distance)}`}
-            picker={(close) => (
-                <CategoryGrid
-                    kind="tentacles"
-                    value={data.locationType}
-                    onPick={(value) => {
-                        close();
-                        setCategory(value);
-                    }}
-                />
-            )}
+            pickers={[
+                {
+                    label: category.line,
+                    content: (close) => (
+                        <CategoryGrid
+                            kind="tentacles"
+                            value={data.locationType}
+                            onPick={(value) => {
+                                close();
+                                setCategory(value);
+                            }}
+                        />
+                    ),
+                },
+                {
+                    label: `within ${formatDistance(distance)}`,
+                    content: (close) => (
+                        <DistancePicker
+                            label="Reach"
+                            presets={[
+                                EDITIONS[chosen].tentacles.near,
+                                EDITIONS[chosen].tentacles.far,
+                            ]}
+                            current={distance}
+                            onPick={({ value, unit }) =>
+                                update({ radius: value, unit })
+                            }
+                            onPreset={close}
+                        />
+                    ),
+                },
+            ]}
+            pin={data}
             answer={answerText(question)}
             sub={sub}
             className={className}
-            collapsed={data.collapsed}
-            setCollapsed={(collapsed) => {
-                data.collapsed = collapsed; // Saved with the next change
-            }}
             locked={!data.drag}
             setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
@@ -130,22 +144,11 @@ export const TentacleQuestionComponent = ({
             }
         >
             <PrefillStatus questionKey={questionKey} />
-            <DistancePicker
-                label="Reach"
-                presets={[
-                    EDITIONS[chosen].tentacles.near,
-                    EDITIONS[chosen].tentacles.far,
-                ]}
-                current={distance}
-                onPick={({ value, unit }) => update({ radius: value, unit })}
-                disabled={!data.drag}
-            />
             {data.locationType === "custom" && data.drag && (
                 <CustomControls
                     questionKey={questionKey}
                     data={data}
                     presetTypeHint="custom-tentacles"
-                    what={`${data.places.length} custom places`}
                 />
             )}
             <PlaceList question={question} disabled={!data.drag} />
@@ -163,7 +166,6 @@ const PlaceList = ({
     disabled: boolean;
 }) => {
     const { data, key } = question;
-    const $hiderMode = useStore(hiderMode);
     const previews = useStore(answerPreviews)[key];
     const [attempt, setAttempt] = useState(0);
     const [all, setAll] = useState(false);
@@ -201,9 +203,9 @@ const PlaceList = ({
 
     const current = loaded?.request === request ? loaded : null;
     const selected = currentAnswerId(question);
+    const onMap = useOnMap(key);
     const category = findCategory("tentacles", data.locationType);
     const noun = category.name.toLowerCase();
-    const locked = disabled || !!$hiderMode;
 
     // Letters follow the order of the answers, not the order listed here
     const rows = (current?.places ?? [])
@@ -242,7 +244,7 @@ const PlaceList = ({
         <button
             type="button"
             aria-pressed={selected === id}
-            disabled={locked}
+            disabled={disabled}
             onClick={() => pickAnswer(key, selected === id ? null : id)}
             className={cn(
                 BUTTON,
@@ -281,13 +283,6 @@ const PlaceList = ({
                     </button>
                 </div>
             )}
-            {current?.places && (
-                <p className="text-[13px] text-muted-foreground">
-                    {rows.length} {rows.length === 1 ? "place" : "places"}{" "}
-                    within{" "}
-                    {formatDistance({ value: data.radius, unit: data.unit })}
-                </p>
-            )}
             {rows.length > VISIBLE && (
                 <input
                     type="search"
@@ -317,11 +312,13 @@ const PlaceList = ({
                     {row(
                         place.id,
                         <>
-                            <Swatch
-                                color={place.color}
-                                letter={place.letter}
-                                lettered
-                            />
+                            {onMap && (
+                                <Swatch
+                                    color={place.color}
+                                    letter={place.letter}
+                                    lettered
+                                />
+                            )}
                             <span className="min-w-0">
                                 <span className="block break-words">
                                     {place.label}
@@ -353,11 +350,6 @@ const PlaceList = ({
                 </button>
             )}
             {row("none", <span>Not within reach</span>)}
-            {selected === null && (
-                <p className="text-xs text-muted-foreground">
-                    Not answered yet
-                </p>
-            )}
         </div>
     );
 };

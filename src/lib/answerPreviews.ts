@@ -223,8 +223,12 @@ export const startAnswerPreviews = (): (() => void) => {
             const focused = question.key === target?.key;
             if (!focused && question.data.answered !== false) continue;
 
+            // The largest area is tinted lightly, so streets stay readable
+            const largest = Math.max(...answers.map((x) => x.share));
             answers.forEach((answer, i) => {
                 if (!answer.area) return;
+                const opacity =
+                    answers.length > 1 && answer.share === largest ? 0.08 : 0.2;
                 const letter =
                     colorblind || question.id === "tentacles"
                         ? `${LETTERS[i % LETTERS.length]} `
@@ -235,11 +239,12 @@ export const startAnswerPreviews = (): (() => void) => {
                     id: `${question.key}:${answer.id}`,
                     area: answer.area,
                     fill: answer.color,
-                    fillOpacity: focused ? 0.22 : 0,
+                    fillOpacity: focused ? opacity : 0,
                     stroke: answer.color,
                     dashed: !focused,
                     ...(focused && {
                         label: name,
+                        short: letter.trim() || undefined,
                         pattern: colorblind
                             ? PATTERNS[i % PATTERNS.length]
                             : undefined,

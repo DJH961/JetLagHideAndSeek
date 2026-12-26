@@ -9,8 +9,6 @@ import {
     displayHidingZones,
     displayHidingZonesOptions,
     displayHidingZonesStyle,
-    hidingRadius,
-    hidingRadiusUnits,
     includeDefaultStations,
     mergeDuplicates,
     trainStations,
@@ -34,8 +32,6 @@ import {
     zoneStatus,
 } from "./hider/stationsController";
 import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
-import { Input } from "./ui/input";
-import { UnitSelect } from "./UnitSelect";
 
 // Imported with the app, so zones are found while the panel is closed
 startStationsController();
@@ -424,8 +420,6 @@ function StationRows() {
 export function StationsPanel() {
     const show = useStore(displayHidingZones);
     const style = useStore(displayHidingZonesStyle);
-    const radius = useStore(hidingRadius);
-    const unit = useStore(hidingRadiusUnits);
     const custom = useStore(useCustomStations);
     const merge = useStore(mergeDuplicates);
     const stations = useStore(trainStations);
@@ -531,31 +525,6 @@ export function StationsPanel() {
                     Use a custom station list
                 </label>
                 {custom && <CustomList />}
-            </div>
-
-            <div className="flex items-center gap-2">
-                <label
-                    className="shrink-0 text-[15px] font-semibold"
-                    htmlFor="hiding-radius"
-                >
-                    Zone radius
-                </label>
-                <Input
-                    id="hiding-radius"
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min="0"
-                    className="h-11 w-24 tabular-nums"
-                    value={Number.isFinite(radius) ? radius : ""}
-                    onChange={(e) =>
-                        hidingRadius.set(parseFloat(e.target.value))
-                    }
-                />
-                <UnitSelect
-                    unit={unit}
-                    onChange={(value) => hidingRadiusUnits.set(value)}
-                />
             </div>
 
             {show && <StationRows />}

@@ -1,13 +1,11 @@
 import { useStore } from "@nanostores/react";
 import * as L from "leaflet";
-import { Fragment, useEffect, useMemo, useRef } from "react";
+import { Fragment, useMemo, useRef } from "react";
 import { Marker, Polyline, useMap } from "react-leaflet";
 
 import {
     colorblindMode,
     focusedQuestion,
-    panel,
-    panelSize,
     showQuestion,
 } from "@/lib/appearance";
 import {
@@ -145,75 +143,9 @@ const ThermometerLink = ({
     );
 };
 
-/** Pans so that a question chosen in the list is not behind the sheet. */
-const useShowFocused = () => {
-    const map = useMap();
-
-    useEffect(() => {
-        let timer: ReturnType<typeof setTimeout>;
-        const stop = focusedQuestion.listen((key) => {
-            clearTimeout(timer);
-            if (key === null) return;
-            // The panel opens right after the focus is set
-            timer = setTimeout(() => {
-                const question = questions.get().find((q) => q.key === key);
-                if (!question || question.data.hidden) return;
-                const data = question.data as any;
-                const points: [number, number][] =
-                    question.id === "thermometer"
-                        ? [
-                              [data.latA, data.lngA],
-                              [data.latB, data.lngB],
-                          ]
-                        : [[data.lat, data.lng]];
-
-                const { x: width, y: height } = map.getSize();
-                const phone = window.innerWidth < 768;
-                const covered = phone && panel.get() !== "map";
-                if (covered && panelSize.get() === "full") return;
-                const shown = covered ? height * 0.45 : height;
-
-                const onScreen = points.every((point) => {
-                    const p = map.latLngToContainerPoint(point);
-                    return (
-                        p.x > 30 &&
-                        p.x < width - 30 &&
-                        p.y > 60 &&
-                        p.y < shown - 10
-                    );
-                });
-                if (onScreen) return;
-
-                const animate = !window.matchMedia(
-                    "(prefers-reduced-motion: reduce)",
-                ).matches;
-                const bounds = L.latLngBounds(points);
-                const zoom = Math.min(
-                    map.getZoom(),
-                    map.getBoundsZoom(
-                        bounds,
-                        false,
-                        L.point(80, height - shown + 120),
-                    ),
-                );
-                // Where the map's centre must be to put the pins in view
-                const target = map
-                    .project(bounds.getCenter(), zoom)
-                    .add([0, height / 2 - (shown + 40) / 2]);
-                map.setView(map.unproject(target, zoom), zoom, { animate });
-            }, 50);
-        });
-        return () => {
-            clearTimeout(timer);
-            stop();
-        };
-    }, [map]);
-};
-
 export const DraggableMarkers = () => {
     useStore(triggerLocalRefresh);
     const $questions = useStore(questions);
-    useShowFocused();
 
     return (
         <Fragment>

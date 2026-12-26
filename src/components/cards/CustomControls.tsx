@@ -5,43 +5,41 @@ import { panel } from "@/lib/appearance";
 import { drawingQuestionKey } from "@/lib/context";
 import { cn } from "@/lib/utils";
 
-import { BUTTON, BUTTON_SELECTED } from "./shared";
+import { BUTTON } from "./shared";
 
 /** Drawing on the map and presets of custom questions. */
 export const CustomControls = ({
     questionKey,
     data,
     presetTypeHint,
-    what,
 }: {
     questionKey: number;
     data: unknown;
     presetTypeHint: string;
-    what: string;
 }) => {
     const drawing = useStore(drawingQuestionKey) === questionKey;
     return (
-        <div className="flex flex-col gap-2">
-            <p className="text-[13px]">
-                To change the {what}, use the drawing buttons at the bottom left
-                of the map.
-            </p>
-            <div className="grid grid-cols-2 gap-1">
-                <button
-                    type="button"
-                    aria-pressed={drawing}
-                    className={cn(BUTTON, drawing && BUTTON_SELECTED)}
-                    onClick={() => {
-                        if (drawing) {
-                            drawingQuestionKey.set(-1);
-                            return;
-                        }
-                        drawingQuestionKey.set(questionKey);
-                        panel.set("map");
-                    }}
-                >
-                    {drawing ? "Stop drawing" : "Edit on map"}
-                </button>
+        <div className="grid grid-cols-2 gap-1">
+            <button
+                type="button"
+                aria-pressed={drawing}
+                className={cn(
+                    BUTTON,
+                    drawing && "border-primary font-semibold",
+                )}
+                onClick={() => {
+                    if (drawing) {
+                        drawingQuestionKey.set(-1);
+                        return;
+                    }
+                    drawingQuestionKey.set(questionKey);
+                    panel.set("map");
+                }}
+            >
+                {drawing ? "Stop drawing" : "Edit on map"}
+            </button>
+            {/* Quiet, so that the answer stays the one filled button */}
+            <div className="[&>button]:h-full [&>button]:min-h-11 [&>button]:border [&>button]:border-input [&>button]:bg-card [&>button]:text-foreground [&>button]:hover:bg-accent">
                 <PresetsDialog data={data} presetTypeHint={presetTypeHint} />
             </div>
         </div>

@@ -1,9 +1,7 @@
 import { useStore } from "@nanostores/react";
 
-import { defaultCustomQuestions, displayHidingZones } from "@/lib/context";
+import { defaultCustomQuestions } from "@/lib/context";
 import { cn } from "@/lib/utils";
-import { affectsArea } from "@/maps/answers";
-import type { Question } from "@/maps/schema";
 
 import {
     CATEGORIES,
@@ -17,13 +15,9 @@ const GROUPS: CategoryGroup[] = [
     "Places",
     "Areas and borders",
     "Transport",
-    "Hiding zone questions",
+    "Only narrows stations",
     "Custom",
 ];
-
-const zoneOnly = (kind: CategoryKind, value: string) =>
-    kind !== "tentacles" &&
-    !affectsArea({ id: kind, data: { type: value } } as Question);
 
 export const CategoryGrid = ({
     kind,
@@ -36,7 +30,6 @@ export const CategoryGrid = ({
 }) => {
     const recent = useStore(recentCategories)[kind] ?? [];
     const custom = useStore(defaultCustomQuestions);
-    const zonesShown = useStore(displayHidingZones);
     const all = CATEGORIES[kind];
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
@@ -60,21 +53,11 @@ export const CategoryGrid = ({
         <div className="flex flex-col gap-3 text-foreground">
             {sections.map(([title, items]) => {
                 if (items.length === 0) return null;
-                const stationsOnly =
-                    title !== "Recently used" &&
-                    items.some((c) => zoneOnly(kind, c.value));
                 return (
                     <div key={title} role="group" aria-label={title}>
                         <h3 className="mb-1 text-[13px] font-semibold">
                             {title}
                         </h3>
-                        {stationsOnly && !zonesShown && (
-                            <p className="mb-1 text-xs text-muted-foreground">
-                                {title === "Transport"
-                                    ? "Station questions only narrow stations, not the map."
-                                    : "These only narrow stations, not the map."}
-                            </p>
-                        )}
                         <div className="grid grid-cols-3 gap-1">
                             {items.map((item) => (
                                 <button
@@ -92,6 +75,10 @@ export const CategoryGrid = ({
                                     <item.Icon aria-hidden className="size-5" />
                                     <span className="max-w-full break-words">
                                         {item.name}
+                                        {title === "Recently used" &&
+                                            item.group ===
+                                                "Only narrows stations" &&
+                                            " (stations)"}
                                     </span>
                                 </button>
                             ))}

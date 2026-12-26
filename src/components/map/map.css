@@ -201,3 +201,18 @@
     background: hsl(var(--card) / 0.85);
     color: hsl(var(--muted-foreground));
 }
+
+.leaflet-container .leaflet-control-easyPrint a {
+    background-color: #fff;
+}
+
+@media (max-width: 767px) {
+    .leaflet-container .leaflet-control-easyPrint {
+        display: none !important;
+    }
+
+    /* Above the attribution, which takes two lines here */
+    .leaflet-container .leaflet-bottom.leaflet-left .leaflet-control-scale {
+        margin-bottom: 40px;
+    }
+}

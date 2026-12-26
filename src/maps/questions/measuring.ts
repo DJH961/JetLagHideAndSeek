@@ -6,38 +6,26 @@ import { toast } from "react-toastify";
 
 import {
     additionalMapGeoLocations,
-    hiderMode,
     mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
-    trainStations,
 } from "@/lib/context";
 import {
     fetchCoastline,
     findAdminBoundary,
     findPlacesInZone,
-    findPlacesSpecificInZone,
     LOCATION_FIRST_TAG,
-    nearestToQuestion,
     prettifyLocation,
-    QuestionSpecificLocation,
     type RequestOptions,
-    rethrowLoadFailure,
     throwIfAborted,
 } from "@/maps/api";
 import {
     arcBufferToPoint,
-    arcDistance,
     connectToSeparateLines,
     groupObjects,
-    holedMask,
     modifyMapData,
 } from "@/maps/geo-utils";
-import type {
-    APILocations,
-    HomeGameMeasuringQuestions,
-    MeasuringQuestion,
-} from "@/maps/schema";
+import type { APILocations, MeasuringQuestion } from "@/maps/schema";
 
 import { createMemo } from "./memo";
 
@@ -364,157 +352,4 @@ export const adjustPerMeasuring = async (
     if (buffer === false) return mapData;
 
     return modifyMapData(mapData, buffer, question.hiderCloser);
-};
-
-export const hiderifyMeasuring = async (
-    question: MeasuringQuestion,
-    options: RequestOptions = {},
-) => {
-    const $hiderMode = hiderMode.get();
-    if ($hiderMode === false) {
-        return question;
-    }
-
-    if (
-        [
-            "aquarium",
-            "zoo",
-            "theme_park",
-            "peak",
-            "museum",
-            "hospital",
-            "cinema",
-            "library",
-            "golf_course",
-            "consulate",
-            "park",
-        ].includes(question.type)
-    ) {
-        const questionNearest = await nearestToQuestion(
-            question as HomeGameMeasuringQuestions,
-            options,
-        );
-        const hiderNearest = await nearestToQuestion(
-            {
-                lat: $hiderMode.latitude,
-                lng: $hiderMode.longitude,
-                hiderCloser: true,
-                type: (question as HomeGameMeasuringQuestions).type,
-                drag: false,
-                color: "black",
-                collapsed: false,
-                hidden: false,
-                answered: true,
-            },
-            options,
-        );
-
-        question.hiderCloser =
-            questionNearest.properties.distanceToPoint >
-            hiderNearest.properties.distanceToPoint;
-
-        return question;
-    }
-
-    if (question.type === "rail-measure") {
-        const stations = trainStations.get();
-
-        if (stations.length === 0) {
-            return question;
-        }
-
-        const location = turf.point([question.lng, question.lat]);
-
-        const nearestTrainStation = turf.nearestPoint(
-            location,
-            turf.featureCollection(stations.map((x) => x.properties)),
-        );
-
-        const distance = await arcDistance(location, nearestTrainStation);
-
-        const hider = turf.point([$hiderMode.longitude, $hiderMode.latitude]);
-
-        const hiderNearest = turf.nearestPoint(
-            hider,
-            turf.featureCollection(stations.map((x) => x.properties)),
-        );
-
-        const hiderDistance = await arcDistance(hider, hiderNearest);
-
-        question.hiderCloser = hiderDistance < distance;
-    }
-
-    if (question.type === "mcdonalds" || question.type === "seven11") {
-        const points = await findPlacesSpecificInZone(
-            question.type === "mcdonalds"
-                ? QuestionSpecificLocation.McDonalds
-                : QuestionSpecificLocation.Seven11,
-            options,
-        );
-
-        const seeker = turf.point([question.lng, question.lat]);
-        const nearest = turf.nearestPoint(seeker, points as any);
-
-        const distance = await arcDistance(seeker, nearest, "miles");
-
-        const hider = turf.point([$hiderMode.longitude, $hiderMode.latitude]);
-        const hiderNearest = turf.nearestPoint(hider, points as any);
-
-        const hiderDistance = await arcDistance(hider, hiderNearest, "miles");
-
-        question.hiderCloser = hiderDistance < distance;
-        return question;
-    }
-
-    const $mapGeoJSON = mapGeoJSON.get();
-    if ($mapGeoJSON === null) return question;
-
-    let feature = null;
-
-    try {
-        feature = holedMask(
-            (await adjustPerMeasuring(question, $mapGeoJSON, options))!,
-        );
-    } catch (error) {
-        rethrowLoadFailure(error);
-        try {
-            feature = await adjustPerMeasuring(
-                question,
-                {
-                    type: "FeatureCollection",
-                    features: [holedMask($mapGeoJSON)],
-                },
-                options,
-            );
-        } catch (retryError) {
-            rethrowLoadFailure(retryError);
-            return question;
-        }
-    }
-
-    if (feature === null || feature === undefined) return question;
-
-    const hiderPoint = turf.point([$hiderMode.longitude, $hiderMode.latitude]);
-
-    if (turf.booleanPointInPolygon(hiderPoint, feature)) {
-        question.hiderCloser = !question.hiderCloser;
-    }
-
-    return question;
-};
-
-export const measuringPlanningPolygon = async (
-    question: MeasuringQuestion,
-    options: RequestOptions = {},
-) => {
-    try {
-        const buffered = await bufferedDeterminer(question, options);
-
-        if (buffered === false) return false;
-
-        return turf.polygonToLine(buffered);
-    } catch (error) {
-        rethrowLoadFailure(error);
-        return false;
-    }
 };

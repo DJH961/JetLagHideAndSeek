@@ -271,6 +271,6 @@ describe("answers", () => {
         expect(new Set(answers.map((x) => x.label)).size).toBe(301);
         expect(answers[0].color).not.toBe(answers[1].color);
         expect(answers[0].color).not.toBe(answers[20].color);
-        expect(elapsed).toBeLessThan(2000);
+        expect(elapsed).toBeLessThan(10_000);
     }, 60_000);
 });

@@ -7,7 +7,12 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import { defaultUnit, hidingRadius, hidingRadiusUnits } from "@/lib/context";
+import {
+    defaultUnit,
+    hidingRadius,
+    hidingRadiusUnits,
+    questions,
+} from "@/lib/context";
 import {
     type Edition,
     edition,
@@ -15,6 +20,7 @@ import {
     type GameSize,
     gameSize,
 } from "@/lib/edition";
+import { mapBackup } from "@/lib/share/mapState";
 
 import { Button } from "./ui/button";
 
@@ -34,6 +40,16 @@ export const applyEdition = (chosen: Edition) => {
     applyGameSize(gameSize.get());
 };
 
+/** A map that is already there, saved or received, keeps its zone radius. */
+const chooseFirst = (chosen: Edition) => {
+    if (!questions.get().length && !mapBackup.get()) {
+        applyEdition(chosen);
+        return;
+    }
+    edition.set(chosen);
+    defaultUnit.set(EDITIONS[chosen].defaultUnit);
+};
+
 /** Asks once which cards are used. Closing it chooses Metric. */
 export const EditionDialog = () => {
     const $edition = useStore(edition);
@@ -41,26 +57,26 @@ export const EditionDialog = () => {
     return (
         <Dialog
             open={$edition === null}
-            onOpenChange={(open) => !open && applyEdition("metric")}
+            onOpenChange={(open) => !open && chooseFirst("metric")}
         >
             <DialogContent className="max-w-sm">
                 <DialogHeader>
                     <DialogTitle>Which edition do you play?</DialogTitle>
                     <DialogDescription>
-                        Sets card distances and the hiding zone size. You can
-                        change it in Settings.
+                        Sets card distances and units. You can change it in
+                        Settings.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="grid grid-cols-2 gap-2">
                     <Button
                         className="h-12"
-                        onClick={() => applyEdition("metric")}
+                        onClick={() => chooseFirst("metric")}
                     >
                         Metric (km)
                     </Button>
                     <Button
                         className="h-12"
-                        onClick={() => applyEdition("imperial")}
+                        onClick={() => chooseFirst("imperial")}
                     >
                         Imperial (miles)
                     </Button>

@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { Check, ChevronsUpDown, Minus, X } from "lucide-react";
+import { Check, ChevronsUpDown, Minus, Pencil, Undo2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
@@ -25,6 +25,7 @@ import {
     polyGeoJSON,
     questions,
 } from "@/lib/context";
+import { drawArea } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 import {
     CacheType,
@@ -125,6 +126,33 @@ export const PlacePicker = ({
                 className="max-h-[var(--radix-popover-content-available-height)] w-[min(340px,calc(100vw-1rem))] overflow-y-auto p-0"
                 data-tutorial-id="place-picker-content"
             >
+                <div className="flex flex-col gap-1 border-b p-1">
+                    {$polyGeoJSON && (
+                        <Button
+                            variant="outline"
+                            className="h-11 font-normal"
+                            onClick={() => {
+                                polyGeoJSON.set(null);
+                                mapGeoJSON.set(null);
+                                questions.set([...questions.get()]);
+                            }}
+                        >
+                            <Undo2 aria-hidden />
+                            Back to selected places
+                        </Button>
+                    )}
+                    <Button
+                        variant="outline"
+                        className="h-11 font-normal"
+                        onClick={() => {
+                            drawArea.set(true);
+                            setOpen(false);
+                        }}
+                    >
+                        <Pencil aria-hidden />
+                        Draw game area
+                    </Button>
+                </div>
                 <ul
                     className={cn(
                         "flex flex-col",
@@ -283,19 +311,6 @@ export const PlacePicker = ({
                     >
                         Clear questions and cache
                     </Button>
-                    {$polyGeoJSON && (
-                        <Button
-                            variant="outline"
-                            className="m-1 font-normal"
-                            onClick={() => {
-                                polyGeoJSON.set(null);
-                                mapGeoJSON.set(null);
-                                questions.set([...questions.get()]);
-                            }}
-                        >
-                            Use the listed places again
-                        </Button>
-                    )}
                 </Command>
             </PopoverContent>
         </Popover>

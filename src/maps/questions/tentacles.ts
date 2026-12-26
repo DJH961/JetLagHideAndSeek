@@ -1,7 +1,6 @@
 import * as turf from "@turf/turf";
 import _ from "lodash";
 
-import { hiderMode } from "@/lib/context";
 import {
     findTentacleLocations,
     type RequestOptions,
@@ -236,77 +235,4 @@ export const adjustPerTentacle = async (
     if (!reach.base) return null;
 
     return clipCell(correctPolygon, reach);
-};
-
-export const hiderifyTentacles = async (
-    question: TentacleQuestion,
-    options: RequestOptions = {},
-) => {
-    const $hiderMode = hiderMode.get();
-    if ($hiderMode === false) {
-        return question;
-    }
-
-    const points = await loadPoints(question, options);
-
-    const voronoi = geoSpatialVoronoi(points);
-
-    const hider = turf.point([$hiderMode.longitude, $hiderMode.latitude]);
-    const location = turf.point([question.lng, question.lat]);
-
-    if ((await arcDistance(hider, location, question.unit)) > question.radius) {
-        question.location = false;
-        return question;
-    }
-
-    let correctLocation: any = null;
-
-    const correctPolygon = voronoi.features.find(
-        (feature: any, index: number) => {
-            const pointIn =
-                turf.booleanPointInPolygon(hider, feature.geometry) || false;
-
-            if (pointIn) {
-                correctLocation = points.features[index];
-            }
-            return pointIn;
-        },
-    );
-
-    if (!correctPolygon) {
-        return question;
-    }
-
-    question.location = correctLocation!;
-    return question;
-};
-
-export const tentaclesPlanningPolygon = async (
-    question: TentacleQuestion,
-    options: RequestOptions = {},
-) => {
-    const points = await loadPoints(question, options);
-
-    const voronoi = geoSpatialVoronoi(points);
-    const circle = await arcBuffer(
-        turf.featureCollection([turf.point([question.lng, question.lat])]),
-        question.radius,
-        question.unit,
-    );
-
-    const interiorVoronoi = voronoi.features
-        .map((feature) =>
-            turf.intersect(turf.featureCollection([feature, circle])),
-        )
-        .filter((feature) => feature !== null);
-
-    return turf.combine(
-        turf.featureCollection(
-            interiorVoronoi
-                .map((x: any) => turf.polygonToLine(x))
-                .flatMap((line) =>
-                    line.type === "FeatureCollection" ? line.features : [line],
-                ),
-        ),
-    );
 };

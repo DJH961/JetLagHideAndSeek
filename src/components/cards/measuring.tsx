@@ -9,7 +9,6 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
-import { affectsArea } from "@/maps/answers";
 import {
     determineMeasuringBoundary,
     findAdminZoneInfo,
@@ -135,24 +134,25 @@ export const MeasuringQuestionComponent = ({
             questionKey={questionKey}
             type="measuring"
             color={data.color}
-            line={category.line}
-            picker={(close) => (
-                <CategoryGrid
-                    kind="measuring"
-                    value={data.type}
-                    onPick={(value) => {
-                        close();
-                        setCategory(value);
-                    }}
-                />
-            )}
+            pickers={[
+                {
+                    label: category.line,
+                    content: (close) => (
+                        <CategoryGrid
+                            kind="measuring"
+                            value={data.type}
+                            onPick={(value) => {
+                                close();
+                                setCategory(value);
+                            }}
+                        />
+                    ),
+                },
+            ]}
+            pin={data}
             answer={answerText(question)}
             sub={sub}
             className={className}
-            collapsed={data.collapsed}
-            setCollapsed={(collapsed) => {
-                data.collapsed = collapsed; // Saved with the next change
-            }}
             locked={!data.drag}
             setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
@@ -200,17 +200,11 @@ export const MeasuringQuestionComponent = ({
                 />
             )}
             <ReferenceLine question={question} label={referenceLabel(data)} />
-            {!affectsArea(question) && (
-                <p className="text-xs text-muted-foreground">
-                    Only narrows stations, not the map.
-                </p>
-            )}
             {data.type === "custom-measure" && data.drag && (
                 <CustomControls
                     questionKey={questionKey}
                     data={data}
                     presetTypeHint={data.type}
-                    what="drawn places"
                 />
             )}
             <Answers question={question} disabled={!data.drag} />

@@ -45,6 +45,7 @@ import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
 import { fillContextMenu } from "./map/contextMenu";
 import { MapBar } from "./map/MapBar";
 import { attachOverlays } from "./map/overlayLayers";
+import { attachView } from "./map/view";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
 import { Button } from "./ui/button";
@@ -270,6 +271,7 @@ export const Map = ({ className }: { className?: string }) => {
 
         let drawnRevision: string | null = null;
         let shade: L.GeoJSON | null = null;
+        const view = attachView(map);
         const shadeStyle = () => {
             const layer = baseTileLayer.get();
             const dark =
@@ -320,11 +322,10 @@ export const Map = ({ className }: { className?: string }) => {
                         [bbox[3], bbox[2]],
                     ];
 
-                    if (animateMapMovements.get()) {
-                        map.flyToBounds(bounds as any);
-                    } else {
-                        map.fitBounds(bounds as any);
-                    }
+                    view.autoZoom(
+                        bounds as L.LatLngBoundsExpression,
+                        animateMapMovements.get(),
+                    );
                 }
             }
         };
@@ -357,6 +358,7 @@ export const Map = ({ className }: { className?: string }) => {
             stopDark();
             stopTiles();
             shade?.remove();
+            view.destroy();
             controller.destroy();
             controllerRef.current = null;
         };

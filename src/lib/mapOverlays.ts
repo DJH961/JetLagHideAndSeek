@@ -17,6 +17,8 @@ export interface OverlayArea {
     pattern?: Pattern;
     /** Shown inside the area where it fits, always as tooltip. */
     label?: string;
+    /** Shown instead where the label doesn't fit. */
+    short?: string;
     onTap?: () => void;
     /** A small popup with one button, opened by tapping the area. */
     popup?: { title: string; text: string; action: string; run: () => void };

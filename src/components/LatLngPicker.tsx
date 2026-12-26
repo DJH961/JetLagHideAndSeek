@@ -268,6 +268,13 @@ const LatLngEditForm = ({
     );
 };
 
+/** One of the equal parts of the location strip. */
+const SEGMENT =
+    "flex min-h-11 flex-col items-center justify-center text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
+
+export const formatCoordinates = (latitude: number, longitude: number) =>
+    `${Math.abs(latitude).toFixed(5)}° ${latitude > 0 ? "N" : "S"}, ${Math.abs(longitude).toFixed(5)}° ${longitude > 0 ? "E" : "W"}`;
+
 export const LatitudeLongitude = ({
     latitude,
     longitude,
@@ -393,11 +400,7 @@ export const LatitudeLongitude = ({
         icon: React.ReactNode,
         props: React.ButtonHTMLAttributes<HTMLButtonElement>,
     ) => (
-        <button
-            type="button"
-            className={cn(BUTTON, "flex-col py-1 text-xs")}
-            {...props}
-        >
+        <button type="button" className={SEGMENT} {...props}>
             {icon}
             {text}
         </button>
@@ -408,7 +411,7 @@ export const LatitudeLongitude = ({
     return (
         <>
             <Root
-                className={cn("relative", inlineEdit ? "p-2" : "px-2 pb-2")}
+                className={cn("relative", inlineEdit ? "p-2" : "px-2 pb-1")}
                 style={
                     banded && style
                         ? { backgroundColor: style.fill, color: style.ink }
@@ -418,24 +421,14 @@ export const LatitudeLongitude = ({
                 {banded && style && (
                     <PatternFill pattern={style.pattern} ink={style.ink} />
                 )}
-                {!inlineEdit && (
-                    <div
-                        className={cn(
-                            "relative flex flex-wrap items-baseline justify-between gap-x-2 pb-1",
-                            banded && "pt-2",
-                        )}
-                    >
-                        {banded && (
-                            <span className="text-[15px] font-semibold">
-                                {label}
-                                {colorblind && style && ` (${style.name} pin)`}
-                            </span>
-                        )}
+                {banded && (
+                    <div className="relative flex flex-wrap items-baseline justify-between gap-x-2 py-1">
+                        <span className="text-[15px] font-semibold">
+                            {label}
+                            {colorblind && style && ` (${style.name} pin)`}
+                        </span>
                         <span className="text-xs tabular-nums">
-                            {Math.abs(latitude).toFixed(5)}°{" "}
-                            {latitude > 0 ? "N" : "S"},{" "}
-                            {Math.abs(longitude).toFixed(5)}°{" "}
-                            {longitude > 0 ? "E" : "W"}
+                            {formatCoordinates(latitude, longitude)}
                         </span>
                     </div>
                 )}
@@ -454,7 +447,7 @@ export const LatitudeLongitude = ({
                     role="group"
                     aria-label={label}
                     className={cn(
-                        "relative grid gap-1",
+                        "relative grid divide-x divide-border overflow-hidden rounded-md bg-card text-foreground",
                         inlineEdit ? "grid-cols-3" : "grid-cols-4",
                     )}
                 >
@@ -462,7 +455,10 @@ export const LatitudeLongitude = ({
                         <Dialog>
                             <DialogTrigger
                                 disabled={disabled}
-                                className={cn(BUTTON, "flex-col py-1 text-xs")}
+                                className={cn(
+                                    BUTTON,
+                                    "min-h-10 flex-col gap-0 py-0.5 text-xs",
+                                )}
                             >
                                 <EditIcon aria-hidden className="size-4" />
                                 Edit

@@ -104,7 +104,7 @@ function Mismatch({
     if (saved === null || saved === answerId) return null;
 
     return (
-        <div className="flex flex-col gap-2 rounded-md border border-destructive p-2">
+        <div className="flex flex-col gap-2">
             <p className="flex gap-2 text-[13px]">
                 <TriangleAlert
                     className="size-4 shrink-0 text-destructive"
@@ -138,8 +138,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const question = list.find((q) => q.key === questionKey);
     if (!state.enabled || !question) return null;
 
-    const box =
-        "flex flex-col gap-2 rounded-md border border-border bg-card p-3 text-[15px] text-card-foreground";
+    const box = "flex flex-col gap-2 border-b border-border pb-3 text-[15px]";
     const sent = state.sent[questionKey];
 
     if (sent && isSentCurrent(question, state)) {
@@ -147,10 +146,12 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             <div className={box}>
                 <p className="flex items-center gap-2 text-[17px] font-semibold">
                     <Lock className="size-4" aria-hidden />
-                    You sent: {sent.label}
-                </p>
-                <p className="text-[13px] text-muted-foreground">
-                    {basisText(sent.basis)}. Moving no longer changes it.
+                    Sent{" "}
+                    {new Date(sent.at).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                    })}
+                    : {sent.label}
                 </p>
                 <Mismatch
                     question={question}
@@ -274,12 +275,17 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                     <CopyButton text={answerText(question, answer.label)} />
                     <button
                         type="button"
-                        className={primaryClass}
+                        // Only one filled button: a picked answer already is
+                        className={
+                            currentAnswerId(question) === null
+                                ? primaryClass
+                                : actionClass
+                        }
                         disabled={loading}
                         onClick={() => attempt(() => sendAnswer(questionKey))}
                     >
                         <Check className="size-4" aria-hidden />
-                        Answer sent
+                        Mark as sent
                     </button>
                 </div>
             )}

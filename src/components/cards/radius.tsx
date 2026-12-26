@@ -34,14 +34,26 @@ export const RadiusQuestionComponent = ({
             questionKey={questionKey}
             type="radius"
             color={data.color}
-            line={`Within ${formatDistance(distance)}?`}
+            pickers={[
+                {
+                    label: `Within ${formatDistance(distance)}`,
+                    content: (close) => (
+                        <DistancePicker
+                            label="Radar distance"
+                            presets={EDITIONS[chosen].radar}
+                            current={distance}
+                            onPick={({ value, unit }) =>
+                                update({ radius: value, unit })
+                            }
+                            onPreset={close}
+                        />
+                    ),
+                },
+            ]}
+            pin={data}
             answer={answerText(question)}
             sub={sub}
             className={className}
-            collapsed={data.collapsed}
-            setCollapsed={(collapsed) => {
-                data.collapsed = collapsed; // Saved with the next change
-            }}
             locked={!data.drag}
             setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
@@ -60,13 +72,6 @@ export const RadiusQuestionComponent = ({
                 />
             }
         >
-            <DistancePicker
-                label="Radar distance"
-                presets={EDITIONS[chosen].radar}
-                current={distance}
-                onPick={({ value, unit }) => update({ radius: value, unit })}
-                disabled={!data.drag}
-            />
             <Answers question={question} disabled={!data.drag} />
         </QuestionCard>
     );

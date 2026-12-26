@@ -1,29 +1,24 @@
 import { useStore } from "@nanostores/react";
-import {
-    CircleHelp,
-    EyeOff,
-    Map,
-    Settings,
-    Share2,
-    TrainFront,
-} from "lucide-react";
+import { CircleHelp, EyeOff, Map, Settings, TrainFront } from "lucide-react";
 
 import { type Panel, panel } from "@/lib/appearance";
 import { questions } from "@/lib/context";
+import { hider } from "@/lib/hider";
 import { cn } from "@/lib/utils";
 
-export const PANELS = [
+const TABS = [
     { id: "map", label: "Map", icon: Map },
     { id: "questions", label: "Questions", icon: CircleHelp },
     { id: "stations", label: "Stations", icon: TrainFront },
     { id: "hider", label: "Hider", icon: EyeOff },
-    { id: "share", label: "Share", icon: Share2 },
     { id: "settings", label: "Settings", icon: Settings },
 ] as const satisfies { id: Panel; label: string; icon: unknown }[];
 
 export const BottomBar = () => {
     const $panel = useStore(panel);
     const count = useStore(questions).length;
+    const { enabled } = useStore(hider);
+    const tabs = TABS.filter(({ id }) => id !== "hider" || enabled);
 
     return (
         <nav
@@ -31,7 +26,7 @@ export const BottomBar = () => {
             className="relative z-[1031] shrink-0 border-t bg-card pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
         >
             <ul className="mx-auto flex h-14 max-w-2xl">
-                {PANELS.map(({ id, label, icon: Icon }) => (
+                {tabs.map(({ id, label, icon: Icon }) => (
                     <li key={id} className="flex min-w-0 flex-auto basis-0">
                         <button
                             type="button"

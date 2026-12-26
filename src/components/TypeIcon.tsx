@@ -49,7 +49,7 @@ export const BandDrawing = ({ type }: { type: Question["id"] }) => {
         return (
             <svg
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 top-0 h-2 w-full opacity-30"
+                className="pointer-events-none absolute inset-x-0 top-0 h-2 w-full opacity-20"
             >
                 <defs>
                     <pattern
@@ -74,7 +74,7 @@ export const BandDrawing = ({ type }: { type: Question["id"] }) => {
         <svg
             aria-hidden
             viewBox="0 0 56 48"
-            className="pointer-events-none h-12 w-14 shrink-0 opacity-30"
+            className="pointer-events-none hidden h-10 w-12 shrink-0 opacity-20 min-[360px]:block"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"

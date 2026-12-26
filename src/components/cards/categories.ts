@@ -33,7 +33,7 @@ export type CategoryGroup =
     | "Places"
     | "Areas and borders"
     | "Transport"
-    | "Hiding zone questions"
+    | "Only narrows stations"
     | "Custom";
 
 export interface Category {
@@ -82,7 +82,7 @@ const inZone = PLACES.map(([value, name, , Icon]) =>
 /** Large game: only rules out hiding zones. */
 const perStation = PLACES.map(([value, name, , Icon]) =>
     category(
-        "Hiding zone questions",
+        "Only narrows stations",
         value,
         name,
         `Nearest ${name.toLowerCase()} (stations only)`,
@@ -120,21 +120,21 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             CaseSensitive,
         ),
         category(
-            "Transport",
+            "Only narrows stations",
             "same-first-letter-station",
             "Station letter",
             "Station's first letter",
             CaseSensitive,
         ),
         category(
-            "Transport",
+            "Only narrows stations",
             "same-length-station",
             "Name length",
             "Station name length",
             Ruler,
         ),
         category(
-            "Transport",
+            "Only narrows stations",
             "same-train-line",
             "Train line",
             "Same train line",
@@ -188,7 +188,7 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             TrainTrack,
         ),
         category(
-            "Transport",
+            "Only narrows stations",
             "rail-measure",
             "Train station",
             "Nearest train station",
@@ -196,14 +196,14 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
         ...perStation,
         category(
-            "Hiding zone questions",
+            "Only narrows stations",
             "mcdonalds",
             "McDonald's",
             "Nearest McDonald's",
             Sandwich,
         ),
         category(
-            "Hiding zone questions",
+            "Only narrows stations",
             "seven11",
             "7-Eleven",
             "Nearest 7-Eleven",

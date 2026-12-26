@@ -87,18 +87,38 @@ export const ThermometerQuestionComponent = ({
         <QuestionCard
             questionKey={questionKey}
             type="thermometer"
-            line={
-                distance
-                    ? `${formatDistance(distance)} from start to end`
-                    : "Measuring distance…"
-            }
+            pickers={[
+                {
+                    label: distance
+                        ? `${formatDistance(distance)} from start to end`
+                        : "Measuring distance…",
+                    content: (close) => (
+                        <div className="flex flex-col gap-1 text-foreground">
+                            <p className="text-[13px] text-muted-foreground">
+                                Move the end to this distance
+                            </p>
+                            <DistancePicker
+                                label="Thermometer distance"
+                                presets={EDITIONS[chosen].thermometer}
+                                current={distance}
+                                onUnit={setUnit}
+                                onPreset={close}
+                                onPick={async (next) => {
+                                    if (!(next.value > 0)) return;
+                                    const [lngB, latB] = await endAt(
+                                        data,
+                                        next,
+                                    );
+                                    update({ latB, lngB });
+                                }}
+                            />
+                        </div>
+                    ),
+                },
+            ]}
             answer={answerText(question)}
             sub={sub}
             className={className}
-            collapsed={data.collapsed}
-            setCollapsed={(collapsed) => {
-                data.collapsed = collapsed;
-            }}
             locked={!data.drag}
             setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
@@ -110,23 +130,6 @@ export const ThermometerQuestionComponent = ({
                 </>
             }
         >
-            <div className="flex flex-col gap-1">
-                <p className="text-[13px] text-muted-foreground">
-                    Move the end to this distance
-                </p>
-                <DistancePicker
-                    label="Thermometer distance"
-                    presets={EDITIONS[chosen].thermometer}
-                    current={distance}
-                    onUnit={setUnit}
-                    disabled={!data.drag}
-                    onPick={async (next) => {
-                        if (!(next.value > 0)) return;
-                        const [lngB, latB] = await endAt(data, next);
-                        update({ latB, lngB });
-                    }}
-                />
-            </div>
             <Answers question={question} disabled={!data.drag} />
         </QuestionCard>
     );

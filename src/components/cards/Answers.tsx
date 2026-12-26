@@ -7,26 +7,29 @@ import {
     pickAnswer,
 } from "@/lib/answerPreviews";
 import { colorblindMode } from "@/lib/appearance";
-import { hiderMode } from "@/lib/context";
 import { cn } from "@/lib/utils";
-import { currentAnswerId } from "@/maps/answers";
+import { affectsArea, currentAnswerId } from "@/maps/answers";
 import type { Question } from "@/maps/schema";
 
 import { answerOptions } from "./answerLabels";
-import { BUTTON, BUTTON_SELECTED } from "./shared";
+import { BUTTON, BUTTON_SELECTED, useOnMap } from "./shared";
 
 /** A, B, ... Z, AA, as on the answer areas of the map. */
 export const answerLetter = (index: number): string =>
     (index >= 26 ? answerLetter(Math.floor(index / 26) - 1) : "") +
     String.fromCharCode(65 + (index % 26));
 
-export const leftText = (preview: AnswerPreview) => {
+export const leftText = (preview: AnswerPreview, affects = true) => {
+    const stations =
+        preview.stations === null
+            ? null
+            : `${preview.stations} ${preview.stations === 1 ? "station" : "stations"}`;
+    // The map area stays whole, so a share would only mislead
+    if (!affects) return stations;
     const percent = preview.share * 100;
     const share =
         percent > 0 && percent < 1 ? "<1%" : `${Math.round(percent)}%`;
-    return preview.stations === null
-        ? `${share} left`
-        : `${share} left, ${preview.stations} ${preview.stations === 1 ? "station" : "stations"}`;
+    return stations ? `${share}, ${stations}` : `${share} left`;
 };
 
 /** The colour the answer has on the map, with its letter if colourblind. */
@@ -65,8 +68,8 @@ export const Answers = ({
     disabled?: boolean;
 }) => {
     const previews = useStore(answerPreviews)[question.key];
-    const $hiderMode = useStore(hiderMode);
     const current = currentAnswerId(question);
+    const onMap = useOnMap(question.key);
     const options = answerOptions(question);
 
     return (
@@ -90,7 +93,7 @@ export const Answers = ({
                             key={option.id}
                             type="button"
                             aria-pressed={selected}
-                            disabled={disabled || !!$hiderMode}
+                            disabled={disabled}
                             onClick={() =>
                                 pickAnswer(
                                     question.key,
@@ -99,12 +102,12 @@ export const Answers = ({
                             }
                             className={cn(
                                 BUTTON,
-                                "min-h-14 flex-col py-1 text-[15px]",
+                                "min-h-14 flex-col gap-0 border-2 py-1 text-[17px]",
                                 selected && BUTTON_SELECTED,
                             )}
                         >
                             <span className="flex items-center gap-1 font-semibold">
-                                {preview && (
+                                {preview && onMap && (
                                     <Swatch
                                         color={preview.color}
                                         letter={answerLetter(i)}
@@ -123,18 +126,13 @@ export const Answers = ({
                             </span>
                             {preview && (
                                 <span className="text-xs font-normal tabular-nums">
-                                    {leftText(preview)}
+                                    {leftText(preview, affectsArea(question))}
                                 </span>
                             )}
                         </button>
                     );
                 })}
             </div>
-            {current === null && (
-                <p className="text-xs text-muted-foreground">
-                    Not answered yet
-                </p>
-            )}
             {previews?.state === "error" && (
                 <p className="text-xs text-destructive">
                     No shares shown: {previews.message}

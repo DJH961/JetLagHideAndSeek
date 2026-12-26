@@ -7,7 +7,6 @@ import {
     Download,
     ExternalLink,
     GraduationCap,
-    TrainFront,
     Trash2,
     Upload,
 } from "lucide-react";
@@ -61,9 +60,9 @@ const Section = ({
     title: string;
     children: ReactNode;
 }) => (
-    <section className="border-b px-4 pb-4 pt-5">
-        <h3 className="mb-1 text-[17px] font-semibold">{title}</h3>
-        <div className="flex flex-col">{children}</div>
+    <section className="border-b px-4 pb-2 pt-5">
+        <h3 className="text-[17px] font-semibold">{title}</h3>
+        <div className="flex flex-col divide-y">{children}</div>
     </section>
 );
 
@@ -76,8 +75,8 @@ const Row = ({
     hint?: string;
     children: ReactNode;
 }) => (
-    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5">
-        <div className="min-w-0 flex-1 basis-28">
+    <div className="flex min-h-12 items-center justify-between gap-2 py-1">
+        <div className="min-w-0">
             <p className="text-[15px]">{label}</p>
             {hint && (
                 <p className="text-[13px] text-muted-foreground">{hint}</p>
@@ -103,7 +102,7 @@ const Switch = ({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className="flex min-h-12 w-full items-center justify-between gap-3 rounded-md py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-12 w-full items-center justify-between gap-3 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
         <span className="min-w-0">
             <span className="block text-[15px]">{label}</span>
@@ -151,7 +150,7 @@ const RadiusInput = () => {
     };
 
     return (
-        <div className="flex gap-2">
+        <div className="flex shrink-0 gap-2">
             <RawInput
                 aria-label="Hiding zone radius"
                 inputMode="decimal"
@@ -159,9 +158,9 @@ const RadiusInput = () => {
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={commit}
                 onKeyDown={(e) => e.key === "Enter" && commit()}
-                className="w-20 tabular-nums"
+                className="w-16 tabular-nums"
             />
-            <div className="w-32">
+            <div className="w-28">
                 <UnitSelect unit={$unit} onChange={hidingRadiusUnits.set} />
             </div>
         </div>
@@ -248,7 +247,8 @@ const clearQuestions = () => {
     );
 };
 
-const fileButton = "h-11 justify-start";
+const quietRow =
+    "flex min-h-12 w-full items-center gap-2 text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
 export const SettingsPanel = () => {
     const $edition = useStore(edition);
@@ -282,10 +282,10 @@ export const SettingsPanel = () => {
                             { value: "imperial", label: "Imperial" },
                         ]}
                         onChange={applyEdition}
-                        className="w-48"
+                        className="shrink-0"
                     />
                 </Row>
-                <Row label="Game size" hint="Sets the zone radius">
+                <Row label="Game size">
                     <Segmented
                         label="Game size"
                         value={$size}
@@ -295,32 +295,31 @@ export const SettingsPanel = () => {
                             { value: "large", label: "Large" },
                         ]}
                         onChange={applyGameSize}
-                        className="w-56"
+                        className="shrink-0"
                     />
                 </Row>
                 <Row label="Hiding zone radius">
                     <RadiusInput />
                 </Row>
-                <div className="flex flex-col gap-2 py-2">
+                <Row label="Stations">
                     <Button
                         variant="outline"
-                        className={fileButton}
+                        size="sm"
                         onClick={() => panel.set("stations")}
                     >
-                        <TrainFront aria-hidden /> Choose stations
+                        Choose
                     </Button>
-                </div>
-                <div className="py-2">
-                    <PrepareAreaButton />
-                </div>
-                <Button
-                    variant="outline"
-                    className={cn(fileButton, "mt-2 text-destructive")}
+                </Row>
+                <PrepareAreaButton />
+                <button
+                    type="button"
+                    className={cn(quietRow, "text-destructive")}
                     disabled={questionCount === 0}
                     onClick={clearQuestions}
                 >
-                    <Trash2 aria-hidden /> Clear all questions
-                </Button>
+                    <Trash2 className="size-4" aria-hidden />
+                    Clear all questions
+                </button>
             </Section>
 
             <Section title="Appearance">
@@ -334,22 +333,22 @@ export const SettingsPanel = () => {
                             { value: "dark", label: "Dark" },
                         ]}
                         onChange={theme.set}
-                        className="w-56"
+                        className="shrink-0"
                     />
                 </Row>
                 <Switch
                     label="Colourblind mode"
-                    hint="Safer colours, patterns and colour names on this phone. Friends see the usual ones."
+                    hint="Colours and patterns, this phone only"
                     checked={$colorblind}
                     onChange={colorblindMode.set}
                 />
                 <Row label="Map style">
-                    <div className="w-52">
+                    <div className="w-44 shrink-0">
                         <Select
                             trigger="Map style"
                             options={{
                                 ...(CARTO_API_KEY && {
-                                    voyager: "Standard (follows theme)",
+                                    voyager: "Standard",
                                     light: "Light",
                                     dark: "Dark",
                                 }),
@@ -374,7 +373,6 @@ export const SettingsPanel = () => {
                 />
                 <Switch
                     label="Follow me"
-                    hint="Shows your GPS position on the map"
                     checked={$followMe}
                     onChange={followMe.set}
                 />
@@ -397,54 +395,57 @@ export const SettingsPanel = () => {
                             );
                     }}
                 />
-                <div className="grid grid-cols-2 gap-2 py-2">
-                    <Button
-                        variant="outline"
-                        className={fileButton}
-                        onClick={saveToFile}
-                    >
-                        <Download aria-hidden /> Save file
-                    </Button>
-                    <Button
-                        variant="outline"
-                        className={fileButton}
-                        onClick={() => fileInput.current?.click()}
-                    >
-                        <Upload aria-hidden /> Load file
-                    </Button>
-                    <Button
-                        variant="outline"
-                        className={fileButton}
-                        onClick={copyMap}
-                    >
-                        <ClipboardCopy aria-hidden /> Copy map
-                    </Button>
-                    <Button
-                        variant="outline"
-                        className={fileButton}
-                        onClick={async () => {
-                            const text = await clipboardText();
-                            if (text !== null) loadMap(text);
-                        }}
-                    >
-                        <ClipboardPaste aria-hidden /> Paste map
-                    </Button>
-                </div>
-                <Button
-                    variant="outline"
-                    className={fileButton}
+                <Row label="Map file">
+                    <div className="flex gap-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={saveToFile}
+                        >
+                            <Download aria-hidden /> Save
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => fileInput.current?.click()}
+                        >
+                            <Upload aria-hidden /> Load
+                        </Button>
+                    </div>
+                </Row>
+                <Row label="Map as text">
+                    <div className="flex gap-2">
+                        <Button variant="outline" size="sm" onClick={copyMap}>
+                            <ClipboardCopy aria-hidden /> Copy
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={async () => {
+                                const text = await clipboardText();
+                                if (text !== null) loadMap(text);
+                            }}
+                        >
+                            <ClipboardPaste aria-hidden /> Paste
+                        </Button>
+                    </div>
+                </Row>
+                <button
+                    type="button"
+                    className={quietRow}
                     onClick={() => {
                         tutorialStep.set(0);
                         showTutorial.set(true);
                     }}
                 >
-                    <GraduationCap aria-hidden /> Tutorial
-                </Button>
+                    <GraduationCap className="size-4" aria-hidden />
+                    Tutorial
+                </button>
                 <a
                     href="https://github.com/taibeled/JetLagHideAndSeek"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-2 flex min-h-10 items-center gap-1.5 text-[13px] text-muted-foreground underline underline-offset-4"
+                    className="flex min-h-12 items-center gap-1.5 text-[13px] text-muted-foreground underline underline-offset-4"
                 >
                     Based on the original project by taibeled
                     <ExternalLink className="size-3.5" aria-hidden />
@@ -459,11 +460,8 @@ export const SettingsPanel = () => {
                         aria-hidden
                     />
                 </summary>
-                <div className="flex flex-col pb-4">
-                    <Row
-                        label="Overpass server"
-                        hint="Others are used if it fails"
-                    >
+                <div className="flex flex-col divide-y pb-4">
+                    <Row label="Overpass server">
                         <div className="w-52">
                             <Select
                                 trigger="Overpass server"
@@ -490,10 +488,7 @@ export const SettingsPanel = () => {
                             placeholder="https://example.org/api/interpreter"
                         />
                     )}
-                    <Row
-                        label="Thunderforest key"
-                        hint="For the Transport and Neighbourhood maps"
-                    >
+                    <Row label="Thunderforest key">
                         <Input
                             aria-label="Thunderforest key"
                             value={$thunderforestKey}
@@ -578,7 +573,6 @@ export const SettingsPanel = () => {
                     />
                     <Switch
                         label="Auto save"
-                        hint="When off, save from the Questions panel"
                         checked={$autoSave}
                         onChange={autoSave.set}
                     />

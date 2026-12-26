@@ -1,6 +1,7 @@
-import * as turf from "@turf/turf";
 import * as L from "leaflet";
 
+import { panel, panelSize } from "@/lib/appearance";
+import { questions } from "@/lib/context";
 import {
     mapOverlays,
     mapPick,
@@ -10,6 +11,9 @@ import {
 } from "@/lib/mapOverlays";
 import { PATTERN_SVG } from "@/lib/patterns";
 import type { Pattern } from "@/lib/questionStyle";
+
+import { findLabelSpot, labelWidth, screenRings } from "./labels";
+import { coveredHeight, TOP_INSET } from "./view";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -25,7 +29,8 @@ const signatureOf = (overlay: Overlay) => {
         return JSON.stringify([kind, label, color, number, from, !!onMove]);
     }
     if (!areaIds.has(overlay.area)) areaIds.set(overlay.area, ++nextAreaId);
-    const { fill, fillOpacity, stroke, dashed, pattern, label } = overlay;
+    const { fill, fillOpacity, stroke, dashed, pattern, label, short } =
+        overlay;
     return JSON.stringify([
         areaIds.get(overlay.area),
         fill,
@@ -34,6 +39,7 @@ const signatureOf = (overlay: Overlay) => {
         dashed,
         pattern,
         label,
+        short,
         !!(overlay.onTap || overlay.popup),
     ]);
 };
@@ -110,7 +116,15 @@ export const attachOverlays = (map: L.Map) => {
             element.setAttribute("width", String(size));
             element.setAttribute("height", String(size));
             element.setAttribute("patternUnits", "userSpaceOnUse");
-            element.innerHTML = body;
+            // Widely spaced thin lines, so that street names stay readable
+            const scale = pattern === "checks" ? 1.5 : 2.5;
+            element.setAttribute("patternTransform", `scale(${scale})`);
+            element.innerHTML = body
+                .replace(
+                    /stroke-width="([\d.]+)"/g,
+                    (_, width) => `stroke-width="${width * 0.3}"`,
+                )
+                .replace(/ r="([\d.]+)"/g, (_, r) => ` r="${r * 0.5}"`);
             defsRoot.appendChild(element);
             patterns.add(id);
         }
@@ -141,7 +155,7 @@ export const attachOverlays = (map: L.Map) => {
                         renderer,
                         stroke: false,
                         fillColor: patternUrl(overlay.pattern, overlay.stroke),
-                        fillOpacity: 0.7,
+                        fillOpacity: 0.4,
                         interactive: false,
                     } as L.PathOptions,
                 }),
@@ -210,48 +224,71 @@ export const attachOverlays = (map: L.Map) => {
         record.layers.forEach((layer) => layer.remove());
     };
 
-    /** Names inside areas, only where they fit and don't collide. */
+    /** Pins, markers and controls which labels must not cover. */
+    const obstacles = () => {
+        const origin = map.getContainer().getBoundingClientRect();
+        const elements = map
+            .getContainer()
+            .querySelectorAll(
+                ".jl-pin svg, .jl-point span, .leaflet-control, .jl-bar",
+            );
+        return [...elements].map((element) => {
+            const box = element.getBoundingClientRect();
+            return L.bounds(
+                [box.left - origin.left, box.top - origin.top],
+                [box.right - origin.left, box.bottom - origin.top],
+            );
+        });
+    };
+
+    /** Names inside areas, at the visible spot with the most room. */
     const placeLabels = () => {
-        const taken: L.Bounds[] = [];
+        const size = map.getSize();
+        const view = L.bounds(
+            [4, TOP_INSET],
+            [size.x - 4, size.y - coveredHeight(map) - 4],
+        );
+        const taken = obstacles();
         const areas = [...drawn.values()].flatMap((record) => {
-            const { overlay } = record;
             record.label?.remove();
             record.label = undefined;
-            if (overlay.type !== "area" || !overlay.label) return [];
-            const largest = turf
-                .flatten(overlay.area)
-                .features.map((part) => ({ part, size: turf.area(part) }))
-                .sort((a, b) => b.size - a.size)[0];
-            return largest ? [{ record, label: overlay.label, largest }] : [];
+            const { overlay } = record;
+            return overlay.type === "area" && overlay.label
+                ? [{ record, overlay, rings: screenRings(map, overlay.area) }]
+                : [];
         });
-        areas.sort((a, b) => b.largest.size - a.largest.size);
+        // Small areas first, as they have the fewest places to go
+        const extent = (rings: L.Point[][]) => {
+            const box = L.bounds(rings.flat()).getSize();
+            return box.x * box.y;
+        };
+        areas.sort((a, b) => extent(a.rings) - extent(b.rings));
 
-        for (const { record, label, largest } of areas) {
-            const [w, s, e, n] = turf.bbox(largest.part);
-            const low = map.latLngToLayerPoint([s, w]);
-            const high = map.latLngToLayerPoint([n, e]);
-            const width = label.length * 7.5 + 14;
-            if (high.x - low.x < width || low.y - high.y < 28) continue;
-            const [lng, lat] = turf.pointOnFeature(largest.part).geometry
-                .coordinates;
-            const center = map.latLngToLayerPoint([lat, lng]);
-            const box = L.bounds(
-                center.subtract([width / 2, 11]),
-                center.add([width / 2, 11]),
-            );
-            if (taken.some((other) => other.intersects(box))) continue;
-            taken.push(box);
-            record.label = L.marker([lat, lng], {
-                pane: "jl-points",
-                interactive: false,
-                keyboard: false,
-                zIndexOffset: -1000,
-                icon: L.divIcon({
-                    className: "jl-label",
-                    iconSize: [width, 22],
-                    html: `<span>${escapeHtml(label)}</span>`,
-                }),
-            }).addTo(map);
+        for (const { record, overlay, rings } of areas) {
+            for (const text of [overlay.label!, overlay.short]) {
+                if (!text) continue;
+                const width = labelWidth(text);
+                const spot = findLabelSpot(rings, width, view, taken);
+                if (!spot) continue;
+                taken.push(
+                    L.bounds(
+                        spot.subtract([width / 2, 11]),
+                        spot.add([width / 2, 11]),
+                    ),
+                );
+                record.label = L.marker(map.containerPointToLatLng(spot), {
+                    pane: "jl-points",
+                    interactive: false,
+                    keyboard: false,
+                    zIndexOffset: -1000,
+                    icon: L.divIcon({
+                        className: "jl-label",
+                        iconSize: [width, 22],
+                        html: `<span>${escapeHtml(text)}</span>`,
+                    }),
+                }).addTo(map);
+                break;
+            }
         }
     };
 
@@ -301,7 +338,7 @@ export const attachOverlays = (map: L.Map) => {
             if (old) remove(old);
             drawn.set(id, record);
         }
-        placeLabels();
+        relabel();
     };
 
     /* While picking, the next tap does nothing but pick. */
@@ -333,14 +370,26 @@ export const attachOverlays = (map: L.Map) => {
         container.classList.toggle("jl-picking", !!pick);
         if (pick) map.closePopup();
     });
-    const stopOverlays = mapOverlays.listen(draw);
-    map.on("zoomend", placeLabels);
+    // Once the pins and controls have moved too
+    let labelTimer: ReturnType<typeof setTimeout> | undefined;
+    const relabel = () => {
+        clearTimeout(labelTimer);
+        labelTimer = setTimeout(placeLabels, 80);
+    };
+    const stops = [
+        mapOverlays.listen(draw),
+        panel.listen(relabel),
+        panelSize.listen(relabel),
+        questions.listen(relabel),
+    ];
+    map.on("moveend resize", relabel);
     draw();
 
     return () => {
-        stopOverlays();
+        stops.forEach((stop) => stop());
+        clearTimeout(labelTimer);
         stopPick();
-        map.off("zoomend", placeLabels);
+        map.off("moveend resize", relabel);
         container.removeEventListener("pointerdown", onDown, true);
         container.removeEventListener("click", onClick, true);
         drawn.forEach(remove);

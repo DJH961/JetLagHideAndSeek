@@ -9,7 +9,6 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
-import { affectsArea } from "@/maps/answers";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -133,28 +132,28 @@ export const MatchingQuestionComponent = ({
             questionKey={questionKey}
             type="matching"
             color={data.color}
-            line={
-                data.type === "zone"
-                    ? `Same zone, level ${data.cat.adminLevel}`
-                    : category.line
-            }
-            picker={(close) => (
-                <CategoryGrid
-                    kind="matching"
-                    value={data.type}
-                    onPick={(value) => {
-                        close();
-                        setCategory(value);
-                    }}
-                />
-            )}
+            pickers={[
+                {
+                    label:
+                        data.type === "zone"
+                            ? `Same zone, level ${data.cat.adminLevel}`
+                            : category.line,
+                    content: (close) => (
+                        <CategoryGrid
+                            kind="matching"
+                            value={data.type}
+                            onPick={(value) => {
+                                close();
+                                setCategory(value);
+                            }}
+                        />
+                    ),
+                },
+            ]}
+            pin={data.type === "custom-zone" ? undefined : data}
             answer={answerText(question)}
             sub={sub}
             className={className}
-            collapsed={data.collapsed}
-            setCollapsed={(collapsed) => {
-                data.collapsed = collapsed; // Saved with the next change
-            }}
             locked={!data.drag}
             setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
@@ -202,32 +201,20 @@ export const MatchingQuestionComponent = ({
                 />
             )}
             <ReferenceLine question={question} label={referenceLabel(data)} />
-            {data.type === "letter-zone" && (
-                <p className="text-xs text-muted-foreground">
-                    Zone borders are simplified by about 100 m (360 ft).
-                </p>
-            )}
-            {data.type === "same-train-line" && (
-                <p className="text-xs text-muted-foreground">
-                    Train line data comes from OpenStreetMap and may miss
-                    stations. All players should use this tool.
-                </p>
-            )}
-            {!affectsArea(question) && (
-                <p className="text-xs text-muted-foreground">
-                    Only narrows stations, not the map.
-                </p>
-            )}
             {(data.type === "custom-zone" || data.type === "custom-points") &&
                 data.drag && (
                     <CustomControls
                         questionKey={questionKey}
                         data={data}
                         presetTypeHint={data.type}
-                        what={data.type === "custom-zone" ? "zones" : "points"}
                     />
                 )}
             <Answers question={question} disabled={!data.drag} />
+            {data.type === "same-train-line" && (
+                <p className="text-xs text-muted-foreground">
+                    Train line data may miss stations.
+                </p>
+            )}
         </QuestionCard>
     );
 };

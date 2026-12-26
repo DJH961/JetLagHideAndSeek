@@ -100,18 +100,13 @@ export const questionModified = (..._: any[]) => {
     }
 };
 
-/** `updateQuestionData` key of the hider's own location. */
-export const HIDER_KEY = -1;
-
 const NUMBER_LIMITS: Record<string, [number, number]> = {
     lat: [-90, 90],
     latA: [-90, 90],
     latB: [-90, 90],
-    latitude: [-90, 90],
     lng: [-180, 180],
     lngA: [-180, 180],
     lngB: [-180, 180],
-    longitude: [-180, 180],
     radius: [0, Number.MAX_VALUE],
 };
 
@@ -123,7 +118,7 @@ const isWritable = (field: string, value: unknown) => {
 };
 
 /**
- * The only way question (and hider) locations change. Replaces the question and
+ * The only way question locations change. Replaces the question and
  * its data with new objects. Invalid numbers are skipped. With `autoSave` off,
  * or with `silent`, the `questions` store is not notified, so the map keeps
  * showing the saved state while cards and pins show the edit.
@@ -138,18 +133,6 @@ export const updateQuestionData = (
     );
     if (entries.length === 0) return false;
     const clean = Object.fromEntries(entries);
-
-    if (key === HIDER_KEY) {
-        const $hiderMode = hiderMode.get();
-        if ($hiderMode === false) return false;
-        if (autoSave.get()) {
-            hiderMode.set({ ...$hiderMode, ...clean });
-        } else {
-            Object.assign($hiderMode, clean);
-            triggerLocalRefresh.set(Math.random());
-        }
-        return true;
-    }
 
     const current = questions.get();
     const index = current.findIndex((q) => q.key === key);
@@ -174,16 +157,6 @@ export const updateQuestionData = (
 export const leafletMapContext = atom<Map | null>(null);
 
 export const defaultUnit = persistentAtom<Units>("defaultUnit", "miles");
-export const hiderMode = persistentAtom<
-    | false
-    | {
-          latitude: number;
-          longitude: number;
-      }
->("isHiderMode", false, {
-    encode: JSON.stringify,
-    decode: JSON.parse,
-});
 export const triggerLocalRefresh = atom<number>(0);
 export const displayHidingZones = persistentAtom<boolean>(
     "displayHidingZones",
@@ -281,11 +254,6 @@ export const autoSave = persistentAtom<boolean>("autoSave", true, {
 });
 export const save = () => {
     questions.set([...questions.get()]);
-    const $hiderMode = hiderMode.get();
-
-    if ($hiderMode !== false) {
-        hiderMode.set({ ...$hiderMode });
-    }
 };
 
 /* Presets for custom questions (savable / sharable / editable) */
@@ -408,14 +376,6 @@ export const hidingZone = computed(
 );
 
 export const drawingQuestionKey = atom<number>(-1);
-export const planningModeEnabled = persistentAtom<boolean>(
-    "planningModeEnabled",
-    false,
-    {
-        encode: JSON.stringify,
-        decode: JSON.parse,
-    },
-);
 export const autoZoom = persistentAtom<boolean>("autoZoom", true, {
     encode: JSON.stringify,
     decode: JSON.parse,
@@ -438,16 +398,6 @@ export const followMe = persistentAtom<boolean>("followMe", false, {
 });
 export const defaultCustomQuestions = persistentAtom<boolean>(
     "defaultCustomQuestions",
-    false,
-    {
-        encode: JSON.stringify,
-        decode: JSON.parse,
-    },
-);
-
-export const pastebinApiKey = persistentAtom<string>("pastebinApiKey", "");
-export const alwaysUsePastebin = persistentAtom<boolean>(
-    "alwaysUsePastebin",
     false,
     {
         encode: JSON.stringify,

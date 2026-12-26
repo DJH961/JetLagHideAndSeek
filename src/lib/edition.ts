@@ -96,5 +96,17 @@ const UNIT_LABELS: Record<Units, string> = {
     meters: "m",
 };
 
-export const formatDistance = ({ value, unit }: Distance) =>
-    `${Number(value.toFixed(value < 10 ? 2 : 1))} ${UNIT_LABELS[unit]}`;
+/** Metric distances below 1 km are shown in whole metres. */
+export const formatDistance = ({ value, unit }: Distance): string => {
+    if (unit !== "miles") {
+        const meters = unit === "meters" ? value : value * 1000;
+        if (Math.round(meters) < 1000) return `${Math.round(meters)} m`;
+        if (unit === "meters") {
+            return formatDistance({
+                value: meters / 1000,
+                unit: "kilometers",
+            });
+        }
+    }
+    return `${Number(value.toFixed(value < 10 ? 2 : 1))} ${UNIT_LABELS[unit]}`;
+};

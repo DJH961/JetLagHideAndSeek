@@ -11,7 +11,6 @@ import {
     hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations as includeDefaultStationsAtom,
-    planningModeEnabled,
     questions,
     useCustomStations as useCustomStationsAtom,
 } from "@/lib/context";
@@ -44,10 +43,8 @@ export const errorText = (error: unknown) =>
 const questionLabel = (question: any, index: number) =>
     `question ${index + 1} (${question.id}${question.data.type ? `, ${question.data.type}` : ""})`;
 
-/** Unanswered questions and, while planning, dragged ones don't filter. */
-const isSkipped = (question: any) =>
-    question.data.answered === false ||
-    (planningModeEnabled.get() && question.data.drag);
+/** Unanswered questions don't filter. */
+const isSkipped = (question: any) => question.data.answered === false;
 
 export function styleStations(
     circles: StationCircle[],

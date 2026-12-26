@@ -17,6 +17,7 @@ export const DistancePicker = ({
     presets,
     current,
     onPick,
+    onPreset,
     onUnit,
     disabled,
     label = "Distance",
@@ -25,6 +26,8 @@ export const DistancePicker = ({
     /** Null while unknown. */
     current: Distance | null;
     onPick: (distance: Distance) => void;
+    /** After a preset was tapped, e.g. to close the picker. */
+    onPreset?: () => void;
     /** Without it a new unit keeps the number and applies at once. */
     onUnit?: (unit: Units) => void;
     disabled?: boolean;
@@ -48,6 +51,7 @@ export const DistancePicker = ({
                         onClick={() => {
                             setOpen(false);
                             onPick(preset);
+                            onPreset?.();
                         }}
                         className={cn(
                             BUTTON,

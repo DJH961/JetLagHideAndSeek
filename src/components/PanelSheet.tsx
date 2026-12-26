@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
     type FocusEvent,
     type PointerEvent,
@@ -8,21 +8,26 @@ import {
     useState,
 } from "react";
 
-import { panel, panelSize } from "@/lib/appearance";
+import { type Panel, panel, panelSize } from "@/lib/appearance";
 import { cn } from "@/lib/utils";
 
-import { PANELS } from "./BottomBar";
+import { ShareButton } from "./ShareButton";
 
-export type SheetPanel = Exclude<(typeof PANELS)[number]["id"], "map">;
+export type SheetPanel = Exclude<Panel, "map">;
+
+const TITLES: Record<SheetPanel, string> = {
+    questions: "Questions",
+    stations: "Stations",
+    hider: "Hider",
+    share: "Share",
+    settings: "Settings",
+};
 
 /** Height of the half sheet; globals.css lifts the map's credits by it. */
 const HALF = "55%";
 const DRAG_THRESHOLD = 50;
 const TEXT_FIELD =
     'textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="range"]):not([type="file"])';
-
-const iconButton =
-    "flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * The open panel: a sheet over the lower part of the map on phones, a column
@@ -45,7 +50,7 @@ export const PanelSheet = ({
     const [dragHeight, setDragHeight] = useState<number | null>(null);
     const blurTimer = useRef<number>(undefined);
     const full = $size === "full" || typing;
-    const title = PANELS.find(({ id }) => id === $panel)?.label;
+    const title = $panel === "map" ? undefined : TITLES[$panel];
 
     const toggleSize = () => panelSize.set(full ? "half" : "full");
 
@@ -140,7 +145,7 @@ export const PanelSheet = ({
                         full ? "Make panel smaller" : "Make panel bigger"
                     }
                     onClick={toggleSize}
-                    className="flex h-4 w-full items-end justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:hidden"
+                    className="flex h-5 w-full items-end justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:hidden"
                 >
                     <span className="h-1 w-10 rounded-full bg-input" />
                 </button>
@@ -151,42 +156,31 @@ export const PanelSheet = ({
                     >
                         {title}
                     </h2>
-                    <button
-                        data-no-drag
-                        type="button"
-                        aria-label={full ? "Show the map" : "Use full height"}
-                        onClick={toggleSize}
-                        className={cn(iconButton, "md:hidden")}
-                    >
-                        {full ? (
-                            <ChevronDown className="size-5" aria-hidden />
-                        ) : (
-                            <ChevronUp className="size-5" aria-hidden />
-                        )}
-                    </button>
+                    {$panel === "questions" && (
+                        <span data-no-drag>
+                            <ShareButton />
+                        </span>
+                    )}
                     <button
                         data-no-drag
                         type="button"
                         aria-label="Close panel"
                         onClick={() => panel.set("map")}
-                        className={iconButton}
+                        className="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <X className="size-5" aria-hidden />
                     </button>
                 </div>
             </header>
-            {PANELS.map(
-                ({ id }) =>
-                    id !== "map" && (
-                        <div
-                            key={id}
-                            hidden={$panel !== id}
-                            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-                        >
-                            {panels[id]}
-                        </div>
-                    ),
-            )}
+            {(Object.keys(TITLES) as SheetPanel[]).map((id) => (
+                <div
+                    key={id}
+                    hidden={$panel !== id}
+                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                >
+                    {panels[id]}
+                </div>
+            ))}
         </aside>
     );
 };

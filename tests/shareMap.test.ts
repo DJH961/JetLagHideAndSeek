@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
     disabledStations,
-    hiderMode,
     hidingRadius,
     hidingRadiusUnits,
     hidingZone,
@@ -69,7 +68,6 @@ beforeEach(() => {
 
 afterEach(() => {
     hider.set(INITIAL_HIDER);
-    hiderMode.set(false);
 });
 
 describe("map state", () => {
@@ -161,7 +159,6 @@ describe("map state", () => {
                 },
             },
         });
-        hiderMode.set({ latitude: 55.555, longitude: 66.666 });
         const dirty = questions.get()[0];
         (dirty.data as any).hiderSpot = "SECRET_EXTRA";
 
@@ -172,7 +169,7 @@ describe("map state", () => {
                 parseMapState({
                     ...box(),
                     hider: hider.get(),
-                    isHiderMode: hiderMode.get(),
+                    isHiderMode: { latitude: 55.555, longitude: 66.666 },
                 }),
             ),
         ];

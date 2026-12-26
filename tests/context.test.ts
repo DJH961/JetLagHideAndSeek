@@ -1,19 +1,12 @@
 import { beforeEach, expect, test } from "vitest";
 
-import {
-    autoSave,
-    HIDER_KEY,
-    hiderMode,
-    questions,
-    updateQuestionData,
-} from "@/lib/context";
+import { autoSave, questions, updateQuestionData } from "@/lib/context";
 import { questionSchema } from "@/maps/schema";
 
 const data = () => questions.get()[0].data as any;
 
 beforeEach(() => {
     autoSave.set(true);
-    hiderMode.set(false);
     questions.set([
         questionSchema.parse({
             id: "radius",
@@ -64,9 +57,6 @@ test("with autoSave off the edit is visible but not announced", () => {
     expect(data().lat).toBe(50);
 });
 
-test("updates the hider location and ignores unknown keys", () => {
-    hiderMode.set({ latitude: 1, longitude: 2 });
-    updateQuestionData(HIDER_KEY, { latitude: 3, longitude: NaN });
-    expect(hiderMode.get()).toEqual({ latitude: 3, longitude: 2 });
+test("ignores unknown keys", () => {
     expect(updateQuestionData(99, { lat: 1 })).toBe(false);
 });
