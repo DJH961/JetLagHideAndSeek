@@ -1,9 +1,15 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
     test: {
+        setupFiles: ["./vitest.setup.ts"],
         alias: {
-            "@/": new URL("./src/", import.meta.url).pathname,
+            "@/": fileURLToPath(new URL("./src/", import.meta.url)).replaceAll(
+                "\\",
+                "/",
+            ),
         },
     },
 });
