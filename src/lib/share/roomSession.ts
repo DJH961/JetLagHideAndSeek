@@ -6,6 +6,7 @@ import {
     additionalMapGeoLocations,
     customStations,
     disabledStations,
+    displayHidingZones,
     displayHidingZonesOptions,
     hidingRadius,
     hidingRadiusUnits,
@@ -866,6 +867,7 @@ export async function startRoom(
 ): Promise<{ id: string; key: string }> {
     const { id, key } = await deps.api.createRoom();
     leaveRoom();
+    displayHidingZones.set(true);
     const clientId = newClientId();
     lastMembership.set({ id, clientId });
     // A new room has no hiders yet, so nothing unanswered counts as submitted.
@@ -942,6 +944,8 @@ export async function joinRoom(id: string, key: string, name: string) {
         presets: [],
     });
     reset();
+    // The stations are what the game is about
+    displayHidingZones.set(true);
     lastMembership.set({ id, clientId });
     room.set({ ...session, state: merged.state });
     sentPresence = presence;

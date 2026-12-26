@@ -21,10 +21,17 @@ const plainNames = (places: StationPlace[]) => {
         0,
     ];
     const shared = count > 1 && count * 2 > names.length ? common : "";
-    return (name: string) =>
+    const bare = (name: string) =>
         (name.startsWith(shared) ? name.slice(shared.length) : name)
             .replace(PLATFORM, "")
             .trim() || name;
+    const known = new Set(names.map(bare));
+    return (name: string) => {
+        const plain = bare(name);
+        // "Luxembourg, Hamilius" where the tram's stop is just "Hamilius"
+        const rest = /^[^,]+, (.+)$/.exec(plain)?.[1];
+        return rest && known.has(rest) ? rest : plain;
+    };
 };
 
 /** Every real location, with merged stations taken apart again. */

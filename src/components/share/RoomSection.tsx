@@ -417,7 +417,6 @@ export const RoomSection = () => {
                         )}
                         <Button
                             type="submit"
-                            variant="outline"
                             className="h-11"
                             disabled={
                                 !choice.name.trim() ||

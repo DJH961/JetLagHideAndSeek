@@ -364,7 +364,6 @@ function StationRow({
             <button
                 type="button"
                 aria-pressed={selected === id}
-                title="Show on the map"
                 onClick={() => selectedStation.set(selected === id ? "" : id)}
                 className={cn(
                     "min-h-11 min-w-0 flex-1 break-words rounded-md px-1 py-1.5 text-left text-[17px] font-semibold leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

@@ -124,6 +124,35 @@ describe("mergeDuplicateStation", () => {
         ]);
     });
 
+    it("drops a town from the name when the stop is known without it", async () => {
+        const names = [
+            "Luxembourg, Hamilius Q.1",
+            "Hamilius",
+            "A",
+            "B",
+            "C, D",
+        ];
+        const places = names.map((name, i) => ({
+            type: "Feature" as const,
+            geometry: {
+                type: "Point" as const,
+                coordinates: [6.12 + i * 0.0005, 49.6],
+            },
+            properties: { id: `node/${i}`, name },
+        }));
+        const result = await mergeDuplicateStation(
+            places as any,
+            500,
+            "meters",
+        );
+        expect(result.map((x) => x.properties.name)).toEqual([
+            "Hamilius",
+            "A",
+            "B",
+            "C, D",
+        ]);
+    });
+
     it("handles 3 or more duplicates", async () => {
         const places: StationPlace[] = [
             {

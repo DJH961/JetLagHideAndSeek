@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { MapPinOff, Siren, X } from "lucide-react";
+import { ChevronDown, MapPinOff, X } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
@@ -18,7 +18,7 @@ import { answerText, questionTitle } from "@/lib/share/send";
 const ring =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-/** Who the hider has said OK to; the banner stays slim for them. */
+/** Whom the hider has seen; the banner stays slim for them. */
 const acknowledged = atom<string[]>([]);
 
 const distanceText = (value: number) =>
@@ -51,52 +51,42 @@ export function EndgameBanner() {
         <>
             {/* Always there, so that it is read out once, when it starts */}
             <div role="alert" className="sr-only">
-                {active && "ENDGAME. Seekers in your hiding zone."}
+                {active && "Endgame. Seekers in your hiding zone."}
             </div>
             {active && (
                 <div className="relative z-[1040] shrink-0 bg-destructive pt-[env(safe-area-inset-top)] text-destructive-foreground">
-                    {expanded ? (
-                        <div className="mx-auto flex max-w-2xl items-center gap-3 px-3 py-2">
-                            <Siren className="size-9 shrink-0" aria-hidden />
-                            <div className="min-w-0 flex-1">
-                                <h2 className="text-2xl font-extrabold leading-tight">
-                                    ENDGAME
-                                </h2>
-                                <p className="text-[15px] font-semibold leading-tight">
-                                    Seekers in your hiding zone
-                                </p>
-                                <ul className="max-h-24 overflow-y-auto break-words text-[15px] tabular-nums">
-                                    {inside.map((s) => (
-                                        <li key={s.clientId}>
-                                            {s.name} {distanceText(s.metres)}{" "}
-                                            from your station
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-                            <button
-                                type="button"
-                                className={`min-h-11 min-w-11 shrink-0 rounded-md border-2 border-current px-3 text-base font-bold ${ring}`}
-                                onClick={() =>
-                                    acknowledged.set(
-                                        inside.map((s) => s.clientId),
-                                    )
-                                }
+                    <button
+                        type="button"
+                        aria-expanded={expanded}
+                        className={`mx-auto flex min-h-11 w-full max-w-2xl items-center gap-3 px-4 text-left ${expanded ? "py-3" : "py-1"} ${ring}`}
+                        onClick={() =>
+                            acknowledged.set(
+                                expanded ? inside.map((s) => s.clientId) : [],
+                            )
+                        }
+                    >
+                        <span className="min-w-0 flex-1 break-words">
+                            <span
+                                className={`block font-bold leading-tight ${expanded ? "text-[22px]" : "text-[15px]"}`}
                             >
-                                OK
-                            </button>
-                        </div>
-                    ) : (
-                        <button
-                            type="button"
-                            aria-expanded={false}
-                            className={`flex min-h-11 w-full items-center justify-center gap-2 px-3 text-[13px] font-bold ${ring}`}
-                            onClick={() => acknowledged.set([])}
-                        >
-                            <Siren className="size-4 shrink-0" aria-hidden />
-                            ENDGAME: seekers in your zone
-                        </button>
-                    )}
+                                Endgame: seekers in your hiding zone
+                            </span>
+                            {expanded &&
+                                inside.map((s) => (
+                                    <span
+                                        key={s.clientId}
+                                        className="mt-1 block text-[15px] tabular-nums"
+                                    >
+                                        {s.name}, {distanceText(s.metres)} from
+                                        your station
+                                    </span>
+                                ))}
+                        </span>
+                        <ChevronDown
+                            className={`size-5 shrink-0 ${expanded ? "rotate-180" : ""}`}
+                            aria-hidden
+                        />
+                    </button>
                 </div>
             )}
         </>

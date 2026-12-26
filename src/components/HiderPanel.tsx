@@ -298,6 +298,12 @@ function StationSection({
                                         type="button"
                                         className={actionClass}
                                         onClick={() => {
+                                            // The field goes away while in
+                                            // use, which would keep the sheet
+                                            // at its size for typing
+                                            (
+                                                document.activeElement as HTMLElement | null
+                                            )?.blur();
                                             setStation(stop);
                                             setSearch("");
                                         }}
@@ -521,28 +527,40 @@ export function HiderPanel() {
 
                     <SpotSection state={state} />
 
-                    <fieldset className="flex flex-col">
-                        <legend className="mb-1 text-[17px] font-semibold">
-                            Endgame
-                        </legend>
-                        {ENDGAME.map(([value, name, explanation]) => (
-                            <label key={value} className={checkClass}>
-                                <input
-                                    type="radio"
-                                    name="hider-endgame"
-                                    className={boxClass}
-                                    checked={state.endgame === value}
-                                    onChange={() => setEndgame(value)}
-                                />
-                                <span>
-                                    <b>{name}</b>
-                                    <span className="block text-[13px] text-muted-foreground">
-                                        {explanation}
+                    <details>
+                        <summary className="min-h-11 cursor-pointer content-center text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            Endgame answers:{" "}
+                            <b>
+                                {
+                                    ENDGAME.find(
+                                        ([value]) => value === state.endgame,
+                                    )![1]
+                                }
+                            </b>
+                        </summary>
+                        <fieldset className="flex flex-col">
+                            <legend className="sr-only">
+                                Which location answers
+                            </legend>
+                            {ENDGAME.map(([value, name, explanation]) => (
+                                <label key={value} className={checkClass}>
+                                    <input
+                                        type="radio"
+                                        name="hider-endgame"
+                                        className={boxClass}
+                                        checked={state.endgame === value}
+                                        onChange={() => setEndgame(value)}
+                                    />
+                                    <span>
+                                        <b>{name}</b>
+                                        <span className="block text-[13px] text-muted-foreground">
+                                            {explanation}
+                                        </span>
                                     </span>
-                                </span>
-                            </label>
-                        ))}
-                    </fieldset>
+                                </label>
+                            ))}
+                        </fieldset>
+                    </details>
 
                     <div className="flex flex-col gap-2">
                         {inRoom && <RoomNotes />}

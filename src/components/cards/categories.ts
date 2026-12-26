@@ -92,7 +92,7 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         category(
             "Transport",
             "same-line-group",
-            "Lines 10–19, 20–29 …",
+            "Line group, 10–19",
             "Can our line group reach you?",
         ),
         category(

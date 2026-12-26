@@ -29,17 +29,9 @@ export const LinkResult = ({
     const [message, setMessage] = useState("");
     return (
         <div className="flex flex-col gap-3">
-            <p role="status" className="text-[15px]">
+            <p role="status" className="text-[15px] empty:hidden">
                 {message || status}
             </p>
-            <QrCode text={url} />
-            <input
-                readOnly
-                aria-label="Link"
-                value={url}
-                onFocus={(e) => e.target.select()}
-                className="h-11 w-full rounded-md border border-border bg-background px-3 text-[13px]"
-            />
             <div className="grid grid-cols-2 gap-2">
                 <Button
                     type="button"
@@ -68,6 +60,14 @@ export const LinkResult = ({
                     Copy link
                 </Button>
             </div>
+            <QrCode text={url} />
+            <input
+                readOnly
+                aria-label="Link"
+                value={url}
+                onFocus={(e) => e.target.select()}
+                className="h-11 w-full rounded-md border border-border bg-background px-3 text-[13px]"
+            />
         </div>
     );
 };
@@ -126,6 +126,7 @@ export const ShareMyMap = ({ label = "Share my map" }: { label?: string }) => {
         <div className="flex flex-col gap-3">
             <Button
                 type="button"
+                variant="outline"
                 className="h-11 text-[15px]"
                 disabled={result?.kind === "busy"}
                 onClick={share}
