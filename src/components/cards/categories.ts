@@ -5,9 +5,11 @@ import type { PlaceValue } from "@/components/PlaceIcon";
 export type CategoryKind = "matching" | "measuring" | "tentacles";
 
 export type CategoryGroup =
-    | "Places"
-    | "Areas and borders"
-    | "Transport"
+    | "Transit"
+    | "Administrative divisions"
+    | "Natural"
+    | "Places of interest"
+    | "Public utilities"
     | "Only narrows stations"
     | "Custom";
 
@@ -20,18 +22,24 @@ export interface Category {
     group: CategoryGroup;
 }
 
-const PLACES: [PlaceValue, string, string][] = [
-    ["museum", "Museum", "Museums"],
-    ["library", "Library", "Libraries"],
-    ["cinema", "Cinema", "Cinemas"],
-    ["hospital", "Hospital", "Hospitals"],
-    ["park", "Park", "Parks"],
-    ["zoo", "Zoo", "Zoos"],
-    ["aquarium", "Aquarium", "Aquariums"],
-    ["theme_park", "Theme park", "Theme parks"],
-    ["golf_course", "Golf course", "Golf courses"],
-    ["peak", "Mountain", "Mountains"],
-    ["consulate", "Consulate", "Consulates"],
+/** Names and groups as in the rulebook. */
+const PLACES: [CategoryGroup, PlaceValue, string, string][] = [
+    ["Natural", "peak", "Mountain", "Mountains"],
+    ["Natural", "park", "Park", "Parks"],
+    ["Places of interest", "theme_park", "Amusement park", "Amusement parks"],
+    ["Places of interest", "zoo", "Zoo", "Zoos"],
+    ["Places of interest", "aquarium", "Aquarium", "Aquariums"],
+    ["Places of interest", "golf_course", "Golf course", "Golf courses"],
+    ["Places of interest", "museum", "Museum", "Museums"],
+    ["Places of interest", "cinema", "Movie theater", "Movie theaters"],
+    ["Public utilities", "hospital", "Hospital", "Hospitals"],
+    ["Public utilities", "library", "Library", "Libraries"],
+    [
+        "Public utilities",
+        "consulate",
+        "Foreign consulate",
+        "Foreign consulates",
+    ],
 ];
 
 const category = (
@@ -47,12 +55,12 @@ const category = (
 });
 
 /** Against every place in the game area (small and medium games). */
-const inZone = PLACES.map(([value, name]) =>
-    category("Places", `${value}-full`, name, `Nearest ${name.toLowerCase()}`),
+const inZone = PLACES.map(([group, value, name]) =>
+    category(group, `${value}-full`, name, `Nearest ${name.toLowerCase()}`),
 );
 
 /** Large game: only rules out hiding zones. */
-const perStation = PLACES.map(([value, name]) =>
+const perStation = PLACES.map(([, value, name]) =>
     category(
         "Only narrows stations",
         value,
@@ -73,45 +81,50 @@ const TENTACLE_TYPES = [
 
 export const CATEGORIES: Record<CategoryKind, Category[]> = {
     matching: [
-        category("Places", "airport", "Airport", "Nearest airport"),
-        category("Places", "major-city", "Major city", "Nearest major city"),
+        category(
+            "Transit",
+            "airport",
+            "Commercial airport",
+            "Nearest commercial airport",
+        ),
+        category(
+            "Places of interest",
+            "major-city",
+            "Major city",
+            "Nearest major city",
+        ),
         ...inZone,
-        category("Areas and borders", "zone", "Admin zone", "Same zone"),
         category(
-            "Areas and borders",
+            "Administrative divisions",
+            "zone",
+            "Division",
+            "Same division",
+        ),
+        category(
+            "Administrative divisions",
             "letter-zone",
-            "Zone letter",
-            "Zone's first letter",
+            "Division's first letter",
+            "Division's first letter",
         ),
+        category("Transit", "same-line", "Transit line", "Transit line"),
         category(
-            "Transport",
-            "same-line",
-            "My line",
-            "Can our line reach you?",
-        ),
-        category(
-            "Transport",
+            "Transit",
             "same-line-group",
-            "Line group, 10–19",
-            "Can our line group reach you?",
+            "Line family, 10–19",
+            "Line family",
         ),
+        category("Transit", "same-mode", "Transit type", "Transit type"),
         category(
-            "Transport",
-            "same-mode",
-            "Train, tram, bus",
-            "Same type of transport?",
-        ),
-        category(
-            "Only narrows stations",
+            "Transit",
             "same-first-letter-station",
-            "Station letter",
-            "Station's first letter",
+            "Station name's first letter",
+            "Station name's first letter",
         ),
         category(
-            "Only narrows stations",
+            "Transit",
             "same-length-station",
-            "Name length",
-            "Station name length",
+            "Station name's length",
+            "Station name's length",
         ),
         category(
             "Only narrows stations",
@@ -129,32 +142,37 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
     ],
     measuring: [
-        category("Places", "airport", "Airport", "Nearest airport"),
-        category("Places", "city", "Major city", "Nearest major city"),
+        category(
+            "Transit",
+            "airport",
+            "Commercial airport",
+            "Nearest commercial airport",
+        ),
+        category(
+            "Places of interest",
+            "city",
+            "Major city",
+            "Nearest major city",
+        ),
         ...inZone,
+        category("Natural", "coastline", "Coastline", "Distance to coastline"),
         category(
-            "Areas and borders",
-            "coastline",
-            "Coastline",
-            "Distance to coastline",
-        ),
-        category(
-            "Areas and borders",
+            "Administrative divisions",
             "admin-measure",
-            "Admin border",
-            "Distance to admin border",
+            "Division border",
+            "Distance to division border",
         ),
         category(
-            "Transport",
+            "Transit",
             "highspeed-measure-shinkansen",
-            "High-speed rail",
-            "Distance to high-speed rail",
+            "High-speed train line",
+            "Distance to high-speed train line",
         ),
         category(
-            "Only narrows stations",
+            "Transit",
             "rail-measure",
-            "Train station",
-            "Nearest train station",
+            "Rail station",
+            "Nearest rail station",
         ),
         ...perStation,
         category(
@@ -177,12 +195,16 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
     ],
     tentacles: [
-        ...PLACES.filter(([value]) => TENTACLE_TYPES.includes(value)).map(
-            ([value, , plural]) => category("Places", value, plural, plural),
+        ...PLACES.filter(([, value]) => TENTACLE_TYPES.includes(value)).map(
+            ([group, value, , plural]) =>
+                category(group, value, plural, plural),
         ),
         category("Custom", "custom", "Custom places", "Custom places"),
     ],
 };
+
+/** Replaced by "Transit line"; still shown on older questions. */
+export const OLD_CATEGORIES = ["same-train-line"];
 
 export const findCategory = (kind: CategoryKind, value: string) =>
     CATEGORIES[kind].find((x) => x.value === value)!;

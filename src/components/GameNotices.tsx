@@ -111,7 +111,7 @@ export function LocationStrip() {
     return (
         <div
             role="status"
-            className="pointer-events-auto flex w-full items-center gap-2 rounded-md border border-input bg-card py-1 pl-3 pr-1 text-card-foreground shadow"
+            className="pointer-events-auto flex w-[calc(100%-3.5rem)] items-center gap-2 self-start rounded-md border border-input bg-card py-1 pl-3 pr-1 text-card-foreground shadow"
         >
             <MapPinOff className="size-4 shrink-0" aria-hidden />
             <p className="min-w-0 flex-1 text-[13px] leading-snug">

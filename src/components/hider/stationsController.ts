@@ -28,6 +28,8 @@ import {
 import { tokenColor } from "@/lib/hiderController";
 import type { StationCircle, StationPlace } from "@/maps/api";
 import { extractStationLabel, lngLatToText, safeUnion } from "@/maps/geo-utils";
+import { loadLines } from "@/maps/lines";
+import { loadStations } from "@/maps/stations";
 
 import { computeZones, errorText, selectionProcess } from "./zones";
 
@@ -194,6 +196,10 @@ const loadZones = () => {
             notices.forEach((notice) =>
                 toast.warning(notice, { toastId: notice }),
             );
+            // Ready before the first question about a line needs them
+            loadStations()
+                .then((places) => loadLines(places))
+                .catch(() => {});
         })
         .catch((error) => {
             if (signal.aborted) return;

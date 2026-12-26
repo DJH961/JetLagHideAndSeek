@@ -450,6 +450,10 @@ export const SettingsPanel = () => {
                     Based on the original project by taibeled
                     <ExternalLink className="size-3.5" aria-hidden />
                 </a>
+                <p className="text-xs text-muted-foreground">
+                    Maps by Leaflet, OpenStreetMap contributors, Thunderforest
+                    and CARTO. Geometry powered by Esri and Turf.js.
+                </p>
             </Section>
 
             <details className="group/advanced border-b px-4">
