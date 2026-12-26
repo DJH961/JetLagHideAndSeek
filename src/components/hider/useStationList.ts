@@ -19,7 +19,7 @@ import type { StationPlace } from "@/maps/api";
 import { extractStationName } from "@/maps/geo-utils";
 import { loadStations } from "@/maps/stations";
 
-const kindOf = ({ properties: p }: StationPlace) =>
+export const kindOf = ({ properties: p }: StationPlace) =>
     p.railway === "tram_stop" || p.tram === "yes"
         ? "Tram stop"
         : p.railway
