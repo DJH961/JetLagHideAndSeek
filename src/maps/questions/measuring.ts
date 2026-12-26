@@ -180,7 +180,10 @@ export const determineMeasuringBoundary = async (
 
             // Convert the polygon to its outline (the border)
             const outline = turf.polygonToLine(zoneInfo.boundary);
-            return [outline];
+            // Areas with several parts give several outlines
+            return outline.type === "FeatureCollection"
+                ? outline.features
+                : [outline];
         }
         case "coastline": {
             const bBox = turf.bbox(mapGeoJSON.get() ?? mapData);
@@ -401,6 +404,7 @@ export const hiderifyMeasuring = async (
                 color: "black",
                 collapsed: false,
                 hidden: false,
+                answered: true,
             },
             options,
         );

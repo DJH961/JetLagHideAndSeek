@@ -346,6 +346,7 @@ export const hiderifyMatching = async (
                 color: "black",
                 collapsed: false,
                 hidden: false,
+                answered: true,
             },
             options,
         );

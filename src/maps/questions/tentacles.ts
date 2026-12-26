@@ -15,6 +15,8 @@ import {
 } from "@/maps/geo-utils";
 import type { TentacleQuestion, Units } from "@/maps/schema";
 
+import { createMemo } from "./memo";
+
 const loadPoints = async (
     question: TentacleQuestion,
     options: RequestOptions,
@@ -31,6 +33,127 @@ const loadPoints = async (
             : await findTentacleLocations(question, undefined, options);
     throwIfAborted(options.signal);
     return points;
+};
+
+const partitions = createMemo<{ points: any; cells: any[] }>(20);
+
+/** The places within reach and the part closest to each, computed once. */
+export const tentaclePartition = async (
+    question: TentacleQuestion,
+    options: RequestOptions = {},
+) => {
+    const { locationType, lat, lng, radius, unit } = question;
+    const key = JSON.stringify([
+        locationType,
+        lat,
+        lng,
+        radius,
+        unit,
+        locationType === "custom" ? question.places : null,
+    ]);
+    return partitions(key, async () => {
+        const points = await loadPoints(question, options);
+        return { points, cells: geoSpatialVoronoi(points).features };
+    });
+};
+
+const reaches = new WeakMap<object, Map<string, Promise<any>>>();
+
+/** The circle of reach and the part of the map in it, shared by all places. */
+const reachableArea = (question: TentacleQuestion, mapData: any) => {
+    let cache = reaches.get(mapData);
+    if (!cache) {
+        cache = new Map();
+        reaches.set(mapData, cache);
+    }
+    const { lat, lng, radius, unit } = question;
+    const key = JSON.stringify([lat, lng, radius, unit]);
+    let area = cache.get(key);
+    if (!area) {
+        area = (async () => {
+            const circle = await arcBuffer(
+                turf.featureCollection([turf.point([lng!, lat!])]),
+                radius,
+                unit,
+            );
+            return {
+                circle,
+                center: [lng!, lat!],
+                // Cell corners this close are certainly inside the circle
+                inner: turf.convertLength(radius, unit, "kilometers") * 0.99,
+                base: turf.intersect(
+                    turf.featureCollection([safeUnion(mapData), circle]),
+                ),
+            };
+        })();
+        cache.set(key, area);
+        area.catch(() => cache.delete(key));
+    }
+    return area;
+};
+
+/** Whether any border segment of the area may run through the box. */
+const bordersCross = (
+    area: any,
+    [w, s, e, n]: [number, number, number, number],
+) => {
+    const { type, coordinates } = area.geometry;
+    const polygons = type === "Polygon" ? [coordinates] : coordinates;
+    return polygons.some((rings: number[][][]) =>
+        rings.some((ring) =>
+            ring.some((to, i) => {
+                if (i === 0) return false;
+                const from = ring[i - 1];
+                return !(
+                    (from[0] < w && to[0] < w) ||
+                    (from[0] > e && to[0] > e) ||
+                    (from[1] < s && to[1] < s) ||
+                    (from[1] > n && to[1] > n)
+                );
+            }),
+        ),
+    );
+};
+
+/**
+ * The part of a cell which is on the map and within reach. Only the piece of
+ * the map around the cell is intersected, as borders can be very detailed.
+ */
+const clipCell = (cell: any, { circle, center, inner, base }: any): any => {
+    const enclosed = cell.geometry.coordinates[0].every(
+        (corner: number[]) => turf.distance(center, corner) < inner,
+    );
+    const piece = enclosed
+        ? turf.polygon(cell.geometry.coordinates)
+        : turf.intersect(turf.featureCollection([cell, circle]));
+    if (!piece) return null;
+
+    const [w, s, e, n] = turf.bbox(piece);
+    const box: [number, number, number, number] = [
+        w - 0.001,
+        s - 0.001,
+        e + 0.001,
+        n + 0.001,
+    ];
+    // Away from every border the piece is either wholly on the map or off it
+    if (!bordersCross(base, box)) {
+        return turf.booleanPointInPolygon([w, s], base) ? piece : null;
+    }
+
+    const nearby = turf.bboxClip(base, box) as any;
+    // Parts outside the box are left behind as empty rings
+    const polygons = (
+        nearby.geometry.type === "Polygon"
+            ? [nearby.geometry.coordinates]
+            : nearby.geometry.coordinates
+    )
+        .filter((rings: any[]) => rings[0]?.length >= 4)
+        .map((rings: any[]) => rings.filter((ring) => ring.length >= 4));
+    if (polygons.length === 0) return null;
+
+    return turf.intersect(
+        turf.featureCollection([piece, turf.multiPolygon(polygons)]),
+    );
 };
 
 /** The cell of the chosen place: by OSM id, else the closest namesake. */
@@ -98,28 +221,21 @@ export const adjustPerTentacle = async (
         throw new Error("Must have a location");
     }
 
-    const points = await loadPoints(question, options);
+    const { points, cells } = await tentaclePartition(question, options);
+    throwIfAborted(options.signal);
     if (points.features.length === 0) return mapData;
 
-    const voronoi = geoSpatialVoronoi(points);
-
     const correctPolygon =
-        question.location &&
-        findChosenCell(voronoi.features, question.location);
+        question.location && findChosenCell(cells, question.location);
     if (!correctPolygon) {
         return mapData;
     }
 
-    const circle = await arcBuffer(
-        turf.featureCollection([turf.point([question.lng, question.lat])]),
-        question.radius,
-        question.unit,
-    );
+    const reach = await reachableArea(question, mapData);
     throwIfAborted(options.signal);
+    if (!reach.base) return null;
 
-    return turf.intersect(
-        turf.featureCollection([safeUnion(mapData), correctPolygon, circle]),
-    );
+    return clipCell(correctPolygon, reach);
 };
 
 export const hiderifyTentacles = async (

@@ -1,5 +1,10 @@
-import type { MapArea, Area } from "@/maps/engine";
-import type { Question } from "@/maps/schema";
+import * as turf from "@turf/turf";
+
+import { type Area, computeQuestionArea, type MapArea } from "@/maps/engine";
+import type { Question, TentacleQuestion } from "@/maps/schema";
+
+import { throwIfAborted } from "./api/abort";
+import { tentaclePartition } from "./questions/tentacles";
 
 /** One answer the hider could give. */
 export interface PossibleAnswer {
@@ -18,20 +23,276 @@ export interface PossibleAnswer {
     area: Area | null;
 }
 
+/** A possible answer before its area is known. */
+export type AnswerChoice = Omit<PossibleAnswer, "area">;
+
+/** These types only rule out hiding zones, never parts of the map. */
+const ZONE_ONLY_TYPES = new Set([
+    "aquarium",
+    "zoo",
+    "theme_park",
+    "peak",
+    "museum",
+    "hospital",
+    "cinema",
+    "library",
+    "golf_course",
+    "consulate",
+    "park",
+    "same-first-letter-station",
+    "same-length-station",
+    "same-train-line",
+    "mcdonalds",
+    "seven11",
+    "rail-measure",
+]);
+
+/** False when answering changes the hiding zones but not the map area. */
+export const affectsArea = (question: Question) =>
+    !(
+        (question.id === "matching" || question.id === "measuring") &&
+        ZONE_ONLY_TYPES.has(question.data.type)
+    );
+
+const BLUE = "#0072B2";
+const VERMILLION = "#D55E00";
+const PURPLE = "#882255";
+const NONE_COLOR = "#6B7280";
+
+/** Readable on a light map and mostly distinct with colour blindness. */
+export const PLACE_COLORS = [
+    BLUE,
+    VERMILLION,
+    "#009E73",
+    "#CC79A7",
+    "#E69F00",
+    "#56B4E9",
+    PURPLE,
+    "#332288",
+    "#117733",
+    "#999933",
+    "#AA4499",
+    "#661100",
+];
+
+const choice = (
+    id: string,
+    label: string,
+    patch: Record<string, unknown>,
+    color: string,
+): AnswerChoice => ({
+    id,
+    label,
+    patch: { ...patch, answered: true },
+    color,
+});
+
+/** Ids of places seen so far, for saved picks which lack their own. */
+const knownPlaces = new Map<string, string>();
+
+const placeKey = (place: any) =>
+    `${place.properties?.name}@${place.geometry.coordinates.join(",")}`;
+
+const ownPlaceId = (place: any): string | undefined => {
+    const id = place.properties?.id ?? place.id;
+    return id === undefined || id === null || id === ""
+        ? undefined
+        : String(id);
+};
+
+const placeId = (place: any) =>
+    ownPlaceId(place) ?? place.geometry.coordinates.join(",");
+
+const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+/** Namesakes are told apart by where they are seen from the seekers. */
+const placeLabels = (question: TentacleQuestion, places: any[]) => {
+    const names = places.map(
+        (place) => String(place.properties?.name || "") || "Unnamed place",
+    );
+    const count = (list: string[], value: string) =>
+        list.filter((x) => x === value).length;
+    const center = [question.lng!, question.lat!];
+    const unit = { miles: "mi", kilometers: "km", meters: "m" }[question.unit];
+
+    const described = names.map((name, i) => {
+        if (count(names, name) === 1) return name;
+        const to = places[i].geometry.coordinates;
+        const bearing = turf.bearing(center, to);
+        const direction = COMPASS[Math.round((bearing + 360) / 45) % 8];
+        const distance = turf.distance(center, to, { units: question.unit });
+        return `${name} (${Number(distance.toFixed(question.unit === "meters" ? 0 : 1))} ${unit} ${direction})`;
+    });
+
+    const seen = new Map<string, number>();
+    return described.map((label) => {
+        if (count(described, label) === 1) return label;
+        const n = (seen.get(label) ?? 0) + 1;
+        seen.set(label, n);
+        return `${label} #${n}`;
+    });
+};
+
+/** A colour per place which none of its closest neighbours has. */
+const placeColors = (places: any[]) => {
+    const colors: string[] = [];
+    places.forEach((place, i) => {
+        const taken = new Set(
+            places
+                .slice(0, i)
+                .map((other, j) => ({
+                    color: colors[j],
+                    distance: turf.distance(place, other),
+                }))
+                .sort((a, b) => a.distance - b.distance)
+                .slice(0, PLACE_COLORS.length - 1)
+                .map((x) => x.color),
+        );
+        for (let step = 0; step < PLACE_COLORS.length; step++) {
+            const color = PLACE_COLORS[(i + step) % PLACE_COLORS.length];
+            if (!taken.has(color)) {
+                colors.push(color);
+                break;
+            }
+        }
+    });
+    return colors;
+};
+
+const tentacleChoices = async (
+    question: TentacleQuestion,
+    signal?: AbortSignal,
+) => {
+    const { points } = await tentaclePartition(question, { signal });
+    throwIfAborted(signal);
+
+    const seen = new Set<string>();
+    const places = points.features.filter((place: any) => {
+        const id = placeId(place);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    });
+    const labels = placeLabels(question, places);
+    const colors = placeColors(places);
+
+    return [
+        ...places.map((place: any, i: number) => {
+            const id = placeId(place);
+            knownPlaces.set(placeKey(place), id);
+            const location = {
+                type: "Feature",
+                geometry: place.geometry,
+                ...(place.id !== undefined && { id: place.id }),
+                properties: { ...place.properties },
+            };
+            return choice(id, labels[i], { location }, colors[i]);
+        }),
+        choice("none", "Not within reach", { location: false }, NONE_COLOR),
+    ];
+};
+
+/** The answers to a question, without their areas. */
+export const answerChoices = async (
+    question: Question,
+    signal?: AbortSignal,
+): Promise<AnswerChoice[]> => {
+    throwIfAborted(signal);
+    switch (question.id) {
+        case "radius":
+            return [
+                choice("yes", "Inside", { within: true }, BLUE),
+                choice("no", "Outside", { within: false }, VERMILLION),
+            ];
+        case "thermometer":
+            return [
+                choice("warmer", "Warmer", { warmer: true }, VERMILLION),
+                choice("colder", "Colder", { warmer: false }, BLUE),
+            ];
+        case "tentacles":
+            return tentacleChoices(question.data, signal);
+        case "matching":
+            if (question.data.type === "same-length-station") {
+                return (
+                    [
+                        ["shorter", "Shorter", BLUE],
+                        ["same", "Same", PURPLE],
+                        ["longer", "Longer", VERMILLION],
+                    ] as const
+                ).map(([id, label, color]) =>
+                    choice(
+                        id,
+                        label,
+                        { lengthComparison: id, same: id === "same" },
+                        color,
+                    ),
+                );
+            }
+            return [
+                choice("same", "Same", { same: true }, BLUE),
+                choice("different", "Different", { same: false }, VERMILLION),
+            ];
+        case "measuring":
+            return [
+                choice("closer", "Closer", { hiderCloser: true }, BLUE),
+                choice(
+                    "further",
+                    "Further",
+                    { hiderCloser: false },
+                    VERMILLION,
+                ),
+            ];
+    }
+};
+
 /**
  * Every possible answer with its area inside `mapData`. The areas together
  * cover `mapData` and don't overlap. Errors and aborts reject as in
  * `computeQuestionArea`.
  */
 export const possibleAnswers = async (
-    _question: Question,
-    _mapData: MapArea,
-    _signal?: AbortSignal,
+    question: Question,
+    mapData: MapArea,
+    signal?: AbortSignal,
 ): Promise<PossibleAnswer[]> => {
-    throw new Error("Not implemented");
+    const answers: PossibleAnswer[] = [];
+    // One after another, so that they share whatever the first one loads.
+    for (const answer of await answerChoices(question, signal)) {
+        const patched = {
+            ...question,
+            data: { ...question.data, ...answer.patch, hidden: false },
+        } as Question;
+        answers.push({
+            ...answer,
+            area: await computeQuestionArea(patched, mapData, signal),
+        });
+    }
+    return answers;
 };
 
 /** Id of the answer currently saved, or null while not answered. */
-export const currentAnswerId = (_question: Question): string | null => {
-    throw new Error("Not implemented");
+export const currentAnswerId = (question: Question): string | null => {
+    if (question.data.answered === false) return null;
+    switch (question.id) {
+        case "radius":
+            return question.data.within ? "yes" : "no";
+        case "thermometer":
+            return question.data.warmer ? "warmer" : "colder";
+        case "tentacles": {
+            const { location } = question.data;
+            if (!location) return "none";
+            return (
+                ownPlaceId(location) ??
+                knownPlaces.get(placeKey(location)) ??
+                placeId(location)
+            );
+        }
+        case "matching":
+            if (question.data.type === "same-length-station") {
+                return question.data.lengthComparison ?? "same";
+            }
+            return question.data.same ? "same" : "different";
+        case "measuring":
+            return question.data.hiderCloser ? "closer" : "further";
+    }
 };
