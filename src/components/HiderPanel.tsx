@@ -494,8 +494,8 @@ export function HiderPanel() {
         >
             {!state.enabled ? (
                 <p className="text-[15px] text-muted-foreground">
-                    Switch to Hider at the top of the map to get the answer to
-                    every question worked out for you.
+                    Tap Seeker at the top of the map to become a hider and get
+                    the answer to every question worked out for you.
                 </p>
             ) : (
                 <>

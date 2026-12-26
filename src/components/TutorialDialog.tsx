@@ -93,7 +93,7 @@ const STEPS: TutorialStep[] = [
     {
         title: "Hiding",
         content:
-            "Switch to Hider at the top. A Hider tab appears: pick your station and exact spot to get the answer to each question. Both stay on this phone.",
+            "Tap Seeker at the top to become a hider. A Hider tab appears: pick your station and exact spot to get the answer to each question. Both stay on this phone.",
         panel: "map",
         target: byId("role-switch"),
         place: "bottom",
