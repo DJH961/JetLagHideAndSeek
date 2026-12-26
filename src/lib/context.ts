@@ -9,6 +9,7 @@ import type {
     OpenStreetMap,
     StationCircle,
 } from "@/maps/api";
+import { CARTO_API_KEY } from "@/maps/api/constants";
 import { extractStationLabel } from "@/maps/geo-utils";
 import {
     type DeepPartial,
@@ -340,7 +341,7 @@ export const isLoading = atom<boolean>(false);
 
 export const baseTileLayer = persistentAtom<
     "voyager" | "light" | "dark" | "transport" | "neighbourhood" | "osmcarto"
->("baseTileLayer", "voyager");
+>("baseTileLayer", CARTO_API_KEY ? "voyager" : "osmcarto");
 export const thunderforestApiKey = persistentAtom<string>(
     "thunderforestApiKey",
     "",
@@ -398,7 +399,7 @@ export const allowGooglePlusCodes = persistentAtom<boolean>(
 
 export const overpassHost = persistentAtom<string>(
     "overpassHost",
-    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
 );
 export const overpassCustomHost = persistentAtom<string>(
     "overpassCustomHost",

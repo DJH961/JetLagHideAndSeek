@@ -9,6 +9,10 @@ export const OVERPASS_HOSTS = {
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 } as const;
 
+// Public by design: it is sent with every tile request. Get a free one at
+// https://carto.com/basemaps/apikey/. While empty, OpenStreetMap tiles are used.
+export const CARTO_API_KEY = "";
+
 export const GEOCODER_API = "https://photon.komoot.io/api/";
 export const PASTEBIN_API_POST_URL =
     "https://cors-anywhere.com/https://pastebin.com/api/api_post.php";
