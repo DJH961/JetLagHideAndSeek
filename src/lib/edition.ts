@@ -67,6 +67,13 @@ export const edition = persistentAtom<Edition | null>("edition", null, {
     decode: JSON.parse,
 });
 
+export type GameSize = "small" | "medium" | "large";
+
+export const gameSize = persistentAtom<GameSize>("gameSize", "medium", {
+    encode: JSON.stringify,
+    decode: JSON.parse,
+});
+
 const NEAR_TENTACLES = new Set<string>([
     "museum",
     "hospital",

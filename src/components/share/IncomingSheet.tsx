@@ -1,0 +1,290 @@
+import { useStore } from "@nanostores/react";
+import { useState } from "react";
+import { toast } from "react-toastify";
+
+import { Button } from "@/components/ui/button";
+import { panel, showQuestion } from "@/lib/appearance";
+import { questions, updateQuestionData } from "@/lib/context";
+import { hider } from "@/lib/hider";
+import { copyQuestion } from "@/lib/share/compare";
+import { startComparison } from "@/lib/share/compareSession";
+import { dismissIncoming, incoming, roomName } from "@/lib/share/incoming";
+import type { AnswerLinkData, OpenedLink } from "@/lib/share/links";
+import { type MapState, replaceMap } from "@/lib/share/mapState";
+import { joinRoom, room, roomStatus } from "@/lib/share/roomSession";
+import { questionTitle } from "@/lib/share/send";
+import { answerChoices } from "@/maps/answers";
+import { questionHash } from "@/maps/hiderAnswer";
+import type { Question } from "@/maps/schema";
+
+import { inputClass, Note, Problem, Sheet } from "./parts";
+
+/** A join under way changes the map, so it can't be dismissed. */
+let joining = false;
+const dismiss = () => {
+    if (!joining) dismissIncoming();
+};
+
+const Cancel = ({ label = "Cancel" }: { label?: string }) => (
+    <Button
+        type="button"
+        variant="ghost"
+        className="h-11"
+        onClick={dismissIncoming}
+    >
+        {label}
+    </Button>
+);
+
+const Title = ({ children }: { children: string }) => (
+    <h2 className="text-[17px] font-semibold">{children}</h2>
+);
+
+const MapChoice = ({ state }: { state: MapState }) => {
+    const $room = useStore(room);
+    const count = state.questions.length;
+    return (
+        <>
+            <Title>Someone sent you a map</Title>
+            <p className="text-[15px] tabular-nums">
+                It has {count} {count === 1 ? "question" : "questions"}. Nothing
+                changes until you choose.
+            </p>
+            <Button
+                type="button"
+                className="h-11"
+                onClick={() => {
+                    startComparison(state);
+                    panel.set("share");
+                    dismissIncoming();
+                }}
+            >
+                Compare with mine
+            </Button>
+            <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                onClick={() => {
+                    replaceMap(state);
+                    dismissIncoming();
+                    toast.info("Map replaced. Undo it under Share.");
+                }}
+            >
+                Replace mine
+            </Button>
+            {$room && <Note>Replacing your map leaves the live room.</Note>}
+            <Cancel />
+        </>
+    );
+};
+
+const QuestionOffer = ({ question }: { question: Question }) => {
+    const $questions = useStore(questions);
+    const exists = $questions.some((q) => q.key === question.key);
+    return (
+        <>
+            <Title>{questionTitle(question)}</Title>
+            <p className="text-[15px]">
+                {exists
+                    ? "You already have this question. Update it with theirs?"
+                    : "Someone sent you this question."}
+            </p>
+            <Button
+                type="button"
+                className="h-11"
+                onClick={() => {
+                    copyQuestion(question);
+                    dismissIncoming();
+                    if (hider.get().enabled) {
+                        showQuestion(question.key, "questions");
+                    } else {
+                        toast.success(
+                            exists ? "Question updated." : "Question added.",
+                        );
+                    }
+                }}
+            >
+                {exists ? "Update" : "Add to my map"}
+            </Button>
+            <Cancel />
+        </>
+    );
+};
+
+const AnswerOffer = ({ answer }: { answer: AnswerLinkData }) => {
+    const $questions = useStore(questions);
+    const [state, setState] = useState<"idle" | "busy" | string>("idle");
+    const question = $questions.find((q) => q.key === answer.questionKey);
+    const changed = question && questionHash(question) !== answer.questionHash;
+
+    const apply = async () => {
+        setState("busy");
+        try {
+            const choice = (await answerChoices(question!)).find(
+                (x) => x.id === answer.answerId,
+            );
+            if (!choice) {
+                setState("This answer no longer fits the question.");
+                return;
+            }
+            updateQuestionData(answer.questionKey, choice.patch);
+            dismissIncoming();
+            showQuestion(answer.questionKey, "questions");
+        } catch {
+            setState(
+                "Could not load the places for this question. Check your connection and try again.",
+            );
+        }
+    };
+
+    return (
+        <>
+            <Title>
+                {question
+                    ? `${questionTitle(question)}: ${answer.label}`
+                    : `Answer: ${answer.label}`}
+            </Title>
+            {!question && (
+                <Problem>
+                    The question this answers is not on your map. Ask for a map
+                    or question link first.
+                </Problem>
+            )}
+            {changed && (
+                <Problem>
+                    Your question has changed since it was answered. Send it to
+                    the hider again.
+                </Problem>
+            )}
+            {state !== "idle" && state !== "busy" && <Problem>{state}</Problem>}
+            {question && !changed && (
+                <Button
+                    type="button"
+                    className="h-11"
+                    disabled={state === "busy"}
+                    onClick={apply}
+                >
+                    Apply answer
+                </Button>
+            )}
+            <Cancel />
+        </>
+    );
+};
+
+const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
+    const $room = useStore(room);
+    const $status = useStore(roomStatus);
+    const $hider = useStore(hider);
+    const [name, setName] = useState(roomName.get());
+    const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+
+    if ($room?.id === id && $status.state !== "gone" && state !== "busy") {
+        return (
+            <>
+                <Title>You are already in this room</Title>
+                <Cancel label="Close" />
+            </>
+        );
+    }
+
+    return (
+        <form
+            className="flex flex-col gap-3"
+            onSubmit={async (event) => {
+                event.preventDefault();
+                setState("busy");
+                joining = true;
+                roomName.set(name.trim());
+                const before = incoming.get();
+                try {
+                    await joinRoom(id, roomKey, name.trim());
+                    joining = false;
+                    // Not if it was cancelled or another link came meanwhile
+                    if (incoming.get() === before) dismissIncoming();
+                    panel.set("share");
+                } catch {
+                    joining = false;
+                    setState("failed");
+                }
+            }}
+        >
+            <Title>Join the live room?</Title>
+            <p className="text-[15px]">
+                Your map is replaced by the room&apos;s map. Yours is kept as a
+                backup and you can restore it under Share.
+            </p>
+            {$hider.enabled && (
+                <Problem>
+                    Rooms are for seekers. Everything in a room is visible to
+                    everyone in it. Your hiding station and spot are never
+                    shared.
+                </Problem>
+            )}
+            <label className="flex flex-col gap-1 text-[13px]">
+                Your name
+                <input
+                    required
+                    maxLength={40}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className={inputClass}
+                />
+            </label>
+            {state === "failed" && (
+                <Problem>
+                    Could not join. The room may have expired, or you are
+                    offline. Your map is unchanged.
+                </Problem>
+            )}
+            <Button
+                type="submit"
+                className="h-11"
+                disabled={!name.trim() || state === "busy"}
+            >
+                {state === "busy" ? "Joining…" : "Join room"}
+            </Button>
+            {state !== "busy" && <Cancel />}
+        </form>
+    );
+};
+
+const Offer = ({ opened }: { opened: OpenedLink }) => {
+    switch (opened.kind) {
+        case "map":
+            return <MapChoice state={opened.state} />;
+        case "question":
+            return <QuestionOffer question={opened.question} />;
+        case "answer":
+            return <AnswerOffer answer={opened} />;
+        case "room":
+            return <JoinOffer id={opened.id} roomKey={opened.key} />;
+    }
+};
+
+export const IncomingSheet = () => {
+    const $incoming = useStore(incoming);
+    if (!$incoming) return null;
+    return (
+        <Sheet label="Opened link" onDismiss={dismiss}>
+            {$incoming.status === "loading" && (
+                <>
+                    <p role="status" className="text-[15px]">
+                        Opening the link…
+                    </p>
+                    <Cancel />
+                </>
+            )}
+            {$incoming.status === "error" && (
+                <>
+                    <Problem>{$incoming.message}</Problem>
+                    <Cancel label="Close" />
+                </>
+            )}
+            {$incoming.status === "ready" && (
+                <Offer opened={$incoming.opened} />
+            )}
+        </Sheet>
+    );
+};

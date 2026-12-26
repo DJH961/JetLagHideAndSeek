@@ -12,12 +12,16 @@ import { toast } from "react-toastify";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useDebounce } from "@/hooks/useDebounce";
+import { colorblindMode } from "@/lib/appearance";
 import { allowGooglePlusCodes } from "@/lib/context";
 import { parseCoordinates } from "@/lib/parseCoordinates";
+import { pinStyle } from "@/lib/questionStyle";
 import { cn } from "@/lib/utils";
 import { determineName, geocode, ICON_COLORS } from "@/maps/api";
 
 import { NumberInput } from "./cards/NumberInput";
+import { BUTTON, BUTTON_SELECTED } from "./cards/shared";
+import { PatternFill } from "./PatternFill";
 import { Button } from "./ui/button";
 import {
     Command,
@@ -273,6 +277,7 @@ export const LatitudeLongitude = ({
     children,
     disabled,
     inlineEdit = false,
+    banded = false,
 }: {
     latitude: number;
     longitude: number;
@@ -283,8 +288,11 @@ export const LatitudeLongitude = ({
     children?: React.ReactNode;
     disabled?: boolean;
     inlineEdit?: boolean;
+    /** Draws its own band in `colorName`, for questions with two pins. */
+    banded?: boolean;
 }) => {
-    const color = colorName ? ICON_COLORS[colorName] : "transparent";
+    const colorblind = useStore(colorblindMode);
+    const style = colorName ? pinStyle(colorName, colorblind) : null;
 
     // Only this picker waits; `onChange` targets the question it was made for,
     // so a late result still lands there after re-renders.
@@ -360,68 +368,108 @@ export const LatitudeLongitude = ({
         />
     );
 
+    const copy = () => {
+        if (!navigator?.clipboard) {
+            toast.error("Clipboard API not supported in your browser");
+            return;
+        }
+        toast.promise(
+            navigator.clipboard.writeText(
+                `${Math.abs(latitude)}°${latitude > 0 ? "N" : "S"}, ${Math.abs(
+                    longitude,
+                )}°${longitude > 0 ? "E" : "W"}`,
+            ),
+            {
+                pending: "Writing to clipboard...",
+                success: "Coordinates copied!",
+                error: "An error occurred while copying",
+            },
+            { autoClose: 1000 },
+        );
+    };
+
+    const action = (
+        text: string,
+        icon: React.ReactNode,
+        props: React.ButtonHTMLAttributes<HTMLButtonElement>,
+    ) => (
+        <button
+            type="button"
+            className={cn(BUTTON, "flex-col py-1 text-xs")}
+            {...props}
+        >
+            {icon}
+            {text}
+        </button>
+    );
+
+    const Root = inlineEdit ? SidebarMenuItem : "div";
+
     return (
         <>
-            <SidebarMenuItem
-                style={{
-                    backgroundColor: color,
-                }}
-                className="p-2 rounded-md space-y-1 mt-2"
+            <Root
+                className={cn("relative", inlineEdit ? "p-2" : "px-2 pb-2")}
+                style={
+                    banded && style
+                        ? { backgroundColor: style.fill, color: style.ink }
+                        : undefined
+                }
             >
+                {banded && style && (
+                    <PatternFill pattern={style.pattern} ink={style.ink} />
+                )}
                 {!inlineEdit && (
                     <div
-                        className="flex justify-between items-center"
-                        style={{
-                            color: colorName === "gold" ? "black" : undefined,
-                        }}
+                        className={cn(
+                            "relative flex flex-wrap items-baseline justify-between gap-x-2 pb-1",
+                            banded && "pt-2",
+                        )}
                     >
-                        <div className="text-2xl font-semibold font-poppins">
-                            {label}
-                        </div>
-                        <div className="tabular-nums text-right text-sm font-oxygen">
-                            <div>
-                                {Math.abs(latitude).toFixed(5)}
-                                {"° "}
-                                {latitude > 0 ? "N" : "S"}
-                            </div>
-                            <div>
-                                {Math.abs(longitude).toFixed(5)}
-                                {"° "}
-                                {longitude > 0 ? "E" : "W"}
-                            </div>
-                        </div>
+                        {banded && (
+                            <span className="text-[15px] font-semibold">
+                                {label}
+                                {colorblind && style && ` (${style.name} pin)`}
+                            </span>
+                        )}
+                        <span className="text-xs tabular-nums">
+                            {Math.abs(latitude).toFixed(5)}°{" "}
+                            {latitude > 0 ? "N" : "S"},{" "}
+                            {Math.abs(longitude).toFixed(5)}°{" "}
+                            {longitude > 0 ? "E" : "W"}
+                        </span>
                     </div>
                 )}
 
+                {inlineEdit && (
+                    <div className="mb-2 flex w-full flex-col gap-2">
+                        <LatLngEditForm
+                            latitude={latitude}
+                            longitude={longitude}
+                            onChange={change}
+                            disabled={disabled}
+                        />
+                    </div>
+                )}
                 <div
+                    role="group"
+                    aria-label={label}
                     className={cn(
-                        !inlineEdit &&
-                            "flex justify-center gap-2 *:max-w-12 *:w-[20%] *:h-10",
+                        "relative grid gap-1",
+                        inlineEdit ? "grid-cols-3" : "grid-cols-4",
                     )}
                 >
-                    {inlineEdit ? (
-                        <div className="flex flex-col gap-2 w-full mb-2">
-                            <LatLngEditForm
-                                latitude={latitude}
-                                longitude={longitude}
-                                onChange={change}
-                                disabled={disabled}
-                            />
-                        </div>
-                    ) : (
+                    {!inlineEdit && (
                         <Dialog>
-                            <DialogTrigger asChild>
-                                <Button
-                                    disabled={disabled}
-                                    variant="outline"
-                                    title="Edit coordinates"
-                                >
-                                    <EditIcon />
-                                </Button>
+                            <DialogTrigger
+                                disabled={disabled}
+                                className={cn(BUTTON, "flex-col py-1 text-xs")}
+                            >
+                                <EditIcon aria-hidden className="size-4" />
+                                Edit
                             </DialogTrigger>
                             <DialogContent>
                                 <DialogHeader>
-                                    <DialogTitle className="text-2xl">
+                                    <DialogTitle className="text-[17px]">
                                         Update {label}
                                     </DialogTitle>
                                 </DialogHeader>
@@ -439,89 +487,65 @@ export const LatitudeLongitude = ({
                             </DialogContent>
                         </Dialog>
                     )}
-                    <div
-                        className={
-                            inlineEdit
-                                ? "flex justify-center gap-2"
-                                : "contents"
-                        }
-                    >
-                        <Button
-                            variant="outline"
-                            className={cn(inlineEdit && "h-10 w-12")}
-                            onClick={locate}
-                            disabled={disabled}
-                            title="Set to current location"
-                        >
-                            {locating ? spinner : <LocateIcon />}
-                        </Button>
-                        <Button
-                            variant="outline"
-                            className={cn(inlineEdit && "h-10 w-12")}
-                            onClick={paste}
-                            disabled={disabled}
-                            title="Paste coordinates from clipboard"
-                        >
-                            {pasting ? spinner : <ClipboardPasteIcon />}
-                        </Button>
-                        <Button
-                            variant="outline"
-                            onClick={() => {
-                                if (!navigator || !navigator.clipboard) {
-                                    toast.error(
-                                        "Clipboard API not supported in your browser",
-                                    );
-                                    return;
-                                }
-
-                                toast.promise(
-                                    navigator.clipboard.writeText(
-                                        `${Math.abs(latitude)}°${latitude > 0 ? "N" : "S"}, ${Math.abs(
-                                            longitude,
-                                        )}°${longitude > 0 ? "E" : "W"}`,
-                                    ),
-                                    {
-                                        pending: "Writing to clipboard...",
-                                        success: "Coordinates copied!",
-                                        error: "An error occurred while copying",
-                                    },
-                                    { autoClose: 1000 },
-                                );
-                            }}
-                            title="Copy coordinates to clipboard"
-                        >
-                            <ClipboardCopyIcon />
-                        </Button>
-                    </div>
+                    {action(
+                        "GPS",
+                        locating ? (
+                            spinner
+                        ) : (
+                            <LocateIcon aria-hidden className="size-4" />
+                        ),
+                        { onClick: locate, disabled },
+                    )}
+                    {action(
+                        "Copy",
+                        <ClipboardCopyIcon aria-hidden className="size-4" />,
+                        {
+                            onClick: copy,
+                        },
+                    )}
+                    {action(
+                        "Paste",
+                        pasting ? (
+                            spinner
+                        ) : (
+                            <ClipboardPasteIcon
+                                aria-hidden
+                                className="size-4"
+                            />
+                        ),
+                        { onClick: paste, disabled },
+                    )}
                 </div>
                 {pasteText !== null && (
-                    <div className="flex flex-col gap-2 pt-1">
+                    <div className="relative flex flex-col gap-2 pt-2">
                         <textarea
                             autoFocus
                             rows={2}
-                            className="w-full rounded-md border bg-background p-2 text-base text-foreground"
+                            className="w-full rounded-md border border-input bg-card p-2 text-base text-foreground"
+                            aria-label="Coordinates, map link or plus code"
                             placeholder="Paste coordinates or a map link here"
                             value={pasteText}
                             onChange={(e) => setPasteText(e.target.value)}
                         />
-                        <div className="flex justify-end gap-2">
-                            <Button
-                                variant="outline"
-                                className="h-10"
+                        <div className="grid grid-cols-2 gap-1">
+                            <button
+                                type="button"
+                                className={BUTTON}
                                 onClick={() => setPasteText(null)}
                             >
                                 Cancel
-                            </Button>
-                            <Button
-                                className="h-10"
+                            </button>
+                            <button
+                                type="button"
+                                className={cn(BUTTON, BUTTON_SELECTED)}
                                 onClick={() => applyText(pasteText)}
                             >
                                 Use coordinates
-                            </Button>
+                            </button>
                         </div>
                     </div>
                 )}
-            </SidebarMenuItem>
+            </Root>
             {children}
         </>
     );

@@ -1,45 +1,59 @@
 import "leaflet/dist/leaflet.css";
 import "leaflet-contextmenu/dist/leaflet.contextmenu.css";
 import "leaflet-contextmenu";
+import "./map/map.css";
 
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, ScaleControl, TileLayer } from "react-leaflet";
+import {
+    MapContainer,
+    ScaleControl,
+    TileLayer,
+    ZoomControl,
+} from "react-leaflet";
 import { toast } from "react-toastify";
 
+import { startAnswerPreviews } from "@/lib/answerPreviews";
+import { isDark } from "@/lib/appearance";
 import {
     additionalMapGeoLocations,
-    addQuestion,
     animateMapMovements,
     autoZoom,
     baseTileLayer,
     followMe,
-    hiderMode,
     leafletMapContext,
     mapGeoJSON,
     mapGeoLocation,
     permanentOverlay,
-    planningModeEnabled,
     polyGeoJSON,
     questionFinishedMapData,
     questions,
     thunderforestApiKey,
-    updateQuestionData,
 } from "@/lib/context";
+import { hider } from "@/lib/hider";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
 import { cn } from "@/lib/utils";
-import { determinePlanningPolygon, hiderifyQuestion, holedMask } from "@/maps";
+import { holedMask } from "@/maps";
 import { determineMapBoundaries } from "@/maps/api";
 import { BLANK_GEOJSON, CARTO_API_KEY } from "@/maps/api/constants";
 import { combineAreas, computeQuestionArea } from "@/maps/engine";
 
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
+import { fillContextMenu } from "./map/contextMenu";
+import { MapBar } from "./map/MapBar";
+import { attachOverlays } from "./map/overlayLayers";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
 import { Button } from "./ui/button";
+
+/** Shade over what is ruled out: unlike water, with a border of 3:1. */
+const ELIMINATED = {
+    light: { color: "#1B2633", fillColor: "#34414F", fillOpacity: 0.45 },
+    dark: { color: "#AFC3DA", fillColor: "#55677D", fillOpacity: 0.42 },
+};
 
 const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
     if (!CARTO_API_KEY && ["voyager", "light", "dark"].includes(tileLayer))
@@ -125,11 +139,12 @@ export const Map = ({ className }: { className?: string }) => {
     const $questions = useStore(questions);
     const $baseTileLayer = useStore(baseTileLayer);
     const $thunderforestApiKey = useStore(thunderforestApiKey);
-    const $hiderMode = useStore(hiderMode);
     const $mapGeoJSON = useStore(mapGeoJSON);
     const $polyGeoJSON = useStore(polyGeoJSON);
     const $additionalMapGeoLocations = useStore(additionalMapGeoLocations);
-    const $planningMode = useStore(planningModeEnabled);
+    const $isDark = useStore(isDark);
+    const tiles =
+        $baseTileLayer === "voyager" && $isDark ? "dark" : $baseTileLayer;
     const $followMe = useStore(followMe);
     const $permanentOverlay = useStore(permanentOverlay);
     const map = useStore(leafletMapContext);
@@ -158,126 +173,11 @@ export const Map = ({ className }: { className?: string }) => {
                 ref={leafletMapContext.set}
                 // @ts-expect-error Typing doesn't update from react-contextmenu
                 contextmenu={true}
-                contextmenuWidth={140}
-                contextmenuItems={[
-                    {
-                        text: "Add Radius",
-                        callback: (e: any) =>
-                            addQuestion({
-                                id: "radius",
-                                data: {
-                                    lat: e.latlng.lat,
-                                    lng: e.latlng.wrap().lng,
-                                },
-                            }),
-                    },
-                    {
-                        text: "Add Thermometer",
-                        callback: (e: any) => {
-                            const destination = turf.destination(
-                                [e.latlng.wrap().lng, e.latlng.lat],
-                                5,
-                                90,
-                                {
-                                    units: "miles",
-                                },
-                            );
-
-                            addQuestion({
-                                id: "thermometer",
-                                data: {
-                                    latA: e.latlng.lat,
-                                    lngA: e.latlng.wrap().lng,
-                                    latB: destination.geometry.coordinates[1],
-                                    lngB: destination.geometry.coordinates[0],
-                                },
-                            });
-                        },
-                    },
-                    {
-                        text: "Add Tentacles",
-                        callback: (e: any) => {
-                            addQuestion({
-                                id: "tentacles",
-                                data: {
-                                    lat: e.latlng.lat,
-                                    lng: e.latlng.wrap().lng,
-                                },
-                            });
-                        },
-                    },
-                    {
-                        text: "Add Matching",
-                        callback: (e: any) => {
-                            addQuestion({
-                                id: "matching",
-                                data: {
-                                    lat: e.latlng.lat,
-                                    lng: e.latlng.wrap().lng,
-                                },
-                            });
-                        },
-                    },
-                    {
-                        text: "Add Measuring",
-                        callback: (e: any) => {
-                            addQuestion({
-                                id: "measuring",
-                                data: {
-                                    lat: e.latlng.lat,
-                                    lng: e.latlng.wrap().lng,
-                                },
-                            });
-                        },
-                    },
-                    {
-                        text: "Exclude Country",
-                        callback: (e: any) => {
-                            addQuestion({
-                                id: "matching",
-                                data: {
-                                    lat: e.latlng.lat,
-                                    lng: e.latlng.wrap().lng,
-                                    same: false,
-                                    cat: {
-                                        adminLevel: 2,
-                                    },
-                                    type: "zone",
-                                },
-                            });
-                        },
-                    },
-                    {
-                        text: "Copy Coordinates",
-                        callback: (e: any) => {
-                            if (!navigator || !navigator.clipboard) {
-                                toast.error(
-                                    "Clipboard API not supported in your browser",
-                                );
-                                return;
-                            }
-
-                            const latitude = e.latlng.lat;
-                            const longitude = e.latlng.wrap().lng;
-
-                            toast.promise(
-                                navigator.clipboard.writeText(
-                                    `${Math.abs(latitude)}°${latitude > 0 ? "N" : "S"}, ${Math.abs(
-                                        longitude,
-                                    )}°${longitude > 0 ? "E" : "W"}`,
-                                ),
-                                {
-                                    pending: "Writing to clipboard...",
-                                    success: "Coordinates copied!",
-                                    error: "An error occurred while copying",
-                                },
-                                { autoClose: 1000 },
-                            );
-                        },
-                    },
-                ]}
+                contextmenuWidth={200}
+                zoomControl={false}
             >
-                {getTileLayer($baseTileLayer, $thunderforestApiKey)}
+                {getTileLayer(tiles, $thunderforestApiKey)}
+                <ZoomControl position="topright" />
                 <DraggableMarkers />
                 <div className="leaflet-top leaflet-right">
                     <div className="leaflet-control flex-col flex gap-2">
@@ -285,6 +185,7 @@ export const Map = ({ className }: { className?: string }) => {
                     </div>
                 </div>
                 <PolygonDraw />
+                <MapBar />
                 <ScaleControl position="bottomleft" />
                 <MapPrint
                     position="topright"
@@ -300,7 +201,7 @@ export const Map = ({ className }: { className?: string }) => {
                 />
             </MapContainer>
         ),
-        [map, $baseTileLayer, $thunderforestApiKey],
+        [map, tiles, $thunderforestApiKey],
     );
 
     // Game area boundary: the latest selection wins
@@ -368,20 +269,17 @@ export const Map = ({ className }: { className?: string }) => {
         if (!map) return;
 
         let drawnRevision: string | null = null;
+        let shade: L.GeoJSON | null = null;
+        const shadeStyle = () => {
+            const layer = baseTileLayer.get();
+            const dark =
+                !!CARTO_API_KEY &&
+                (layer === "dark" || (layer === "voyager" && isDark.get()));
+            return ELIMINATED[dark ? "dark" : "light"];
+        };
+        const restyle = () => shade?.setStyle(shadeStyle());
 
-        const draw = ({ area, planning, pending, revision }: MapSnapshot) => {
-            map.eachLayer((layer: any) => {
-                if (layer.questionKey || layer.questionKey === 0) {
-                    map.removeLayer(layer);
-                }
-            });
-            for (const { key, shape } of planning) {
-                const geoJSONPlane = L.geoJSON(shape);
-                // @ts-expect-error This is a check such that only this type of layer is removed
-                geoJSONPlane.questionKey = key;
-                geoJSONPlane.addTo(map);
-            }
-
+        const draw = ({ area, pending, revision }: MapSnapshot) => {
             if (revision !== drawnRevision) {
                 // Nothing left: shade everything
                 const mask = area ? holedMask(area) : BLANK_GEOJSON;
@@ -394,17 +292,12 @@ export const Map = ({ className }: { className?: string }) => {
                         : [],
                 };
 
-                map.eachLayer((layer: any) => {
-                    if (layer.eliminationGeoJSON) {
-                        // Hopefully only geoJSON layers
-                        map.removeLayer(layer);
-                    }
-                });
-
-                const g = L.geoJSON(maskData);
-                // @ts-expect-error This is a check such that only this type of layer is removed
-                g.eliminationGeoJSON = true;
-                g.addTo(map);
+                const next = L.geoJSON(maskData, {
+                    interactive: false,
+                    style: { weight: 2.5, opacity: 1, ...shadeStyle() },
+                }).addTo(map);
+                shade?.remove();
+                shade = next;
                 drawnRevision = revision;
 
                 questionFinishedMapData.set(area ? maskData : null);
@@ -437,18 +330,9 @@ export const Map = ({ className }: { className?: string }) => {
         };
 
         const controller = createMapController(
-            {
-                computeArea: computeQuestionArea,
-                combine: combineAreas,
-                prepare: hiderifyQuestion,
-                planning: (question) =>
-                    determinePlanningPolygon(question, true),
-            },
+            { computeArea: computeQuestionArea, combine: combineAreas },
             {
                 onChange: draw,
-                // Show the hider's answers without refreshing the map again
-                onPrepared: (key, patch) =>
-                    updateQuestionData(key, patch, { silent: true }),
                 onError: (error) => {
                     console.log(error);
                     toast.error("Could not update the map", {
@@ -458,8 +342,21 @@ export const Map = ({ className }: { className?: string }) => {
             },
         );
         controllerRef.current = controller;
-
+        const stopDark = isDark.listen(restyle);
+        const stopTiles = baseTileLayer.listen(restyle);
+        const detachOverlays = attachOverlays(map);
+        const stopPreviews = startAnswerPreviews();
+        fillContextMenu(map);
+        const stopHider = hider.listen((next, previous) => {
+            if (next.enabled !== previous?.enabled) fillContextMenu(map);
+        });
         return () => {
+            stopHider();
+            stopPreviews();
+            detachOverlays();
+            stopDark();
+            stopTiles();
+            shade?.remove();
             controller.destroy();
             controllerRef.current = null;
         };
@@ -467,11 +364,8 @@ export const Map = ({ className }: { className?: string }) => {
 
     useEffect(() => {
         zoomWhenSettled.current = true;
-        controllerRef.current?.update(questions.get(), $mapGeoJSON, {
-            planningMode: $planningMode,
-            hider: $hiderMode,
-        });
-    }, [map, $questions, $mapGeoJSON, $hiderMode, $planningMode]);
+        controllerRef.current?.update(questions.get(), $mapGeoJSON);
+    }, [map, $questions, $mapGeoJSON]);
 
     useEffect(() => {
         const handleFullscreenChange = () => {

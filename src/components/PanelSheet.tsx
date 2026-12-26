@@ -1,0 +1,192 @@
+import { useStore } from "@nanostores/react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
+import {
+    type FocusEvent,
+    type PointerEvent,
+    type ReactNode,
+    useRef,
+    useState,
+} from "react";
+
+import { panel, panelSize } from "@/lib/appearance";
+import { cn } from "@/lib/utils";
+
+import { PANELS } from "./BottomBar";
+
+export type SheetPanel = Exclude<(typeof PANELS)[number]["id"], "map">;
+
+/** Height of the half sheet; globals.css lifts the map's credits by it. */
+const HALF = "55%";
+const DRAG_THRESHOLD = 50;
+const TEXT_FIELD =
+    'textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="range"]):not([type="file"])';
+
+const iconButton =
+    "flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/**
+ * The open panel: a sheet over the lower part of the map on phones, a column
+ * beside it on wide screens. All panels stay mounted so loading goes on.
+ */
+export const PanelSheet = ({
+    panels,
+    typing,
+    onTypingChange,
+}: {
+    panels: Record<SheetPanel, ReactNode>;
+    /** A text field has the on-screen keyboard: use the whole height. */
+    typing: boolean;
+    onTypingChange: (typing: boolean) => void;
+}) => {
+    const $panel = useStore(panel);
+    const $size = useStore(panelSize);
+    const sheet = useRef<HTMLElement>(null);
+    const drag = useRef<{ y: number; height: number; moved: boolean }>(null);
+    const [dragHeight, setDragHeight] = useState<number | null>(null);
+    const blurTimer = useRef<number>(undefined);
+    const full = $size === "full" || typing;
+    const title = PANELS.find(({ id }) => id === $panel)?.label;
+
+    const toggleSize = () => panelSize.set(full ? "half" : "full");
+
+    const onPointerDown = (e: PointerEvent) => {
+        if ((e.target as Element).closest("[data-no-drag]")) return;
+        drag.current = {
+            y: e.clientY,
+            height: sheet.current!.offsetHeight,
+            moved: false,
+        };
+    };
+    const onPointerMove = (e: PointerEvent) => {
+        const start = drag.current;
+        if (!start) return;
+        const dy = e.clientY - start.y;
+        if (!start.moved) {
+            if (Math.abs(dy) < 8) return;
+            start.moved = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        setDragHeight(Math.max(56, start.height - dy));
+    };
+    const onPointerUp = (e: PointerEvent) => {
+        const start = drag.current;
+        drag.current = null;
+        setDragHeight(null);
+        if (!start?.moved) return;
+        const dy = e.clientY - start.y;
+        const room = sheet.current!.parentElement!.offsetHeight;
+        if (dy < -DRAG_THRESHOLD) panelSize.set("full");
+        else if (dy > DRAG_THRESHOLD) {
+            if (full && dy < room * 0.4) panelSize.set("half");
+            else panel.set("map");
+        }
+    };
+
+    const onFocus = (e: FocusEvent) => {
+        const field = e.target;
+        if (!window.matchMedia("(pointer: coarse)").matches) return;
+        if (!field.matches(TEXT_FIELD)) return;
+        window.clearTimeout(blurTimer.current);
+        onTypingChange(true);
+        // After the keyboard has opened
+        window.setTimeout(
+            () => field.scrollIntoView({ block: "nearest" }),
+            300,
+        );
+    };
+    // Delayed, so a tap on a button still lands before the sheet shrinks
+    const onBlur = () => {
+        blurTimer.current = window.setTimeout(() => onTypingChange(false), 250);
+    };
+
+    return (
+        <aside
+            ref={sheet}
+            aria-label={title}
+            data-tutorial-id="panel-sheet"
+            onFocus={onFocus}
+            onBlur={onBlur}
+            style={
+                {
+                    "--sheet-height":
+                        dragHeight !== null
+                            ? `${dragHeight}px`
+                            : full
+                              ? "100%"
+                              : HALF,
+                } as React.CSSProperties
+            }
+            className={cn(
+                "absolute inset-x-0 bottom-0 z-[1030] flex h-[var(--sheet-height)] max-h-full flex-col border-t bg-background shadow-[0_-4px_12px_rgb(0_0_0/0.18)]",
+                "md:static md:order-first md:h-full md:w-[400px] md:shrink-0 md:border-r md:border-t-0 md:shadow-none",
+                dragHeight === null &&
+                    "transition-[height] duration-200 ease-out motion-reduce:transition-none",
+                $panel === "map" && "hidden",
+            )}
+        >
+            <header
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
+                className={cn(
+                    "shrink-0 select-none border-b bg-card max-md:touch-none",
+                    full && "max-md:pt-[env(safe-area-inset-top)]",
+                )}
+            >
+                <button
+                    type="button"
+                    aria-label={
+                        full ? "Make panel smaller" : "Make panel bigger"
+                    }
+                    onClick={toggleSize}
+                    className="flex h-4 w-full items-end justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:hidden"
+                >
+                    <span className="h-1 w-10 rounded-full bg-input" />
+                </button>
+                <div className="flex h-11 items-center gap-1 pl-4 pr-1">
+                    <h2
+                        onClick={toggleSize}
+                        className="min-w-0 flex-1 truncate text-[17px] font-semibold"
+                    >
+                        {title}
+                    </h2>
+                    <button
+                        data-no-drag
+                        type="button"
+                        aria-label={full ? "Show the map" : "Use full height"}
+                        onClick={toggleSize}
+                        className={cn(iconButton, "md:hidden")}
+                    >
+                        {full ? (
+                            <ChevronDown className="size-5" aria-hidden />
+                        ) : (
+                            <ChevronUp className="size-5" aria-hidden />
+                        )}
+                    </button>
+                    <button
+                        data-no-drag
+                        type="button"
+                        aria-label="Close panel"
+                        onClick={() => panel.set("map")}
+                        className={iconButton}
+                    >
+                        <X className="size-5" aria-hidden />
+                    </button>
+                </div>
+            </header>
+            {PANELS.map(
+                ({ id }) =>
+                    id !== "map" && (
+                        <div
+                            key={id}
+                            hidden={$panel !== id}
+                            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                        >
+                            {panels[id]}
+                        </div>
+                    ),
+            )}
+        </aside>
+    );
+};

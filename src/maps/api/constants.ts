@@ -14,11 +14,6 @@ export const OVERPASS_HOSTS = {
 export const CARTO_API_KEY = "cb1_5vnv_1_f97a9bb5f530425720a98096";
 
 export const GEOCODER_API = "https://photon.komoot.io/api/";
-export const PASTEBIN_API_POST_URL =
-    "https://cors-anywhere.com/https://pastebin.com/api/api_post.php";
-export const PASTEBIN_API_RAW_URL = "https://pastebin.com/raw/";
-export const PASTEBIN_API_RAW_URL_PROXIED =
-    "https://cors-anywhere.com/https://pastebin.com/raw/";
 
 export const ICON_COLORS = {
     black: "#3D3D3D",

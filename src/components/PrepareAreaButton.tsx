@@ -31,9 +31,11 @@ export const PrepareAreaButton = () => {
                     <p>{run?.progress}</p>
                 ) : failures ? (
                     <>
-                        <p className="text-red-500">Some downloads failed.</p>
+                        <p className="text-destructive">
+                            Some downloads failed.
+                        </p>
                         {failures.messages.map((message) => (
-                            <p key={message} className="text-red-500">
+                            <p key={message} className="text-destructive">
                                 {message}
                             </p>
                         ))}

@@ -24,6 +24,7 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { drawArea } from "@/lib/mapOverlays";
 import { CacheType, clearCache } from "@/maps/api";
 import { lngLatToText } from "@/maps/geo-utils";
 import type {
@@ -34,6 +35,7 @@ import type {
 } from "@/maps/schema";
 
 import { LatitudeLongitude } from "./LatLngPicker";
+import { dotIcon } from "./map/pinIcon";
 import { Dialog, DialogContent } from "./ui/dialog";
 import { Input } from "./ui/input";
 import {
@@ -107,6 +109,7 @@ const TentacleMarker = ({
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <Marker
+                icon={dotIcon()}
                 // @ts-expect-error This is passed to options, so it is not typed
                 properties={point.properties}
                 position={[
@@ -122,7 +125,7 @@ const TentacleMarker = ({
             <DialogContent>
                 <div className="flex flex-col gap-2">
                     <Input
-                        className="text-center !text-2xl font-bold font-poppins mt-3"
+                        className="text-center !text-[17px] font-semibold mt-3"
                         value={point.properties?.name}
                         onChange={(e) => {
                             point.properties.name = e.target.value;
@@ -146,7 +149,7 @@ const TentacleMarker = ({
                         {!$autoSave && (
                             <SidebarMenuItem>
                                 <SidebarMenuButton
-                                    className="bg-blue-600 p-2 rounded-md font-semibold font-poppins transition-shadow duration-500 mt-2"
+                                    className="bg-primary text-primary-foreground p-2 rounded-md font-semibold mt-2"
                                     onClick={save}
                                 >
                                     Save
@@ -171,6 +174,7 @@ const MatchingPointMarker = ({
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <Marker
+                icon={dotIcon()}
                 position={[
                     point.geometry.coordinates[1],
                     point.geometry.coordinates[0],
@@ -202,7 +206,7 @@ const MatchingPointMarker = ({
                         {!$autoSave && (
                             <SidebarMenuItem>
                                 <SidebarMenuButton
-                                    className="bg-blue-600 p-2 rounded-md font-semibold font-poppins transition-shadow duration-500 mt-2"
+                                    className="bg-primary text-primary-foreground p-2 rounded-md font-semibold mt-2"
                                     onClick={save}
                                 >
                                     Save
@@ -227,6 +231,7 @@ const MeasuringPointMarker = ({
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <Marker
+                icon={dotIcon()}
                 position={[
                     point.geometry.coordinates[1],
                     point.geometry.coordinates[0],
@@ -258,7 +263,7 @@ const MeasuringPointMarker = ({
                         {!$autoSave && (
                             <SidebarMenuItem>
                                 <SidebarMenuButton
-                                    className="bg-blue-600 p-2 rounded-md font-semibold font-poppins transition-shadow duration-500 mt-2"
+                                    className="bg-primary text-primary-foreground p-2 rounded-md font-semibold mt-2"
                                     onClick={save}
                                 >
                                     Save
@@ -276,13 +281,29 @@ export const PolygonDraw = () => {
     const $drawingQuestionKey = useStore(drawingQuestionKey);
     const $questions = useStore(questions);
     useStore(triggerLocalRefresh);
+    const $drawArea = useStore(drawArea);
+    const tools = $drawArea || $drawingQuestionKey !== -1;
+
+    // Drawing the game area and a question's places exclude each other
+    useEffect(() => {
+        const stopArea = drawArea.listen((drawing) => {
+            if (drawing) drawingQuestionKey.set(-1);
+        });
+        const stopKey = drawingQuestionKey.listen((key) => {
+            if (key !== -1) drawArea.set(false);
+        });
+        return () => {
+            stopArea();
+            stopKey();
+        };
+    }, []);
 
     const featureRef = useRef<any | null>(null);
 
     let question: Question | undefined;
 
     if ($drawingQuestionKey === -1) {
-        L.drawLocal.draw.toolbar.buttons.polygon = "Draw the hiding zone!";
+        L.drawLocal.draw.toolbar.buttons.polygon = "Draw the game area";
     } else {
         question = $questions.find((q) => q.key === $drawingQuestionKey);
 
@@ -429,10 +450,10 @@ export const PolygonDraw = () => {
     };
 
     useEffect(() => {
-        if (featureRef.current && $drawingQuestionKey === -1) {
+        if (featureRef.current && !tools) {
             featureRef.current.clearLayers();
         }
-    }, [$drawingQuestionKey]);
+    }, [tools]);
 
     return (
         <FeatureGroup ref={featureRef}>
@@ -520,33 +541,37 @@ export const PolygonDraw = () => {
                         fill={false}
                     />
                 ))}
-            <EditControl
-                position="bottomleft"
-                draw={{
-                    rectangle: false,
-                    circle: false,
-                    circlemarker: false,
-                    marker:
-                        question?.id === "tentacles" ||
-                        (question?.id === "matching" &&
-                            question.data.type === "custom-points") ||
-                        question?.id === "measuring"
-                            ? true
-                            : false,
-                    polyline: question?.id === "measuring",
-                    polygon:
-                        question?.id === "tentacles" ||
-                        (question?.id === "matching" &&
-                            question.data.type === "custom-points")
-                            ? false
-                            : {
-                                  shapeOptions: { fillOpacity: 0 },
-                              },
-                }}
-                onCreated={onChange}
-                onEdited={onChange}
-                onDeleted={onChange}
-            />
+            {tools && (
+                <EditControl
+                    // Its buttons are only set up when it is added
+                    key={`${$drawingQuestionKey}:${(question?.data as any)?.type}`}
+                    position="topright"
+                    draw={{
+                        rectangle: false,
+                        circle: false,
+                        circlemarker: false,
+                        marker:
+                            question?.id === "tentacles" ||
+                            (question?.id === "matching" &&
+                                question.data.type === "custom-points") ||
+                            question?.id === "measuring"
+                                ? { icon: dotIcon() }
+                                : false,
+                        polyline: question?.id === "measuring",
+                        polygon:
+                            question?.id === "tentacles" ||
+                            (question?.id === "matching" &&
+                                question.data.type === "custom-points")
+                                ? false
+                                : {
+                                      shapeOptions: { fillOpacity: 0 },
+                                  },
+                    }}
+                    onCreated={onChange}
+                    onEdited={onChange}
+                    onDeleted={onChange}
+                />
+            )}
         </FeatureGroup>
     );
 };

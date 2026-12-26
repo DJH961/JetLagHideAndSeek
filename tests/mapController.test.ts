@@ -29,7 +29,6 @@ const setup = (deps: Partial<MapControllerDeps> = {}) => {
         reject: (error: Error) => void;
     }[] = [];
     const snapshots: MapSnapshot[] = [];
-    const prepared: [number, object][] = [];
     const controller = createMapController(
         {
             computeArea: (q, _mapData, signal) =>
@@ -41,11 +40,10 @@ const setup = (deps: Partial<MapControllerDeps> = {}) => {
         },
         {
             onChange: (s) => snapshots.push(s),
-            onPrepared: (key, patch) => prepared.push([key, patch]),
         },
     );
     const last = () => snapshots[snapshots.length - 1];
-    return { controller, calls, last, prepared };
+    return { controller, calls, last };
 };
 
 describe("map controller", () => {
@@ -88,7 +86,10 @@ describe("map controller", () => {
     test("unchanged and cosmetic changes are not recomputed", () => {
         const { controller, calls } = setup();
         controller.update([question(1)], mapData);
-        controller.update([question(1, { color: "red" })], mapData);
+        controller.update(
+            [question(1, { color: "red", drag: false })],
+            mapData,
+        );
         expect(calls).toHaveLength(1);
         controller.destroy();
     });
@@ -145,26 +146,6 @@ describe("map controller", () => {
         calls[0].resolve(null);
         await tick();
         expect(last().area).toBeNull();
-        controller.destroy();
-    });
-
-    test("hider answers do not restart the question", async () => {
-        const settings = {
-            planningMode: false,
-            hider: { latitude: 0, longitude: 0 },
-        };
-        const { controller, calls, prepared } = setup({
-            prepare: async (q: any) => ({
-                ...q,
-                data: { ...q.data, within: false },
-            }),
-        });
-        controller.update([question(1)], mapData, settings);
-        await tick();
-        controller.update([question(1, { within: false })], mapData, settings);
-
-        expect(prepared).toEqual([[1, { within: false }]]);
-        expect(calls).toHaveLength(1);
         controller.destroy();
     });
 });

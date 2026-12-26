@@ -1,8 +1,9 @@
 import { useStore } from "@nanostores/react";
 import { atom } from "nanostores";
 
-import { Button } from "@/components/ui/button";
 import { updateQuestionData } from "@/lib/context";
+
+import { BUTTON } from "./shared";
 
 /**
  * Copying the current question into a custom one needs a lookup. State lives
@@ -46,13 +47,13 @@ export const PrefillStatus = ({ questionKey }: { questionKey: number }) => {
 
     return (
         <div
-            className="flex flex-wrap items-center gap-2 px-2 py-1 text-sm"
+            className="flex flex-wrap items-center gap-2 text-[13px]"
             role="status"
         >
             {!prefill.failed && (
                 <span
                     aria-hidden
-                    className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"
+                    className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
                 />
             )}
             <span className="min-w-0 flex-1">
@@ -61,21 +62,21 @@ export const PrefillStatus = ({ questionKey }: { questionKey: number }) => {
                     : "Copying the current question…"}
             </span>
             {prefill.failed && (
-                <Button
-                    variant="outline"
-                    className="h-10"
+                <button
+                    type="button"
+                    className={BUTTON}
                     onClick={() => runPrefill(questionKey, prefill.load)}
                 >
                     Retry
-                </Button>
+                </button>
             )}
-            <Button
-                variant="outline"
-                className="h-10"
+            <button
+                type="button"
+                className={BUTTON}
                 onClick={() => cancelPrefill(questionKey)}
             >
                 Cancel
-            </Button>
+            </button>
         </div>
     );
 };

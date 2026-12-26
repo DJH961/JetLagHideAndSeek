@@ -1,0 +1,161 @@
+import { useStore } from "@nanostores/react";
+import { EyeOff, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ToastContainer } from "react-toastify";
+
+import { HiderPanel } from "@/components/HiderPanel";
+import { Map } from "@/components/Map";
+import { QuestionList } from "@/components/QuestionList";
+import { LinkOpener, RoomBadge, SharePanel } from "@/components/SharePanel";
+import { StationsPanel } from "@/components/ZoneSidebar";
+import { isDark, panel, panelSize } from "@/lib/appearance";
+import {
+    hiderMode,
+    leafletMapContext,
+    planningModeEnabled,
+} from "@/lib/context";
+import { hider } from "@/lib/hider";
+import { setHiderEnabled } from "@/lib/hiderController";
+
+import { BottomBar } from "./BottomBar";
+import { EditionDialog } from "./EditionDialog";
+import { PanelSheet } from "./PanelSheet";
+import { PlacePicker } from "./PlacePicker";
+import { SettingsPanel } from "./SettingsPanel";
+import { ThemeController } from "./ThemeController";
+import { TutorialDialog } from "./TutorialDialog";
+import { Segmented } from "./ui/segmented";
+
+/** The part of the screen left by the on-screen keyboard, while it is open. */
+const useKeyboardViewport = () => {
+    const [area, setArea] = useState<{ top: number; height: number } | null>(
+        null,
+    );
+
+    useEffect(() => {
+        const viewport = window.visualViewport;
+        if (!viewport) return;
+        const update = () => {
+            const open =
+                viewport.scale < 1.05 &&
+                window.innerHeight - viewport.height > 150;
+            setArea(
+                open
+                    ? { top: viewport.offsetTop, height: viewport.height }
+                    : null,
+            );
+        };
+        viewport.addEventListener("resize", update);
+        viewport.addEventListener("scroll", update);
+        return () => {
+            viewport.removeEventListener("resize", update);
+            viewport.removeEventListener("scroll", update);
+        };
+    }, []);
+
+    return area;
+};
+
+const TopBar = () => {
+    const { enabled } = useStore(hider);
+
+    return (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-[1020] flex flex-col items-center gap-2 p-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] group-[.fullscreen]:hidden md:max-w-xl">
+            <div className="flex w-full gap-2">
+                <PlacePicker className="pointer-events-auto min-w-0 flex-1" />
+                <Segmented
+                    label="I am"
+                    value={enabled ? "hider" : "seeker"}
+                    options={[
+                        { value: "seeker", label: "Seeker", icon: Search },
+                        { value: "hider", label: "Hider", icon: EyeOff },
+                    ]}
+                    onChange={(role) => {
+                        const next = role === "hider";
+                        if (next === enabled) return;
+                        setHiderEnabled(next);
+                        if (next) {
+                            panelSize.set("half");
+                            panel.set("hider");
+                        }
+                    }}
+                    className="pointer-events-auto shrink-0 shadow-md max-[359px]:[&_svg]:hidden"
+                />
+            </div>
+            <div className="pointer-events-auto empty:hidden">
+                <RoomBadge />
+            </div>
+        </div>
+    );
+};
+
+export const AppShell = () => {
+    const $panel = useStore(panel);
+    const $size = useStore(panelSize);
+    const $isDark = useStore(isDark);
+    const mapArea = useRef<HTMLDivElement>(null);
+    const [typing, setTyping] = useState(false);
+    const keyboard = useKeyboardViewport();
+
+    // These modes have no switch any more, so nobody may be left in them
+    useEffect(() => {
+        planningModeEnabled.set(false);
+        hiderMode.set(false);
+    }, []);
+
+    // Leaflet only notices window resizes by itself
+    useEffect(() => {
+        const observer = new ResizeObserver(() =>
+            leafletMapContext.get()?.invalidateSize(),
+        );
+        observer.observe(mapArea.current!);
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <div
+            className="fixed inset-x-0 top-0 flex h-[100dvh] flex-col overflow-hidden bg-background text-foreground"
+            style={keyboard ?? undefined}
+        >
+            <ThemeController />
+            <div
+                className="relative min-h-0 flex-1 md:flex"
+                data-sheet={$panel === "map" ? "closed" : $size}
+            >
+                <main className="group relative h-full w-full min-w-0 md:flex-1">
+                    <TopBar />
+                    <div
+                        ref={mapArea}
+                        id="map-modal-dialog-container-leaflet"
+                        className="h-full w-full"
+                    >
+                        <Map className="h-full w-full" />
+                    </div>
+                </main>
+                <PanelSheet
+                    typing={typing && $panel !== "map"}
+                    onTypingChange={setTyping}
+                    panels={{
+                        questions: <QuestionList />,
+                        stations: <StationsPanel />,
+                        hider: <HiderPanel />,
+                        share: <SharePanel />,
+                        settings: <SettingsPanel />,
+                    }}
+                />
+            </div>
+            {!typing && <BottomBar />}
+            <LinkOpener />
+            <EditionDialog />
+            <TutorialDialog />
+            <ToastContainer
+                position="bottom-center"
+                limit={3}
+                autoClose={3000}
+                hideProgressBar
+                closeOnClick
+                theme={$isDark ? "dark" : "light"}
+            />
+        </div>
+    );
+};

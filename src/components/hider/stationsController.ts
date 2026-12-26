@@ -1,0 +1,293 @@
+/**
+ * Loads, filters and draws the possible stations. Runs outside React, so it
+ * keeps working while the Stations panel is closed.
+ */
+import * as turf from "@turf/turf";
+import * as L from "leaflet";
+import _ from "lodash";
+import { atom } from "nanostores";
+import { toast } from "react-toastify";
+
+import { isDark } from "@/lib/appearance";
+import {
+    customStations,
+    disabledStations,
+    displayHidingZones,
+    displayHidingZonesOptions,
+    displayHidingZonesStyle,
+    hidingRadius,
+    hidingRadiusUnits,
+    includeDefaultStations,
+    leafletMapContext,
+    mergeDuplicates,
+    questionFinishedMapData,
+    trainStations,
+    useCustomStations,
+} from "@/lib/context";
+import { tokenColor } from "@/lib/hiderController";
+import type { StationCircle } from "@/maps/api";
+import { extractStationLabel, lngLatToText, safeUnion } from "@/maps/geo-utils";
+
+import { computeZones, errorText, selectionProcess } from "./zones";
+
+/** Above this, single zones would blend into one opaque mass. */
+const MANY_ZONES = 60;
+
+export type LoadStatus =
+    | { state: "idle" }
+    | { state: "loading" }
+    | { state: "error"; message: string };
+
+const IDLE: LoadStatus = { state: "idle" };
+const LOADING: LoadStatus = { state: "loading" };
+const CANCELLED: LoadStatus = { state: "error", message: "Cancelled." };
+
+export const zoneStatus = atom<LoadStatus>(IDLE);
+export const zoneNotices = atom<string[]>([]);
+export const selectionStatus = atom<LoadStatus>(IDLE);
+export const selectionNotices = atom<string[]>([]);
+/** The station whose zone is looked at on its own; "" for all. */
+export const selectedStation = atom<string>("");
+
+let zoneRequest: AbortController | null = null;
+let selectionRequest: AbortController | null = null;
+
+const removeHidingZones = (map: L.Map) =>
+    map.eachLayer((layer: any) => {
+        if (layer.hidingZones) map.removeLayer(layer);
+    });
+
+const stationPopup = (place: any) => {
+    const element = document.createElement("b");
+    element.textContent = `${extractStationLabel(place)} (${lngLatToText(place.geometry.coordinates)})`;
+    return element;
+};
+
+const showGeoJSON = (
+    map: L.Map,
+    geoJSONData: any,
+    options: L.GeoJSONOptions = {},
+) => {
+    const color = tokenColor("--ring");
+    const layer = L.geoJSON(geoJSONData, {
+        style: { color, fillColor: color, fillOpacity: 0.08, weight: 1.5 },
+        pointToLayer: (point, latlng) =>
+            L.circleMarker(latlng, { radius: 5 }).bindPopup(
+                stationPopup(point),
+            ),
+        ...options,
+    });
+    // @ts-expect-error This is intentionally added as a check
+    layer.hidingZones = true;
+    layer.addTo(map);
+};
+
+/** A dot which selects the station's zone when tapped. */
+const zoneDot = (color: string, circle: StationCircle) =>
+    L.circleMarker(
+        [
+            circle.properties.geometry.coordinates[1],
+            circle.properties.geometry.coordinates[0],
+        ],
+        { radius: 4, color, fillColor: color, fillOpacity: 1, weight: 1 },
+    ).on("click", () => selectedStation.set(circle.properties.properties.id));
+
+const drawAll = (map: L.Map, circles: StationCircle[], style: string) => {
+    if (style === "no-display" || circles.length === 0) return;
+    if (style === "stations") {
+        showGeoJSON(
+            map,
+            turf.featureCollection(circles.map((c) => c.properties)),
+        );
+        return;
+    }
+    if (style === "no-overlap") {
+        showGeoJSON(map, safeUnion(turf.featureCollection(circles)));
+        return;
+    }
+    if (circles.length <= MANY_ZONES) {
+        showGeoJSON(map, turf.featureCollection(circles), {
+            onEachFeature: (feature, layer) => {
+                layer.on("click", () =>
+                    selectedStation.set(feature.properties.properties.id),
+                );
+            },
+        });
+        return;
+    }
+    showGeoJSON(map, safeUnion(turf.featureCollection(circles)), {
+        interactive: false,
+    });
+    const color = tokenColor("--ring");
+    const dots = L.layerGroup(circles.map((c) => zoneDot(color, c)));
+    // @ts-expect-error This is intentionally added as a check
+    dots.hidingZones = true;
+    dots.addTo(map);
+};
+
+const loadZones = () => {
+    zoneRequest?.abort();
+    zoneNotices.set([]);
+
+    const mapData = questionFinishedMapData.get();
+    if (!leafletMapContext.get() || !displayHidingZones.get() || !mapData) {
+        zoneStatus.set(IDLE);
+        return;
+    }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    zoneRequest = controller;
+    zoneStatus.set(LOADING);
+
+    computeZones(mapData, signal)
+        .then(({ circles, notices }) => {
+            if (signal.aborted) return;
+            trainStations.set(circles);
+            zoneNotices.set(notices);
+            zoneStatus.set(IDLE);
+            notices.forEach((notice) =>
+                toast.warning(notice, { toastId: notice }),
+            );
+        })
+        .catch((error) => {
+            if (signal.aborted) return;
+            console.log("Error in hiding zone initialization:", error);
+            zoneStatus.set({ state: "error", message: errorText(error) });
+        });
+};
+
+const drawZones = () => {
+    selectionRequest?.abort();
+    selectionStatus.set(IDLE);
+    selectionNotices.set([]);
+
+    const map = leafletMapContext.get();
+    if (!map) return;
+    if (!displayHidingZones.get()) {
+        removeHidingZones(map);
+        return;
+    }
+
+    const stations = trainStations.get();
+    const selected = selectedStation.get();
+
+    if (!selected) {
+        const disabled = new Set(disabledStations.get());
+        try {
+            removeHidingZones(map);
+            drawAll(
+                map,
+                stations.filter(
+                    (x) => !disabled.has(x.properties.properties.id),
+                ),
+                displayHidingZonesStyle.get(),
+            );
+        } catch (error) {
+            console.log("Error while drawing hiding zones:", error);
+            toast.error("Could not draw the hiding zones", {
+                toastId: "hiding-zone-draw-error",
+            });
+        }
+        return;
+    }
+
+    const station = _.find(
+        stations,
+        (c) => c.properties.properties.id === selected,
+    );
+    if (!station) {
+        // Filtered out since it was chosen
+        selectedStation.set("");
+        return;
+    }
+    const mapData = questionFinishedMapData.get();
+    if (!mapData) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    selectionRequest = controller;
+    selectionStatus.set(LOADING);
+
+    selectionProcess(
+        station,
+        map,
+        stations,
+        (data: any) => {
+            removeHidingZones(map);
+            showGeoJSON(map, data);
+        },
+        mapData,
+        hidingRadius.get(),
+        hidingRadiusUnits.get(),
+        signal,
+    )
+        .then((notices) => {
+            if (signal.aborted) return;
+            selectionNotices.set(notices);
+            selectionStatus.set(IDLE);
+        })
+        .catch((error) => {
+            if (signal.aborted) return;
+            console.log("Error in hiding zone selection:", error);
+            selectionStatus.set({ state: "error", message: errorText(error) });
+        });
+};
+
+/** Several settings changing at once start one run. */
+const soon = (run: () => void) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return () => {
+        clearTimeout(timer);
+        timer = setTimeout(run, 0);
+    };
+};
+
+const reload = soon(loadZones);
+const redraw = soon(drawZones);
+
+export const retryZones = reload;
+export const retrySelection = redraw;
+export const cancelZones = () => {
+    zoneRequest?.abort();
+    zoneStatus.set(CANCELLED);
+};
+export const cancelSelection = () => {
+    selectionRequest?.abort();
+    selectionStatus.set(CANCELLED);
+};
+
+let started = false;
+
+export const startStationsController = () => {
+    if (started || typeof window === "undefined") return;
+    started = true;
+
+    [
+        leafletMapContext,
+        questionFinishedMapData,
+        displayHidingZones,
+        displayHidingZonesOptions,
+        hidingRadius,
+        hidingRadiusUnits,
+        useCustomStations,
+        includeDefaultStations,
+        customStations,
+        mergeDuplicates,
+    ].forEach((store) => store.listen(reload));
+    [
+        leafletMapContext,
+        questionFinishedMapData,
+        displayHidingZones,
+        displayHidingZonesStyle,
+        hidingRadius,
+        hidingRadiusUnits,
+        disabledStations,
+        selectedStation,
+        trainStations,
+        isDark,
+    ].forEach((store) => store.listen(redraw));
+
+    reload();
+    redraw();
+};

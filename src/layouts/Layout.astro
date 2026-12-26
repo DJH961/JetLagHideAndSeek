@@ -1,14 +1,8 @@
 ---
 import "@/styles/globals.css";
-import { ToastContainer } from "react-toastify";
 // @ts-ignore
 import { pwaInfo } from "virtual:pwa-info";
 
-export interface Props {
-    className?: string;
-}
-
-const { className } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const siteUrl = new URL(base, Astro.site).href;
 ---
@@ -17,7 +11,28 @@ const siteUrl = new URL(base, Astro.site).href;
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+        />
+        <meta name="theme-color" content="#ffffff" />
+        <!-- Before the first paint; ThemeController takes over -->
+        <script is:inline>
+            try {
+                const theme = localStorage.getItem("theme");
+                const dark =
+                    theme === "dark" ||
+                    (theme !== "light" &&
+                        matchMedia("(prefers-color-scheme: dark)").matches);
+                document.documentElement.classList.toggle("dark", dark);
+                if (dark)
+                    document
+                        .querySelector('meta[name="theme-color"]')
+                        .setAttribute("content", "#17222d");
+            } catch {
+                // Storage is blocked: stay light until the app has loaded
+            }
+        </script>
         <link
             rel="icon"
             type="image/x-icon"
@@ -44,13 +59,6 @@ const siteUrl = new URL(base, Astro.site).href;
             type="image/png"
             sizes="16x16"
             href={`${base}favicon-16x16.png`}
-        />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Oxygen:wght@300;400;700&family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap"
-            rel="stylesheet"
         />
         <meta name="generator" content={Astro.generator} />
         <!-- HTML Meta Tags -->
@@ -101,8 +109,7 @@ const siteUrl = new URL(base, Astro.site).href;
 
         {pwaInfo && <Fragment set:html={pwaInfo.webManifest.linkTag} />}
     </head>
-    <body class:list={[className, "dark"]}>
+    <body>
         <slot />
-        <ToastContainer client:only />
     </body>
 </html>

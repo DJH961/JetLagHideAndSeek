@@ -1,21 +1,35 @@
 import { useStore } from "@nanostores/react";
-import { point } from "@turf/turf";
+import * as turf from "@turf/turf";
 import { useEffect, useState } from "react";
 
 import { LatitudeLongitude } from "@/components/LatLngPicker";
-import { Label } from "@/components/ui/label";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { defaultUnit } from "@/lib/context";
-import {
-    hiderMode,
-    questions,
-    triggerLocalRefresh,
-    updateQuestionData,
-} from "@/lib/context";
+import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
+import { type Distance, EDITIONS, formatDistance } from "@/lib/edition";
 import { arcDistance } from "@/maps/geo-utils";
-import type { ThermometerQuestion } from "@/maps/schema";
+import type { ThermometerQuestion, Units } from "@/maps/schema";
 
+import { answerText } from "./answerLabels";
+import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
+import { DistancePicker } from "./DistancePicker";
+import { useDisplayUnit, useEdition } from "./shared";
+
+/** The point `distance` from start towards the current end (else east). */
+const endAt = async (data: ThermometerQuestion, distance: Distance) => {
+    const start = [data.lngA, data.latA];
+    const end = [data.lngB, data.latB];
+    const bearing =
+        start[0] === end[0] && start[1] === end[1]
+            ? 90
+            : turf.bearing(start, end);
+    const move = (value: number) =>
+        turf.destination(start, value, bearing, { units: distance.unit });
+    const first = move(distance.value);
+    // Corrected once, so that the shown distance matches what was chosen
+    const measured = await arcDistance(turf.point(start), first, distance.unit);
+    return (measured > 0 ? move(distance.value ** 2 / measured) : first)
+        .geometry.coordinates;
+};
 
 export const ThermometerQuestionComponent = ({
     data,
@@ -29,60 +43,56 @@ export const ThermometerQuestionComponent = ({
     className?: string;
 }) => {
     useStore(triggerLocalRefresh);
-    const $hiderMode = useStore(hiderMode);
-    const $questions = useStore(questions);
+    const chosen = useEdition();
+    const displayUnit = useDisplayUnit();
+    const [pickedUnit, setUnit] = useState<Units | null>(null);
+    const unit = pickedUnit ?? displayUnit;
     const update = (patch: Record<string, unknown>) =>
         updateQuestionData(questionKey, patch);
+    const question = { id: "thermometer", key: questionKey, data } as const;
 
-    const $defaultUnit = useStore(defaultUnit);
-    const DISTANCE_UNIT = $defaultUnit ?? "miles";
-
-    const label = `Thermometer
-    ${
-        $questions
-            .filter((q) => q.id === "thermometer")
-            .map((q) => q.key)
-            .indexOf(questionKey) + 1
-    }`;
-
-    const hasCoords =
-        data.latA !== null &&
-        data.lngA !== null &&
-        data.latB !== null &&
-        data.lngB !== null;
-    const [distanceValue, setDistanceValue] = useState<number | null>(null);
-
+    const [distance, setDistance] = useState<Distance | null>(null);
     useEffect(() => {
-        if (!hasCoords) {
-            setDistanceValue(null);
-            return;
-        }
-
         let cancelled = false;
         arcDistance(
-            point([data.lngA!, data.latA!]),
-            point([data.lngB!, data.latB!]),
-            DISTANCE_UNIT,
-        ).then((distance) => {
-            if (!cancelled) setDistanceValue(distance);
+            turf.point([data.lngA, data.latA]),
+            turf.point([data.lngB, data.latB]),
+            unit,
+        ).then((value) => {
+            if (!cancelled) setDistance({ value, unit });
         });
-
         return () => {
             cancelled = true;
         };
-    }, [data.latA, data.lngA, data.latB, data.lngB, DISTANCE_UNIT, hasCoords]);
+    }, [data.latA, data.lngA, data.latB, data.lngB, unit]);
 
-    const unitLabel =
-        DISTANCE_UNIT === "meters"
-            ? "Meters"
-            : DISTANCE_UNIT === "kilometers"
-              ? "KM"
-              : "Miles";
+    const half = (end: "A" | "B") => (
+        <LatitudeLongitude
+            banded
+            label={end === "A" ? "Start" : "End"}
+            colorName={data[`color${end}`]}
+            latitude={data[`lat${end}`]}
+            longitude={data[`lng${end}`]}
+            onChange={(lat, lng) =>
+                update({
+                    ...(lat !== null && { [`lat${end}`]: lat }),
+                    ...(lng !== null && { [`lng${end}`]: lng }),
+                })
+            }
+            disabled={!data.drag}
+        />
+    );
 
     return (
         <QuestionCard
             questionKey={questionKey}
-            label={label}
+            type="thermometer"
+            line={
+                distance
+                    ? `${formatDistance(distance)} from start to end`
+                    : "Measuring distance…"
+            }
+            answer={answerText(question)}
             sub={sub}
             className={className}
             collapsed={data.collapsed}
@@ -93,61 +103,31 @@ export const ThermometerQuestionComponent = ({
             setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
             setHidden={(hidden) => update({ hidden })}
+            location={
+                <>
+                    {half("A")}
+                    {half("B")}
+                </>
+            }
         >
-            <LatitudeLongitude
-                latitude={data.latA}
-                longitude={data.lngA}
-                label="Start"
-                colorName={data.colorA}
-                onChange={(lat, lng) =>
-                    update({
-                        ...(lat !== null && { latA: lat }),
-                        ...(lng !== null && { lngA: lng }),
-                    })
-                }
-                disabled={!data.drag}
-            />
-
-            <LatitudeLongitude
-                latitude={data.latB}
-                longitude={data.lngB}
-                label="End"
-                colorName={data.colorB}
-                onChange={(lat, lng) =>
-                    update({
-                        ...(lat !== null && { latB: lat }),
-                        ...(lng !== null && { lngB: lng }),
-                    })
-                }
-                disabled={!data.drag}
-            />
-
-            {distanceValue !== null && (
-                <div className="px-2 text-sm text-muted-foreground">
-                    Distance:{" "}
-                    <span className="font-medium text-foreground">
-                        {distanceValue.toFixed(3)} {unitLabel}
-                    </span>
-                </div>
-            )}
-
-            <div className="flex gap-2 items-center p-2">
-                <Label className="font-semibold text-lg">Result</Label>
-                <ToggleGroup
-                    className="grow"
-                    type="single"
-                    value={data.warmer ? "warmer" : "colder"}
-                    onValueChange={(value: "warmer" | "colder") =>
-                        update({ warmer: value === "warmer" })
-                    }
-                    disabled={!!$hiderMode || !data.drag}
-                >
-                    <ToggleGroupItem color="red" value="colder">
-                        Colder
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="warmer">Warmer</ToggleGroupItem>
-                </ToggleGroup>
+            <div className="flex flex-col gap-1">
+                <p className="text-[13px] text-muted-foreground">
+                    Move the end to this distance
+                </p>
+                <DistancePicker
+                    label="Thermometer distance"
+                    presets={EDITIONS[chosen].thermometer}
+                    current={distance}
+                    onUnit={setUnit}
+                    disabled={!data.drag}
+                    onPick={async (next) => {
+                        if (!(next.value > 0)) return;
+                        const [lngB, latB] = await endAt(data, next);
+                        update({ latB, lngB });
+                    }}
+                />
             </div>
+            <Answers question={question} disabled={!data.drag} />
         </QuestionCard>
     );
 };

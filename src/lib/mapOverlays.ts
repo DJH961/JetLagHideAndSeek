@@ -1,4 +1,4 @@
-import { map } from "nanostores";
+import { atom, map } from "nanostores";
 
 import type { Pattern } from "@/lib/questionStyle";
 import type { Area } from "@/maps/engine";
@@ -18,6 +18,8 @@ export interface OverlayArea {
     /** Shown inside the area where it fits, always as tooltip. */
     label?: string;
     onTap?: () => void;
+    /** A small popup with one button, opened by tapping the area. */
+    popup?: { title: string; text: string; action: string; run: () => void };
 }
 
 /** A marker that must not look like a question pin. */
@@ -34,6 +36,8 @@ export interface OverlayPoint {
     number?: number;
     /** Called with the new position; the marker is draggable if set. */
     onMove?: (lat: number, lng: number) => void;
+    /** Draws a thin line from here, and keeps the label visible. */
+    from?: { lat: number; lng: number };
 }
 
 export type Overlay = OverlayArea | OverlayPoint;
@@ -56,3 +60,6 @@ export const mapOverlays = map<{
 export const mapPick = map<{
     pick?: { hint: string; onPick: (lat: number, lng: number) => void };
 }>({});
+
+/** True while the user draws the game area, which shows the drawing tools. */
+export const drawArea = atom<boolean>(false);

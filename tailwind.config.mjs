@@ -1,3 +1,5 @@
+const SYSTEM_FONT = ["system-ui", "-apple-system", "'Segoe UI'", "Roboto", "sans-serif"];
+
 /** @type {import('tailwindcss').Config} */
 export default {
     darkMode: ["class"],
@@ -58,14 +60,12 @@ export default {
     			}
     		},
     		fontFamily: {
-    			poppins: [
-    				"'Poppins'"
-    			],
-				oxygen: [
-					"'Oxygen'"
-				]
-    		},
-    		borderRadius: {
+			// One system font; the old names still occur in components
+			sans: SYSTEM_FONT,
+			poppins: SYSTEM_FONT,
+			oxygen: SYSTEM_FONT
+		},
+		borderRadius: {
     			lg: 'var(--radius)',
     			md: 'calc(var(--radius) - 2px)',
     			sm: 'calc(var(--radius) - 4px)'

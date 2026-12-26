@@ -13,7 +13,8 @@ import {
 import { questionModified } from "@/lib/context";
 
 type Props = {
-    data: any;
+    /** The question to save from or load into; without it only the library. */
+    data?: any;
     presetTypeHint: string;
 };
 
@@ -104,12 +105,14 @@ const CustomPresets: React.FC<Props> = ({ data, presetTypeHint }) => {
 
     return (
         <div className="p-2">
-            <div className="flex flex-col sm:flex-row gap-2 [&>*]:w-[50%]">
-                <Button onClick={handleSave}>Save as preset</Button>
-                <Button variant="ghost" onClick={handleApplyFromClipboard}>
-                    Apply from clipboard
-                </Button>
-            </div>
+            {data && (
+                <div className="flex flex-col sm:flex-row gap-2 [&>*]:flex-1">
+                    <Button onClick={handleSave}>Save as preset</Button>
+                    <Button variant="ghost" onClick={handleApplyFromClipboard}>
+                        Apply from clipboard
+                    </Button>
+                </div>
+            )}
 
             {presets.length === 0 ? (
                 <div className="mt-2 text-sm text-muted-foreground">
@@ -129,9 +132,14 @@ const CustomPresets: React.FC<Props> = ({ data, presetTypeHint }) => {
                                 </div>
                             </div>
                             <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-                                <Button size="sm" onClick={() => handleLoad(p)}>
-                                    Load
-                                </Button>
+                                {data && (
+                                    <Button
+                                        size="sm"
+                                        onClick={() => handleLoad(p)}
+                                    >
+                                        Load
+                                    </Button>
+                                )}
                                 <Button
                                     size="sm"
                                     variant="ghost"
@@ -144,7 +152,7 @@ const CustomPresets: React.FC<Props> = ({ data, presetTypeHint }) => {
                                     variant="ghost"
                                     onClick={() => handleShare(p)}
                                 >
-                                    Share
+                                    Copy
                                 </Button>
                                 <Button
                                     size="sm"

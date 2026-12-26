@@ -35,16 +35,30 @@ const STANDARD: Record<PinColor, Omit<PinStyle, "pattern" | "name">> = {
     violet: { fill: "#9C2BCB", ink: WHITE },
 };
 
-/** Okabe-Ito palette, made to stay distinct for all common types. */
+/**
+ * Same colour names as the standard set, so "the blue pin" is blue for
+ * everyone, but with shades that differ in brightness. Chosen by search for
+ * the largest smallest difference with protanopia (and deuteranopia).
+ */
 const COLORBLIND: Record<PinColor, PinStyle> = {
-    black: { fill: "#000000", ink: WHITE, pattern: "solid", name: "black" },
-    blue: { fill: "#0072B2", ink: WHITE, pattern: "diagonal", name: "blue" },
-    gold: { fill: "#F0E442", ink: INK, pattern: "dots", name: "yellow" },
-    green: { fill: "#009E73", ink: INK, pattern: "horizontal", name: "green" },
-    grey: { fill: "#56B4E9", ink: INK, pattern: "vertical", name: "grey" },
-    orange: { fill: "#E69F00", ink: INK, pattern: "grid", name: "orange" },
-    red: { fill: "#D55E00", ink: "#000000", pattern: "zigzag", name: "red" },
-    violet: { fill: "#CC79A7", ink: INK, pattern: "checks", name: "purple" },
+    black: { fill: "#060606", ink: WHITE, pattern: "solid", name: "black" },
+    blue: { fill: "#114A78", ink: WHITE, pattern: "diagonal", name: "blue" },
+    gold: { fill: "#F4DE1F", ink: INK, pattern: "dots", name: "yellow" },
+    green: {
+        fill: "#347848",
+        ink: WHITE,
+        pattern: "horizontal",
+        name: "green",
+    },
+    grey: { fill: "#BFBFBF", ink: INK, pattern: "vertical", name: "grey" },
+    orange: { fill: "#FF8D05", ink: INK, pattern: "grid", name: "orange" },
+    red: { fill: "#76191A", ink: WHITE, pattern: "zigzag", name: "red" },
+    violet: {
+        fill: "#B64BFA",
+        ink: "#000000",
+        pattern: "checks",
+        name: "purple",
+    },
 };
 
 /** The one source for the colour of a question's card and its pins. */
