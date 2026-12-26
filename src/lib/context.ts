@@ -204,7 +204,8 @@ export const customStations = persistentAtom<CustomStation[]>(
     },
 );
 export const mergeDuplicates = persistentAtom<boolean>(
-    "removeDuplicates",
+    // A new name, as phones have stored the former default
+    "mergeStops",
     true,
     {
         encode: JSON.stringify,
@@ -382,7 +383,7 @@ export const autoZoom = persistentAtom<boolean>("autoZoom", true, {
 
 export const baseTileLayer = persistentAtom<
     "voyager" | "light" | "dark" | "transport" | "neighbourhood" | "osmcarto"
->("baseTileLayer", "transport");
+>("mapStyle", "transport");
 export const thunderforestApiKey = persistentAtom<string>(
     "thunderforestApiKey",
     "",
