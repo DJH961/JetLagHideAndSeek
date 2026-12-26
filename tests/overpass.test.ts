@@ -1,0 +1,246 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const stores = vi.hoisted(() => {
+    const stores = new Map<string, Map<string, Response>>();
+    (globalThis as any).caches = {
+        open: async (name: string) => {
+            if (!stores.has(name)) stores.set(name, new Map());
+            const store = stores.get(name)!;
+            return {
+                match: async (url: string) => store.get(url)?.clone(),
+                put: async (url: string, r: Response) => void store.set(url, r),
+                delete: async (url: string) => store.delete(url),
+                keys: async () => [...store.keys()],
+            };
+        },
+    };
+    return stores;
+});
+
+import {
+    cacheFetch,
+    findTentacleLocations,
+    getOverpassData,
+    nearestToQuestion,
+    OVERPASS_HOSTS,
+    OverpassError,
+    preparePlaces,
+} from "@/maps/api";
+
+const hosts = Object.values(OVERPASS_HOSTS) as string[];
+const json = (elements: unknown[] = [], extra = {}) =>
+    new Response(JSON.stringify({ elements, ...extra }));
+const fetchMock =
+    vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+const hang = (_url: string, init?: RequestInit) =>
+    new Promise<Response>((_, reject) =>
+        init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+        ),
+    );
+const hostOf = (call: number) => fetchMock.mock.calls[call][0].split("?")[0];
+const museum = (id: number, lat: number, lon: number, name = "M") => ({
+    type: "node",
+    id,
+    lat,
+    lon,
+    tags: { name, tourism: "museum" },
+});
+const query = (lat: number, lng: number) => ({
+    lat,
+    lng,
+    radius: 1,
+    unit: "miles" as const,
+    locationType: "museum" as const,
+});
+
+beforeEach(() => {
+    stores.forEach((store) => store.clear());
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe("getOverpassData", () => {
+    it("switches host after 20 seconds", async () => {
+        vi.useFakeTimers();
+        fetchMock.mockImplementationOnce(hang).mockResolvedValue(json([1]));
+        const result = getOverpassData("timeout");
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect((await result).elements).toEqual([1]);
+        expect(hostOf(1)).toBe(hosts[1]);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("switches host after a network error, 5xx or runtime error", async () => {
+        fetchMock
+            .mockRejectedValueOnce(new TypeError("offline"))
+            .mockResolvedValueOnce(new Response("", { status: 504 }))
+            .mockResolvedValue(json([1]));
+        expect((await getOverpassData("errors")).elements).toEqual([1]);
+        expect(hostOf(2)).toBe(hosts[2]);
+
+        fetchMock.mockReset();
+        fetchMock
+            .mockResolvedValueOnce(
+                json([], { remark: "runtime error: Query timed out" }),
+            )
+            .mockResolvedValue(json([2]));
+        expect((await getOverpassData("remark")).elements).toEqual([2]);
+    });
+
+    it("throws when every host fails, without caching", async () => {
+        fetchMock.mockImplementation(async () =>
+            json([], { remark: "runtime error: out of memory" }),
+        );
+        await expect(getOverpassData("fail")).rejects.toThrow(OverpassError);
+        fetchMock.mockImplementation(async () => json([1]));
+        expect((await getOverpassData("fail")).elements).toEqual([1]);
+    });
+
+    it("waits as told on 429, retries once, then moves on", async () => {
+        vi.useFakeTimers();
+        fetchMock
+            .mockResolvedValueOnce(
+                new Response("", {
+                    status: 429,
+                    headers: { "Retry-After": "60" },
+                }),
+            )
+            .mockResolvedValueOnce(new Response("", { status: 429 }))
+            .mockResolvedValue(json([1]));
+        const result = getOverpassData("busy");
+        await vi.advanceTimersByTimeAsync(9_999);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect((await result).elements).toEqual([1]);
+        expect([hostOf(0), hostOf(1), hostOf(2)]).toEqual([
+            hosts[0],
+            hosts[0],
+            hosts[1],
+        ]);
+    });
+
+    it("limits concurrency and aborts queued and running requests", async () => {
+        fetchMock.mockImplementation(hang);
+        const controllers = [0, 1, 2].map(() => new AbortController());
+        const results = controllers.map((c, i) =>
+            getOverpassData(`q${i}`, undefined, undefined, {
+                signal: c.signal,
+            }).catch((e) => e.name),
+        );
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+        controllers[2].abort();
+        expect(await results[2]).toBe("AbortError");
+        controllers[0].abort();
+        controllers[1].abort();
+        expect(await results[0]).toBe("AbortError");
+        expect(await results[1]).toBe("AbortError");
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(true);
+
+        fetchMock.mockImplementation(async () => json([1]));
+        expect((await getOverpassData("after")).elements).toEqual([1]);
+    });
+
+    it("shares a request and only aborts it when nobody waits", async () => {
+        let resolve!: (r: Response) => void;
+        fetchMock.mockImplementation(
+            () => new Promise<Response>((r) => (resolve = r)),
+        );
+        const controller = new AbortController();
+        const url = "https://example.test/a";
+        const first = cacheFetch(url, undefined, undefined, controller.signal);
+        const second = cacheFetch(url);
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        controller.abort();
+        await expect(first).rejects.toThrow("aborted");
+        expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(false);
+        resolve(new Response("ok"));
+        expect(await (await second).text()).toBe("ok");
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not refetch after a network error", async () => {
+        fetchMock.mockRejectedValue(new TypeError("offline"));
+        await expect(cacheFetch("https://example.test/b")).rejects.toThrow(
+            "offline",
+        );
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("places", () => {
+    it("keeps namesakes, merges node and way, skips unnamed", async () => {
+        fetchMock.mockImplementation(async () =>
+            json([
+                museum(1, 49.611, 6.131),
+                museum(2, 49.615, 6.131),
+                {
+                    type: "way",
+                    id: 3,
+                    center: { lat: 49.6111, lon: 6.131 },
+                    tags: { name: "M" },
+                },
+                { type: "node", id: 4, lat: 49.61, lon: 6.13, tags: {} },
+                museum(5, 49.7, 6.13, "Far"),
+            ]),
+        );
+        const places = await findTentacleLocations(query(49.612, 6.132));
+        expect(places.features.map((x) => x.properties.id)).toEqual([
+            "way/3",
+            "node/2",
+        ]);
+    });
+
+    it("makes no new request for a small pin move", async () => {
+        fetchMock.mockImplementation(async () =>
+            json([museum(1, 49.611, 6.131)]),
+        );
+        await findTentacleLocations(query(49.612, 6.132));
+        await findTentacleLocations(query(49.6125, 6.1325));
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("needs no request inside a prepared area", async () => {
+        fetchMock.mockImplementation(async (url) =>
+            decodeURIComponent(url).includes("cinema")
+                ? new Response("", { status: 500 })
+                : json([museum(1, 49.611, 6.131)]),
+        );
+        const onProgress = vi.fn();
+        expect(
+            await preparePlaces(["cinema", "museum"], [6, 49.5, 6.3, 49.7], {
+                onProgress,
+            }),
+        ).toEqual({ failed: ["cinema"] });
+        expect(onProgress).toHaveBeenCalledTimes(2);
+
+        fetchMock.mockClear();
+        const found = await findTentacleLocations(query(49.61, 6.13));
+        expect(found.features).toHaveLength(1);
+        const nearest = await nearestToQuestion({
+            ...query(49.6, 6.15),
+            type: "museum",
+        } as any);
+        expect(nearest.properties.id).toBe("node/1");
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("stops searching after 240 miles and propagates failures", async () => {
+        fetchMock.mockImplementation(async () => json([]));
+        const question = { lat: 49.6, lng: 6.1, type: "zoo" } as any;
+        await expect(nearestToQuestion(question)).rejects.toThrow(
+            "No zoo found within 240 miles",
+        );
+        expect(fetchMock).toHaveBeenCalledTimes(4);
+
+        fetchMock.mockRejectedValue(new TypeError("offline"));
+        await expect(
+            nearestToQuestion({ ...question, type: "park" }),
+        ).rejects.toThrow(OverpassError);
+    });
+});

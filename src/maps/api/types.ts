@@ -67,3 +67,14 @@ export type {
     HomeGameMatchingQuestions,
     HomeGameMeasuringQuestions,
 } from "@/maps/schema";
+
+/** Data could not be loaded. Never treat this as "nothing found". */
+export class OverpassError extends Error {
+    name = "OverpassError";
+}
+
+/** Passed through every function that loads data for a question. */
+export interface RequestOptions {
+    signal?: AbortSignal;
+    loadingText?: string;
+}

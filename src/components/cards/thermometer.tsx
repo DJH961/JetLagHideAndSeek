@@ -8,12 +8,10 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { defaultUnit } from "@/lib/context";
 import {
     hiderMode,
-    isLoading,
-    questionModified,
     questions,
     triggerLocalRefresh,
+    updateQuestionData,
 } from "@/lib/context";
-import { cn } from "@/lib/utils";
 import { arcDistance } from "@/maps/geo-utils";
 import type { ThermometerQuestion } from "@/maps/schema";
 
@@ -33,7 +31,8 @@ export const ThermometerQuestionComponent = ({
     useStore(triggerLocalRefresh);
     const $hiderMode = useStore(hiderMode);
     const $questions = useStore(questions);
-    const $isLoading = useStore(isLoading);
+    const update = (patch: Record<string, unknown>) =>
+        updateQuestionData(questionKey, patch);
 
     const $defaultUnit = useStore(defaultUnit);
     const DISTANCE_UNIT = $defaultUnit ?? "miles";
@@ -91,21 +90,22 @@ export const ThermometerQuestionComponent = ({
                 data.collapsed = collapsed;
             }}
             locked={!data.drag}
-            setLocked={(locked) => questionModified((data.drag = !locked))}
+            setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
-            setHidden={(hidden) => questionModified((data.hidden = hidden))}
+            setHidden={(hidden) => update({ hidden })}
         >
             <LatitudeLongitude
                 latitude={data.latA}
                 longitude={data.lngA}
                 label="Start"
                 colorName={data.colorA}
-                onChange={(lat, lng) => {
-                    if (lat !== null) data.latA = lat;
-                    if (lng !== null) data.lngA = lng;
-                    questionModified();
-                }}
-                disabled={!data.drag || $isLoading}
+                onChange={(lat, lng) =>
+                    update({
+                        ...(lat !== null && { latA: lat }),
+                        ...(lng !== null && { lngA: lng }),
+                    })
+                }
+                disabled={!data.drag}
             />
 
             <LatitudeLongitude
@@ -113,12 +113,13 @@ export const ThermometerQuestionComponent = ({
                 longitude={data.lngB}
                 label="End"
                 colorName={data.colorB}
-                onChange={(lat, lng) => {
-                    if (lat !== null) data.latB = lat;
-                    if (lng !== null) data.lngB = lng;
-                    questionModified();
-                }}
-                disabled={!data.drag || $isLoading}
+                onChange={(lat, lng) =>
+                    update({
+                        ...(lat !== null && { latB: lat }),
+                        ...(lng !== null && { lngB: lng }),
+                    })
+                }
+                disabled={!data.drag}
             />
 
             {distanceValue !== null && (
@@ -131,22 +132,15 @@ export const ThermometerQuestionComponent = ({
             )}
 
             <div className="flex gap-2 items-center p-2">
-                <Label
-                    className={cn(
-                        "font-semibold text-lg",
-                        $isLoading && "text-muted-foreground",
-                    )}
-                >
-                    Result
-                </Label>
+                <Label className="font-semibold text-lg">Result</Label>
                 <ToggleGroup
                     className="grow"
                     type="single"
                     value={data.warmer ? "warmer" : "colder"}
                     onValueChange={(value: "warmer" | "colder") =>
-                        questionModified((data.warmer = value === "warmer"))
+                        update({ warmer: value === "warmer" })
                     }
-                    disabled={!!$hiderMode || !data.drag || $isLoading}
+                    disabled={!!$hiderMode || !data.drag}
                 >
                     <ToggleGroupItem color="red" value="colder">
                         Colder

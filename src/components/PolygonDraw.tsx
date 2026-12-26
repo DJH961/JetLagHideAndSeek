@@ -21,6 +21,8 @@ import {
     questionModified,
     questions,
     save,
+    triggerLocalRefresh,
+    updateQuestionData,
 } from "@/lib/context";
 import { CacheType, clearCache } from "@/maps/api";
 import { lngLatToText } from "@/maps/geo-utils";
@@ -52,6 +54,46 @@ const swapCoordinates = (geojson: any) => {
         }
         return value;
     });
+};
+
+/** Moves one custom point of the question that is being drawn. */
+const movePoint = (
+    key: number,
+    point: any,
+    lat: number | null,
+    lng: number | null,
+) => {
+    const data: any = questions.get().find((q) => q.key === key)?.data;
+    if (!data) return;
+
+    const [oldLng, oldLat] = point.geometry.coordinates;
+    const newLat = lat ?? oldLat;
+    const newLng = lng ?? oldLng;
+    if (!(Math.abs(newLat) <= 90 && Math.abs(newLng) <= 180)) return;
+
+    const move = (feature: any): any => {
+        if (feature.type === "FeatureCollection")
+            return { ...feature, features: feature.features.map(move) };
+        const coords = feature.geometry?.coordinates;
+        if (
+            feature.geometry?.type !== "Point" ||
+            coords[0] !== oldLng ||
+            coords[1] !== oldLat
+        )
+            return feature;
+        return {
+            ...feature,
+            geometry: { ...feature.geometry, coordinates: [newLng, newLat] },
+        };
+    };
+
+    if (data.places && data.locationType === "custom") {
+        updateQuestionData(key, { places: data.places.map(move) });
+    } else if (Array.isArray(data.geo)) {
+        updateQuestionData(key, { geo: data.geo.map(move) });
+    } else if (data.geo) {
+        updateQuestionData(key, { geo: move(data.geo) });
+    }
 };
 
 const TentacleMarker = ({
@@ -92,16 +134,14 @@ const TentacleMarker = ({
                             latitude={point.geometry.coordinates[1]}
                             longitude={point.geometry.coordinates[0]}
                             inlineEdit
-                            onChange={(lat, lng) => {
-                                if (lat) {
-                                    point.geometry.coordinates[1] = lat;
-                                }
-                                if (lng) {
-                                    point.geometry.coordinates[0] = lng;
-                                }
-
-                                questionModified();
-                            }}
+                            onChange={(lat, lng) =>
+                                movePoint(
+                                    drawingQuestionKey.get(),
+                                    point,
+                                    lat,
+                                    lng,
+                                )
+                            }
                         />
                         {!$autoSave && (
                             <SidebarMenuItem>
@@ -150,16 +190,14 @@ const MatchingPointMarker = ({
                             latitude={point.geometry.coordinates[1]}
                             longitude={point.geometry.coordinates[0]}
                             inlineEdit
-                            onChange={(lat, lng) => {
-                                if (lat) {
-                                    point.geometry.coordinates[1] = lat;
-                                }
-                                if (lng) {
-                                    point.geometry.coordinates[0] = lng;
-                                }
-
-                                questionModified();
-                            }}
+                            onChange={(lat, lng) =>
+                                movePoint(
+                                    drawingQuestionKey.get(),
+                                    point,
+                                    lat,
+                                    lng,
+                                )
+                            }
                         />
                         {!$autoSave && (
                             <SidebarMenuItem>
@@ -208,16 +246,14 @@ const MeasuringPointMarker = ({
                             latitude={point.geometry.coordinates[1]}
                             longitude={point.geometry.coordinates[0]}
                             inlineEdit
-                            onChange={(lat, lng) => {
-                                if (lat) {
-                                    point.geometry.coordinates[1] = lat;
-                                }
-                                if (lng) {
-                                    point.geometry.coordinates[0] = lng;
-                                }
-
-                                questionModified();
-                            }}
+                            onChange={(lat, lng) =>
+                                movePoint(
+                                    drawingQuestionKey.get(),
+                                    point,
+                                    lat,
+                                    lng,
+                                )
+                            }
                         />
                         {!$autoSave && (
                             <SidebarMenuItem>
@@ -239,6 +275,7 @@ const MeasuringPointMarker = ({
 export const PolygonDraw = () => {
     const $drawingQuestionKey = useStore(drawingQuestionKey);
     const $questions = useStore(questions);
+    useStore(triggerLocalRefresh);
 
     const featureRef = useRef<any | null>(null);
 
@@ -263,6 +300,11 @@ export const PolygonDraw = () => {
     }
 
     const onChange = () => {
+        // The draw control may hold on to an old handler: look up the question anew.
+        const question = questions
+            .get()
+            .find((q) => q.key === drawingQuestionKey.get());
+
         if (drawingQuestionKey.get() === -1) {
             if (!featureRef.current?._layers) return;
 
@@ -299,7 +341,7 @@ export const PolygonDraw = () => {
             });
             const geoJSON = turf.featureCollection(geoJSONs);
 
-            question.data.places = _.uniqBy(
+            const places = _.uniqBy(
                 geoJSON.features as CustomTentacleQuestion["places"],
                 (x) => x.geometry.coordinates.join(","),
             ); // Sometimes keys are duplicated
@@ -310,7 +352,7 @@ export const PolygonDraw = () => {
                     }
                 });
             }
-            questionModified();
+            updateQuestionData(question.key, { places });
         } else if (
             question?.id === "matching" &&
             question.data.type === "custom-zone"
@@ -324,7 +366,7 @@ export const PolygonDraw = () => {
             const geoJSON = turf.combine(turf.featureCollection(geoJSONs))
                 .features[0];
 
-            question.data.geo = geoJSON;
+            const geo = geoJSON;
             if (featureRef.current) {
                 Object.values(featureRef.current._layers).map((layer: any) => {
                     if (!layer.options.isSpecial) {
@@ -332,7 +374,7 @@ export const PolygonDraw = () => {
                     }
                 });
             }
-            questionModified();
+            updateQuestionData(question.key, { geo });
         } else if (
             question?.id === "matching" &&
             question.data.type === "custom-points"
@@ -345,7 +387,7 @@ export const PolygonDraw = () => {
             );
             const geoJSON = turf.featureCollection(geoJSONs);
 
-            question.data.geo = _.uniqBy(
+            const geo = _.uniqBy(
                 geoJSON.features as CustomTentacleQuestion["places"],
                 (x) => x.geometry.coordinates.join(","),
             ); // Sometimes keys are duplicated
@@ -356,7 +398,7 @@ export const PolygonDraw = () => {
                     }
                 });
             }
-            questionModified();
+            updateQuestionData(question.key, { geo });
         } else if (
             question?.id === "measuring" &&
             question.data.type === "custom-measure"
@@ -369,7 +411,7 @@ export const PolygonDraw = () => {
             );
             const geoJSON = turf.featureCollection(geoJSONs);
 
-            question.data.geo = turf.featureCollection(
+            const geo = turf.featureCollection(
                 _.uniqBy(
                     geoJSON.features as CustomTentacleQuestion["places"],
                     (x) => x.geometry.coordinates.join(","),
@@ -382,7 +424,7 @@ export const PolygonDraw = () => {
                     }
                 });
             }
-            questionModified();
+            updateQuestionData(question.key, { geo });
         }
     };
 

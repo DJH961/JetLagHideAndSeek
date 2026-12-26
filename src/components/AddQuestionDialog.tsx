@@ -1,4 +1,3 @@
-import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import React from "react";
 import { toast } from "react-toastify";
@@ -14,7 +13,6 @@ import { SidebarMenuButton } from "@/components/ui/sidebar-l";
 import {
     addQuestion,
     defaultCustomQuestions,
-    isLoading,
     leafletMapContext,
 } from "@/lib/context";
 
@@ -23,13 +21,12 @@ export const AddQuestionDialog = ({
 }: {
     children: React.ReactNode;
 }) => {
-    const $isLoading = useStore(isLoading);
     const [open, setOpen] = React.useState(false);
 
     const runAddRadius = () => {
         const map = leafletMapContext.get();
         if (!map) return false;
-        const center = map.getCenter();
+        const center = map.getCenter().wrap();
         addQuestion({
             id: "radius",
             data: { lat: center.lat, lng: center.lng },
@@ -40,7 +37,7 @@ export const AddQuestionDialog = ({
     const runAddThermometer = () => {
         const map = leafletMapContext.get();
         if (!map) return false;
-        const center = map.getCenter();
+        const center = map.getCenter().wrap();
         const destination = turf.destination([center.lng, center.lat], 5, 90, {
             units: "miles",
         });
@@ -49,9 +46,9 @@ export const AddQuestionDialog = ({
             id: "thermometer",
             data: {
                 latA: center.lat,
-                lngB: center.lng,
+                lngA: center.lng,
                 latB: destination.geometry.coordinates[1],
-                lngA: destination.geometry.coordinates[0],
+                lngB: destination.geometry.coordinates[0],
             },
         });
 
@@ -61,7 +58,7 @@ export const AddQuestionDialog = ({
     const runAddTentacles = () => {
         const map = leafletMapContext.get();
         if (!map) return false;
-        const center = map.getCenter();
+        const center = map.getCenter().wrap();
         addQuestion({
             id: "tentacles",
             data: defaultCustomQuestions.get()
@@ -79,7 +76,7 @@ export const AddQuestionDialog = ({
     const runAddMatching = () => {
         const map = leafletMapContext.get();
         if (!map) return false;
-        const center = map.getCenter();
+        const center = map.getCenter().wrap();
         addQuestion({
             id: "matching",
             data: defaultCustomQuestions.get()
@@ -92,7 +89,7 @@ export const AddQuestionDialog = ({
     const runAddMeasuring = () => {
         const map = leafletMapContext.get();
         if (!map) return false;
-        const center = map.getCenter();
+        const center = map.getCenter().wrap();
         addQuestion({
             id: "measuring",
             data: defaultCustomQuestions.get()
@@ -149,7 +146,7 @@ export const AddQuestionDialog = ({
                         onClick={() => {
                             if (runAddRadius()) setOpen(false);
                         }}
-                        disabled={$isLoading}
+                        className="h-10"
                     >
                         Add Radius
                     </SidebarMenuButton>
@@ -157,7 +154,7 @@ export const AddQuestionDialog = ({
                         onClick={() => {
                             if (runAddThermometer()) setOpen(false);
                         }}
-                        disabled={$isLoading}
+                        className="h-10"
                     >
                         Add Thermometer
                     </SidebarMenuButton>
@@ -165,7 +162,7 @@ export const AddQuestionDialog = ({
                         onClick={() => {
                             if (runAddTentacles()) setOpen(false);
                         }}
-                        disabled={$isLoading}
+                        className="h-10"
                     >
                         Add Tentacles
                     </SidebarMenuButton>
@@ -173,7 +170,7 @@ export const AddQuestionDialog = ({
                         onClick={() => {
                             if (runAddMatching()) setOpen(false);
                         }}
-                        disabled={$isLoading}
+                        className="h-10"
                     >
                         Add Matching
                     </SidebarMenuButton>
@@ -181,7 +178,7 @@ export const AddQuestionDialog = ({
                         onClick={() => {
                             if (runAddMeasuring()) setOpen(false);
                         }}
-                        disabled={$isLoading}
+                        className="h-10"
                     >
                         Add Measuring
                     </SidebarMenuButton>
@@ -190,7 +187,7 @@ export const AddQuestionDialog = ({
                             const ok = await runPasteQuestion();
                             if (ok) setOpen(false);
                         }}
-                        disabled={$isLoading}
+                        className="h-10"
                     >
                         Paste Question
                     </SidebarMenuButton>

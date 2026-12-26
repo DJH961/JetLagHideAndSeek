@@ -1,0 +1,77 @@
+import { persistentAtom } from "@nanostores/persistent";
+
+import type { Units } from "@/maps/schema";
+
+export type Edition = "metric" | "imperial";
+
+export interface Distance {
+    value: number;
+    unit: Units;
+}
+
+const km = (value: number): Distance => ({ value, unit: "kilometers" });
+const m = (value: number): Distance => ({ value, unit: "meters" });
+const mi = (value: number): Distance => ({ value, unit: "miles" });
+
+/** The distances printed on the cards of each edition. */
+export const EDITIONS = {
+    metric: {
+        defaultUnit: "kilometers",
+        hidingRadius: { small: m(500), medium: m(500), large: km(1) },
+        tentacles: { near: km(2), far: km(25) },
+        thermometer: [km(1), km(5), km(15), km(75)],
+        radar: [
+            m(500),
+            km(1),
+            km(2),
+            km(5),
+            km(10),
+            km(15),
+            km(40),
+            km(80),
+            km(160),
+        ],
+    },
+    imperial: {
+        defaultUnit: "miles",
+        hidingRadius: { small: mi(0.25), medium: mi(0.25), large: mi(0.5) },
+        tentacles: { near: mi(1), far: mi(15) },
+        thermometer: [mi(0.5), mi(3), mi(10), mi(50)],
+        radar: [
+            mi(0.25),
+            mi(0.5),
+            mi(1),
+            mi(3),
+            mi(5),
+            mi(10),
+            mi(25),
+            mi(50),
+            mi(100),
+        ],
+    },
+} as const satisfies Record<
+    Edition,
+    {
+        defaultUnit: Units;
+        hidingRadius: Record<"small" | "medium" | "large", Distance>;
+        /** Near: museum, library, cinema, hospital. Far: zoo, aquarium, theme park. */
+        tentacles: Record<"near" | "far", Distance>;
+        thermometer: Distance[];
+        radar: Distance[];
+    }
+>;
+
+/** Null until the user has chosen, which asks them on first use. */
+export const edition = persistentAtom<Edition | null>("edition", null, {
+    encode: JSON.stringify,
+    decode: JSON.parse,
+});
+
+const UNIT_LABELS: Record<Units, string> = {
+    miles: "mi",
+    kilometers: "km",
+    meters: "m",
+};
+
+export const formatDistance = ({ value, unit }: Distance) =>
+    `${Number(value.toFixed(value < 10 ? 2 : 1))} ${UNIT_LABELS[unit]}`;

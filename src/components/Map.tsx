@@ -5,7 +5,7 @@ import "leaflet-contextmenu";
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, ScaleControl, TileLayer } from "react-leaflet";
 import { toast } from "react-toastify";
 
@@ -17,7 +17,6 @@ import {
     baseTileLayer,
     followMe,
     hiderMode,
-    isLoading,
     leafletMapContext,
     mapGeoJSON,
     mapGeoLocation,
@@ -27,18 +26,20 @@ import {
     questionFinishedMapData,
     questions,
     thunderforestApiKey,
-    triggerLocalRefresh,
+    updateQuestionData,
 } from "@/lib/context";
+import { createMapController, type MapSnapshot } from "@/lib/mapController";
 import { cn } from "@/lib/utils";
-import { applyQuestionsToMapGeoData, holedMask } from "@/maps";
-import { hiderifyQuestion } from "@/maps";
-import { clearCache, determineMapBoundaries } from "@/maps/api";
-import { CARTO_API_KEY } from "@/maps/api/constants";
+import { determinePlanningPolygon, hiderifyQuestion, holedMask } from "@/maps";
+import { determineMapBoundaries } from "@/maps/api";
+import { BLANK_GEOJSON, CARTO_API_KEY } from "@/maps/api/constants";
+import { combineAreas, computeQuestionArea } from "@/maps/engine";
 
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
+import { Button } from "./ui/button";
 
 const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
     if (!CARTO_API_KEY && ["voyager", "light", "dark"].includes(tileLayer))
@@ -120,13 +121,15 @@ const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
 };
 
 export const Map = ({ className }: { className?: string }) => {
-    useStore(additionalMapGeoLocations);
     const $mapGeoLocation = useStore(mapGeoLocation);
     const $questions = useStore(questions);
     const $baseTileLayer = useStore(baseTileLayer);
     const $thunderforestApiKey = useStore(thunderforestApiKey);
     const $hiderMode = useStore(hiderMode);
-    const $isLoading = useStore(isLoading);
+    const $mapGeoJSON = useStore(mapGeoJSON);
+    const $polyGeoJSON = useStore(polyGeoJSON);
+    const $additionalMapGeoLocations = useStore(additionalMapGeoLocations);
+    const $planningMode = useStore(planningModeEnabled);
     const $followMe = useStore(followMe);
     const $permanentOverlay = useStore(permanentOverlay);
     const map = useStore(leafletMapContext);
@@ -140,109 +143,11 @@ export const Map = ({ className }: { className?: string }) => {
         [],
     );
 
-    const refreshQuestions = async (focus: boolean = false) => {
-        if (!map) return;
-
-        if ($isLoading) return;
-
-        isLoading.set(true);
-
-        if ($questions.length === 0) {
-            await clearCache();
-        }
-
-        let mapGeoData = mapGeoJSON.get();
-
-        if (!mapGeoData) {
-            const polyGeoData = polyGeoJSON.get();
-            if (polyGeoData) {
-                mapGeoData = polyGeoData;
-                mapGeoJSON.set(polyGeoData);
-            } else {
-                await toast.promise(
-                    determineMapBoundaries()
-                        .then((x) => {
-                            mapGeoJSON.set(x);
-                            mapGeoData = x;
-                        })
-                        .catch((error) => console.log(error)),
-                    {
-                        error: "Error refreshing map data",
-                    },
-                );
-            }
-        }
-
-        if ($hiderMode !== false) {
-            for (const question of $questions) {
-                await hiderifyQuestion(question);
-            }
-
-            triggerLocalRefresh.set(Math.random()); // Refresh the question sidebar with new information but not this map
-        }
-
-        map.eachLayer((layer: any) => {
-            if (layer.questionKey || layer.questionKey === 0) {
-                map.removeLayer(layer);
-            }
-        });
-
-        try {
-            mapGeoData = await applyQuestionsToMapGeoData(
-                $questions,
-                mapGeoData,
-                planningModeEnabled.get(),
-                (geoJSONObj, question) => {
-                    const geoJSONPlane = L.geoJSON(geoJSONObj);
-                    // @ts-expect-error This is a check such that only this type of layer is removed
-                    geoJSONPlane.questionKey = question.key;
-                    geoJSONPlane.addTo(map);
-                },
-            );
-
-            mapGeoData = {
-                type: "FeatureCollection",
-                features: [holedMask(mapGeoData!)!],
-            };
-
-            map.eachLayer((layer: any) => {
-                if (layer.eliminationGeoJSON) {
-                    // Hopefully only geoJSON layers
-                    map.removeLayer(layer);
-                }
-            });
-
-            const g = L.geoJSON(mapGeoData);
-            // @ts-expect-error This is a check such that only this type of layer is removed
-            g.eliminationGeoJSON = true;
-            g.addTo(map);
-
-            questionFinishedMapData.set(mapGeoData);
-
-            if (autoZoom.get() && focus) {
-                const bbox = turf.bbox(holedMask(mapGeoData) as any);
-                const bounds = [
-                    [bbox[1], bbox[0]],
-                    [bbox[3], bbox[2]],
-                ];
-
-                if (animateMapMovements.get()) {
-                    map.flyToBounds(bounds as any);
-                } else {
-                    map.fitBounds(bounds as any);
-                }
-            }
-        } catch (error) {
-            console.log(error);
-
-            isLoading.set(false);
-            if (document.querySelectorAll(".Toastify__toast").length === 0) {
-                return toast.error("No solutions found / error occurred");
-            }
-        } finally {
-            isLoading.set(false);
-        }
-    };
+    const controllerRef = useRef<ReturnType<typeof createMapController> | null>(
+        null,
+    );
+    const zoomWhenSettled = useRef(false);
+    const [boundaryAttempt, setBoundaryAttempt] = useState(0);
 
     const displayMap = useMemo(
         () => (
@@ -262,7 +167,7 @@ export const Map = ({ className }: { className?: string }) => {
                                 id: "radius",
                                 data: {
                                     lat: e.latlng.lat,
-                                    lng: e.latlng.lng,
+                                    lng: e.latlng.wrap().lng,
                                 },
                             }),
                     },
@@ -270,7 +175,7 @@ export const Map = ({ className }: { className?: string }) => {
                         text: "Add Thermometer",
                         callback: (e: any) => {
                             const destination = turf.destination(
-                                [e.latlng.lng, e.latlng.lat],
+                                [e.latlng.wrap().lng, e.latlng.lat],
                                 5,
                                 90,
                                 {
@@ -282,7 +187,7 @@ export const Map = ({ className }: { className?: string }) => {
                                 id: "thermometer",
                                 data: {
                                     latA: e.latlng.lat,
-                                    lngA: e.latlng.lng,
+                                    lngA: e.latlng.wrap().lng,
                                     latB: destination.geometry.coordinates[1],
                                     lngB: destination.geometry.coordinates[0],
                                 },
@@ -296,7 +201,7 @@ export const Map = ({ className }: { className?: string }) => {
                                 id: "tentacles",
                                 data: {
                                     lat: e.latlng.lat,
-                                    lng: e.latlng.lng,
+                                    lng: e.latlng.wrap().lng,
                                 },
                             });
                         },
@@ -308,7 +213,7 @@ export const Map = ({ className }: { className?: string }) => {
                                 id: "matching",
                                 data: {
                                     lat: e.latlng.lat,
-                                    lng: e.latlng.lng,
+                                    lng: e.latlng.wrap().lng,
                                 },
                             });
                         },
@@ -320,7 +225,7 @@ export const Map = ({ className }: { className?: string }) => {
                                 id: "measuring",
                                 data: {
                                     lat: e.latlng.lat,
-                                    lng: e.latlng.lng,
+                                    lng: e.latlng.wrap().lng,
                                 },
                             });
                         },
@@ -332,7 +237,7 @@ export const Map = ({ className }: { className?: string }) => {
                                 id: "matching",
                                 data: {
                                     lat: e.latlng.lat,
-                                    lng: e.latlng.lng,
+                                    lng: e.latlng.wrap().lng,
                                     same: false,
                                     cat: {
                                         adminLevel: 2,
@@ -353,7 +258,7 @@ export const Map = ({ className }: { className?: string }) => {
                             }
 
                             const latitude = e.latlng.lat;
-                            const longitude = e.latlng.lng;
+                            const longitude = e.latlng.wrap().lng;
 
                             toast.promise(
                                 navigator.clipboard.writeText(
@@ -398,30 +303,175 @@ export const Map = ({ className }: { className?: string }) => {
         [map, $baseTileLayer, $thunderforestApiKey],
     );
 
+    // Game area boundary: the latest selection wins
+    useEffect(() => {
+        if (!map || $mapGeoJSON) return;
+
+        const errorToast = "map-boundary-error";
+        toast.dismiss(errorToast);
+
+        const polyGeoData = polyGeoJSON.get();
+        if (polyGeoData) {
+            mapGeoJSON.set(polyGeoData);
+            return;
+        }
+
+        let outdated = false;
+        const loadingToast = toast.loading("Loading game area…");
+
+        determineMapBoundaries()
+            .then((boundary) => {
+                if (turf.coordAll(boundary).length === 0)
+                    throw new Error("Empty boundary");
+                if (!outdated) mapGeoJSON.set(boundary);
+            })
+            .catch((error) => {
+                console.log(error);
+                if (outdated) return;
+                toast.error(
+                    <div className="flex items-center justify-between gap-2">
+                        <span>Could not load the game area.</span>
+                        <Button
+                            variant="outline"
+                            className="h-10"
+                            onClick={() => {
+                                toast.dismiss(errorToast);
+                                setBoundaryAttempt((x) => x + 1);
+                            }}
+                        >
+                            Retry
+                        </Button>
+                    </div>,
+                    {
+                        toastId: errorToast,
+                        autoClose: false,
+                        closeOnClick: false,
+                    },
+                );
+            })
+            .finally(() => toast.dismiss(loadingToast));
+
+        return () => {
+            outdated = true;
+            toast.dismiss(loadingToast);
+        };
+    }, [
+        map,
+        $mapGeoJSON,
+        $polyGeoJSON,
+        $mapGeoLocation,
+        $additionalMapGeoLocations,
+        boundaryAttempt,
+    ]);
+
     useEffect(() => {
         if (!map) return;
 
-        refreshQuestions(true);
-    }, [$questions, map, $hiderMode]);
+        let drawnRevision: string | null = null;
 
-    useEffect(() => {
-        const intervalId = setInterval(async () => {
-            if (!map) return;
-            let layerCount = 0;
+        const draw = ({ area, planning, pending, revision }: MapSnapshot) => {
             map.eachLayer((layer: any) => {
-                if (layer.eliminationGeoJSON) {
-                    // Hopefully only geoJSON layers
-                    layerCount++;
+                if (layer.questionKey || layer.questionKey === 0) {
+                    map.removeLayer(layer);
                 }
             });
-            if (layerCount > 1) {
-                console.log("Too many layers, refreshing...");
-                refreshQuestions(false);
+            for (const { key, shape } of planning) {
+                const geoJSONPlane = L.geoJSON(shape);
+                // @ts-expect-error This is a check such that only this type of layer is removed
+                geoJSONPlane.questionKey = key;
+                geoJSONPlane.addTo(map);
             }
-        }, 1000);
 
-        return () => clearInterval(intervalId);
+            if (revision !== drawnRevision) {
+                // Nothing left: shade everything
+                const mask = area ? holedMask(area) : BLANK_GEOJSON;
+                const maskData: any = {
+                    type: "FeatureCollection",
+                    features: mask
+                        ? "features" in mask
+                            ? mask.features
+                            : [mask]
+                        : [],
+                };
+
+                map.eachLayer((layer: any) => {
+                    if (layer.eliminationGeoJSON) {
+                        // Hopefully only geoJSON layers
+                        map.removeLayer(layer);
+                    }
+                });
+
+                const g = L.geoJSON(maskData);
+                // @ts-expect-error This is a check such that only this type of layer is removed
+                g.eliminationGeoJSON = true;
+                g.addTo(map);
+                drawnRevision = revision;
+
+                questionFinishedMapData.set(area ? maskData : null);
+
+                if (area) {
+                    toast.dismiss("no-area-left");
+                } else {
+                    toast.error("No area left: check your answers", {
+                        toastId: "no-area-left",
+                    });
+                }
+            }
+
+            if (pending === 0 && zoomWhenSettled.current) {
+                zoomWhenSettled.current = false;
+                if (area && autoZoom.get()) {
+                    const bbox = turf.bbox(area);
+                    const bounds = [
+                        [bbox[1], bbox[0]],
+                        [bbox[3], bbox[2]],
+                    ];
+
+                    if (animateMapMovements.get()) {
+                        map.flyToBounds(bounds as any);
+                    } else {
+                        map.fitBounds(bounds as any);
+                    }
+                }
+            }
+        };
+
+        const controller = createMapController(
+            {
+                computeArea: computeQuestionArea,
+                combine: combineAreas,
+                prepare: hiderifyQuestion,
+                planning: (question) =>
+                    determinePlanningPolygon(question, true),
+            },
+            {
+                onChange: draw,
+                // Show the hider's answers without refreshing the map again
+                onPrepared: (key, patch) =>
+                    updateQuestionData(key, patch, { silent: true }),
+                onError: (error) => {
+                    console.log(error);
+                    toast.error("Could not update the map", {
+                        toastId: "map-update-error",
+                    });
+                },
+            },
+        );
+        controllerRef.current = controller;
+
+        return () => {
+            controller.destroy();
+            controllerRef.current = null;
+        };
     }, [map]);
+
+    useEffect(() => {
+        zoomWhenSettled.current = true;
+        controllerRef.current?.update(questions.get(), $mapGeoJSON, {
+            planningMode: $planningMode,
+            hider: $hiderMode,
+        });
+    }, [map, $questions, $mapGeoJSON, $hiderMode, $planningMode]);
 
     useEffect(() => {
         const handleFullscreenChange = () => {

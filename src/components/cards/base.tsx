@@ -30,7 +30,12 @@ import {
     SidebarGroupLabel,
     SidebarMenu,
 } from "@/components/ui/sidebar-l";
-import { isLoading, questions } from "@/lib/context";
+import { questions } from "@/lib/context";
+import {
+    cancelQuestion,
+    questionStatus,
+    retryQuestion,
+} from "@/lib/questionStatus";
 import { cn } from "@/lib/utils";
 
 export const QuestionCard = ({
@@ -60,7 +65,7 @@ export const QuestionCard = ({
 }) => {
     const [isCollapsed, setIsCollapsed] = useState(collapsed ?? false);
     const $questions = useStore(questions);
-    const $isLoading = useStore(isLoading);
+    const status = useStore(questionStatus)[questionKey];
     const copyButtonRef = useRef<HTMLButtonElement>(null);
 
     const toggleCollapse = () => {
@@ -89,6 +94,44 @@ export const QuestionCard = ({
                     >
                         {label} {sub && `(${sub})`}
                     </SidebarGroupLabel>
+                    {status && (
+                        <div
+                            className="flex flex-wrap items-center gap-2 px-2 py-1 text-sm"
+                            role="status"
+                        >
+                            {status.state === "loading" && (
+                                <span
+                                    aria-hidden
+                                    className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"
+                                />
+                            )}
+                            <span
+                                className={cn(
+                                    "min-w-0 flex-1 break-words",
+                                    status.state === "error" && "text-red-400",
+                                )}
+                            >
+                                {status.state === "loading"
+                                    ? "Loading…"
+                                    : status.state === "error"
+                                      ? `${status.message} (not applied to the map)`
+                                      : "Cancelled (not applied to the map)"}
+                            </span>
+                            <Button
+                                variant="outline"
+                                className="h-10"
+                                onClick={() =>
+                                    status.state === "loading"
+                                        ? cancelQuestion(questionKey)
+                                        : retryQuestion(questionKey)
+                                }
+                            >
+                                {status.state === "loading"
+                                    ? "Cancel"
+                                    : "Retry"}
+                            </Button>
+                        </div>
+                    )}
                     <SidebarGroupContent
                         className={cn(
                             "overflow-hidden transition-all duration-1000 max-h-[100rem]", // 100rem is arbitrary
@@ -194,11 +237,7 @@ export const QuestionCard = ({
                             </Dialog>
                             <AlertDialog>
                                 <AlertDialogTrigger asChild>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={$isLoading}
-                                    >
+                                    <Button variant="outline" size="sm">
                                         <VscTrash />
                                     </Button>
                                 </AlertDialogTrigger>
@@ -227,11 +266,13 @@ export const QuestionCard = ({
                                         <AlertDialogAction
                                             onClick={() => {
                                                 questions.set(
-                                                    $questions.filter(
-                                                        (q) =>
-                                                            q.key !==
-                                                            questionKey,
-                                                    ),
+                                                    questions
+                                                        .get()
+                                                        .filter(
+                                                            (q) =>
+                                                                q.key !==
+                                                                questionKey,
+                                                        ),
                                                 );
                                             }}
                                             className="mb-2 sm:mb-0"
@@ -246,7 +287,6 @@ export const QuestionCard = ({
                                     variant="outline"
                                     size="sm"
                                     onClick={() => setLocked!(!locked)}
-                                    disabled={$isLoading}
                                 >
                                     {locked ? <LockIcon /> : <UnlockIcon />}
                                 </Button>
@@ -255,7 +295,6 @@ export const QuestionCard = ({
                                 variant="outline"
                                 size="sm"
                                 onClick={() => setHidden!(!hidden)}
-                                disabled={$isLoading}
                             >
                                 {hidden ? <EyeOffIcon /> : <EyeIcon />}
                             </Button>

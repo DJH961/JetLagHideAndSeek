@@ -1,0 +1,185 @@
+import * as turf from "@turf/turf";
+import type {
+    Feature,
+    FeatureCollection,
+    MultiPolygon,
+    Polygon,
+} from "geojson";
+
+import {
+    additionalMapGeoLocations,
+    mapGeoLocation,
+    polyGeoJSON,
+} from "@/lib/context";
+import type { Question } from "@/maps/schema";
+
+import { type RequestOptions, throwIfAborted } from "./api";
+import { safeUnion } from "./geo-utils";
+import { adjustPerMatching } from "./questions/matching";
+import { adjustPerMeasuring } from "./questions/measuring";
+import { adjustPerRadius } from "./questions/radius";
+import { adjustPerTentacle } from "./questions/tentacles";
+import { adjustPerThermometer } from "./questions/thermometer";
+
+export type Area = Feature<Polygon | MultiPolygon>;
+export type MapArea = FeatureCollection<Polygon | MultiPolygon>;
+
+export async function adjustMapGeoDataForQuestion(
+    question: any,
+    mapGeoData: any,
+    options: RequestOptions = {},
+): Promise<any> {
+    throwIfAborted(options.signal);
+    if (question.data.hidden) {
+        return mapGeoData;
+    }
+
+    switch (question?.id) {
+        case "radius":
+            return adjustPerRadius(question.data, mapGeoData, options);
+        case "thermometer":
+            return adjustPerThermometer(question.data, mapGeoData);
+        case "tentacles":
+            if (question.data.location === false) {
+                return adjustPerRadius(
+                    { ...question.data, within: false },
+                    mapGeoData,
+                    options,
+                );
+            }
+            return adjustPerTentacle(question.data, mapGeoData, options);
+        case "matching":
+            return adjustPerMatching(question.data, mapGeoData, options);
+        case "measuring":
+            return adjustPerMeasuring(question.data, mapGeoData, options);
+        default:
+            return mapGeoData;
+    }
+}
+
+const MAX_CACHED_AREAS = 100;
+const areaCache = new WeakMap<MapArea, Map<string, Area | null>>();
+const unions = new WeakMap<MapArea, Area | null>();
+
+const unionOf = (mapData: MapArea) => {
+    let union = unions.get(mapData);
+    if (union === undefined) {
+        union = mapData.features.length === 0 ? null : safeUnion(mapData);
+        unions.set(mapData, union);
+    }
+    return union;
+};
+
+const objectIds = new WeakMap<object, number>();
+let nextObjectId = 0;
+
+const identify = (value: unknown) => {
+    if (typeof value !== "object" || value === null) return value;
+    let id = objectIds.get(value);
+    if (id === undefined) {
+        id = ++nextObjectId;
+        objectIds.set(value, id);
+    }
+    return id;
+};
+
+/** Fields which only change how a question is shown or edited. */
+const IGNORED_FIELDS = new Set([
+    "color",
+    "colorA",
+    "colorB",
+    "collapsed",
+    "drag",
+    "hidden",
+    // Filled in while evaluating
+    "zoneName",
+]);
+
+const questionKey = (question: Question) => {
+    const data = JSON.stringify(question.data, (key, value) => {
+        if (IGNORED_FIELDS.has(key)) return undefined;
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+            return Object.fromEntries(
+                Object.keys(value)
+                    .sort()
+                    .map((k) => [k, value[k]]),
+            );
+        }
+        return value;
+    });
+    // These also read the chosen zone from outside the question.
+    const zone =
+        question.id === "matching" || question.id === "measuring"
+            ? [
+                  polyGeoJSON.get(),
+                  mapGeoLocation.get(),
+                  additionalMapGeoLocations.get(),
+              ].map(identify)
+            : [];
+    return `${question.id}:${data}:${zone.join(",")}`;
+};
+
+/**
+ * The part of `mapData` that is still possible given this one question, or
+ * null when nothing is left. Independent of all other questions, and cached
+ * per `mapData` object and relevant question content (not colour, collapsed
+ * state or lock), so unchanged questions are free. Rejects with an AbortError
+ * when `signal` aborts and with OverpassError when data can't be loaded.
+ */
+export const computeQuestionArea = async (
+    question: Question,
+    mapData: MapArea,
+    signal?: AbortSignal,
+): Promise<Area | null> => {
+    throwIfAborted(signal);
+    if (question.data.hidden) return unionOf(mapData);
+
+    let cache = areaCache.get(mapData);
+    if (!cache) {
+        cache = new Map();
+        areaCache.set(mapData, cache);
+    }
+    const key = questionKey(question);
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+
+    // The question may be edited while its data is loading.
+    const snapshot = structuredClone(question) as any;
+    let area: Area | null = null;
+    if (mapData.features.length > 0) {
+        const result = await adjustMapGeoDataForQuestion(snapshot, mapData, {
+            signal,
+        });
+        if (result === mapData) area = unionOf(mapData);
+        else if (result?.type === "FeatureCollection") {
+            area = result.features.length ? safeUnion(result) : null;
+        } else area = result ?? null;
+    }
+    throwIfAborted(signal);
+
+    const zoneName = snapshot.data.cat?.zoneName;
+    if (zoneName !== undefined) {
+        const data = question.data as any;
+        data.cat ??= { adminLevel: snapshot.data.cat.adminLevel };
+        data.cat.zoneName = zoneName;
+    }
+
+    cache.set(key, area);
+    if (cache.size > MAX_CACHED_AREAS) {
+        cache.delete(cache.keys().next().value!);
+    }
+    return area;
+};
+
+/** Intersection of all areas with `mapData`, or null when nothing is left. */
+export const combineAreas = (
+    mapData: MapArea,
+    areas: (Area | null)[],
+): Area | null => {
+    const base = unionOf(mapData);
+    if (base === null || areas.some((area) => area === null)) return null;
+
+    const restricting = (areas as Area[]).filter((area) => area !== base);
+    if (restricting.length === 0) return base;
+    return turf.intersect(turf.featureCollection([base, ...restricting]));
+};

@@ -27,7 +27,6 @@ import { useTutorialStep } from "@/hooks/use-tutorial-step";
 import { useDebounce } from "@/hooks/useDebounce";
 import {
     additionalMapGeoLocations,
-    isLoading,
     mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
@@ -63,7 +62,6 @@ export const PlacePicker = ({
     const $mapGeoLocation = useStore(mapGeoLocation);
     const $additionalMapGeoLocations = useStore(additionalMapGeoLocations);
     const $polyGeoJSON = useStore(polyGeoJSON);
-    const $isLoading = useStore(isLoading);
     const [open, setOpen] = useState(false);
     const [inputValue, setInputValue] = useState("");
     const debouncedValue = useDebounce<string>(inputValue);
@@ -72,23 +70,27 @@ export const PlacePicker = ({
     const [error, setError] = useState(false);
 
     useEffect(() => {
-        if (debouncedValue === "") {
-            setResults([]);
-            return;
-        } else {
-            setLoading(true);
-            setResults([]);
+        let outdated = false;
+        setError(false);
+        setResults([]);
+        setLoading(debouncedValue !== "");
+        if (debouncedValue !== "") {
             geocode(debouncedValue, "en")
                 .then((x) => {
+                    if (outdated) return;
                     setResults(x);
                     setLoading(false);
                 })
                 .catch((e) => {
+                    if (outdated) return;
                     console.log(e);
                     setError(true);
                     setLoading(false);
                 });
         }
+        return () => {
+            outdated = true;
+        };
     }, [debouncedValue]);
 
     const _placeLabels = results.map((r) => determineName(r));
@@ -185,14 +187,8 @@ export const PlacePicker = ({
                                 {!location.base &&
                                     (location.added ? (
                                         <LucidePlusSquare
-                                            className={cn(
-                                                "text-green-700 cursor-pointer",
-                                                $isLoading &&
-                                                    "text-muted-foreground cursor-not-allowed",
-                                            )}
+                                            className="text-green-700 cursor-pointer"
                                             onClick={() => {
-                                                if ($isLoading) return;
-
                                                 location.added = false;
 
                                                 additionalMapGeoLocations.set([
@@ -207,14 +203,8 @@ export const PlacePicker = ({
                                         />
                                     ) : (
                                         <LucideMinusSquare
-                                            className={cn(
-                                                "text-red-700 cursor-pointer",
-                                                $isLoading &&
-                                                    "text-muted-foreground cursor-not-allowed",
-                                            )}
+                                            className="text-red-700 cursor-pointer"
                                             onClick={() => {
-                                                if ($isLoading) return;
-
                                                 location.added = true;
 
                                                 additionalMapGeoLocations.set([

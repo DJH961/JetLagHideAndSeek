@@ -1,0 +1,111 @@
+import { SHARE_API_URL } from "./config";
+import {
+    decryptJson,
+    encryptJson,
+    exportKey,
+    fromBase64Url,
+    generateKey,
+    importKey,
+    toBase64Url,
+} from "./crypto";
+import type { SyncRequest, SyncResponse } from "./types";
+
+const TIMEOUT_MS = 10_000;
+
+/** Any failure to talk to the sharing service. */
+export class ShareError extends Error {
+    constructor(
+        message: string,
+        readonly status?: number,
+    ) {
+        super(message);
+        this.name = "ShareError";
+    }
+}
+
+export class ShareUnavailableError extends ShareError {
+    constructor() {
+        super("Sharing is not configured");
+        this.name = "ShareUnavailableError";
+    }
+}
+
+export class ShareNotFoundError extends ShareError {
+    constructor() {
+        super("This share does not exist or has expired", 404);
+        this.name = "ShareNotFoundError";
+    }
+}
+
+async function request<T>(
+    path: string,
+    init: RequestInit,
+    read: (response: Response) => Promise<T>,
+): Promise<T> {
+    if (!SHARE_API_URL) throw new ShareUnavailableError();
+    try {
+        // The signal also covers reading the body.
+        const response = await fetch(SHARE_API_URL.replace(/\/+$/, "") + path, {
+            ...init,
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        if (response.status === 404) throw new ShareNotFoundError();
+        if (!response.ok) {
+            throw new ShareError(
+                `Sharing service error ${response.status}`,
+                response.status,
+            );
+        }
+        return await read(response);
+    } catch (error) {
+        if (error instanceof ShareError) throw error;
+        throw new ShareError(`Could not reach the sharing service: ${error}`);
+    }
+}
+
+export async function createSnapshot(
+    data: unknown,
+): Promise<{ id: string; key: string }> {
+    const key = await generateKey();
+    const body = fromBase64Url(await encryptJson(key, data));
+    const { id } = await request<{ id: string }>(
+        "/s",
+        { method: "POST", body },
+        (r) => r.json(),
+    );
+    return { id, key: await exportKey(key) };
+}
+
+export async function loadSnapshot<T = unknown>(
+    id: string,
+    key: string,
+): Promise<T> {
+    const bytes = await request(
+        `/s/${encodeURIComponent(id)}`,
+        { method: "GET" },
+        async (r) => new Uint8Array(await r.arrayBuffer()),
+    );
+    return decryptJson<T>(await importKey(key), toBase64Url(bytes));
+}
+
+/** Creates an empty room together with the key for its contents. */
+export async function createRoom(): Promise<{ id: string; key: string }> {
+    const key = await exportKey(await generateKey());
+    const { id } = await request<{ id: string }>(
+        "/r",
+        { method: "POST" },
+        (r) => r.json(),
+    );
+    return { id, key };
+}
+
+export const syncRoom = (id: string, req: SyncRequest): Promise<SyncResponse> =>
+    request(
+        `/r/${encodeURIComponent(id)}/sync`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(req),
+        },
+        (r) => r.json(),
+    );

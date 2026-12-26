@@ -18,10 +18,9 @@ import {
     displayHidingZones,
     drawingQuestionKey,
     hiderMode,
-    isLoading,
-    questionModified,
     questions,
     triggerLocalRefresh,
+    updateQuestionData,
 } from "@/lib/context";
 import { cn } from "@/lib/utils";
 import {
@@ -36,6 +35,7 @@ import {
 } from "@/maps/schema";
 
 import { QuestionCard } from "./base";
+import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 
 export const MatchingQuestionComponent = ({
     data,
@@ -53,7 +53,8 @@ export const MatchingQuestionComponent = ({
     const $questions = useStore(questions);
     const $displayHidingZones = useStore(displayHidingZones);
     const $drawingQuestionKey = useStore(drawingQuestionKey);
-    const $isLoading = useStore(isLoading);
+    const update = (patch: Record<string, unknown>) =>
+        updateQuestionData(questionKey, patch);
     const $customInitPref = useStore(customInitPreference);
     const [customDialogOpen, setCustomDialogOpen] = React.useState(false);
     const [pendingCustomType, setPendingCustomType] = React.useState<
@@ -90,20 +91,14 @@ export const MatchingQuestionComponent = ({
                             }}
                             value={data.cat.adminLevel.toString()}
                             onValueChange={(value) =>
-                                questionModified(
-                                    (data.cat.adminLevel = parseInt(value) as
-                                        | 2
-                                        | 3
-                                        | 4
-                                        | 5
-                                        | 6
-                                        | 7
-                                        | 8
-                                        | 9
-                                        | 10),
-                                )
+                                update({
+                                    cat: {
+                                        ...data.cat,
+                                        adminLevel: parseInt(value),
+                                    },
+                                })
                             }
-                            disabled={!data.drag || $isLoading}
+                            disabled={!data.drag}
                         />
                     </SidebarMenuItem>
                     {data.type === "letter-zone" && (
@@ -163,7 +158,6 @@ export const MatchingQuestionComponent = ({
                                         drawingQuestionKey.set(-1);
                                     }
                                 }}
-                                disabled={$isLoading}
                             />
                             and use the buttons at the bottom left of the map.
                         </p>
@@ -178,6 +172,50 @@ export const MatchingQuestionComponent = ({
             }
     }
 
+    const startCustom = (
+        type: "custom-zone" | "custom-points",
+        prefill: boolean,
+    ) => {
+        const source: any = data;
+        // The category should be defined such that no error is thrown if this is a zone question.
+        const cat = source.cat ?? { adminLevel: 3 };
+        const blank = () => {
+            toast.info(
+                type === "custom-zone"
+                    ? "Please draw the zone on the map."
+                    : "Please draw the points on the map.",
+            );
+            return type === "custom-zone" ? undefined : [];
+        };
+
+        if (!prefill) {
+            cancelPrefill(questionKey);
+            update({ type, cat, geo: blank() });
+            return;
+        }
+
+        runPrefill(questionKey, async () => {
+            if (type === "custom-zone") {
+                try {
+                    const boundary = await determineMatchingBoundary(source);
+                    return { type, cat, geo: boundary || undefined };
+                } catch (error) {
+                    // Failed lookups are memoized; forget them so Retry works.
+                    (determineMatchingBoundary as any).cache?.clear?.();
+                    throw error;
+                }
+            }
+
+            const places =
+                source.type === "airport" ||
+                source.type === "major-city" ||
+                source.type.endsWith("-full")
+                    ? await findMatchingPlaces(source)
+                    : blank();
+            return { type, cat, geo: places };
+        });
+    };
+
     return (
         <QuestionCard
             questionKey={questionKey}
@@ -189,56 +227,22 @@ export const MatchingQuestionComponent = ({
                 data.collapsed = collapsed; // Doesn't trigger a re-render so no need for questionModified
             }}
             locked={!data.drag}
-            setLocked={(locked) => questionModified((data.drag = !locked))}
+            setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
-            setHidden={(hidden) => questionModified((data.hidden = !hidden))}
+            setHidden={(hidden) => update({ hidden })}
         >
             <CustomInitDialog
                 open={customDialogOpen}
                 onOpenChange={setCustomDialogOpen}
-                onBlank={async () => {
+                onBlank={() => {
                     if (!pendingCustomType) return;
-                    if (pendingCustomType === "custom-zone") {
-                        (data as any).geo = undefined;
-                        toast.info("Please draw the zone on the map.");
-                    } else {
-                        (data as any).geo = [];
-                        toast.info("Please draw the points on the map.");
-                    }
-                    data.type = pendingCustomType;
-                    questionModified();
                     setCustomDialogOpen(false);
+                    startCustom(pendingCustomType, false);
                 }}
-                onPrefill={async () => {
+                onPrefill={() => {
                     if (!pendingCustomType) return;
-                    if (pendingCustomType === "custom-zone") {
-                        (data as any).geo =
-                            await determineMatchingBoundary(data);
-                    } else {
-                        if (
-                            data.type === "airport" ||
-                            data.type === "major-city" ||
-                            data.type === "aquarium-full" ||
-                            data.type === "zoo-full" ||
-                            data.type === "theme_park-full" ||
-                            data.type === "peak-full" ||
-                            data.type === "museum-full" ||
-                            data.type === "hospital-full" ||
-                            data.type === "cinema-full" ||
-                            data.type === "library-full" ||
-                            data.type === "golf_course-full" ||
-                            data.type === "consulate-full" ||
-                            data.type === "park-full"
-                        ) {
-                            (data as any).geo = await findMatchingPlaces(data);
-                        } else {
-                            (data as any).geo = [];
-                            toast.info("Please draw the points on the map.");
-                        }
-                    }
-                    data.type = pendingCustomType;
-                    questionModified();
                     setCustomDialogOpen(false);
+                    startCustom(pendingCustomType, true);
                 }}
             />
             <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
@@ -292,7 +296,7 @@ export const MatchingQuestionComponent = ({
                             >,
                         )}
                     value={data.type}
-                    onValueChange={async (value) => {
+                    onValueChange={(value) => {
                         if (
                             value === "custom-zone" ||
                             value === "custom-points"
@@ -303,70 +307,25 @@ export const MatchingQuestionComponent = ({
                                 return;
                             }
                             // Apply preference without dialog
-                            if ($customInitPref === "blank") {
-                                if (value === "custom-zone") {
-                                    (data as any).geo = undefined;
-                                    toast.info(
-                                        "Please draw the zone on the map.",
-                                    );
-                                } else {
-                                    (data as any).geo = [];
-                                    toast.info(
-                                        "Please draw the points on the map.",
-                                    );
-                                }
-                            } else if ($customInitPref === "prefill") {
-                                if (value === "custom-zone") {
-                                    (data as any).geo =
-                                        await determineMatchingBoundary(data);
-                                } else {
-                                    if (
-                                        data.type === "airport" ||
-                                        data.type === "major-city" ||
-                                        data.type === "aquarium-full" ||
-                                        data.type === "zoo-full" ||
-                                        data.type === "theme_park-full" ||
-                                        data.type === "peak-full" ||
-                                        data.type === "museum-full" ||
-                                        data.type === "hospital-full" ||
-                                        data.type === "cinema-full" ||
-                                        data.type === "library-full" ||
-                                        data.type === "golf_course-full" ||
-                                        data.type === "consulate-full" ||
-                                        data.type === "park-full"
-                                    ) {
-                                        (data as any).geo =
-                                            await findMatchingPlaces(data);
-                                    } else {
-                                        (data as any).geo = [];
-                                        toast.info(
-                                            "Please draw the points on the map.",
-                                        );
-                                    }
-                                }
-                            }
-                            // The category should be defined such that no error is thrown if this is a zone question.
-                            if (!(data as any).cat) {
-                                (data as any).cat = { adminLevel: 3 };
-                            }
-                            questionModified((data.type = value));
+                            startCustom(value, $customInitPref === "prefill");
                             return;
                         }
 
-                        if (value === "same-length-station") {
-                            data.lengthComparison = "same";
-                            data.same = true;
-                        }
-
-                        // The category should be defined such that no error is thrown if this is a zone question.
-                        if (!(data as any).cat) {
-                            (data as any).cat = { adminLevel: 3 };
-                        }
-                        questionModified((data.type = value));
+                        cancelPrefill(questionKey);
+                        update({
+                            type: value,
+                            // The category should be defined such that no error is thrown if this is a zone question.
+                            cat: (data as any).cat ?? { adminLevel: 3 },
+                            ...(value === "same-length-station" && {
+                                lengthComparison: "same",
+                                same: true,
+                            }),
+                        });
                     }}
-                    disabled={!data.drag || $isLoading}
+                    disabled={!data.drag}
                 />
             </SidebarMenuItem>
+            <PrefillStatus questionKey={questionKey} />
             {questionSpecific}
 
             {data.type !== "custom-zone" && (
@@ -374,16 +333,13 @@ export const MatchingQuestionComponent = ({
                     latitude={data.lat}
                     longitude={data.lng}
                     colorName={data.color}
-                    onChange={(lat, lng) => {
-                        if (lat !== null) {
-                            data.lat = lat;
-                        }
-                        if (lng !== null) {
-                            data.lng = lng;
-                        }
-                        questionModified();
-                    }}
-                    disabled={!data.drag || $isLoading}
+                    onChange={(lat, lng) =>
+                        update({
+                            ...(lat !== null && { lat }),
+                            ...(lng !== null && { lng }),
+                        })
+                    }
+                    disabled={!data.drag}
                 />
             )}
             <div
@@ -395,7 +351,6 @@ export const MatchingQuestionComponent = ({
                 <Label
                     className={cn(
                         "font-semibold text-lg",
-                        $isLoading && "text-muted-foreground",
                         data.type === "same-length-station" && "text-center",
                     )}
                 >
@@ -418,19 +373,17 @@ export const MatchingQuestionComponent = ({
                             value: "shorter" | "same" | "longer" | "different",
                         ) => {
                             if (value === "shorter" || value === "longer") {
-                                questionModified(
-                                    (data.lengthComparison = value),
-                                );
+                                update({ lengthComparison: value });
                             } else if (value === "same") {
-                                questionModified(
-                                    (data.lengthComparison = "same"),
-                                );
-                                questionModified((data.same = true));
+                                update({
+                                    lengthComparison: "same",
+                                    same: true,
+                                });
                             } else if (value === "different") {
-                                questionModified((data.same = false));
+                                update({ same: false });
                             }
                         }}
-                        disabled={!!$hiderMode || !data.drag || $isLoading}
+                        disabled={!!$hiderMode || !data.drag}
                     >
                         <ToggleGroupItem value="shorter">
                             Shorter
@@ -445,12 +398,12 @@ export const MatchingQuestionComponent = ({
                         value={data.same ? "same" : "different"}
                         onValueChange={(value) => {
                             if (value === "same") {
-                                questionModified((data.same = true));
+                                update({ same: true });
                             } else if (value === "different") {
-                                questionModified((data.same = false));
+                                update({ same: false });
                             }
                         }}
-                        disabled={!!$hiderMode || !data.drag || $isLoading}
+                        disabled={!!$hiderMode || !data.drag}
                     >
                         <ToggleGroupItem value="different">
                             Different

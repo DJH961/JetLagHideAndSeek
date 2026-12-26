@@ -1,12 +1,14 @@
 import * as turf from "@turf/turf";
 
 import { hiderMode } from "@/lib/context";
+import { type RequestOptions, throwIfAborted } from "@/maps/api";
 import { arcBuffer, arcDistance, modifyMapData } from "@/maps/geo-utils";
 import type { RadiusQuestion } from "@/maps/schema";
 
 export const adjustPerRadius = async (
     question: RadiusQuestion,
     mapData: any,
+    options: RequestOptions = {},
 ) => {
     if (mapData === null) return;
 
@@ -16,6 +18,7 @@ export const adjustPerRadius = async (
         question.radius,
         question.unit,
     );
+    throwIfAborted(options.signal);
 
     return modifyMapData(mapData, circle, question.within);
 };

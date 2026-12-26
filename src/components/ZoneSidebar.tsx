@@ -4,7 +4,6 @@ import type { Feature, FeatureCollection } from "geojson";
 import * as L from "leaflet";
 import _ from "lodash";
 import { SidebarCloseIcon } from "lucide-react";
-import osmtogeojson from "osmtogeojson";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
@@ -28,7 +27,6 @@ import {
     hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations as includeDefaultStationsAtom,
-    isLoading,
     leafletMapContext,
     mergeDuplicates as mergeDuplicatesAtom,
     planningModeEnabled,
@@ -40,15 +38,12 @@ import {
 import { cn } from "@/lib/utils";
 import {
     BLANK_GEOJSON,
-    findPlacesInZone,
     findPlacesSpecificInZone,
     findTentacleLocations,
     nearestToQuestion,
-    normalizeToStationFeatures,
     parseCustomStationsFromText,
     QuestionSpecificLocation,
     type StationCircle,
-    type StationPlace,
     trainLineNodeFinder,
 } from "@/maps/api";
 import {
@@ -58,9 +53,14 @@ import {
     geoSpatialVoronoi,
     holedMask,
     lngLatToText,
-    mergeDuplicateStation,
     safeUnion,
 } from "@/maps/geo-utils";
+import type { Units } from "@/maps/schema";
+import {
+    convertRadius,
+    loadStations,
+    searchNearbyLocations,
+} from "@/maps/stations";
 
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -83,6 +83,62 @@ function _previewText(count: number) {
     return `${count} custom station${count === 1 ? "" : "s"} imported`;
 }
 
+type LoadStatus =
+    | { state: "idle" }
+    | { state: "loading" }
+    | { state: "error"; message: string };
+
+const IDLE: LoadStatus = { state: "idle" };
+const LOADING: LoadStatus = { state: "loading" };
+const CANCELLED: LoadStatus = { state: "error", message: "Cancelled." };
+
+const errorText = (error: unknown) =>
+    error instanceof Error ? error.message : String(error);
+
+const questionLabel = (question: any, index: number) =>
+    `question ${index + 1} (${question.id}${question.data.type ? `, ${question.data.type}` : ""})`;
+
+function LoadStatusItem({
+    status,
+    loadingText,
+    errorPrefix,
+    onCancel,
+    onRetry,
+}: {
+    status: LoadStatus;
+    loadingText: string;
+    errorPrefix: string;
+    onCancel: () => void;
+    onRetry: () => void;
+}) {
+    if (status.state === "idle") return null;
+
+    return (
+        <SidebarMenuItem
+            className="flex items-center justify-between gap-2 p-2 text-sm"
+            role="status"
+        >
+            <span
+                className={cn(
+                    "min-w-0 break-words",
+                    status.state === "error" && "text-red-500",
+                )}
+            >
+                {status.state === "loading"
+                    ? loadingText
+                    : `${errorPrefix} ${status.message}`}
+            </span>
+            <Button
+                variant="outline"
+                className="shrink-0"
+                onClick={status.state === "loading" ? onCancel : onRetry}
+            >
+                {status.state === "loading" ? "Cancel" : "Retry"}
+            </Button>
+        </SidebarMenuItem>
+    );
+}
+
 let buttonJustClicked = false;
 
 export const ZoneSidebar = () => {
@@ -92,7 +148,14 @@ export const ZoneSidebar = () => {
     const $displayHidingZonesStyle = useStore(displayHidingZonesStyle);
     const $hidingRadius = useStore(hidingRadius);
     const $hidingRadiusUnits = useStore(hidingRadiusUnits);
-    const $isLoading = useStore(isLoading);
+    const [zoneStatus, setZoneStatus] = useState<LoadStatus>(IDLE);
+    const [zoneNotices, setZoneNotices] = useState<string[]>([]);
+    const [zoneAttempt, setZoneAttempt] = useState(0);
+    const zoneRequest = useRef<AbortController | null>(null);
+    const [selectionStatus, setSelectionStatus] = useState<LoadStatus>(IDLE);
+    const [selectionNotices, setSelectionNotices] = useState<string[]>([]);
+    const [selectionAttempt, setSelectionAttempt] = useState(0);
+    const selectionRequest = useRef<AbortController | null>(null);
     const map = useStore(leafletMapContext);
     const stations = useStore(trainStations);
     const $disabledStations = useStore(disabledStations);
@@ -173,337 +236,135 @@ export const ZoneSidebar = () => {
     };
 
     useEffect(() => {
-        if (!map || isLoading.get()) return;
+        setZoneNotices([]);
 
-        const initializeHidingZones = async () => {
-            isLoading.set(true);
-
-            const needsDefault = !useCustomStations || includeDefaultStations;
-            if (needsDefault && $displayHidingZonesOptions.length === 0) {
-                toast.error("At least one place type must be selected");
-                isLoading.set(false);
-                return;
-            }
-
-            let places: StationPlace[] = [];
-
-            if (!needsDefault) {
-                // Custom only
-                places = normalizeToStationFeatures(
-                    $customStations,
-                ).features.map((f) => ({
-                    type: "Feature",
-                    geometry: f.geometry,
-                    properties: {
-                        id:
-                            f.properties?.id ||
-                            `${(f.geometry as any).coordinates[1]},${(f.geometry as any).coordinates[0]}`,
-                        name: f.properties?.name,
-                    },
-                }));
-            } else {
-                // Fetch default, optionally merge custom
-                // @ts-expect-error osmtogeojson always defines properties with an "id" string
-                places = osmtogeojson(
-                    await findPlacesInZone(
-                        $displayHidingZonesOptions[0],
-                        "Finding stations. This may take a while. Do not press any buttons while this is processing. Don't worry, it will be cached.",
-                        "nwr",
-                        "center",
-                        $displayHidingZonesOptions.slice(1),
-                    ),
-                ).features;
-
-                if (
-                    useCustomStations &&
-                    $customStations.length > 0 &&
-                    includeDefaultStations
-                ) {
-                    const customFeatures = normalizeToStationFeatures(
-                        $customStations,
-                    ).features.map(
-                        (f) =>
-                            ({
-                                type: "Feature",
-                                geometry: f.geometry,
-                                properties: {
-                                    id:
-                                        f.properties?.id ||
-                                        `${f.geometry.coordinates[1]},${f.geometry.coordinates[0]}`,
-                                    name: f.properties?.name,
-                                },
-                            }) as StationPlace,
-                    );
-                    const seen = new Set<string>();
-                    const merged: StationPlace[] = [];
-                    const add = (feat: StationPlace) => {
-                        const id = feat.properties.id as string | undefined;
-                        const key =
-                            id && id.includes("/")
-                                ? `id:${id}`
-                                : `pt:${feat.geometry.coordinates[1]},${feat.geometry.coordinates[0]}`;
-                        if (!seen.has(key)) {
-                            seen.add(key);
-                            merged.push(feat);
-                        }
-                    };
-                    places.forEach(add);
-                    customFeatures.forEach(add);
-                    places = merged;
-                }
-            }
-
-            // merge duplicate stations if selected
-            if (mergeDuplicates) {
-                places = await mergeDuplicateStation(
-                    places,
-                    $hidingRadius,
-                    $hidingRadiusUnits,
-                );
-            }
-
-            const unionized = safeUnion(
-                turf.simplify($questionFinishedMapData, {
-                    tolerance: 0.001,
-                }),
-            );
-
-            let circles = places
-                .map((place) => {
-                    const radius = $hidingRadius;
-                    const center = turf.getCoord(place);
-                    const circle = turf.circle(center, radius, {
-                        steps: 32,
-                        units: $hidingRadiusUnits,
-                        properties: place,
-                    });
-
-                    return circle;
-                })
-                .filter((circle) => {
-                    return !turf.booleanWithin(circle, unionized);
-                });
-
-            for (const question of questions.get()) {
-                if (planningModeEnabled.get() && question.data.drag) {
-                    continue;
-                }
-
-                if (
-                    question.id === "matching" &&
-                    (question.data.type === "same-first-letter-station" ||
-                        question.data.type === "same-length-station" ||
-                        question.data.type === "same-train-line")
-                ) {
-                    const location = turf.point([
-                        question.data.lng,
-                        question.data.lat,
-                    ]);
-
-                    const nearestTrainStation = turf.nearestPoint(
-                        location,
-                        turf.featureCollection(
-                            circles.map((x) => x.properties),
-                        ) as any,
-                    );
-
-                    if (question.data.type === "same-train-line") {
-                        // Custom-only lists don't have reliable OSM IDs
-                        if (useCustomStations && !includeDefaultStations) {
-                            toast.warning(
-                                "'Same train line' isn't supported with custom-only station lists; skipping this filter.",
-                            );
-                        } else {
-                            const nid = nearestTrainStation.properties.id as
-                                | string
-                                | undefined;
-                            if (!nid || !nid.includes("/")) {
-                                toast.warning(
-                                    "Nearest station has no OSM id; skipping 'same train line' filter.",
-                                );
-                                continue;
-                            }
-
-                            const nodes = await trainLineNodeFinder(nid);
-
-                            if (nodes.length === 0) {
-                                toast.warning(
-                                    `No train line found for ${extractStationName(
-                                        nearestTrainStation,
-                                    )}`,
-                                );
-                                continue;
-                            } else {
-                                circles = circles.filter((circle) => {
-                                    const idProp =
-                                        circle.properties.properties.id;
-                                    if (!idProp || !idProp.includes("/"))
-                                        return false;
-                                    const id = parseInt(idProp.split("/")[1]);
-
-                                    return question.data.same
-                                        ? nodes.includes(id)
-                                        : !nodes.includes(id);
-                                });
-                            }
-                        }
-                    }
-
-                    const englishName = extractStationName(nearestTrainStation);
-
-                    if (!englishName)
-                        return toast.error("No English name found");
-
-                    if (question.data.type === "same-first-letter-station") {
-                        const letter = englishName[0].toUpperCase();
-
-                        circles = circles.filter((circle) => {
-                            const name = extractStationName(circle.properties);
-                            if (!name) return false;
-
-                            return question.data.same
-                                ? name[0].toUpperCase() === letter
-                                : name[0].toUpperCase() !== letter;
-                        });
-                    } else if (question.data.type === "same-length-station") {
-                        const seekerLength = englishName.length;
-                        const comparison = question.data.lengthComparison;
-
-                        circles = circles.filter((circle) => {
-                            const name = extractStationName(circle.properties);
-                            if (!name) return false;
-
-                            if (comparison === "same") {
-                                return name.length === seekerLength;
-                            } else if (comparison === "shorter") {
-                                return name.length < seekerLength;
-                            } else if (comparison === "longer") {
-                                return name.length > seekerLength;
-                            }
-                            return false;
-                        });
-                    }
-                }
-                if (
-                    question.id === "measuring" &&
-                    (question.data.type === "mcdonalds" ||
-                        question.data.type === "seven11")
-                ) {
-                    const points = await findPlacesSpecificInZone(
-                        question.data.type === "mcdonalds"
-                            ? QuestionSpecificLocation.McDonalds
-                            : QuestionSpecificLocation.Seven11,
-                    );
-
-                    const nearestPoint = turf.nearestPoint(
-                        turf.point([question.data.lng, question.data.lat]),
-                        points as any,
-                    );
-
-                    const distance = await arcDistance(
-                        turf.point([question.data.lng, question.data.lat]),
-                        nearestPoint as any,
-                        "miles",
-                    );
-
-                    const eligibleCircles = await Promise.all(
-                        circles.map(async (circle) => {
-                            const point = turf.point(
-                                turf.getCoord(circle.properties),
-                            );
-                            const nearest = turf.nearestPoint(
-                                point,
-                                points as any,
-                            );
-                            const stationDistance = await arcDistance(
-                                point,
-                                nearest as any,
-                                "miles",
-                            );
-
-                            return question.data.hiderCloser
-                                ? stationDistance < distance + $hidingRadius
-                                : stationDistance > distance - $hidingRadius;
-                        }),
-                    );
-                    circles = circles.filter(
-                        (_, index) => eligibleCircles[index],
-                    );
-                }
-            }
-
-            setStations(circles);
-            isLoading.set(false);
-        };
-
-        if ($displayHidingZones && $questionFinishedMapData) {
-            initializeHidingZones().catch((error) => {
-                console.log("Error in hiding zone initialization:", error);
-                toast.error(
-                    "An error occurred during hiding zone initialization",
-                    { toastId: "hiding-zone-initialization-error" },
-                );
-            });
+        if (!map || !$displayHidingZones || !$questionFinishedMapData) {
+            setZoneStatus(IDLE);
+            return;
         }
+
+        const controller = new AbortController();
+        const { signal } = controller;
+        zoneRequest.current = controller;
+        setZoneStatus(LOADING);
+
+        computeZones($questionFinishedMapData, signal)
+            .then(({ circles, notices }) => {
+                if (signal.aborted) return;
+                setStations(circles);
+                setZoneNotices(notices);
+                setZoneStatus(IDLE);
+                notices.forEach((notice) =>
+                    toast.warning(notice, { toastId: notice }),
+                );
+            })
+            .catch((error) => {
+                if (signal.aborted) return;
+                console.log("Error in hiding zone initialization:", error);
+                setZoneStatus({ state: "error", message: errorText(error) });
+            });
+
+        // Changed settings or unmounting make this run outdated
+        return () => controller.abort();
     }, [
+        map,
         $questionFinishedMapData,
         $displayHidingZones,
         $displayHidingZonesOptions,
         $hidingRadius,
+        $hidingRadiusUnits,
         useCustomStations,
         includeDefaultStations,
         $customStations,
         mergeDuplicates,
+        zoneAttempt,
     ]);
 
     useEffect(() => {
-        if (!map || isLoading.get()) return;
+        setSelectionStatus(IDLE);
+        setSelectionNotices([]);
 
-        if ($displayHidingZones && hidingZoneModeStationID) {
-            const hiderStation = _.find(
-                stations,
-                (c) => c.properties.properties.id === hidingZoneModeStationID,
-            );
+        if (!map) return;
 
-            if (hiderStation !== undefined) {
-                selectionProcess(
-                    hiderStation,
-                    map,
-                    stations,
-                    showGeoJSON,
-                    $questionFinishedMapData,
-                    $hidingRadius,
-                ).catch((error) => {
-                    console.log("Error in hiding zone selection:", error);
-                    toast.error(
-                        "An error occurred during hiding zone selection",
-                        { toastId: "hiding-zone-selection-error" },
-                    );
-                });
-            } else {
-                toast.error("Invalid hiding zone selected", {
-                    toastId: "hiding-zone-selection-error",
-                });
-            }
-        } else if ($displayHidingZones) {
+        if (!$displayHidingZones) {
+            removeHidingZones();
+            return;
+        }
+
+        if (!hidingZoneModeStationID) {
             const activeStations = stations.filter(
                 (x) => !$disabledStations.includes(x.properties.properties.id),
             );
-            showGeoJSON(
-                styleStations(activeStations, $displayHidingZonesStyle),
-                $displayHidingZonesStyle === "zones",
-            );
-        } else {
-            removeHidingZones();
+            try {
+                showGeoJSON(
+                    styleStations(activeStations, $displayHidingZonesStyle),
+                    $displayHidingZonesStyle === "zones",
+                );
+            } catch (error) {
+                console.log("Error while drawing hiding zones:", error);
+                toast.error("Could not draw the hiding zones", {
+                    toastId: "hiding-zone-draw-error",
+                });
+            }
+            return;
         }
+
+        const hiderStation = _.find(
+            stations,
+            (c) => c.properties.properties.id === hidingZoneModeStationID,
+        );
+
+        if (hiderStation === undefined) {
+            toast.error("Invalid hiding zone selected", {
+                toastId: "hiding-zone-selection-error",
+            });
+            return;
+        }
+
+        if (!$questionFinishedMapData) return;
+
+        const controller = new AbortController();
+        const { signal } = controller;
+        selectionRequest.current = controller;
+        setSelectionStatus(LOADING);
+
+        selectionProcess(
+            hiderStation,
+            map,
+            stations,
+            showGeoJSON,
+            $questionFinishedMapData,
+            $hidingRadius,
+            $hidingRadiusUnits,
+            signal,
+        )
+            .then((notices) => {
+                if (signal.aborted) return;
+                setSelectionNotices(notices);
+                setSelectionStatus(IDLE);
+            })
+            .catch((error) => {
+                if (signal.aborted) return;
+                console.log("Error in hiding zone selection:", error);
+                setSelectionStatus({
+                    state: "error",
+                    message: errorText(error),
+                });
+            });
+
+        // The last selection wins
+        return () => controller.abort();
     }, [
+        map,
         $disabledStations,
         $displayHidingZones,
         $displayHidingZonesStyle,
         $hidingRadius,
+        $hidingRadiusUnits,
         $questionFinishedMapData,
         hidingZoneModeStationID,
         stations,
+        selectionAttempt,
     ]);
 
     return (
@@ -530,7 +391,6 @@ export const ZoneSidebar = () => {
                                     defaultChecked={$displayHidingZones}
                                     checked={$displayHidingZones}
                                     onCheckedChange={displayHidingZones.set}
-                                    disabled={$isLoading}
                                 />
                             </SidebarMenuItem>
                             <SidebarMenuItem
@@ -542,6 +402,42 @@ export const ZoneSidebar = () => {
                                 Warning: This feature can drastically slow down
                                 your device.
                             </SidebarMenuItem>
+                            <LoadStatusItem
+                                status={zoneStatus}
+                                loadingText="Finding hiding zones..."
+                                errorPrefix={
+                                    stations.length > 0
+                                        ? "Zones may be out of date."
+                                        : "Could not load zones."
+                                }
+                                onCancel={() => {
+                                    zoneRequest.current?.abort();
+                                    setZoneStatus(CANCELLED);
+                                }}
+                                onRetry={() => setZoneAttempt((n) => n + 1)}
+                            />
+                            <LoadStatusItem
+                                status={selectionStatus}
+                                loadingText="Checking selected zone..."
+                                errorPrefix="Could not check this zone."
+                                onCancel={() => {
+                                    selectionRequest.current?.abort();
+                                    setSelectionStatus(CANCELLED);
+                                }}
+                                onRetry={() =>
+                                    setSelectionAttempt((n) => n + 1)
+                                }
+                            />
+                            {_.uniq([...zoneNotices, ...selectionNotices]).map(
+                                (notice) => (
+                                    <SidebarMenuItem
+                                        key={notice}
+                                        className="p-2 text-sm text-orange-500 break-words"
+                                    >
+                                        {notice}
+                                    </SidebarMenuItem>
+                                ),
+                            )}
                             <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
                                 <div className="flex flex-row items-center justify-between w-full">
                                     <Label className="font-semibold font-poppins">
@@ -552,7 +448,6 @@ export const ZoneSidebar = () => {
                                         onCheckedChange={(v) =>
                                             useCustomStationsAtom.set(!!v)
                                         }
-                                        disabled={$isLoading}
                                     />
                                 </div>
                             </SidebarMenuItem>
@@ -566,7 +461,6 @@ export const ZoneSidebar = () => {
                                         onCheckedChange={(v) =>
                                             mergeDuplicatesAtom.set(!!v)
                                         }
-                                        disabled={$isLoading}
                                     />
                                 </div>
                             </SidebarMenuItem>
@@ -590,11 +484,9 @@ export const ZoneSidebar = () => {
                                                             e.target.value,
                                                         )
                                                     }
-                                                    disabled={$isLoading}
                                                 />
                                                 <button
                                                     className="bg-blue-600 text-white px-3 rounded-md"
-                                                    disabled={$isLoading}
                                                     onClick={async () => {
                                                         if (!importUrl) return;
                                                         try {
@@ -733,7 +625,6 @@ export const ZoneSidebar = () => {
                                                             !!v,
                                                         )
                                                     }
-                                                    disabled={$isLoading}
                                                 />
                                             </div>
                                             {$customStations.length > 0 && (
@@ -827,9 +718,8 @@ export const ZoneSidebar = () => {
                                     modalPopover
                                     className="!bg-popover bg-opacity-100"
                                     disabled={
-                                        $isLoading ||
-                                        (useCustomStations &&
-                                            !includeDefaultStations)
+                                        useCustomStations &&
+                                        !includeDefaultStations
                                     }
                                 />
                             </SidebarMenuItem>
@@ -846,17 +736,19 @@ export const ZoneSidebar = () => {
                                     <Input
                                         type="number"
                                         className="rounded-md p-2 w-16"
-                                        value={$hidingRadius}
+                                        value={
+                                            Number.isFinite($hidingRadius)
+                                                ? $hidingRadius
+                                                : ""
+                                        }
                                         onChange={(e) => {
                                             hidingRadius.set(
                                                 parseFloat(e.target.value),
                                             );
                                         }}
-                                        disabled={$isLoading}
                                     />
                                     <UnitSelect
                                         unit={$hidingRadiusUnits}
-                                        disabled={$isLoading}
                                         onChange={(unit) => {
                                             hidingRadiusUnits.set(unit);
                                         }}
@@ -872,7 +764,6 @@ export const ZoneSidebar = () => {
                                             "no-display",
                                         );
                                     }}
-                                    disabled={$isLoading}
                                 >
                                     No Display
                                 </SidebarMenuItem>
@@ -884,7 +775,6 @@ export const ZoneSidebar = () => {
                                         setHidingZoneModeStationID("");
                                         displayHidingZonesStyle.set("stations");
                                     }}
-                                    disabled={$isLoading}
                                 >
                                     All Stations
                                 </SidebarMenuItem>
@@ -896,7 +786,6 @@ export const ZoneSidebar = () => {
                                         setHidingZoneModeStationID("");
                                         displayHidingZonesStyle.set("zones");
                                     }}
-                                    disabled={$isLoading}
                                 >
                                     All Zones
                                 </SidebarMenuItem>
@@ -910,7 +799,6 @@ export const ZoneSidebar = () => {
                                             "no-overlap",
                                         );
                                     }}
-                                    disabled={$isLoading}
                                 >
                                     No Overlap
                                 </SidebarMenuItem>
@@ -921,7 +809,6 @@ export const ZoneSidebar = () => {
                                         MENU_ITEM_CLASSNAME,
                                         "bg-popover hover:bg-accent",
                                     )}
-                                    disabled={$isLoading}
                                 >
                                     Current:{" "}
                                     {(() => {
@@ -930,6 +817,7 @@ export const ZoneSidebar = () => {
                                                 x.properties.properties.id ===
                                                 hidingZoneModeStationID,
                                         );
+                                        if (!selected) return null;
                                         const displayName = extractStationLabel(
                                             selected?.properties,
                                         );
@@ -963,7 +851,6 @@ export const ZoneSidebar = () => {
                                         onClick={() => {
                                             disabledStations.set([]);
                                         }}
-                                        disabled={$isLoading}
                                     >
                                         Clear Disabled
                                     </SidebarMenuItem>
@@ -979,7 +866,6 @@ export const ZoneSidebar = () => {
                                             ),
                                         );
                                     }}
-                                    disabled={$isLoading}
                                 >
                                     Disable All
                                 </SidebarMenuItem>
@@ -997,7 +883,6 @@ export const ZoneSidebar = () => {
                                         placeholder="Search for a hiding zone..."
                                         value={stationSearch}
                                         onValueChange={setStationSearch}
-                                        disabled={$isLoading}
                                     />
                                     <CommandList className="max-h-full">
                                         <CommandEmpty>
@@ -1071,7 +956,6 @@ export const ZoneSidebar = () => {
                                                             ]);
                                                         }, 100);
                                                     }}
-                                                    disabled={$isLoading}
                                                 >
                                                     {extractStationLabel(
                                                         station.properties,
@@ -1091,7 +975,6 @@ export const ZoneSidebar = () => {
                                                             );
                                                         }}
                                                         className="bg-slate-600 p-0.5 rounded-md"
-                                                        disabled={$isLoading}
                                                     >
                                                         View
                                                     </button>
@@ -1128,6 +1011,203 @@ function styleStations(
     }
 }
 
+const assertRadius = (radius: number) => {
+    if (!(radius > 0)) {
+        throw new Error("Enter a hiding zone radius above 0.");
+    }
+};
+
+async function computeZones(mapData: any, signal: AbortSignal) {
+    const radius = hidingRadius.get();
+    const unit = hidingRadiusUnits.get();
+    assertRadius(radius);
+
+    const places = await loadStations(signal);
+    const notices: string[] = [];
+
+    const unionized = safeUnion(
+        turf.simplify(mapData, {
+            tolerance: 0.001,
+        }),
+    );
+
+    let circles = places
+        .map((place) =>
+            turf.circle(turf.getCoord(place), radius, {
+                steps: 32,
+                units: unit,
+                properties: place,
+            }),
+        )
+        .filter(
+            (circle) => !turf.booleanWithin(circle, unionized),
+        ) as StationCircle[];
+
+    for (const [index, question] of questions.get().entries()) {
+        if (planningModeEnabled.get() && question.data.drag) {
+            continue;
+        }
+        if (circles.length === 0) break;
+
+        const label = questionLabel(question, index);
+        try {
+            circles = await filterZones(
+                question,
+                circles,
+                radius,
+                unit,
+                signal,
+                (reason) => notices.push(`Skipped ${label}: ${reason}`),
+            );
+        } catch (error) {
+            signal.throwIfAborted();
+            notices.push(
+                `Could not apply ${label} to the zones: ${errorText(error)}`,
+            );
+        }
+        signal.throwIfAborted();
+    }
+
+    return { circles, notices };
+}
+
+async function filterZones(
+    question: any,
+    circles: StationCircle[],
+    radius: number,
+    unit: Units,
+    signal: AbortSignal,
+    skip: (reason: string) => void,
+): Promise<StationCircle[]> {
+    if (
+        question.id === "matching" &&
+        (question.data.type === "same-first-letter-station" ||
+            question.data.type === "same-length-station" ||
+            question.data.type === "same-train-line")
+    ) {
+        const location = turf.point([question.data.lng, question.data.lat]);
+
+        const nearestTrainStation = turf.nearestPoint(
+            location,
+            turf.featureCollection(circles.map((x) => x.properties)) as any,
+        );
+
+        if (question.data.type === "same-train-line") {
+            // Custom-only lists don't have reliable OSM IDs
+            if (
+                useCustomStationsAtom.get() &&
+                !includeDefaultStationsAtom.get()
+            ) {
+                skip("not supported with custom-only station lists.");
+                return circles;
+            }
+
+            const nid = nearestTrainStation.properties.id as string | undefined;
+            if (!nid || !nid.includes("/")) {
+                skip("the nearest station has no OSM id.");
+                return circles;
+            }
+
+            const nodes = await trainLineNodeFinder(nid, { signal });
+
+            if (nodes.length === 0) {
+                skip(
+                    `no train line found for ${extractStationName(nearestTrainStation) || "the nearest station"}.`,
+                );
+                return circles;
+            }
+
+            return circles.filter((circle) => {
+                const idProp = circle.properties.properties.id;
+                if (!idProp || !idProp.includes("/")) return false;
+                const id = parseInt(idProp.split("/")[1]);
+
+                return question.data.same
+                    ? nodes.includes(id)
+                    : !nodes.includes(id);
+            });
+        }
+
+        const englishName = extractStationName(nearestTrainStation);
+
+        if (!englishName) {
+            skip("the nearest station has no English name.");
+            return circles;
+        }
+
+        if (question.data.type === "same-first-letter-station") {
+            const letter = englishName[0].toUpperCase();
+
+            return circles.filter((circle) => {
+                const name = extractStationName(circle.properties);
+                if (!name) return false;
+
+                return question.data.same
+                    ? name[0].toUpperCase() === letter
+                    : name[0].toUpperCase() !== letter;
+            });
+        }
+
+        const seekerLength = englishName.length;
+        const comparison = question.data.lengthComparison;
+
+        return circles.filter((circle) => {
+            const name = extractStationName(circle.properties);
+            if (!name) return false;
+
+            if (comparison === "same") {
+                return name.length === seekerLength;
+            } else if (comparison === "shorter") {
+                return name.length < seekerLength;
+            } else if (comparison === "longer") {
+                return name.length > seekerLength;
+            }
+            return false;
+        });
+    }
+
+    if (
+        question.id === "measuring" &&
+        (question.data.type === "mcdonalds" || question.data.type === "seven11")
+    ) {
+        const points = await findPlacesSpecificInZone(
+            question.data.type === "mcdonalds"
+                ? QuestionSpecificLocation.McDonalds
+                : QuestionSpecificLocation.Seven11,
+            { signal },
+        );
+        if (points.features.length === 0) {
+            throw new Error("no matching places found in the game area.");
+        }
+
+        const seeker = turf.point([question.data.lng, question.data.lat]);
+        const distance = await arcDistance(
+            seeker,
+            turf.nearestPoint(seeker, points as any),
+            "miles",
+        );
+        const margin = convertRadius(radius, unit, "miles");
+
+        const eligible = await Promise.all(
+            circles.map(async (circle) => {
+                const point = turf.point(turf.getCoord(circle.properties));
+                const stationDistance = await arcDistance(
+                    point,
+                    turf.nearestPoint(point, points as any),
+                    "miles",
+                );
+
+                return question.data.hiderCloser
+                    ? stationDistance < distance + margin
+                    : stationDistance > distance - margin;
+            }),
+        );
+        return circles.filter((_, index) => eligible[index]);
+    }
+
+    return circles;
+}
+
 async function selectionProcess(
     station: any,
     map: L.Map,
@@ -1135,7 +1215,12 @@ async function selectionProcess(
     showGeoJSON: (geoJSONData: any) => void,
     $questionFinishedMapData: any,
     $hidingRadius: number,
-) {
+    $hidingRadiusUnits: Units,
+    signal: AbortSignal,
+): Promise<string[]> {
+    assertRadius($hidingRadius);
+    const notices: string[] = [];
+
     const bbox = turf.bbox(station);
 
     const bounds: [[number, number], [number, number]] = [
@@ -1152,11 +1237,25 @@ async function selectionProcess(
         ),
     ]);
 
-    for (const question of questions.get()) {
+    for (const [index, question] of questions.get().entries()) {
         if (planningModeEnabled.get() && question.data.drag) {
             continue;
         }
 
+        const previousMapData = mapData;
+        try {
+            mapData = await narrowZone(question, mapData);
+        } catch (error) {
+            signal.throwIfAborted();
+            mapData = previousMapData;
+            notices.push(
+                `Could not apply ${questionLabel(question, index)} to this zone: ${errorText(error)}`,
+            );
+        }
+        signal.throwIfAborted();
+    }
+
+    async function narrowZone(question: any, mapData: any): Promise<any> {
         if (
             (question.id === "measuring" || question.id === "matching") &&
             (question.data.type === "aquarium" ||
@@ -1171,60 +1270,40 @@ async function selectionProcess(
                 question.data.type === "consulate" ||
                 question.data.type === "park")
         ) {
-            const nearestQuestion = await nearestToQuestion(question.data);
+            const nearestQuestion = await nearestToQuestion(question.data, {
+                signal,
+            });
+            signal.throwIfAborted();
 
-            let radius = 30;
-
-            let instances: any = { features: [] };
-
-            const nearestPoints = [];
-
-            while (instances.features.length === 0) {
-                instances = await findTentacleLocations(
-                    {
-                        lat: station.properties.geometry.coordinates[1],
-                        lng: station.properties.geometry.coordinates[0],
-                        radius: radius,
-                        unit: "miles",
-                        locationType: question.data.type,
-                    },
-                    "Finding matching locations to hiding zone...",
-                );
-
-                const distances: any[] = await Promise.all(
-                    instances.features.map(async (x: any) => ({
-                        distance: await arcDistance(
-                            turf.point(turf.getCoord(x)),
-                            station.properties,
-                            "miles",
-                        ),
-                        point: x,
-                    })),
-                );
-
-                if (distances.length === 0) {
-                    radius += 30;
-                    continue;
-                }
-
-                const minimumPoint = _.minBy(distances, "distance")!;
-
-                if (minimumPoint.distance + $hidingRadius * 2 > radius) {
-                    radius = minimumPoint.distance + $hidingRadius * 2;
-                    continue;
-                }
-
-                nearestPoints.push(
-                    ...distances
-                        .filter(
-                            (x) =>
-                                x.distance <
-                                    minimumPoint.distance + $hidingRadius * 2 &&
-                                x.point.properties.name, // If it doesn't have a name, it's not a valid location
+            const nearby = await searchNearbyLocations<any>({
+                find: async (radius) =>
+                    (
+                        await findTentacleLocations(
+                            {
+                                lat: station.properties.geometry.coordinates[1],
+                                lng: station.properties.geometry.coordinates[0],
+                                radius,
+                                unit: "miles",
+                                locationType: question.data.type,
+                            },
+                            "Finding matching locations to hiding zone...",
+                            { signal },
                         )
-                        .map((x) => x.point),
-                );
-            }
+                    ).features,
+                distanceTo: (x) =>
+                    arcDistance(
+                        turf.point(turf.getCoord(x)),
+                        station.properties,
+                        "miles",
+                    ),
+                margin:
+                    convertRadius($hidingRadius, $hidingRadiusUnits, "miles") *
+                    2,
+                unit: $hidingRadiusUnits,
+                signal,
+            });
+            // If it doesn't have a name, it's not a valid location
+            const nearestPoints = nearby.filter((x) => x.properties.name);
 
             if (question.id === "matching") {
                 const voronoi = geoSpatialVoronoi(
@@ -1243,7 +1322,7 @@ async function selectionProcess(
                         mapData = BLANK_GEOJSON;
                     }
 
-                    continue;
+                    return mapData;
                 }
 
                 if (question.data.same) {
@@ -1308,7 +1387,12 @@ async function selectionProcess(
                             station.properties.geometry,
                             x.properties.geometry,
                         )) <
-                        distance + 1.61 * $hidingRadius,
+                        distance +
+                            convertRadius(
+                                $hidingRadius,
+                                $hidingRadiusUnits,
+                                "kilometers",
+                            ),
                 ),
             );
             const circles = stations
@@ -1337,7 +1421,11 @@ async function selectionProcess(
                 question.data.type === "mcdonalds"
                     ? QuestionSpecificLocation.McDonalds
                     : QuestionSpecificLocation.Seven11,
+                { signal },
             );
+            if (points.features.length === 0) {
+                throw new Error("no matching places found in the game area.");
+            }
 
             const seeker = turf.point([question.data.lng, question.data.lat]);
             const nearest = turf.nearestPoint(seeker, points as any);
@@ -1352,7 +1440,12 @@ async function selectionProcess(
                             station.properties.geometry,
                             "miles",
                         )) <
-                        distance + $hidingRadius,
+                        distance +
+                            convertRadius(
+                                $hidingRadius,
+                                $hidingRadiusUnits,
+                                "miles",
+                            ),
                 ),
             );
             const filtered = points.features.filter(
@@ -1385,6 +1478,7 @@ async function selectionProcess(
                 features: [mapData],
             };
         }
+        return mapData;
     }
 
     if (_.isEqual(mapData, BLANK_GEOJSON)) {
@@ -1418,4 +1512,6 @@ async function selectionProcess(
             element.classList.remove("selected-card-background-temporary");
         }, 5000);
     }
+
+    return notices;
 }

@@ -1,6 +1,7 @@
 import _ from "lodash";
 import { toast } from "react-toastify";
 
+import { abortable, throwIfAborted } from "./abort";
 import { CacheType } from "./types";
 
 const determineQuestionCache = _.memoize(() => caches.open(CacheType.CACHE));
@@ -9,7 +10,14 @@ const determinePermanentCache = _.memoize(() =>
     caches.open(CacheType.PERMANENT_CACHE),
 );
 
-const inFlightFetches = new Map<string, Promise<Response>>();
+interface InFlight {
+    promise: Promise<Response>;
+    controller: AbortController;
+    waiters: number;
+    settled: boolean;
+}
+
+const inFlightFetches = new Map<string, InFlight>();
 
 export const determineCache = async (cacheType: CacheType) => {
     switch (cacheType) {
@@ -22,60 +30,112 @@ export const determineCache = async (cacheType: CacheType) => {
     }
 };
 
+/** The cached response, or undefined. Never throws. */
+export const readCache = async (url: string, cacheType: CacheType) => {
+    try {
+        const cache = await determineCache(cacheType);
+        const response = await cache.match(url);
+        if (response && !response.ok) {
+            await cache.delete(url);
+            return undefined;
+        }
+        return response?.clone();
+    } catch (e) {
+        console.log(e); // Probably a caches not supported error
+        return undefined;
+    }
+};
+
+export const writeCache = async (
+    url: string,
+    response: Response,
+    cacheType: CacheType,
+) => {
+    try {
+        const cache = await determineCache(cacheType);
+        if (response.ok) await cache.put(url, response.clone());
+        else await cache.delete(url);
+    } catch (e) {
+        console.log(e); // Probably a caches not supported error
+    }
+};
+
+export const deleteCached = async (url: string, cacheType: CacheType) => {
+    try {
+        const cache = await determineCache(cacheType);
+        await cache.delete(url);
+    } catch (e) {
+        console.log(e); // Probably a caches not supported error
+    }
+};
+
+/**
+ * Returns the cached response for `url`, or obtains it with `load`. Identical
+ * concurrent requests share one `load`, whose signal aborts once every caller
+ * has given up.
+ */
+export const cachedRequest = async (
+    url: string,
+    cacheType: CacheType,
+    load: (signal: AbortSignal) => Promise<Response>,
+    { loadingText, signal }: { loadingText?: string; signal?: AbortSignal },
+) => {
+    throwIfAborted(signal);
+    const cached = await readCache(url, cacheType);
+    throwIfAborted(signal);
+    if (cached) return cached;
+
+    const key = `${cacheType}:${url}`;
+    let entry = inFlightFetches.get(key);
+    if (!entry) {
+        const controller = new AbortController();
+        const created = { controller, waiters: 0, settled: false } as InFlight;
+        created.promise = (async () => {
+            try {
+                const response = await load(controller.signal);
+                await writeCache(url, response, cacheType);
+                return response;
+            } finally {
+                created.settled = true;
+                if (inFlightFetches.get(key) === created) {
+                    inFlightFetches.delete(key);
+                }
+            }
+        })();
+        // Every waiter may have left before it fails.
+        created.promise.catch(() => {});
+        if (loadingText) {
+            toast
+                .promise(created.promise, { pending: loadingText })
+                ?.catch(() => {});
+        }
+        inFlightFetches.set(key, created);
+        entry = created;
+    }
+
+    entry.waiters++;
+    try {
+        const response = await abortable(entry.promise, signal);
+        return response.clone();
+    } finally {
+        entry.waiters--;
+        if (entry.waiters === 0 && !entry.settled) {
+            entry.controller.abort();
+            if (inFlightFetches.get(key) === entry) inFlightFetches.delete(key);
+        }
+    }
+};
+
 export const cacheFetch = async (
     url: string,
     loadingText?: string,
     cacheType: CacheType = CacheType.CACHE,
-) => {
-    try {
-        const cache = await determineCache(cacheType);
-
-        const cachedResponse = await cache.match(url);
-        if (cachedResponse) {
-            if (!cachedResponse.ok) {
-                await cache.delete(url);
-            } else {
-                return cachedResponse.clone();
-            }
-        }
-
-        const inflightKey = `${cacheType}:${url}`;
-        const existingFetch = inFlightFetches.get(inflightKey);
-        if (existingFetch) {
-            const response = await existingFetch;
-            return response.clone();
-        }
-
-        const fetchAndMaybeCache = async () => {
-            const response = await fetch(url);
-            if (response.ok) {
-                await cache.put(url, response.clone());
-            } else {
-                await cache.delete(url);
-            }
-            return response;
-        };
-
-        const fetchPromise = fetchAndMaybeCache();
-        inFlightFetches.set(inflightKey, fetchPromise);
-
-        try {
-            const response = await (loadingText
-                ? toast.promise(fetchPromise, {
-                      pending: loadingText,
-                  })
-                : fetchPromise);
-
-            return response.clone();
-        } finally {
-            inFlightFetches.delete(inflightKey);
-        }
-    } catch (e) {
-        console.log(e); // Probably a caches not supported error
-
-        return fetch(url);
-    }
-};
+    signal?: AbortSignal,
+) =>
+    cachedRequest(url, cacheType, (s) => fetch(url, { signal: s }), {
+        loadingText,
+        signal,
+    });
 
 export const clearCache = async (cacheType: CacheType = CacheType.CACHE) => {
     try {
