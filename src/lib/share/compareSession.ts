@@ -3,22 +3,27 @@ import { atom } from "nanostores";
 
 import {
     additionalMapGeoLocations,
+    defaultUnit,
     mapGeoLocation,
     polyGeoJSON,
     questions,
 } from "@/lib/context";
-import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
+import { mapOverlays, type Overlay, type OverlayArea } from "@/lib/mapOverlays";
 import { type Pattern, questionNumber } from "@/lib/questionStyle";
 import type { Question } from "@/maps/schema";
 
 import {
     type AreaComparison,
+    checkedFor,
+    checkZones,
     compareAreas,
     compareQuestions,
     copyQuestion,
     type DifferentPair,
     type Effect,
     pairEffect,
+    reachDifference,
+    type ZoneCheck,
 } from "./compare";
 import {
     type MapState,
@@ -86,6 +91,10 @@ export const compareResult = atom<
     | { status: "error" }
 >({ status: "loading" });
 
+/** By the key of my question: does their pin change what it is about? */
+export const zoneChecks = atom<
+    Record<number, { for: string; check: ZoneCheck }>
+>({});
 /** By the key of my question; missing while still being worked out. */
 export const compareEffects = atom<Record<number, Effect | "error">>({});
 /** The pair shown on the map instead of the comparison areas. */
@@ -122,6 +131,40 @@ function pairOverlays(pair: DifferentPair): Overlay[] {
                 popup,
             });
         }
+    }
+    // The places each pin is about, and the border between them
+    const check = zoneChecks.get()[pair.mine.key]?.check;
+    if (check?.status === "flip") {
+        const reach = check.mine.members
+            ? reachDifference(check.mine, check.theirs)
+            : null;
+        const places = [
+            ...(reach?.mine ?? [check.mine.place]),
+            ...(reach?.theirs ?? [check.theirs.place]),
+        ];
+        places.forEach((place, i) => {
+            if (!place) return;
+            overlays.push({
+                type: "point",
+                id: `pair-place-${i}`,
+                kind: "place",
+                lat: place.lat,
+                lng: place.lng,
+                label: place.name,
+            });
+        });
+        [check.mine.area, check.theirs.area].forEach((area, i) => {
+            if (!area) return;
+            overlays.push({
+                type: "area",
+                id: `pair-border-${i}`,
+                area: area as OverlayArea["area"],
+                fill: "#14202B",
+                fillOpacity: 0,
+                stroke: "#14202B",
+                dashed: i === 1,
+            });
+        });
     }
     const mine = pair.mine.data as any;
     const theirs = pair.theirs.data as any;
@@ -181,6 +224,23 @@ function draw() {
 
 let running: AbortController | null = null;
 
+async function checkAll(pairs: DifferentPair[], signal: AbortSignal) {
+    for (const pair of pairs) {
+        let check: ZoneCheck;
+        try {
+            check = await checkZones(pair, defaultUnit.get(), signal);
+        } catch {
+            return; // Aborted
+        }
+        if (signal.aborted) return;
+        zoneChecks.set({
+            ...zoneChecks.get(),
+            [pair.mine.key]: { for: checkedFor(pair), check },
+        });
+        if (shownPair.get()?.mine.key === pair.mine.key) draw();
+    }
+}
+
 export async function runComparison() {
     running?.abort();
     const theirs = comparedMap.get();
@@ -195,6 +255,8 @@ export async function runComparison() {
     // A pin shown on the map follows my edits.
     const shown = shownPair.get()?.mine.key;
     shownPair.set(different.find((x) => x.mine.key === shown) ?? null);
+    // Alongside the areas, and whether or not those can be worked out
+    const checked = checkAll(different, controller.signal);
     let areas: AreaComparison;
     try {
         areas = await compareAreas(mine, theirs, controller.signal);
@@ -207,6 +269,8 @@ export async function runComparison() {
         return;
     }
     draw();
+    await checked;
+    if (controller.signal.aborted) return;
 
     // After the areas are on screen: what each difference changes
     for (const pair of different) {
@@ -258,6 +322,7 @@ export function undoTake(key: number) {
 }
 
 const forgetPairs = () => {
+    zoneChecks.set({});
     compareEffects.set({});
     takenPairs.set({});
     shownPair.set(null);
