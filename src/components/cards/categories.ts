@@ -84,6 +84,24 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             "Zone's first letter",
         ),
         category(
+            "Transport",
+            "same-line",
+            "My line",
+            "Can our line reach you?",
+        ),
+        category(
+            "Transport",
+            "same-line-group",
+            "Lines 10–19, 20–29 …",
+            "Can our line group reach you?",
+        ),
+        category(
+            "Transport",
+            "same-mode",
+            "Train, tram, bus",
+            "Same type of transport?",
+        ),
+        category(
             "Only narrows stations",
             "same-first-letter-station",
             "Station letter",

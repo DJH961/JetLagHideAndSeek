@@ -32,6 +32,7 @@ import {
     holedMask,
     safeUnion,
 } from "@/maps/geo-utils";
+import { askedAbout, isLineQuestion } from "@/maps/lines";
 import type { Units } from "@/maps/schema";
 import {
     convertRadius,
@@ -140,6 +141,7 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
             circles = await filterZones(
                 question,
                 circles,
+                places,
                 radius,
                 unit,
                 signal,
@@ -160,11 +162,25 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
 async function filterZones(
     question: any,
     circles: StationCircle[],
+    places: StationPlace[],
     radius: number,
     unit: Units,
     signal: AbortSignal,
     skip: (reason: string) => void,
 ): Promise<StationCircle[]> {
+    if (isLineQuestion(question)) {
+        const asked = await askedAbout(places, question.data, signal);
+        if (!asked) {
+            skip(question.data.line ? "line not found." : "no line chosen.");
+            return circles;
+        }
+        return circles.filter(
+            (circle) =>
+                asked.stops.has(circle.properties.properties.id) ===
+                question.data.same,
+        );
+    }
+
     if (
         question.id === "matching" &&
         (question.data.type === "same-first-letter-station" ||

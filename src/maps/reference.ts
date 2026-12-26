@@ -322,6 +322,11 @@ const referenceFor = async (
         case "same-length-station":
         case "same-train-line":
             return station(pin, options);
+        case "same-line":
+        case "same-line-group":
+        case "same-mode":
+            // About the line, wherever the pin is
+            return null;
     }
 
     if (type.endsWith("-full")) {
@@ -669,6 +674,10 @@ const matchingZone = async (
         case "same-length-station":
         case "same-train-line":
             return stationZone(pin, data.type, options);
+        case "same-line":
+        case "same-line-group":
+        case "same-mode":
+            return null;
     }
     const places = await matchingPlaces(data, options);
     return places && nearestZone(pin, places);

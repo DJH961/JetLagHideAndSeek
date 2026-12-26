@@ -2,7 +2,7 @@ import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
 import { ChevronDown, TriangleAlert } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 import {
@@ -19,13 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import { parseCustomStationsFromText, type StationCircle } from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
-import {
-    type Line,
-    type LineMode,
-    linesAt,
-    loadLines,
-    loadStopOrder,
-} from "@/maps/lines";
+import { type Line, type LineMode, linesAt, loadStopOrder } from "@/maps/lines";
 
 import {
     cancelSelection,
@@ -41,7 +35,9 @@ import {
     zoneStatus,
 } from "./hider/stationsController";
 import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
-import { kindOf, useStationList } from "./hider/useStationList";
+import { useLines } from "./hider/useLines";
+import { kindOf } from "./hider/useStationList";
+import { LineBadge } from "./LineBadge";
 
 // Imported with the app, so zones are found while the panel is closed
 startStationsController();
@@ -301,26 +297,6 @@ interface Group {
 
 const count = (n: number) => `${n} ${n === 1 ? "station" : "stations"}`;
 
-/** Lines at all stations of the game area, ruled out or not. */
-const useLines = () => {
-    const { stations } = useStationList();
-    const [lines, setLines] = useState<Line[] | null>(null);
-    const [failed, setFailed] = useState(false);
-    const [attempt, setAttempt] = useState(0);
-
-    useEffect(() => {
-        if (!stations) return;
-        const controller = new AbortController();
-        setFailed(false);
-        loadLines(stations, controller.signal)
-            .then((found) => !controller.signal.aborted && setLines(found))
-            .catch(() => !controller.signal.aborted && setFailed(true));
-        return () => controller.abort();
-    }, [stations, attempt]);
-
-    return { lines, failed, retry: () => setAttempt((n) => n + 1) };
-};
-
 const groupStations = (
     stations: StationCircle[],
     grouping: Grouping,
@@ -365,49 +341,41 @@ const groupStations = (
     return grouping === "kind" ? _.sortBy(found, "stations.length") : found;
 };
 
-function LineBadge({ line }: { line: Line }) {
-    const [r, g, b] = [1, 3, 5].map((i) =>
-        parseInt((line.color ?? "#1b2633").slice(i, i + 2), 16),
-    );
-    return (
-        <span
-            className="min-w-10 shrink-0 rounded-sm border border-border px-1.5 py-0.5 text-center text-[13px] font-bold tabular-nums"
-            style={{
-                backgroundColor: `rgb(${r} ${g} ${b})`,
-                color:
-                    r * 0.299 + g * 0.587 + b * 0.114 > 140
-                        ? "#111111"
-                        : "#ffffff",
-            }}
-        >
-            {line.ref}
-        </span>
-    );
-}
-
 function StationRow({
     station,
     lines,
+    within,
 }: {
     station: StationCircle;
     lines: Line[] | null;
+    /** The line whose list this is; the others are shown. */
+    within?: Line;
 }) {
     const disabled = useStore(disabledStations);
     const selected = useStore(selectedStation);
     const id = station.properties.properties.id;
     const isOff = disabled.includes(id);
-    const own = lines ? linesAt(lines, station.properties) : [];
+    const own = lines
+        ? linesAt(lines, station.properties).filter((x) => x !== within)
+        : [];
+    const name = String(extractStationLabel(station.properties));
     return (
-        <li data-station-id={id} className="flex items-center gap-2 py-1">
-            <span
+        <li data-station-id={id} className="flex items-center">
+            <button
+                type="button"
+                aria-pressed={selected === id}
+                title="Show on the map"
+                onClick={() => selectedStation.set(selected === id ? "" : id)}
                 className={cn(
-                    "min-w-0 flex-1 break-words text-[15px]",
+                    "min-h-11 min-w-0 flex-1 break-words rounded-md px-1 py-1.5 text-left text-[17px] font-semibold leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isOff && "text-muted-foreground line-through",
+                    selected === id && "underline underline-offset-4",
                 )}
             >
-                {extractStationLabel(station.properties)}
+                {name}
                 {own.length > 0 && (
-                    <span className="block text-[13px] text-muted-foreground">
+                    <span className="block text-xs font-normal text-muted-foreground">
+                        {within ? "Also " : ""}
                         {own
                             .slice(0, 8)
                             .map((x) => x.ref)
@@ -415,18 +383,11 @@ function StationRow({
                         {own.length > 8 && ` and ${own.length - 8} more`}
                     </span>
                 )}
-            </span>
-            <button
-                type="button"
-                className={actionClass}
-                aria-pressed={selected === id}
-                onClick={() => selectedStation.set(id)}
-            >
-                Show
             </button>
             <button
                 type="button"
-                className={cn(actionClass, "w-24")}
+                aria-label={`${isOff ? "Enable" : "Disable"} ${name}`}
+                className="min-h-11 shrink-0 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() =>
                     disabledStations.set(
                         isOff
@@ -441,6 +402,22 @@ function StationRow({
     );
 }
 
+/** True once an element has come near the visible part of the page. */
+const useSeen = () => {
+    const ref = useRef<HTMLDivElement>(null);
+    const [seen, setSeen] = useState(false);
+    useEffect(() => {
+        if (seen || !ref.current) return;
+        const observer = new IntersectionObserver(
+            ([entry]) => entry.isIntersecting && setSeen(true),
+            { rootMargin: "600px" },
+        );
+        observer.observe(ref.current);
+        return () => observer.disconnect();
+    }, [seen]);
+    return [ref, seen] as const;
+};
+
 function StationGroup({
     group,
     lines,
@@ -450,21 +427,23 @@ function StationGroup({
     lines: Line[] | null;
     searching: boolean;
 }) {
-    const [opened, setOpened] = useState(false);
+    const [closed, setClosed] = useState(false);
+    // Hundreds of lines with all their names would slow a phone down
+    const [ref, seen] = useSeen();
     const [shown, setShown] = useState(PAGE);
-    const open = opened || searching || !group.name;
+    const open = !closed || searching;
     const [order, setOrder] = useState<string[]>([]);
     const { line } = group;
 
     useEffect(() => {
-        if (!opened || !line) return;
+        if (!seen || !line) return;
         const controller = new AbortController();
         // Without it, for example offline, the list goes from A to Z
         loadStopOrder(line, controller.signal)
             .then((found) => !controller.signal.aborted && setOrder(found))
             .catch(() => {});
         return () => controller.abort();
-    }, [opened, line]);
+    }, [seen, line]);
 
     const rows = useMemo(() => {
         const position = new Map(order.map((id, i) => [id, i]));
@@ -479,44 +458,40 @@ function StationGroup({
         ]);
     }, [group.stations, order]);
     return (
-        <div>
+        <div ref={ref} className="pb-2">
             {group.name && (
                 <button
                     type="button"
                     aria-expanded={open}
-                    onClick={() => setOpened(!opened)}
-                    className="flex min-h-12 w-full items-center gap-2 rounded-md text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => setClosed(!closed)}
+                    className="flex min-h-10 w-full items-center gap-1.5 rounded-md px-1 text-left text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     {group.line && <LineBadge line={group.line} />}
-                    <span className="min-w-0 flex-1 font-semibold">
-                        {group.name}
-                    </span>
-                    <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
-                        {count(rows.length)}
+                    <span className="min-w-0 flex-1 tabular-nums">
+                        {group.name}, {count(rows.length)}
                     </span>
                     <ChevronDown
                         aria-hidden
-                        className={cn("size-5 shrink-0", open && "rotate-180")}
+                        className={cn("size-4 shrink-0", open && "rotate-180")}
                     />
                 </button>
             )}
-            {open && (
-                <ul
-                    className={cn(
-                        "flex flex-col divide-y divide-border",
-                        group.name && "pb-2 pl-3",
-                    )}
-                >
+            {open && !seen && (
+                <div style={{ height: 44 * Math.min(rows.length, PAGE) }} />
+            )}
+            {open && seen && (
+                <ul className="flex flex-col">
                     {rows.slice(0, shown).map((station) => (
                         <StationRow
                             key={station.properties.properties.id}
                             station={station}
                             lines={lines}
+                            within={line}
                         />
                     ))}
                 </ul>
             )}
-            {open && rows.length > shown && (
+            {open && seen && rows.length > shown && (
                 <button
                     type="button"
                     className={cn(actionClass, "w-full")}

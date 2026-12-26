@@ -21,7 +21,8 @@ export interface Line {
 
 /** Trains stop at a point on the track, some way from the station's own. */
 const STATION_REACH_METRES = 400;
-const MODES: LineMode[] = ["train", "tram", "bus"];
+/** Trains last: within one city they stop at few stations. */
+const MODES: LineMode[] = ["tram", "bus", "train"];
 
 const modeOf = (route: string): LineMode =>
     route === "bus" ? "bus" : route === "tram" ? "tram" : "train";
@@ -47,7 +48,7 @@ foreach.r->.x(.x out tags;node.s(r.x);out skel;);
 `;
 };
 
-/** All lines at these stations: trains, then trams, then buses by number. */
+/** All lines at these stations: trams, buses, then trains, by number. */
 export const loadLines = async (
     places: StationPlace[],
     signal?: AbortSignal,
@@ -148,4 +149,106 @@ export const loadStopOrder = async (
             x.type === "node" ? (route.stops.get(x.ref) ?? []) : [],
         ),
     );
+};
+
+const parts = (id: string) => {
+    const [mode, ...ref] = id.split(" ");
+    return { mode, ref: ref.join(" ") };
+};
+
+/** Lines 10 to 19 are one group, 20 to 29 the next; T1 has none. */
+export const lineDecade = (id: string): number | null => {
+    const { ref } = parts(id);
+    return /^\d+$/.test(ref) ? Math.floor(Number(ref) / 10) : null;
+};
+
+/** Which transport stops here, by the stop's own kind. */
+const modeAt = ({ properties: p }: StationPlace): LineMode =>
+    p.railway === "tram_stop" || p.tram === "yes"
+        ? "tram"
+        : p.railway
+          ? "train"
+          : "bus";
+
+/** Questions about the seekers' line, its group or their transport. */
+const LINE_TYPES = ["same-line", "same-line-group", "same-mode"];
+
+export const isLineQuestion = (question: { id: string; data: any }) =>
+    question.id === "matching" && LINE_TYPES.includes(question.data.type);
+
+/**
+ * What such a question names: `line` is an id such as "bus 14", or only
+ * "bus" when asking about the transport.
+ */
+export interface LineData {
+    type: string;
+    line?: string;
+}
+
+/** "Bus 14", "Bus lines 10 to 19" or "Bus". */
+export const lineText = ({ type, line = "" }: LineData) => {
+    const { mode, ref } = parts(line);
+    const name = mode[0]?.toUpperCase() + mode.slice(1);
+    const decade = lineDecade(line);
+    if (type === "same-mode") return name;
+    return type === "same-line-group" && decade !== null
+        ? `${name} lines ${decade * 10 || 1} to ${decade * 10 + 9}`
+        : `${name} ${ref}`;
+};
+
+/** `line` as far as it still fits after changing the type of question. */
+export const lineFor = (type: string, line?: string) => {
+    if (!line) return undefined;
+    const { mode, ref } = parts(line);
+    if (type === "same-mode") return mode;
+    if (!ref) return undefined;
+    return type === "same-line-group" && lineDecade(line) === null
+        ? undefined
+        : line;
+};
+
+const linesAsked = (lines: Line[], { type, line }: Required<LineData>) => {
+    const { mode } = parts(line);
+    const decade = lineDecade(line);
+    return lines.filter((x) =>
+        type === "same-mode"
+            ? x.mode === mode
+            : type === "same-line"
+              ? x.id === line
+              : x.mode === mode &&
+                decade !== null &&
+                lineDecade(x.id) === decade,
+    );
+};
+
+/**
+ * The lines a question is about, and the stop locations of every station they
+ * reach. One location counts for its whole station, whichever one the hiders
+ * used. Null when no line is chosen or it isn't known here.
+ */
+export const askedAbout = async (
+    places: StationPlace[],
+    { type, line }: LineData,
+    signal?: AbortSignal,
+): Promise<{ lines: Line[]; stops: Set<string> } | null> => {
+    if (!line) return null;
+    const isMode = type === "same-mode";
+    const all = loadLines(places, signal);
+    // The stops themselves tell their transport, so this works without lines
+    const lines = linesAsked(isMode ? await all.catch(() => []) : await all, {
+        type,
+        line,
+    });
+    signal?.throwIfAborted();
+    if (!isMode && lines.length === 0) return null;
+    const reaches = (place: StationPlace) =>
+        isMode
+            ? allStops([place]).some((stop) => modeAt(stop) === line)
+            : linesAt(lines, place).length > 0;
+    return {
+        lines,
+        stops: new Set(
+            allStops(places.filter(reaches)).map((x) => x.properties.id),
+        ),
+    };
 };

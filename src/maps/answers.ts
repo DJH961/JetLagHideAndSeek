@@ -1,6 +1,7 @@
 import * as turf from "@turf/turf";
 
 import { type Area, computeQuestionArea, type MapArea } from "@/maps/engine";
+import { isLineQuestion } from "@/maps/lines";
 import type { Question, TentacleQuestion } from "@/maps/schema";
 
 import { throwIfAborted } from "./api/abort";
@@ -42,6 +43,9 @@ const ZONE_ONLY_TYPES = new Set([
     "same-first-letter-station",
     "same-length-station",
     "same-train-line",
+    "same-line",
+    "same-line-group",
+    "same-mode",
     "mcdonalds",
     "seven11",
     "rail-measure",
@@ -228,10 +232,20 @@ export const answerChoices = async (
                     ),
                 );
             }
-            return [
-                choice("same", "Same", { same: true }, BLUE),
-                choice("different", "Different", { same: false }, VERMILLION),
-            ];
+            return isLineQuestion(question)
+                ? [
+                      choice("same", "Yes", { same: true }, BLUE),
+                      choice("different", "No", { same: false }, VERMILLION),
+                  ]
+                : [
+                      choice("same", "Same", { same: true }, BLUE),
+                      choice(
+                          "different",
+                          "Different",
+                          { same: false },
+                          VERMILLION,
+                      ),
+                  ];
         case "measuring":
             return [
                 choice("closer", "Closer", { hiderCloser: true }, BLUE),

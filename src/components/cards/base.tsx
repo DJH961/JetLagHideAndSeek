@@ -54,6 +54,7 @@ import {
     takeBackQuestion,
 } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
+import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 import { BUTTON } from "./shared";
@@ -162,6 +163,8 @@ export const QuestionCard = ({
     const question = $questions.find((q) => q.key === questionKey);
     const stage = inRoom && question ? stageOf(question) : null;
     const hiding = inRoom && $hider.enabled;
+    const lineMissing =
+        !!question && isLineQuestion(question) && !(question.data as any).line;
     /** In a room, only drafts of seekers can still be changed. */
     const fixed = hiding || (stage !== null && stage !== "draft");
     const isLocked = locked || fixed;
@@ -402,9 +405,12 @@ export const QuestionCard = ({
                     <button
                         type="button"
                         className={primaryClass}
+                        disabled={lineMissing}
                         onClick={() => submitQuestion(questionKey)}
                     >
-                        Submit to hiders
+                        {lineMissing
+                            ? "Choose your line below"
+                            : "Submit to hiders"}
                     </button>
                 )}
                 {!$hider.enabled && stage === "submitted" && (

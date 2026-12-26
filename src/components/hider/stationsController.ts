@@ -8,6 +8,7 @@ import _ from "lodash";
 import { atom } from "nanostores";
 import { toast } from "react-toastify";
 
+import { STATION_PANE, stationPane } from "@/components/map/lineOverlay";
 import { isDark } from "@/lib/appearance";
 import {
     customStations,
@@ -92,6 +93,7 @@ const zoneDot = (
     at = pointOf(circle.properties),
 ) => {
     const dot = L.circleMarker(at, {
+        pane: STATION_PANE,
         radius: 4,
         color,
         fillColor: color,
@@ -121,6 +123,7 @@ const stationMarks = (color: string, circle: StationCircle) => {
     return [
         ...stops.map((stop) =>
             L.polyline([hub, pointOf(stop)], {
+                pane: STATION_PANE,
                 color,
                 weight: 3,
                 opacity: 0.7,
@@ -132,6 +135,7 @@ const stationMarks = (color: string, circle: StationCircle) => {
 };
 
 const drawMarks = (map: L.Map, circles: StationCircle[]) => {
+    stationPane(map);
     const color = tokenColor("--ring");
     const marks = L.layerGroup(circles.flatMap((c) => stationMarks(color, c)));
     // @ts-expect-error This is intentionally added as a check

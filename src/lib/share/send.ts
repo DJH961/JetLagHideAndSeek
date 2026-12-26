@@ -1,9 +1,11 @@
 /** Words for questions and answers, and handing a link to the phone. */
+import { lineQuestionText } from "@/components/cards/answerLabels";
 import { findCategory } from "@/components/cards/categories";
 import { formatDistance } from "@/lib/edition";
 import { hider, type HiderState } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { questionHash } from "@/maps/hiderAnswer";
+import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 import { createAnswerLink, createQuestionLink } from "./links";
@@ -31,6 +33,7 @@ export function questionTitle(question: Question): string {
             return `${places} within ${reach}`;
         }
         default:
+            if (isLineQuestion(question)) return lineQuestionText(data);
             return `${name}: ${findCategory(question.id, data.type)?.line ?? words(data.type)}`;
     }
 }
@@ -53,6 +56,7 @@ export function answerText(question: Question): string {
             if (length) {
                 return length[0].toUpperCase() + length.slice(1);
             }
+            if (isLineQuestion(question)) return data.same ? "Yes" : "No";
             return data.same ? "Same" : "Different";
         }
         case "measuring":

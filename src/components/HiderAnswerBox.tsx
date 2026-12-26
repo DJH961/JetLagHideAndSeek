@@ -30,6 +30,7 @@ import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { currentAnswerId } from "@/maps/answers";
 import { determineBasis, type HiderAnswer } from "@/maps/hiderAnswer";
+import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 import { answerText as savedAnswer } from "./cards/answerLabels";
@@ -56,7 +57,9 @@ const savedLabel = (question: Question, id: string) =>
     (question.id === "tentacles"
         ? (question.data.location as any)?.properties?.name
         : undefined) ??
-    SIMPLE_LABELS[id] ??
+    (isLineQuestion(question)
+        ? { same: "Yes", different: "No" }[id]
+        : SIMPLE_LABELS[id]) ??
     "another answer";
 
 const copy = async (text: string) => {

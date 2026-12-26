@@ -347,7 +347,14 @@ const hidingZoneMatchingQuestionsSchema = baseMatchingQuestionSchema.extend({
         z
             .literal("same-train-line")
             .describe("Station On Same Train Line Question"),
+        z.literal("same-line").describe("My Line Reaches Your Station"),
+        z
+            .literal("same-line-group")
+            .describe("A Line Of My Group Reaches Your Station"),
+        z.literal("same-mode").describe("My Transport Stops At Your Station"),
     ]),
+    /** The seekers' line as in `LineData`, for questions about lines. */
+    line: z.string().optional(),
 });
 
 const customMatchingQuestionSchema = baseMatchingQuestionSchema.extend({

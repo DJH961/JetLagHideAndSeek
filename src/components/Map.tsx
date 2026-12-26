@@ -48,6 +48,7 @@ import { combineAreas, computeQuestionArea } from "@/maps/engine";
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
 import { fillContextMenu } from "./map/contextMenu";
+import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
 import { attachOverlays } from "./map/overlayLayers";
 import { attachView } from "./map/view";
@@ -370,6 +371,7 @@ export const Map = ({ className }: { className?: string }) => {
         const stopDark = isDark.listen(restyle);
         const stopTiles = baseTileLayer.listen(restyle);
         const detachOverlays = attachOverlays(map);
+        const detachLines = attachLineOverlay(map);
         const stopPreviews = startAnswerPreviews();
         fillContextMenu(map);
         const stopHider = hider.listen((next, previous) => {
@@ -383,6 +385,7 @@ export const Map = ({ className }: { className?: string }) => {
             stopHider();
             stopPreviews();
             detachOverlays();
+            detachLines();
             stopDark();
             stopTiles();
             shade?.remove();

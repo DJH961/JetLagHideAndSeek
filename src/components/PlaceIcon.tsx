@@ -1,5 +1,6 @@
 import {
     Building2,
+    BusFront,
     CaseSensitive,
     Clapperboard,
     Fence,
@@ -10,6 +11,7 @@ import {
     LandPlot,
     LetterText,
     Library,
+    ListOrdered,
     type LucideIcon,
     Map,
     MapPin,
@@ -25,6 +27,7 @@ import {
     Store,
     TrainFront,
     TrainTrack,
+    TramFront,
     Trees,
     Waves,
 } from "lucide-react";
@@ -55,6 +58,9 @@ const PLACE_ICONS: Record<Base<PlaceValue>, LucideIcon> = {
     "highspeed-measure-shinkansen": TrainTrack,
     "rail-measure": TrainFront,
     "same-train-line": Route,
+    "same-line": BusFront,
+    "same-line-group": ListOrdered,
+    "same-mode": TramFront,
     "same-first-letter-station": CaseSensitive,
     "same-length-station": MoveHorizontal,
     museum: Landmark,

@@ -8,7 +8,14 @@ vi.mock("@/maps/api", async (importOriginal) => ({
     getOverpassData,
 }));
 
-import { linesAt, loadLines, loadStopOrder } from "@/maps/lines";
+import {
+    askedAbout,
+    lineFor,
+    linesAt,
+    lineText,
+    loadLines,
+    loadStopOrder,
+} from "@/maps/lines";
 
 const stop = (id: string, lng: number, tags = {}) => ({
     ...turf.point([lng, 49.6]),
@@ -31,7 +38,7 @@ describe("lines", () => {
     const train = stop("node/3", 6.2, { railway: "station" });
     const hamilius = { ...tram, stops: [tram, bus] };
 
-    it("joins both directions and sorts trains, trams and buses", async () => {
+    it("joins both directions and sorts trams, buses and trains", async () => {
         getOverpassData.mockResolvedValue({
             elements: [
                 route("bus", "10"),
@@ -50,12 +57,12 @@ describe("lines", () => {
         });
         const lines = await loadLines([hamilius, train]);
         expect(lines.map((x) => x.id)).toEqual([
-            "train RE11",
             "tram T1",
             "bus 2",
             "bus 10",
+            "train RE11",
         ]);
-        expect(lines[1].color).toBe("#64318F");
+        expect(lines[0].color).toBe("#64318F");
         // A train's stop on the track belongs to the station next to it
         expect(linesAt(lines, train).map((x) => x.ref)).toEqual(["RE11"]);
         expect(linesAt(lines, hamilius).map((x) => x.ref)).toEqual([
@@ -106,5 +113,79 @@ describe("lines", () => {
             "node/1",
             "node/2",
         ]);
+    });
+
+    describe("questions", () => {
+        const places = [
+            hamilius,
+            stop("node/5", 6.13, { highway: "bus_stop" }),
+            stop("node/6", 6.14, { highway: "bus_stop" }),
+        ];
+        const ask = async (type: string, line?: string) => {
+            getOverpassData.mockResolvedValue({
+                elements: [
+                    route("tram", "T1"),
+                    node(1, 6.1),
+                    route("bus", "14"),
+                    node(2, 6.101),
+                    route("bus", "19"),
+                    node(5, 6.13),
+                    route("bus", "20"),
+                    node(6, 6.14),
+                ],
+            });
+            const asked = await askedAbout(places, { type, line });
+            return asked && [...asked.stops].sort();
+        };
+
+        it("counts a whole station when the line stops at one location", async () => {
+            // Hiders at the tram stop also say yes to bus 14
+            expect(await ask("same-line", "bus 14")).toEqual([
+                "node/1",
+                "node/2",
+            ]);
+        });
+
+        it("groups lines by tens, of the same transport", async () => {
+            expect(await ask("same-line-group", "bus 11")).toEqual([
+                "node/1",
+                "node/2",
+                "node/5",
+            ]);
+            expect(await ask("same-line-group", "tram 14")).toBeNull();
+        });
+
+        it("asks for a transport even without line data", async () => {
+            const tagged = [
+                {
+                    ...hamilius,
+                    stops: [stop("node/1", 6.1, { railway: "tram_stop" }), bus],
+                },
+                places[1],
+            ];
+            getOverpassData.mockRejectedValue(new Error("offline"));
+            const asked = await askedAbout(tagged, {
+                type: "same-mode",
+                line: "tram",
+            });
+            expect([...asked!.stops].sort()).toEqual(["node/1", "node/2"]);
+        });
+
+        it("does nothing without a known line", async () => {
+            expect(await ask("same-line")).toBeNull();
+            expect(await ask("same-line", "bus 999")).toBeNull();
+        });
+
+        it("names and converts lines", () => {
+            expect(lineText({ type: "same-line", line: "bus 14" })).toBe(
+                "Bus 14",
+            );
+            expect(lineText({ type: "same-line-group", line: "bus 4" })).toBe(
+                "Bus lines 1 to 9",
+            );
+            expect(lineFor("same-mode", "bus 14")).toBe("bus");
+            expect(lineFor("same-line-group", "tram T1")).toBeUndefined();
+            expect(lineFor("same-line", "bus")).toBeUndefined();
+        });
     });
 });

@@ -155,7 +155,10 @@ const computeMatchingBoundary = async (
         case "park":
         case "same-first-letter-station":
         case "same-length-station":
-        case "same-train-line": {
+        case "same-train-line":
+        case "same-line":
+        case "same-line-group":
+        case "same-mode": {
             return false;
         }
         case "custom-zone": {

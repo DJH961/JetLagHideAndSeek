@@ -15,6 +15,7 @@ import {
 import { findTentacleLocations, nearestToQuestion } from "./api/places";
 import { QuestionSpecificLocation } from "./api/types";
 import { allStops, arcDistance, extractStationName } from "./geo-utils";
+import { askedAbout, isLineQuestion, linesAt, lineText } from "./lines";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -74,6 +75,9 @@ const STATION_NAME_TYPES = new Set([
     "same-first-letter-station",
     "same-length-station",
     "same-train-line",
+    "same-line",
+    "same-line-group",
+    "same-mode",
 ]);
 
 const isStationQuestion = (question: Question) =>
@@ -282,6 +286,40 @@ const stationList = async (signal?: AbortSignal) => {
     return stations;
 };
 
+/** Can the seekers' line, or one of its group, reach the hider's station? */
+const determineLine = async (
+    question: Question & { id: "matching" },
+    { hiderState, signal }: Context,
+): Promise<Result> => {
+    const own = hiderState.station!;
+    const data = question.data as { type: string; line?: string };
+    if (!data.line) throw new Unanswerable("The seekers chose no line.");
+
+    const places = await stationList(signal);
+    const place = places.find((x) =>
+        allStops([x]).some((stop) => stop.properties.id === own.id),
+    );
+    if (!place) {
+        throw new Unanswerable("Your station is not in the list of stations.");
+    }
+    const asked = await askedAbout(places, data, signal);
+    if (!asked) throw new Unanswerable("This line was not found.");
+    const same = asked.stops.has(own.id);
+    const text = lineText(data);
+    const found = linesAt(asked.lines, place).map((x) => x.ref);
+    const reason =
+        data.type === "same-mode"
+            ? `${same ? `${text} stops` : `No ${text.toLowerCase()} stops`} at ${own.name}.`
+            : !same
+              ? `${text} ${data.type === "same-line" ? "does" : "do"} not stop at ${own.name}.`
+              : `${data.type === "same-line" ? text : `${text.split(" ")[0]} ${found.join(", ")}`} ${found.length > 1 ? "stop" : "stops"} at ${own.name}.`;
+    return {
+        closeCall: false,
+        answerId: same ? "same" : "different",
+        reason: same ? `${reason} It counts whichever line you took.` : reason,
+    };
+};
+
 const determineStationName = async (
     question: Question & { id: "matching" },
     { hiderState, signal }: Context,
@@ -423,6 +461,9 @@ const determineMatching = async (
     context: Context,
 ): Promise<Result> => {
     const data = question.data;
+    if (question.id === "matching" && isLineQuestion(question)) {
+        return determineLine(question, context);
+    }
     if (STATION_NAME_TYPES.has(data.type)) {
         return determineStationName(question, context);
     }

@@ -205,7 +205,7 @@ export const customStations = persistentAtom<CustomStation[]>(
 );
 export const mergeDuplicates = persistentAtom<boolean>(
     "removeDuplicates",
-    false,
+    true,
     {
         encode: JSON.stringify,
         decode: JSON.parse,
