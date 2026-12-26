@@ -12,7 +12,14 @@ import {
     type MapArea,
 } from "@/maps/engine";
 import { safeUnion } from "@/maps/geo-utils";
-import type { Question } from "@/maps/schema";
+import {
+    edgeWarning,
+    findPinZone,
+    findReference,
+    type PinZone,
+    type Place,
+} from "@/maps/reference";
+import type { Question, Units } from "@/maps/schema";
 
 import { cleanQuestion, type GameArea, type MapState } from "./mapState";
 
@@ -467,3 +474,87 @@ export async function pairEffect(
         added: gained < NOISE_M2 ? null : added,
     };
 }
+
+/** Whether the two pins of a pair are about the same thing. */
+export type ZoneCheck =
+    /** They are not; `change` says what each map takes. */
+    | { status: "flip"; change: string; mine: PinZone; theirs: PinZone }
+    | {
+          status: "same";
+          /** A pin is close to where it would change. */
+          warning: string | null;
+          /** Measuring: the pins measure from different places. */
+          note: string | null;
+      }
+    | { status: "unchecked" };
+
+const names = (places: Place[]) => places.map((x) => x.name).join(", ");
+
+const without = (from: PinZone, other: PinZone) => {
+    const ids = new Set(other.members!.map((x) => x.id));
+    return from.members!.filter((x) => !ids.has(x.id));
+};
+
+/** The places within reach which only one of the two maps has. */
+export const reachDifference = (mine: PinZone, theirs: PinZone) => ({
+    mine: without(mine, theirs),
+    theirs: without(theirs, mine),
+});
+
+const changeText = (mine: PinZone, theirs: PinZone) => {
+    if (!mine.members) return `Yours: ${mine.name}. Theirs: ${theirs.name}.`;
+    const only = reachDifference(mine, theirs);
+    return [
+        only.mine.length > 0 && `Only yours reaches ${names(only.mine)}.`,
+        only.theirs.length > 0 && `Only theirs reaches ${names(only.theirs)}.`,
+    ]
+        .filter(Boolean)
+        .join(" ");
+};
+
+export async function checkZones(
+    { mine, theirs }: QuestionPair,
+    unit: Units,
+    signal?: AbortSignal,
+): Promise<ZoneCheck> {
+    const same: ZoneCheck = { status: "same", warning: null, note: null };
+    // Two different questions can't flip into each other
+    if (mine.id !== theirs.id) return same;
+    try {
+        if (mine.id === "measuring") {
+            const [a, b] = await Promise.all(
+                [mine, theirs].map((q) => findReference(q, { signal })),
+            );
+            return a && b && a.name !== b.name
+                ? { ...same, note: `Yours: ${a.name}. Theirs: ${b.name}.` }
+                : same;
+        }
+        const a = await findPinZone(mine, { signal });
+        const b = await findPinZone(theirs, { signal });
+        if (!a || !b) return same;
+        if (a.id !== b.id) {
+            const change = changeText(a, b);
+            return { status: "flip", change, mine: a, theirs: b };
+        }
+        const closest = a.margin <= b.margin ? a : b;
+        return { ...same, warning: edgeWarning(closest, unit) };
+    } catch {
+        throwIfAborted(signal);
+        // Measuring changes smoothly, so nothing can be missed there
+        return mine.id === "measuring" ? same : { status: "unchecked" };
+    }
+}
+
+/** Identifies what a check was made for, so that an old one isn't shown. */
+export const checkedFor = ({ mine, theirs }: QuestionPair) =>
+    canonical([mine.data, theirs.data]);
+
+/** The pairs known not to change a zone, which may be taken in one go. */
+export const withoutZoneChange = (
+    pairs: DifferentPair[],
+    checks: Record<number, { for: string; check: ZoneCheck }>,
+) =>
+    pairs.filter((pair) => {
+        const entry = checks[pair.mine.key];
+        return entry?.for === checkedFor(pair) && entry.check.status === "same";
+    });

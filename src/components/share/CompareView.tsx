@@ -1,6 +1,13 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { Check, Copy, Map as MapIcon, Undo2, X } from "lucide-react";
+import {
+    Check,
+    Copy,
+    Map as MapIcon,
+    TriangleAlert,
+    Undo2,
+    X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { coveredHeight, TOP_INSET } from "@/components/map/view";
@@ -10,10 +17,13 @@ import { defaultUnit, leafletMapContext, questions } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { questionNumber } from "@/lib/questionStyle";
 import {
+    checkedFor,
     compareQuestions,
     copyQuestion,
     type DifferentPair,
     type Effect,
+    withoutZoneChange,
+    type ZoneCheck,
 } from "@/lib/share/compare";
 import {
     closeComparison,
@@ -31,6 +41,7 @@ import {
     takeTheirs,
     toggleLayer,
     undoTake,
+    zoneChecks,
 } from "@/lib/share/compareSession";
 import { answerText, questionTitle } from "@/lib/share/send";
 
@@ -63,9 +74,12 @@ const pinsApart = ({ distance, ends }: DifferentPair) => {
 const km2 = (area: number) =>
     area < 50_000 ? "under 0.1 km²" : `${(area / 1e6).toFixed(1)} km²`;
 
-const effectText = (effect: Effect, lead: string) => {
-    if (effect.size === "none") return "No effect on the remaining area";
-    if (effect.size === "small") return "Almost no effect";
+/** A flip is never played down, however little area it moves today. */
+const effectText = (effect: Effect, lead: string, flip: boolean) => {
+    if (effect.size === "none") {
+        return flip ? null : "No effect on the remaining area";
+    }
+    if (effect.size === "small" && !flip) return "Almost no effect";
     let before = percent(effect.before);
     let after = percent(effect.after);
     if (before === after) {
@@ -100,6 +114,12 @@ const showOnMap = (pair: DifferentPair) => {
     const effect = compareEffects.get()[pair.mine.key];
     const areas =
         effect && effect !== "error" ? [effect.removed, effect.added] : [];
+    const check = zoneChecks.get()[pair.mine.key]?.check;
+    if (check?.status === "flip") {
+        for (const { place } of [check.mine, check.theirs]) {
+            if (place) points.push([place.lng, place.lat]);
+        }
+    }
     const [west, south, east, north] = turf.bbox(
         turf.featureCollection<any>([
             turf.multiPoint(points),
@@ -197,12 +217,56 @@ const Action = ({
     </Button>
 );
 
+/** The zone check of a pair; undefined while it is still being made. */
+const useCheck = (pair: DifferentPair): ZoneCheck | undefined => {
+    const entry = useStore(zoneChecks)[pair.mine.key];
+    return entry?.for === checkedFor(pair) ? entry.check : undefined;
+};
+
+const Flip = ({ pair, check }: { pair: DifferentPair; check: ZoneCheck }) => {
+    if (check.status !== "flip") return null;
+    const unanswered =
+        pair.mine.data.answered === false &&
+        pair.theirs.data.answered === false;
+    const sides = check.mine.members
+        ? "with different places in reach"
+        : "on both sides of the border";
+    return (
+        <>
+            <p className="font-semibold">{check.change}</p>
+            {pair.distance !== undefined && (
+                <p>
+                    {pinsApart(pair)}, {sides}.
+                </p>
+            )}
+            {unanswered && (
+                <p>
+                    The hider&apos;s answer means something different on each
+                    map. Agree on one pin.
+                </p>
+            )}
+        </>
+    );
+};
+
 const PairRow = ({ pair, number }: { pair: DifferentPair; number: number }) => {
     const effect = useStore(compareEffects)[pair.mine.key];
     const shown = useStore(shownPair)?.mine.key === pair.mine.key;
     const { mine, theirs, differs } = pair;
     const pinsOnly = differs.every((d) => d === "location");
     const settings = differs.includes("type") || differs.includes("settings");
+    const check = useCheck(pair);
+    const flip = check?.status === "flip";
+    const effectLine =
+        effect === undefined
+            ? "Working out the effect…"
+            : effect === "error"
+              ? "Could not work out the effect."
+              : effectText(
+                    effect,
+                    pinsOnly ? "With their pin" : "With theirs",
+                    flip,
+                );
 
     return (
         <Row heading={`${number}. ${questionTitle(mine)}`}>
@@ -212,17 +276,30 @@ const PairRow = ({ pair, number }: { pair: DifferentPair; number: number }) => {
                     Mine: {answerText(mine)} · Theirs: {answerText(theirs)}
                 </p>
             )}
-            {pinsApart(pair) && <p>{pinsApart(pair)}</p>}
-            <p className="text-muted-foreground">
-                {effect === undefined
-                    ? "Working out the effect…"
-                    : effect === "error"
-                      ? "Could not work out the effect."
-                      : effectText(
-                            effect,
-                            pinsOnly ? "With their pin" : "With theirs",
-                        )}
-            </p>
+            {flip ? (
+                <Flip pair={pair} check={check} />
+            ) : (
+                pinsApart(pair) && <p>{pinsApart(pair)}</p>
+            )}
+            {check === undefined && <p>Checking for zone changes…</p>}
+            {check?.status === "unchecked" && (
+                <p className="font-semibold">
+                    Could not check for zone changes
+                </p>
+            )}
+            {check?.status === "same" && check.note && <p>{check.note}</p>}
+            {check?.status === "same" && check.warning && (
+                <p className="flex items-start gap-1.5 font-semibold">
+                    <TriangleAlert
+                        aria-hidden
+                        className="mt-0.5 size-4 shrink-0"
+                    />
+                    {check.warning}
+                </p>
+            )}
+            {effectLine && (
+                <p className="text-muted-foreground">{effectLine}</p>
+            )}
             <div className="mt-1 flex flex-wrap gap-2">
                 {pair.distance !== undefined && !differs.includes("type") && (
                     <Action
@@ -251,6 +328,7 @@ export const CompareView = () => {
     const result = useStore(compareResult);
     const effects = useStore(compareEffects);
     const taken = useStore(takenPairs);
+    const checks = useStore(zoneChecks);
     if (!theirs) return null;
 
     const list = compareQuestions(mine, theirs.questions);
@@ -259,14 +337,28 @@ export const CompareView = () => {
 
     const pinsOnly = (pair: DifferentPair) =>
         pair.differs.every((d) => d === "location");
-    const answers = list.different.filter((pair) => !pinsOnly(pair));
+    const checkOf = (pair: DifferentPair) => {
+        const entry = checks[pair.mine.key];
+        return entry?.for === checkedFor(pair) ? entry.check : undefined;
+    };
+    const flips = list.different.filter(
+        (pair) => checkOf(pair)?.status === "flip",
+    );
+    const others = list.different.filter((pair) => !flips.includes(pair));
+    const checking = others.some((pair) => checkOf(pair) === undefined);
+    const unchecked = others.filter(
+        (pair) => checkOf(pair)?.status === "unchecked",
+    ).length;
+    const answers = others.filter((pair) => !pinsOnly(pair));
     const changed = (key: number) => {
         const effect = effects[key];
         return effect && effect !== "error" ? effect.lost + effect.gained : -1;
     };
-    const pins = list.different
+    const pins = others
         .filter(pinsOnly)
         .sort((a, b) => changed(b.mine.key) - changed(a.mine.key));
+    const safe = withoutZoneChange(pins, checks);
+    const takeAll = safe.length > 1 || (safe.length === 1 && flips.length > 0);
     // Rows which only remain to be undone
     const undo = Object.values(taken).filter(
         (pair) =>
@@ -292,8 +384,15 @@ export const CompareView = () => {
         count(missing, "question is missing", "questions are missing"),
     ].filter(Boolean);
     const verdict = [
+        flips.length > 0 &&
+            `Check first: ${flips.length} ${flips.length === 1 ? "pin changes" : "pins change"} the zone.`,
+        checking && "Checking for zone changes…",
+        unchecked > 0 &&
+            `Could not check ${unchecked} ${unchecked === 1 ? "pin" : "pins"} for zone changes.`,
         !found.length
-            ? "Same questions on both maps."
+            ? flips.length
+                ? "Same questions."
+                : "Same questions on both maps."
             : `${missing ? "" : "Same questions, "}${found.join(", ")}.`,
         areas &&
             (areas.mine || areas.theirs
@@ -348,6 +447,30 @@ export const CompareView = () => {
                 </Button>
             </Section>
 
+            {flips.length > 0 && (
+                <Section
+                    title={
+                        <>
+                            <TriangleAlert
+                                aria-hidden
+                                className="size-5 shrink-0"
+                            />
+                            Zone changes
+                        </>
+                    }
+                >
+                    <Rows>
+                        {flips.map((pair) => (
+                            <PairRow
+                                key={pair.mine.key}
+                                pair={pair}
+                                number={number(pair.mine.key)}
+                            />
+                        ))}
+                    </Rows>
+                </Section>
+            )}
+
             {answers.length > 0 && (
                 <Section title="Different answers">
                     <Rows>
@@ -364,12 +487,20 @@ export const CompareView = () => {
 
             {pins.length + undo.length > 0 && (
                 <Section title="Pins differ">
-                    {pins.length > 1 && (
+                    {flips.length > 0 && (
+                        <Note>
+                            {flips.length === 1
+                                ? "1 zone change"
+                                : `${flips.length} zone changes`}{" "}
+                            left to decide, above.
+                        </Note>
+                    )}
+                    {takeAll && (
                         <Button
                             type="button"
                             variant="outline"
                             className="h-11"
-                            onClick={() => takeTheirs(pins)}
+                            onClick={() => takeTheirs(safe)}
                         >
                             <Copy aria-hidden />
                             Use all their pins

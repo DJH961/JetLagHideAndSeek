@@ -7,6 +7,7 @@ import { formatDistance } from "@/lib/edition";
 import { findReference, type Reference } from "@/maps/reference";
 import type { Question } from "@/maps/schema";
 
+import { EdgeWarning } from "./EdgeWarning";
 import { BUTTON, useDisplayUnit } from "./shared";
 
 type Result =
@@ -79,7 +80,7 @@ export const ReferenceLine = ({
 
     const reference = current?.reference;
 
-    return (
+    const line = (
         <p className="break-words text-[13px]" role="status">
             <span className="text-muted-foreground">{label}: </span>
             {!current ? (
@@ -105,5 +106,13 @@ export const ReferenceLine = ({
                 </>
             )}
         </p>
+    );
+
+    if (question.id !== "matching") return line;
+    return (
+        <div className="flex flex-col gap-1">
+            {line}
+            <EdgeWarning question={question as Question & { id: "matching" }} />
+        </div>
     );
 };

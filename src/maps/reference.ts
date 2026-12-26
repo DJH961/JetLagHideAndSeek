@@ -4,11 +4,13 @@ import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 
 import { trainStations } from "@/lib/context";
+import { formatDistance } from "@/lib/edition";
 import {
     fetchCoastline,
     findAdminBoundary,
     findPlacesInZone,
     findPlacesSpecificInZone,
+    findTentacleLocations,
     LOCATION_FIRST_TAG,
     nearestToQuestion,
     prettifyLocation,
@@ -18,7 +20,7 @@ import {
 } from "@/maps/api";
 import { arcDistance, extractStationName } from "@/maps/geo-utils";
 import { findAdminZoneInfo } from "@/maps/questions/measuring";
-import type { APILocations, Question } from "@/maps/schema";
+import type { APILocations, Question, Units } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
 
 /** What a question compares the hider with, e.g. the seekers' nearest library. */
@@ -349,4 +351,360 @@ export const findReference = async (
     const reference = await referenceFor(question, options);
     throwIfAborted(options.signal);
     return reference;
+};
+
+/* Where a small move of the pin changes what a question is about. */
+
+/** Pins closer than this to a change are flagged, as GPS is often this far off. */
+export const EDGE_WARNING_METRES = 50;
+
+export interface Place {
+    id: string;
+    name: string;
+    lat: number;
+    lng: number;
+}
+
+export interface PinZone {
+    /** What the pin falls into; two pins differ in outcome when this does. */
+    id: string;
+    name: string;
+    /** Metres the pin can move before this changes; Infinity when it can't. */
+    margin: number;
+    /** What is on the other side, when known. */
+    neighbour: string | null;
+    /** Which border `margin` leads to, when the neighbour isn't known. */
+    border?: string;
+    /** Tentacles: on which side of the reach the neighbour is. */
+    side?: "inside" | "outside";
+    /** The place the question refers to. */
+    place: Place | null;
+    /** The area whose border decides. */
+    area: Feature<any> | null;
+    /** Tentacles: the places within reach. */
+    members?: Place[];
+}
+
+const placeId = (lat: number, lng: number) =>
+    `${lat.toFixed(5)},${lng.toFixed(5)}`;
+
+const toPlace = (x: { lat: number; lng: number; name: string }): Place => ({
+    ...x,
+    id: placeId(x.lat, x.lng),
+});
+
+const metresApart = (a: Pin, b: Pin) =>
+    turf.distance([a.lng, a.lat], [b.lng, b.lat], { units: "meters" });
+
+/**
+ * The nearest of `places`, and how far the pin is from the line where another
+ * outcome would be nearer. `outcome` says which places count as the same.
+ */
+const nearestZone = (
+    pin: Pin,
+    places: Place[],
+    outcome: (place: Place) => string = (place) => place.id,
+): PinZone | null => {
+    const nearest = _.minBy(places, (place) => metresApart(pin, place));
+    if (!nearest) return null;
+    const first = metresApart(pin, nearest);
+    let margin = Infinity;
+    let neighbour: string | null = null;
+    for (const other of places) {
+        if (outcome(other) === outcome(nearest)) continue;
+        const between = metresApart(nearest, other);
+        if (between === 0) continue;
+        // Distance to the line halfway between the two places
+        const distance =
+            (metresApart(pin, other) ** 2 - first ** 2) / (2 * between);
+        if (distance < margin) {
+            margin = distance;
+            neighbour = other.name;
+        }
+    }
+    return {
+        id: outcome(nearest),
+        name: nearest.name,
+        margin,
+        neighbour,
+        place: nearest,
+        area: null,
+    };
+};
+
+const borderDistance = (pin: Pin, area: any) => {
+    const from = turf.point([pin.lng, pin.lat]);
+    const outline: any = turf.polygonToLine(area);
+    return Math.min(
+        ...turf
+            .flatten(outline)
+            .features.map((line: any) =>
+                turf.pointToLineDistance(from, line, { units: "meters" }),
+            ),
+    );
+};
+
+const adminZone = async (
+    pin: Pin,
+    level: any,
+    byLetter: boolean,
+    options: RequestOptions,
+): Promise<PinZone> => {
+    const zone: any = await findAdminBoundary(pin.lat, pin.lng, level, options);
+    if (!zone) {
+        return {
+            id: "none",
+            name: "No zone",
+            margin: Infinity,
+            neighbour: null,
+            place: null,
+            area: null,
+        };
+    }
+    const name = zoneName(zone);
+    return {
+        id: byLetter
+            ? name[0].toUpperCase()
+            : String(zone.properties?.id ?? zone.id ?? name),
+        name,
+        margin: borderDistance(pin, zone),
+        neighbour: null,
+        border: name,
+        place: null,
+        area: zone,
+    };
+};
+
+const customZone = (pin: Pin, geo: any): PinZone | null => {
+    const zones = featureList(geo).filter((zone: any) =>
+        /Polygon/.test(zone.geometry?.type),
+    );
+    if (zones.length === 0) return null;
+    const from = turf.point([pin.lng, pin.lat]);
+    const label = (i: number) =>
+        zones[i]?.properties?.name || `Custom zone ${i + 1}`;
+    const inside = zones.findIndex((zone: any) =>
+        turf.booleanPointInPolygon(from, zone),
+    );
+    const distances = zones.map((zone) => borderDistance(pin, zone));
+    const closest = distances.indexOf(Math.min(...distances));
+    return {
+        id: inside === -1 ? "outside" : String(inside),
+        name: inside === -1 ? "Outside the zones" : label(inside),
+        margin: distances[closest],
+        neighbour: null,
+        border: label(closest),
+        place: null,
+        area: zones[inside === -1 ? closest : inside] as Feature<any>,
+    };
+};
+
+/** The places a nearest-place matching question chooses between. */
+const matchingPlaces = async (
+    data: any,
+    options: RequestOptions,
+): Promise<Place[] | null> => {
+    const zoneSearch = async (
+        filter: string,
+        loading: string,
+        timeout: number,
+    ) =>
+        (
+            await findPlacesInZone(
+                filter,
+                loading,
+                "nwr",
+                "center",
+                [],
+                timeout,
+                options,
+            )
+        ).elements;
+    const type: string = data.type;
+
+    if (type === "airport") {
+        const found = await zoneSearch(
+            '["aeroway"="aerodrome"]["iata"]',
+            "Finding airports...",
+            0,
+        );
+        return _.uniqBy(found, (x: any) => x.tags?.iata).map((x) =>
+            toPlace(fromElement(x, "Airport")),
+        );
+    }
+    if (type === "major-city") {
+        const found = await zoneSearch(
+            '[place=city]["population"~"^[1-9]+[0-9]{6}$"]',
+            "Finding cities...",
+            0,
+        );
+        return found.map((x: any) => toPlace(fromElement(x, "Major city")));
+    }
+    if (type === "custom-points") {
+        return featureList(data.geo).map((x, i) =>
+            toPlace(fromFeature(x, `Custom point ${i + 1}`)),
+        );
+    }
+    if (type.endsWith("-full")) {
+        const location = type.slice(0, -"-full".length) as APILocations;
+        const found = await zoneSearch(
+            `[${LOCATION_FIRST_TAG[location]}=${location}]`,
+            `Finding ${prettifyLocation(location, true).toLowerCase()}...`,
+            60,
+        );
+        // With this many the question has no effect
+        if (found.length >= 1000) return null;
+        return found.map((x: any) =>
+            toPlace(fromElement(x, prettifyLocation(location))),
+        );
+    }
+
+    // The nearest one only; anything close enough to matter is just beyond it
+    const fallback = prettifyLocation(type as APILocations);
+    const nearest = toPlace(
+        fromFeature(await nearestToQuestion(data, options), fallback),
+    );
+    const around = await findTentacleLocations(
+        {
+            lat: data.lat,
+            lng: data.lng,
+            radius: metresApart(data, nearest) + 3 * EDGE_WARNING_METRES,
+            unit: "meters",
+            locationType: type as APILocations,
+        },
+        "Finding matching locations...",
+        options,
+    );
+    return _.uniqBy(
+        [
+            nearest,
+            ...around.features.map((x) => toPlace(fromFeature(x, fallback))),
+        ],
+        "id",
+    );
+};
+
+const stationZone = async (pin: Pin, type: string, options: RequestOptions) => {
+    const loaded = trainStations.get();
+    const stations: any[] = loaded.length
+        ? loaded.map((x) => x.properties)
+        : await loadStations(options.signal);
+    const places = stations.map((x) =>
+        toPlace({
+            lng: x.geometry.coordinates[0],
+            lat: x.geometry.coordinates[1],
+            name: extractStationName(x) || "Unnamed station",
+        }),
+    );
+    // Stations which give the same answer don't count as a change
+    return nearestZone(pin, places, (place) => {
+        if (type === "same-first-letter-station") {
+            return place.name[0].toUpperCase();
+        }
+        if (type === "same-length-station") return String(place.name.length);
+        return place.id;
+    });
+};
+
+const tentacleZone = async (
+    data: any,
+    options: RequestOptions,
+): Promise<PinZone> => {
+    const reach = turf.convertLength(data.radius, data.unit, "meters");
+    const features: any[] =
+        data.locationType === "custom"
+            ? featureList(data.places)
+            : (
+                  await findTentacleLocations(
+                      {
+                          lat: data.lat,
+                          lng: data.lng,
+                          radius: reach + 3 * EDGE_WARNING_METRES,
+                          unit: "meters",
+                          locationType: data.locationType,
+                      },
+                      "Determining tentacle locations...",
+                      options,
+                  )
+              ).features;
+    const places = _.uniqBy(
+        await Promise.all(
+            features.map(async (x) => {
+                const place = toPlace(fromFeature(x, "Unnamed place"));
+                return { ...place, distance: await metersTo(data, x) };
+            }),
+        ),
+        "id",
+    );
+    const members = _.sortBy(
+        places.filter((x) => x.distance <= reach),
+        "id",
+    );
+    const edge = _.minBy(places, (x) => Math.abs(x.distance - reach));
+    return {
+        id: members.map((x) => x.id).join(";"),
+        name: members.map((x) => x.name).join(", ") || "Nothing in reach",
+        margin: edge ? Math.abs(edge.distance - reach) : Infinity,
+        neighbour: edge?.name ?? null,
+        side: edge && edge.distance <= reach ? "inside" : "outside",
+        place: null,
+        area: null,
+        members,
+    };
+};
+
+const matchingZone = async (
+    data: any,
+    options: RequestOptions,
+): Promise<PinZone | null> => {
+    const pin = { lat: data.lat, lng: data.lng };
+    switch (data.type as string) {
+        case "zone":
+            return adminZone(pin, data.cat.adminLevel, false, options);
+        case "letter-zone":
+            return adminZone(pin, data.cat.adminLevel, true, options);
+        case "custom-zone":
+            return customZone(pin, data.geo);
+        case "same-first-letter-station":
+        case "same-length-station":
+        case "same-train-line":
+            return stationZone(pin, data.type, options);
+    }
+    const places = await matchingPlaces(data, options);
+    return places && nearestZone(pin, places);
+};
+
+/**
+ * What the pin of a matching or tentacle question falls into. Null for types
+ * which change smoothly with the pin. Rejects when data can't be loaded.
+ */
+export const findPinZone = async (
+    question: Question,
+    options: RequestOptions = {},
+): Promise<PinZone | null> => {
+    throwIfAborted(options.signal);
+    const zone =
+        question.id === "matching"
+            ? await matchingZone(question.data, options)
+            : question.id === "tentacles"
+              ? await tentacleZone(question.data, options)
+              : null;
+    throwIfAborted(options.signal);
+    return zone;
+};
+
+/** A sentence for a pin close to a change, else null. */
+export const edgeWarning = (zone: PinZone, unit: Units): string | null => {
+    if (!(zone.margin < EDGE_WARNING_METRES)) return null;
+    const distance = formatDistance({
+        value: turf.convertLength(zone.margin, "meters", unit),
+        unit,
+    });
+    if (zone.side) {
+        return `${zone.neighbour} is only ${distance} ${zone.side} the reach.`;
+    }
+    const border = zone.neighbour
+        ? `to ${zone.neighbour}`
+        : `of ${zone.border}`;
+    return `Only ${distance} from the border ${border}.`;
 };

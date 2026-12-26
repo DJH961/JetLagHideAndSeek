@@ -19,11 +19,13 @@ export const Section = ({
     title,
     children,
 }: {
-    title: string;
+    title: ReactNode;
     children: ReactNode;
 }) => (
     <section className="flex flex-col gap-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
-        <h2 className="text-[17px] font-semibold">{title}</h2>
+        <h2 className="flex items-center gap-2 text-[17px] font-semibold">
+            {title}
+        </h2>
         {children}
     </section>
 );

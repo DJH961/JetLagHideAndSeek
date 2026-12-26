@@ -28,6 +28,7 @@ import { findCategory, rememberCategory } from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls } from "./CustomControls";
 import { DistancePicker } from "./DistancePicker";
+import { EdgeWarning } from "./EdgeWarning";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import { BUTTON, BUTTON_SELECTED, FIELD, useEdition, useOnMap } from "./shared";
 
@@ -153,6 +154,7 @@ export const TentacleQuestionComponent = ({
                     presetTypeHint="custom-tentacles"
                 />
             )}
+            <EdgeWarning question={question} />
             <PlaceList question={question} disabled={!data.drag} />
         </QuestionCard>
     );

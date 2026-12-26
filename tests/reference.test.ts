@@ -12,7 +12,13 @@ vi.mock("@/maps/api", async (importOriginal) => ({
 }));
 
 import { CATEGORIES } from "@/components/cards/categories";
-import { findReference } from "@/maps/reference";
+import {
+    checkedFor,
+    checkZones,
+    compareQuestions,
+    withoutZoneChange,
+} from "@/lib/share/compare";
+import { edgeWarning, findPinZone, findReference } from "@/maps/reference";
 import {
     matchingQuestionSchema,
     measuringQuestionSchema,
@@ -142,5 +148,160 @@ describe("categories", () => {
         expect(CATEGORIES[kind].map((x) => x.value).sort()).toEqual(
             [...types].sort(),
         );
+    });
+});
+
+describe("zone changes", () => {
+    const point = (lng: number, name: string) => ({
+        type: "Feature",
+        properties: { name },
+        geometry: { type: "Point", coordinates: [lng, 49.6] },
+    });
+    // The bisector of the two places is at 6.135
+    const nearest = (lng: number, key = 1) =>
+        questionSchema.parse({
+            id: "matching",
+            key,
+            data: {
+                lat: 49.6,
+                lng,
+                answered: false,
+                type: "custom-points",
+                geo: [point(6.13, "West"), point(6.14, "East")],
+            },
+        });
+
+    it("measures the way to the bisector", async () => {
+        const zone = (await findPinZone(nearest(6.13493)))!;
+        expect(zone.name).toBe("West");
+        expect(zone.neighbour).toBe("East");
+        expect(zone.margin).toBeGreaterThan(4);
+        expect(zone.margin).toBeLessThan(6);
+        expect(edgeWarning(zone, "meters")).toBe(
+            "Only 5 m from the border to East.",
+        );
+    });
+
+    it("flags pins 10 m apart on both sides of it", async () => {
+        const check = await checkZones(
+            { mine: nearest(6.13493), theirs: nearest(6.13507, 2) },
+            "meters",
+        );
+        expect(check).toMatchObject({
+            status: "flip",
+            change: "Yours: West. Theirs: East.",
+        });
+    });
+
+    it("only warns on the same side, and not far from it", async () => {
+        const near = await checkZones(
+            { mine: nearest(6.1348), theirs: nearest(6.1347, 2) },
+            "meters",
+        );
+        expect(near).toMatchObject({ status: "same" });
+        expect((near as any).warning).toContain("border to East");
+        const far = await checkZones(
+            { mine: nearest(6.131), theirs: nearest(6.132, 2) },
+            "meters",
+        );
+        expect(far).toEqual({ status: "same", warning: null, note: null });
+    });
+
+    it("flags a pin across a zone border", async () => {
+        const zone = (name: string, west: number, east: number) => ({
+            type: "Feature",
+            properties: { name },
+            geometry: {
+                type: "Polygon",
+                coordinates: [
+                    [
+                        [west, 49.5],
+                        [east, 49.5],
+                        [east, 49.7],
+                        [west, 49.7],
+                        [west, 49.5],
+                    ],
+                ],
+            },
+        });
+        const pinned = (lng: number) =>
+            questionSchema.parse({
+                id: "matching",
+                data: {
+                    lat: 49.6,
+                    lng,
+                    type: "custom-zone",
+                    geo: {
+                        type: "FeatureCollection",
+                        features: [zone("A", 6, 6.1), zone("B", 6.1, 6.2)],
+                    },
+                },
+            });
+        const check = await checkZones(
+            { mine: pinned(6.0999), theirs: pinned(6.1001) },
+            "meters",
+        );
+        expect(check).toMatchObject({
+            status: "flip",
+            change: "Yours: A. Theirs: B.",
+        });
+    });
+
+    it("compares the places within a tentacle's reach", async () => {
+        // The place is about 1009 m east of 6.13 at this latitude
+        const tentacle = (lng: number) =>
+            questionSchema.parse({
+                id: "tentacles",
+                data: {
+                    lat: 49.6,
+                    lng,
+                    radius: 1000,
+                    unit: "meters",
+                    locationType: "custom",
+                    places: [point(6.144, "Villa")],
+                },
+            });
+        const outside = (await findPinZone(tentacle(6.13)))!;
+        expect(edgeWarning(outside, "meters")).toMatch(
+            /^Villa is only \d+ m outside the reach\.$/,
+        );
+        const check = await checkZones(
+            { mine: tentacle(6.13), theirs: tentacle(6.1303) },
+            "meters",
+        );
+        expect(check).toMatchObject({
+            status: "flip",
+            change: "Only theirs reaches Villa.",
+        });
+    });
+
+    it("says when it could not check", async () => {
+        api.findPlacesInZone.mockRejectedValue(new Error("offline"));
+        const airport = question("matching", { type: "airport" });
+        expect(
+            await checkZones({ mine: airport, theirs: airport }, "meters"),
+        ).toEqual({ status: "unchecked" });
+    });
+
+    it("leaves zone changes out when taking all pins", async () => {
+        const { different } = compareQuestions(
+            [nearest(6.13493, 1), nearest(6.131, 2)],
+            [nearest(6.13507, 1), nearest(6.132, 2)],
+        );
+        const checks = Object.fromEntries(
+            await Promise.all(
+                different.map(async (pair) => [
+                    pair.mine.key,
+                    {
+                        for: checkedFor(pair),
+                        check: await checkZones(pair, "meters"),
+                    },
+                ]),
+            ),
+        );
+        expect(
+            withoutZoneChange(different, checks).map((x) => x.mine.key),
+        ).toEqual([2]);
+        expect(withoutZoneChange(different, {})).toEqual([]);
     });
 });
