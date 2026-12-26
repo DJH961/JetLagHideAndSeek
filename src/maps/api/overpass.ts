@@ -2,7 +2,6 @@ import * as turf from "@turf/turf";
 import type { FeatureCollection, MultiPolygon } from "geojson";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
-import { toast } from "react-toastify";
 
 import {
     additionalMapGeoLocations,
@@ -13,79 +12,71 @@ import {
 } from "@/lib/context";
 import { safeUnion } from "@/maps/geo-utils";
 
-import { cacheFetch, determineCache } from "./cache";
-import { LOCATION_FIRST_TAG, OVERPASS_HOSTS } from "./constants";
-import type {
-    EncompassingTentacleQuestionSchema,
-    HomeGameMatchingQuestions,
-    HomeGameMeasuringQuestions,
-    QuestionSpecificLocation,
-} from "./types";
-import { CacheType } from "./types";
+import { rethrowLoadFailure } from "./abort";
+import { cachedRequest, cacheFetch, deleteCached } from "./cache";
+import { OVERPASS_HOSTS } from "./constants";
+import { hasRuntimeError, requestOverpass } from "./request";
+import type { QuestionSpecificLocation, RequestOptions } from "./types";
+import { CacheType, OverpassError } from "./types";
 
-type TentacleLocationQuery = Pick<
-    EncompassingTentacleQuestionSchema,
-    "lat" | "lng" | "radius" | "unit" | "locationType"
->;
+const overpassBases = () => {
+    const allHostUrls: string[] = Object.values(OVERPASS_HOSTS);
+    const selectedHost = overpassHost.get();
+    const primary =
+        selectedHost === "custom"
+            ? overpassCustomHost.get() || allHostUrls[0]
+            : selectedHost || allHostUrls[0];
+    return [primary, ...allHostUrls.filter((h) => h !== primary)];
+};
+
+/** `keyBase` is the host under whose URL the response is cached. */
+export const fetchOverpass = async (
+    query: string,
+    cacheType: CacheType,
+    { signal, loadingText }: RequestOptions,
+    keyBase?: string,
+): Promise<any> => {
+    const encodedQuery = encodeURIComponent(query);
+    const urls = overpassBases().map((base) => `${base}?data=${encodedQuery}`);
+    const key = keyBase ? `${keyBase}?data=${encodedQuery}` : urls[0];
+
+    for (let attempt = 0; ; attempt++) {
+        const response = await cachedRequest(
+            key,
+            cacheType,
+            (s) => requestOverpass(urls, s),
+            { signal, loadingText },
+        );
+        try {
+            const data = await response.json();
+            if (!hasRuntimeError(data) && Array.isArray(data.elements)) {
+                return data;
+            }
+        } catch {
+            // A damaged cache entry
+        }
+        await deleteCached(key, cacheType);
+        if (attempt > 0) {
+            throw new OverpassError("Overpass returned unusable data.");
+        }
+    }
+};
 
 export const getOverpassData = async (
     query: string,
     loadingText?: string,
     cacheType: CacheType = CacheType.CACHE,
-) => {
-    const encodedQuery = encodeURIComponent(query);
-    const allHostUrls = Object.values(OVERPASS_HOSTS);
-    const selectedHost = overpassHost.get();
-    const customUrl = overpassCustomHost.get();
-
-    const primaryBaseUrl =
-        selectedHost === "custom"
-            ? customUrl || allHostUrls[0]
-            : selectedHost || allHostUrls[0];
-    const fallbackBaseUrls = allHostUrls.filter((h) => h !== primaryBaseUrl);
-
-    const primaryUrl = `${primaryBaseUrl}?data=${encodedQuery}`;
-    let response = await cacheFetch(primaryUrl, loadingText, cacheType);
-
-    if (!response.ok) {
-        for (const fallbackBase of fallbackBaseUrls) {
-            try {
-                const fallbackResponse = await cacheFetch(
-                    `${fallbackBase}?data=${encodedQuery}`,
-                    loadingText,
-                    cacheType,
-                );
-                if (fallbackResponse.ok) {
-                    const cache = await determineCache(cacheType);
-                    await cache.put(primaryUrl, fallbackResponse.clone());
-                    response = fallbackResponse;
-                    break;
-                }
-            } catch {
-                toast.error(
-                    `Could not load data from Overpass: ${response.status} ${response.statusText}`,
-                    { toastId: "overpass-error" },
-                );
-                return { elements: [] };
-            }
-        }
-    }
-
-    if (!response.ok) {
-        toast.error(
-            `Could not load data from Overpass: ${response.status} ${response.statusText}`,
-            { toastId: "overpass-error" },
-        );
-        return { elements: [] };
-    }
-
-    const data = await response.json();
-    return data;
-};
+    options: RequestOptions = {},
+) =>
+    fetchOverpass(query, cacheType, {
+        ...options,
+        loadingText: options.loadingText ?? loadingText,
+    });
 
 export const determineGeoJSON = async (
     osmId: string,
     osmTypeLetter: "W" | "R" | "N",
+    options: RequestOptions = {},
 ): Promise<any> => {
     const osmTypeMap: { [key: string]: string } = {
         W: "way",
@@ -98,6 +89,7 @@ export const determineGeoJSON = async (
         query,
         "Loading map data...",
         CacheType.PERMANENT_CACHE,
+        options,
     );
     const geo = osmtogeojson(data);
     return {
@@ -108,56 +100,11 @@ export const determineGeoJSON = async (
     };
 };
 
-export const findTentacleLocations = async (
-    question: TentacleLocationQuery,
-    text: string = "Determining tentacle locations...",
-) => {
-    const query = `
-[out:json][timeout:25];
-nwr["${LOCATION_FIRST_TAG[question.locationType]}"="${question.locationType}"](around:${turf.convertLength(
-        question.radius,
-        question.unit,
-        "meters",
-    )}, ${question.lat}, ${question.lng});
-out center;
-    `;
-    const data = await getOverpassData(query, text);
-    const elements = data.elements;
-    const response = turf.points([]);
-    elements.forEach((element: any) => {
-        if (!element.tags["name"] && !element.tags["name:en"]) return;
-        if (element.lat && element.lon) {
-            const name = element.tags["name:en"] ?? element.tags["name"];
-            if (
-                response.features.find(
-                    (feature: any) => feature.properties.name === name,
-                )
-            )
-                return;
-            response.features.push(
-                turf.point([element.lon, element.lat], { name }),
-            );
-        }
-        if (!element.center || !element.center.lon || !element.center.lat)
-            return;
-        const name = element.tags["name:en"] ?? element.tags["name"];
-        if (
-            response.features.find(
-                (feature: any) => feature.properties.name === name,
-            )
-        )
-            return;
-        response.features.push(
-            turf.point([element.center.lon, element.center.lat], { name }),
-        );
-    });
-    return response;
-};
-
 export const findAdminBoundary = async (
     latitude: number,
     longitude: number,
     adminLevel: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10,
+    options: RequestOptions = {},
 ) => {
     const query = `
 [out:json];
@@ -165,22 +112,36 @@ is_in(${latitude}, ${longitude})->.a;
 rel(pivot.a)["admin_level"="${adminLevel}"];
 out geom;
     `;
-    const data = await getOverpassData(query, "Determining matching zone...");
+    const data = await getOverpassData(
+        query,
+        "Determining matching zone...",
+        CacheType.CACHE,
+        options,
+    );
     const geo = osmtogeojson(data);
     return geo.features?.[0];
 };
 
-export const fetchCoastline = async () => {
-    const response = await cacheFetch(
-        import.meta.env.BASE_URL + "/coastline50.geojson",
-        "Fetching coastline data...",
-        CacheType.PERMANENT_CACHE,
-    );
-    const data = await response.json();
-    return data;
+export const fetchCoastline = async (options: RequestOptions = {}) => {
+    try {
+        const response = await cacheFetch(
+            import.meta.env.BASE_URL + "/coastline50.geojson",
+            options.loadingText ?? "Fetching coastline data...",
+            CacheType.PERMANENT_CACHE,
+            options.signal,
+        );
+        if (!response.ok) throw new Error(`${response.status}`);
+        return await response.json();
+    } catch (error) {
+        rethrowLoadFailure(error);
+        throw new OverpassError("Could not load the coastline data.");
+    }
 };
 
-export const trainLineNodeFinder = async (node: string): Promise<number[]> => {
+export const trainLineNodeFinder = async (
+    node: string,
+    options: RequestOptions = {},
+): Promise<number[]> => {
     const nodeId = node.split("/")[1];
     const tagQuery = `
 [out:json];
@@ -188,7 +149,12 @@ node(${nodeId});
 wr(bn);
 out tags;
 `;
-    const tagData = await getOverpassData(tagQuery, "Finding train line...");
+    const tagData = await getOverpassData(
+        tagQuery,
+        "Finding train line...",
+        CacheType.CACHE,
+        options,
+    );
     const query = `
 [out:json];
 (
@@ -212,7 +178,12 @@ ${tagData.elements
 );
 out geom;
 `;
-    const data = await getOverpassData(query, "Finding train lines...");
+    const data = await getOverpassData(
+        query,
+        "Finding train lines...",
+        CacheType.CACHE,
+        options,
+    );
     const geoJSON = osmtogeojson(data);
     const nodes: number[] = [];
     geoJSON.features.forEach((feature: any) => {
@@ -246,6 +217,7 @@ export const findPlacesInZone = async (
     outType: "center" | "geom" = "center",
     alternatives: string[] = [],
     timeoutDuration: number = 0,
+    options: RequestOptions = {},
 ) => {
     let query = "";
     const $polyGeoJSON = polyGeoJSON.get();
@@ -320,6 +292,7 @@ out ${outType};
         query,
         loadingText,
         CacheType.ZONE_CACHE,
+        options,
     );
     const subtractedEntries = additionalMapGeoLocations
         .get()
@@ -333,6 +306,7 @@ out ${outType};
                         await determineGeoJSON(
                             location.properties.osm_id.toString(),
                             location.properties.osm_type,
+                            options,
                         ),
                     ).features[0],
             ),
@@ -353,6 +327,7 @@ out ${outType};
 
 export const findPlacesSpecificInZone = async (
     location: `${QuestionSpecificLocation}`,
+    options: RequestOptions = {},
 ) => {
     const locations = (
         await findPlacesInZone(
@@ -362,6 +337,11 @@ export const findPlacesSpecificInZone = async (
                     ? "McDonald's"
                     : "7-Elevens"
             }...`,
+            "nwr",
+            "center",
+            [],
+            0,
+            options,
         )
     ).elements;
     return turf.featureCollection(
@@ -374,29 +354,7 @@ export const findPlacesSpecificInZone = async (
     );
 };
 
-export const nearestToQuestion = async (
-    question: HomeGameMatchingQuestions | HomeGameMeasuringQuestions,
-) => {
-    let radius = 30;
-    let instances: any = { features: [] };
-    while (instances.features.length === 0) {
-        instances = await findTentacleLocations(
-            {
-                lat: question.lat,
-                lng: question.lng,
-                radius: radius,
-                unit: "miles",
-                locationType: question.type,
-            },
-            "Finding matching locations...",
-        );
-        radius += 30;
-    }
-    const questionPoint = turf.point([question.lng, question.lat]);
-    return turf.nearestPoint(questionPoint, instances as any);
-};
-
-export const determineMapBoundaries = async () => {
+export const determineMapBoundaries = async (options: RequestOptions = {}) => {
     const mapGeoDatum = await Promise.all(
         [
             {
@@ -410,6 +368,7 @@ export const determineMapBoundaries = async () => {
             data: await determineGeoJSON(
                 location.location.properties.osm_id.toString(),
                 location.location.properties.osm_type,
+                options,
             ),
         })),
     );

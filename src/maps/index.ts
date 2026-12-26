@@ -1,35 +1,34 @@
 import type { Feature, FeatureCollection } from "geojson";
 
+import { type RequestOptions, throwIfAborted } from "./api";
+import { combineAreas, computeQuestionArea } from "./engine";
 import {
-    adjustPerMatching,
     hiderifyMatching,
     matchingPlanningPolygon,
 } from "./questions/matching";
 import {
-    adjustPerMeasuring,
     hiderifyMeasuring,
     measuringPlanningPolygon,
 } from "./questions/measuring";
+import { hiderifyRadius, radiusPlanningPolygon } from "./questions/radius";
 import {
-    adjustPerRadius,
-    hiderifyRadius,
-    radiusPlanningPolygon,
-} from "./questions/radius";
-import {
-    adjustPerTentacle,
     hiderifyTentacles,
     tentaclesPlanningPolygon,
 } from "./questions/tentacles";
 import {
-    adjustPerThermometer,
     hiderifyThermometer,
     thermometerPlanningPolygon,
 } from "./questions/thermometer";
 import type { Question, Questions } from "./schema";
 
+export { adjustMapGeoDataForQuestion } from "./engine";
 export * from "./geo-utils";
 
-export const hiderifyQuestion = async (question: Question) => {
+export const hiderifyQuestion = async (
+    question: Question,
+    options: RequestOptions = {},
+) => {
+    throwIfAborted(options.signal);
     if (question.data.drag) {
         switch (question.id) {
             case "radius":
@@ -39,13 +38,13 @@ export const hiderifyQuestion = async (question: Question) => {
                 question.data = await hiderifyThermometer(question.data);
                 break;
             case "tentacles":
-                question.data = await hiderifyTentacles(question.data);
+                question.data = await hiderifyTentacles(question.data, options);
                 break;
             case "matching":
-                question.data = await hiderifyMatching(question.data);
+                question.data = await hiderifyMatching(question.data, options);
                 break;
             case "measuring":
-                question.data = await hiderifyMeasuring(question.data);
+                question.data = await hiderifyMeasuring(question.data, options);
                 break;
         }
     }
@@ -56,7 +55,9 @@ export const hiderifyQuestion = async (question: Question) => {
 export const determinePlanningPolygon = async (
     question: Question,
     planningModeEnabled: boolean,
+    options: RequestOptions = {},
 ) => {
+    throwIfAborted(options.signal);
     if (planningModeEnabled && question.data.drag && !question.data.hidden) {
         switch (question.id) {
             case "radius":
@@ -64,48 +65,14 @@ export const determinePlanningPolygon = async (
             case "thermometer":
                 return thermometerPlanningPolygon(question.data);
             case "tentacles":
-                return tentaclesPlanningPolygon(question.data);
+                return tentaclesPlanningPolygon(question.data, options);
             case "matching":
-                return matchingPlanningPolygon(question.data);
+                return matchingPlanningPolygon(question.data, options);
             case "measuring":
-                return measuringPlanningPolygon(question.data);
+                return measuringPlanningPolygon(question.data, options);
         }
     }
 };
-
-export async function adjustMapGeoDataForQuestion(
-    question: any,
-    mapGeoData: any,
-) {
-    if (question.data.hidden) {
-        return mapGeoData;
-    }
-
-    try {
-        switch (question?.id) {
-            case "radius":
-                return await adjustPerRadius(question.data, mapGeoData);
-            case "thermometer":
-                return await adjustPerThermometer(question.data, mapGeoData);
-            case "tentacles":
-                if (question.data.location === false) {
-                    return adjustPerRadius(
-                        { ...question.data, within: false },
-                        mapGeoData,
-                    );
-                }
-                return await adjustPerTentacle(question.data, mapGeoData);
-            case "matching":
-                return await adjustPerMatching(question.data, mapGeoData);
-            case "measuring":
-                return await adjustPerMeasuring(question.data, mapGeoData);
-            default:
-                return mapGeoData;
-        }
-    } catch {
-        return mapGeoData;
-    }
-}
 
 export async function applyQuestionsToMapGeoData(
     questions: Questions,
@@ -115,29 +82,37 @@ export async function applyQuestionsToMapGeoData(
         polygon: FeatureCollection | Feature,
         question: any,
     ) => void,
+    options: RequestOptions = {},
 ): Promise<any> {
+    const base =
+        mapGeoData.type === "FeatureCollection"
+            ? mapGeoData
+            : { type: "FeatureCollection", features: [mapGeoData] };
+    const areas = [];
+
     for (const question of questions) {
         if (planningModeCallback) {
             const planningPolygon = await determinePlanningPolygon(
                 question,
                 planningModeEnabled,
+                options,
             );
             if (planningPolygon) {
                 planningModeCallback(planningPolygon, question);
             }
         }
-        if (planningModeEnabled && question.data.drag) {
+        if (
+            question.data.hidden ||
+            (planningModeEnabled && question.data.drag)
+        ) {
             continue;
         }
 
-        mapGeoData = await adjustMapGeoDataForQuestion(question, mapGeoData);
-
-        if (mapGeoData.type !== "FeatureCollection") {
-            mapGeoData = {
-                type: "FeatureCollection",
-                features: [mapGeoData],
-            };
-        }
+        areas.push(await computeQuestionArea(question, base, options.signal));
     }
-    return mapGeoData;
+
+    if (areas.length === 0) return base;
+
+    const area = combineAreas(base, areas);
+    return { type: "FeatureCollection", features: area ? [area] : [] };
 }

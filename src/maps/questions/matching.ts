@@ -11,6 +11,7 @@ import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
 import {
+    additionalMapGeoLocations,
     hiderMode,
     mapGeoJSON,
     mapGeoLocation,
@@ -22,6 +23,9 @@ import {
     LOCATION_FIRST_TAG,
     nearestToQuestion,
     prettifyLocation,
+    type RequestOptions,
+    rethrowLoadFailure,
+    throwIfAborted,
     trainLineNodeFinder,
 } from "@/maps/api";
 import { holedMask, modifyMapData, safeUnion } from "@/maps/geo-utils";
@@ -32,7 +36,12 @@ import type {
     MatchingQuestion,
 } from "@/maps/schema";
 
-export const findMatchingPlaces = async (question: MatchingQuestion) => {
+import { createMemo } from "./memo";
+
+export const findMatchingPlaces = async (
+    question: MatchingQuestion,
+    options: RequestOptions = {},
+) => {
     switch (question.type) {
         case "airport": {
             return _.uniqBy(
@@ -40,6 +49,11 @@ export const findMatchingPlaces = async (question: MatchingQuestion) => {
                     await findPlacesInZone(
                         '["aeroway"="aerodrome"]["iata"]', // Only commercial airports have IATA codes,
                         "Finding airports...",
+                        "nwr",
+                        "center",
+                        [],
+                        0,
+                        options,
                     )
                 ).elements,
                 (feature: any) => feature.tags.iata,
@@ -55,6 +69,11 @@ export const findMatchingPlaces = async (question: MatchingQuestion) => {
                 await findPlacesInZone(
                     '[place=city]["population"~"^[1-9]+[0-9]{6}$"]', // The regex is faster than (if:number(t["population"])>1000000)
                     "Finding cities...",
+                    "nwr",
+                    "center",
+                    [],
+                    0,
+                    options,
                 )
             ).elements.map((x: any) =>
                 turf.point([
@@ -86,17 +105,8 @@ export const findMatchingPlaces = async (question: MatchingQuestion) => {
                 "center",
                 [],
                 60,
+                options,
             );
-
-            if (data.remark && data.remark.startsWith("runtime error")) {
-                toast.error(
-                    `Error finding ${prettifyLocation(
-                        location,
-                        true,
-                    ).toLowerCase()}. Please enable hiding zone mode and switch to the Large Game variation of this question.`,
-                );
-                return [];
-            }
 
             if (data.elements.length >= 1000) {
                 toast.error(
@@ -118,152 +128,178 @@ export const findMatchingPlaces = async (question: MatchingQuestion) => {
     }
 };
 
-export const determineMatchingBoundary = _.memoize(
-    async (question: MatchingQuestion) => {
-        let boundary;
+const boundaries = createMemo<any>();
 
-        switch (question.type) {
-            case "aquarium":
-            case "zoo":
-            case "theme_park":
-            case "peak":
-            case "museum":
-            case "hospital":
-            case "cinema":
-            case "library":
-            case "golf_course":
-            case "consulate":
-            case "park":
-            case "same-first-letter-station":
-            case "same-length-station":
-            case "same-train-line": {
+/** The area of a "yes" answer, or false when the question has no effect. */
+export const determineMatchingBoundary = async (
+    question: MatchingQuestion,
+    options: RequestOptions = {},
+): Promise<any> => {
+    const { cat, geo } = question as { cat?: unknown; geo?: unknown };
+    const key = JSON.stringify({
+        type: question.type,
+        lat: question.lat,
+        lng: question.lng,
+        cat,
+        geo,
+        entirety: polyGeoJSON.get() ?? [
+            mapGeoLocation.get(),
+            additionalMapGeoLocations.get(),
+        ],
+    });
+    return boundaries(key, () => computeMatchingBoundary(question, options));
+};
+
+const computeMatchingBoundary = async (
+    question: MatchingQuestion,
+    options: RequestOptions,
+) => {
+    let boundary;
+
+    switch (question.type) {
+        case "aquarium":
+        case "zoo":
+        case "theme_park":
+        case "peak":
+        case "museum":
+        case "hospital":
+        case "cinema":
+        case "library":
+        case "golf_course":
+        case "consulate":
+        case "park":
+        case "same-first-letter-station":
+        case "same-length-station":
+        case "same-train-line": {
+            return false;
+        }
+        case "custom-zone": {
+            // Nothing drawn yet
+            if (!question.geo || question.geo.features?.length === 0) {
                 return false;
             }
-            case "custom-zone": {
-                boundary = question.geo;
-                break;
-            }
-            case "zone": {
-                boundary = await findAdminBoundary(
-                    question.lat,
-                    question.lng,
-                    question.cat.adminLevel,
-                );
-
-                if (!boundary) {
-                    toast.error("No boundary found for this zone");
-                    throw new Error("No boundary found");
-                }
-                break;
-            }
-            case "letter-zone": {
-                const zone = await findAdminBoundary(
-                    question.lat,
-                    question.lng,
-                    question.cat.adminLevel,
-                );
-
-                if (!zone) {
-                    toast.error("No boundary found for this zone");
-                    throw new Error("No boundary found");
-                }
-
-                let englishName = zone.properties?.["name:en"];
-
-                if (!englishName) {
-                    const name = zone.properties?.name;
-
-                    if (/^[a-zA-Z]$/.test(name[0])) {
-                        englishName = name;
-                    } else {
-                        toast.error("No English name found for this zone");
-                        throw new Error("No English name");
-                    }
-                }
-
-                const letter = englishName[0].toUpperCase();
-
-                boundary = turf.featureCollection(
-                    osmtogeojson(
-                        await findPlacesInZone(
-                            `[admin_level=${question.cat.adminLevel}]["name:en"~"^${letter}.+"]`, // Regex is faster than filtering afterward
-                            `Finding zones that start with the same letter (${letter})...`,
-                            "relation",
-                            "geom",
-                            [
-                                `[admin_level=${question.cat.adminLevel}]["name"~"^${letter}.+"]`,
-                            ], // Regex is faster than filtering afterward
-                        ),
-                    ).features.filter(
-                        (x): x is Feature<Polygon | MultiPolygon> =>
-                            x.geometry &&
-                            (x.geometry.type === "Polygon" ||
-                                x.geometry.type === "MultiPolygon"),
-                    ),
-                );
-
-                // It's either simplify or crash. Technically this could be bad if someone's hiding zone was inside multiple zones, but that's unlikely.
-                boundary = safeUnion(
-                    turf.simplify(boundary, {
-                        tolerance: 0.001,
-                        highQuality: true,
-                        mutate: true,
-                    }),
-                );
-
-                break;
-            }
-            case "airport":
-            case "major-city":
-            case "aquarium-full":
-            case "zoo-full":
-            case "theme_park-full":
-            case "peak-full":
-            case "museum-full":
-            case "hospital-full":
-            case "cinema-full":
-            case "library-full":
-            case "golf_course-full":
-            case "consulate-full":
-            case "park-full":
-            case "custom-points": {
-                const data = await findMatchingPlaces(question);
-
-                const voronoi = geoSpatialVoronoi(data);
-                const point = turf.point([question.lng, question.lat]);
-
-                for (const feature of voronoi.features) {
-                    if (turf.booleanPointInPolygon(point, feature)) {
-                        boundary = feature;
-                        break;
-                    }
-                }
-                break;
-            }
+            boundary = question.geo;
+            break;
         }
+        case "zone": {
+            boundary = await findAdminBoundary(
+                question.lat,
+                question.lng,
+                question.cat.adminLevel,
+                options,
+            );
 
-        return boundary;
-    },
-    (question: MatchingQuestion & { geo?: unknown; cat?: unknown }) =>
-        JSON.stringify({
-            type: question.type,
-            lat: question.lat,
-            lng: question.lng,
-            cat: question.cat,
-            geo: question.geo,
-            entirety: polyGeoJSON.get()
-                ? polyGeoJSON.get()
-                : mapGeoLocation.get(),
-        }),
-);
+            if (!boundary) {
+                toast.error("No boundary found for this zone");
+                throw new Error("No boundary found");
+            }
+            break;
+        }
+        case "letter-zone": {
+            const zone = await findAdminBoundary(
+                question.lat,
+                question.lng,
+                question.cat.adminLevel,
+                options,
+            );
+
+            if (!zone) {
+                toast.error("No boundary found for this zone");
+                throw new Error("No boundary found");
+            }
+
+            let englishName = zone.properties?.["name:en"];
+
+            if (!englishName) {
+                const name = zone.properties?.name;
+
+                if (/^[a-zA-Z]$/.test(name[0])) {
+                    englishName = name;
+                } else {
+                    toast.error("No English name found for this zone");
+                    throw new Error("No English name");
+                }
+            }
+
+            const letter = englishName[0].toUpperCase();
+
+            boundary = turf.featureCollection(
+                osmtogeojson(
+                    await findPlacesInZone(
+                        `[admin_level=${question.cat.adminLevel}]["name:en"~"^${letter}.+"]`, // Regex is faster than filtering afterward
+                        `Finding zones that start with the same letter (${letter})...`,
+                        "relation",
+                        "geom",
+                        [
+                            `[admin_level=${question.cat.adminLevel}]["name"~"^${letter}.+"]`,
+                        ], // Regex is faster than filtering afterward
+                        0,
+                        options,
+                    ),
+                ).features.filter(
+                    (x): x is Feature<Polygon | MultiPolygon> =>
+                        x.geometry &&
+                        (x.geometry.type === "Polygon" ||
+                            x.geometry.type === "MultiPolygon"),
+                ),
+            );
+
+            // It's either simplify or crash. Technically this could be bad if someone's hiding zone was inside multiple zones, but that's unlikely.
+            boundary = safeUnion(
+                turf.simplify(boundary, {
+                    tolerance: 0.001,
+                    highQuality: true,
+                    mutate: true,
+                }),
+            );
+
+            break;
+        }
+        case "airport":
+        case "major-city":
+        case "aquarium-full":
+        case "zoo-full":
+        case "theme_park-full":
+        case "peak-full":
+        case "museum-full":
+        case "hospital-full":
+        case "cinema-full":
+        case "library-full":
+        case "golf_course-full":
+        case "consulate-full":
+        case "park-full":
+        case "custom-points": {
+            const data: any = await findMatchingPlaces(question, options);
+            const places = Array.isArray(data)
+                ? turf.featureCollection(data)
+                : data;
+            if (!places?.features.length) return false;
+
+            const voronoi = geoSpatialVoronoi(places);
+            const point = turf.point([question.lng, question.lat]);
+
+            for (const feature of voronoi.features) {
+                if (turf.booleanPointInPolygon(point, feature)) {
+                    boundary = feature;
+                    break;
+                }
+            }
+            break;
+        }
+    }
+
+    return boundary;
+};
 
 export const adjustPerMatching = async (
     question: MatchingQuestion,
     mapData: any,
+    options: RequestOptions = {},
 ) => {
     if (mapData === null) return;
 
-    const boundary = await determineMatchingBoundary(question);
+    const boundary = await determineMatchingBoundary(question, options);
+    throwIfAborted(options.signal);
 
     if (boundary === false) {
         return mapData;
@@ -272,7 +308,10 @@ export const adjustPerMatching = async (
     return modifyMapData(mapData, boundary, question.same);
 };
 
-export const hiderifyMatching = async (question: MatchingQuestion) => {
+export const hiderifyMatching = async (
+    question: MatchingQuestion,
+    options: RequestOptions = {},
+) => {
     const $hiderMode = hiderMode.get();
     if ($hiderMode === false) {
         return question;
@@ -295,19 +334,24 @@ export const hiderifyMatching = async (question: MatchingQuestion) => {
     ) {
         const questionNearest = await nearestToQuestion(
             question as HomeGameMatchingQuestions,
+            options,
         );
-        const hiderNearest = await nearestToQuestion({
-            lat: $hiderMode.latitude,
-            lng: $hiderMode.longitude,
-            same: true,
-            type: (question as HomeGameMatchingQuestions).type,
-            drag: false,
-            color: "black",
-            collapsed: false,
-        });
+        const hiderNearest = await nearestToQuestion(
+            {
+                lat: $hiderMode.latitude,
+                lng: $hiderMode.longitude,
+                same: true,
+                type: (question as HomeGameMatchingQuestions).type,
+                drag: false,
+                color: "black",
+                collapsed: false,
+                hidden: false,
+            },
+            options,
+        );
 
         question.same =
-            questionNearest.properties.name === hiderNearest.properties.name;
+            questionNearest.properties.id === hiderNearest.properties.id;
 
         return question;
     }
@@ -328,6 +372,10 @@ export const hiderifyMatching = async (question: MatchingQuestion) => {
                 "[railway=station]",
                 "Finding train stations. This may take a while. Do not press any buttons while this is processing. Don't worry, it will be cached.",
                 "node",
+                "center",
+                [],
+                0,
+                options,
             ),
         ) as FeatureCollection<Point>;
 
@@ -340,6 +388,7 @@ export const hiderifyMatching = async (question: MatchingQuestion) => {
         if (question.type === "same-train-line") {
             const nodes = await trainLineNodeFinder(
                 nearestSeekerTrainStation.properties.id,
+                options,
             );
 
             const hiderId = parseInt(
@@ -392,14 +441,22 @@ export const hiderifyMatching = async (question: MatchingQuestion) => {
     let feature = null;
 
     try {
-        feature = holedMask((await adjustPerMatching(question, $mapGeoJSON))!);
-    } catch {
+        feature = holedMask(
+            (await adjustPerMatching(question, $mapGeoJSON, options))!,
+        );
+    } catch (error) {
+        rethrowLoadFailure(error);
         try {
-            feature = await adjustPerMatching(question, {
-                type: "FeatureCollection",
-                features: [holedMask($mapGeoJSON)],
-            });
-        } catch {
+            feature = await adjustPerMatching(
+                question,
+                {
+                    type: "FeatureCollection",
+                    features: [holedMask($mapGeoJSON)],
+                },
+                options,
+            );
+        } catch (retryError) {
+            rethrowLoadFailure(retryError);
             return question;
         }
     }
@@ -415,16 +472,20 @@ export const hiderifyMatching = async (question: MatchingQuestion) => {
     return question;
 };
 
-export const matchingPlanningPolygon = async (question: MatchingQuestion) => {
+export const matchingPlanningPolygon = async (
+    question: MatchingQuestion,
+    options: RequestOptions = {},
+) => {
     try {
-        const boundary = await determineMatchingBoundary(question);
+        const boundary = await determineMatchingBoundary(question, options);
 
         if (boundary === false) {
             return false;
         }
 
         return turf.polygonToLine(boundary);
-    } catch {
+    } catch (error) {
+        rethrowLoadFailure(error);
         return false;
     }
 };

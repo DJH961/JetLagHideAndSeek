@@ -5,6 +5,7 @@ import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
 import {
+    additionalMapGeoLocations,
     hiderMode,
     mapGeoJSON,
     mapGeoLocation,
@@ -20,6 +21,9 @@ import {
     nearestToQuestion,
     prettifyLocation,
     QuestionSpecificLocation,
+    type RequestOptions,
+    rethrowLoadFailure,
+    throwIfAborted,
 } from "@/maps/api";
 import {
     arcBufferToPoint,
@@ -35,18 +39,23 @@ import type {
     MeasuringQuestion,
 } from "@/maps/schema";
 
+import { createMemo } from "./memo";
+
 export interface AdminZoneInfo {
     name: string;
     boundary: any;
 }
 
-export const findAdminZoneInfo = _.memoize(
-    async (
-        lat: number,
-        lng: number,
-        adminLevel: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10,
-    ): Promise<AdminZoneInfo | null> => {
-        const boundary = await findAdminBoundary(lat, lng, adminLevel);
+const zoneInfos = createMemo<AdminZoneInfo | null>();
+
+export const findAdminZoneInfo = async (
+    lat: number,
+    lng: number,
+    adminLevel: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10,
+    options: RequestOptions = {},
+): Promise<AdminZoneInfo | null> =>
+    zoneInfos(`${lat.toFixed(6)},${lng.toFixed(6)},${adminLevel}`, async () => {
+        const boundary = await findAdminBoundary(lat, lng, adminLevel, options);
 
         if (!boundary) {
             return null;
@@ -58,10 +67,7 @@ export const findAdminZoneInfo = _.memoize(
             "Unknown";
 
         return { name, boundary };
-    },
-    (lat, lng, adminLevel) =>
-        `${lat.toFixed(6)},${lng.toFixed(6)},${adminLevel}`,
-);
+    });
 
 const highSpeedBase = _.memoize(
     (features: Feature[]) => {
@@ -79,6 +85,8 @@ const highSpeedBase = _.memoize(
             })
             .filter((x) => x.geometry.coordinates.length > 0);
 
+        if (neighbored.length === 0) return undefined;
+
         return turf.combine(
             turf.buffer(
                 turf.simplify(turf.featureCollection(neighbored), {
@@ -90,6 +98,22 @@ const highSpeedBase = _.memoize(
     },
     (features) => `${JSON.stringify(features.map((x) => x.geometry))}`,
 );
+
+const combinePoints = (elements: any[]) =>
+    elements.length === 0
+        ? false
+        : [
+              turf.combine(
+                  turf.featureCollection(
+                      elements.map((x: any) =>
+                          turf.point([
+                              x.center ? x.center.lon : x.lon,
+                              x.center ? x.center.lat : x.lat,
+                          ]),
+                      ),
+                  ),
+              ).features[0],
+          ];
 
 const bboxExtension = (
     bBox: [number, number, number, number],
@@ -114,9 +138,9 @@ const bboxExtension = (
 
 export const determineMeasuringBoundary = async (
     question: MeasuringQuestion,
-) => {
-    const bBox = turf.bbox(mapGeoJSON.get()!);
-
+    options: RequestOptions = {},
+    mapData?: any,
+): Promise<any> => {
     switch (question.type) {
         case "highspeed-measure-shinkansen": {
             const features = osmtogeojson(
@@ -125,10 +149,14 @@ export const determineMeasuringBoundary = async (
                     "Finding high-speed lines...",
                     "nwr",
                     "geom",
+                    [],
+                    0,
+                    options,
                 ),
             ).features;
 
-            return [highSpeedBase(features)];
+            const lines = highSpeedBase(features);
+            return lines ? [lines] : false;
         }
         case "admin-measure": {
             const adminLevel = (question as any).cat?.adminLevel ?? 4;
@@ -136,11 +164,12 @@ export const determineMeasuringBoundary = async (
                 question.lat,
                 question.lng,
                 adminLevel,
+                options,
             );
 
             if (!zoneInfo) {
                 toast.error("No admin boundary found at this location");
-                return [turf.multiPolygon([])];
+                throw new Error("No boundary found");
             }
 
             // Store the zone name for display
@@ -154,8 +183,9 @@ export const determineMeasuringBoundary = async (
             return [outline];
         }
         case "coastline": {
+            const bBox = turf.bbox(mapGeoJSON.get() ?? mapData);
             const coastline = turf.lineToPolygon(
-                await fetchCoastline(),
+                await fetchCoastline(options),
             ) as Feature<MultiPolygon>;
 
             const distanceToCoastline = turf.pointToPolygonDistance(
@@ -192,44 +222,36 @@ export const determineMeasuringBoundary = async (
             ];
         }
         case "airport":
-            return [
-                turf.combine(
-                    turf.featureCollection(
-                        _.uniqBy(
-                            (
-                                await findPlacesInZone(
-                                    '["aeroway"="aerodrome"]["iata"]', // Only commercial airports have IATA codes,
-                                    "Finding airports...",
-                                )
-                            ).elements,
-                            (feature: any) => feature.tags.iata,
-                        ).map((x: any) =>
-                            turf.point([
-                                x.center ? x.center.lon : x.lon,
-                                x.center ? x.center.lat : x.lat,
-                            ]),
-                        ),
-                    ),
-                ).features[0],
-            ];
+            return combinePoints(
+                _.uniqBy(
+                    (
+                        await findPlacesInZone(
+                            '["aeroway"="aerodrome"]["iata"]', // Only commercial airports have IATA codes,
+                            "Finding airports...",
+                            "nwr",
+                            "center",
+                            [],
+                            0,
+                            options,
+                        )
+                    ).elements,
+                    (feature: any) => feature.tags.iata,
+                ),
+            );
         case "city":
-            return [
-                turf.combine(
-                    turf.featureCollection(
-                        (
-                            await findPlacesInZone(
-                                '[place=city]["population"~"^[1-9]+[0-9]{6}$"]', // The regex is faster than (if:number(t["population"])>1000000)
-                                "Finding cities...",
-                            )
-                        ).elements.map((x: any) =>
-                            turf.point([
-                                x.center ? x.center.lon : x.lon,
-                                x.center ? x.center.lat : x.lat,
-                            ]),
-                        ),
-                    ),
-                ).features[0],
-            ];
+            return combinePoints(
+                (
+                    await findPlacesInZone(
+                        '[place=city]["population"~"^[1-9]+[0-9]{6}$"]', // The regex is faster than (if:number(t["population"])>1000000)
+                        "Finding cities...",
+                        "nwr",
+                        "center",
+                        [],
+                        0,
+                        options,
+                    )
+                ).elements,
+            );
         case "aquarium-full":
         case "zoo-full":
         case "theme_park-full":
@@ -250,17 +272,8 @@ export const determineMeasuringBoundary = async (
                 "center",
                 [],
                 60,
+                options,
             );
-
-            if (data.remark && data.remark.startsWith("runtime error")) {
-                toast.error(
-                    `Error finding ${prettifyLocation(
-                        location,
-                        true,
-                    ).toLowerCase()}. Please enable hiding zone mode and switch to the Large Game variation of this question.`,
-                );
-                return [turf.multiPolygon([])];
-            }
 
             if (data.elements.length >= 1000) {
                 toast.error(
@@ -269,23 +282,13 @@ export const determineMeasuringBoundary = async (
                         true,
                     ).toLowerCase()} found (${data.elements.length}). Please enable hiding zone mode and switch to the Large Game variation of this question.`,
                 );
-                return [turf.multiPolygon([])];
+                return false;
             }
 
-            return [
-                turf.combine(
-                    turf.featureCollection(
-                        data.elements.map((x: any) =>
-                            turf.point([
-                                x.center ? x.center.lon : x.lon,
-                                x.center ? x.center.lat : x.lat,
-                            ]),
-                        ),
-                    ),
-                ).features[0],
-            ];
+            return combinePoints(data.elements);
         }
         case "custom-measure":
+            if (!(question as any).geo?.features?.length) return false;
             return turf.combine(
                 turf.featureCollection((question as any).geo.features),
             ).features;
@@ -307,9 +310,33 @@ export const determineMeasuringBoundary = async (
     }
 };
 
-const bufferedDeterminer = _.memoize(
-    async (question: MeasuringQuestion) => {
-        const placeData = await determineMeasuringBoundary(question);
+const buffers = createMemo<any>();
+
+const bufferedDeterminer = async (
+    question: MeasuringQuestion,
+    options: RequestOptions,
+    mapData?: any,
+) => {
+    const area = mapGeoJSON.get() ?? mapData;
+    const key = JSON.stringify({
+        type: question.type,
+        lat: question.lat,
+        lng: question.lng,
+        entirety: polyGeoJSON.get() ?? [
+            mapGeoLocation.get(),
+            additionalMapGeoLocations.get(),
+        ],
+        bbox:
+            question.type === "coastline" && area ? turf.bbox(area) : undefined,
+        geo: (question as any).geo,
+        adminLevel: (question as any).cat?.adminLevel,
+    });
+    return buffers(key, async () => {
+        const placeData = await determineMeasuringBoundary(
+            question,
+            options,
+            mapData,
+        );
 
         if (placeData === false || placeData === undefined) return false;
 
@@ -318,34 +345,28 @@ const bufferedDeterminer = _.memoize(
             question.lat,
             question.lng,
         );
-    },
-    (question) =>
-        JSON.stringify({
-            type: question.type,
-            lat: question.lat,
-            lng: question.lng,
-            entirety: polyGeoJSON.get()
-                ? polyGeoJSON.get()
-                : mapGeoLocation.get(),
-            geo: (question as any).geo,
-            cat: (question as any).cat,
-        }),
-);
+    });
+};
 
 export const adjustPerMeasuring = async (
     question: MeasuringQuestion,
     mapData: any,
+    options: RequestOptions = {},
 ) => {
     if (mapData === null) return;
 
-    const buffer = await bufferedDeterminer(question);
+    const buffer = await bufferedDeterminer(question, options, mapData);
+    throwIfAborted(options.signal);
 
     if (buffer === false) return mapData;
 
     return modifyMapData(mapData, buffer, question.hiderCloser);
 };
 
-export const hiderifyMeasuring = async (question: MeasuringQuestion) => {
+export const hiderifyMeasuring = async (
+    question: MeasuringQuestion,
+    options: RequestOptions = {},
+) => {
     const $hiderMode = hiderMode.get();
     if ($hiderMode === false) {
         return question;
@@ -368,16 +389,21 @@ export const hiderifyMeasuring = async (question: MeasuringQuestion) => {
     ) {
         const questionNearest = await nearestToQuestion(
             question as HomeGameMeasuringQuestions,
+            options,
         );
-        const hiderNearest = await nearestToQuestion({
-            lat: $hiderMode.latitude,
-            lng: $hiderMode.longitude,
-            hiderCloser: true,
-            type: (question as HomeGameMeasuringQuestions).type,
-            drag: false,
-            color: "black",
-            collapsed: false,
-        });
+        const hiderNearest = await nearestToQuestion(
+            {
+                lat: $hiderMode.latitude,
+                lng: $hiderMode.longitude,
+                hiderCloser: true,
+                type: (question as HomeGameMeasuringQuestions).type,
+                drag: false,
+                color: "black",
+                collapsed: false,
+                hidden: false,
+            },
+            options,
+        );
 
         question.hiderCloser =
             questionNearest.properties.distanceToPoint >
@@ -419,6 +445,7 @@ export const hiderifyMeasuring = async (question: MeasuringQuestion) => {
             question.type === "mcdonalds"
                 ? QuestionSpecificLocation.McDonalds
                 : QuestionSpecificLocation.Seven11,
+            options,
         );
 
         const seeker = turf.point([question.lng, question.lat]);
@@ -441,14 +468,22 @@ export const hiderifyMeasuring = async (question: MeasuringQuestion) => {
     let feature = null;
 
     try {
-        feature = holedMask((await adjustPerMeasuring(question, $mapGeoJSON))!);
-    } catch {
+        feature = holedMask(
+            (await adjustPerMeasuring(question, $mapGeoJSON, options))!,
+        );
+    } catch (error) {
+        rethrowLoadFailure(error);
         try {
-            feature = await adjustPerMeasuring(question, {
-                type: "FeatureCollection",
-                features: [holedMask($mapGeoJSON)],
-            });
-        } catch {
+            feature = await adjustPerMeasuring(
+                question,
+                {
+                    type: "FeatureCollection",
+                    features: [holedMask($mapGeoJSON)],
+                },
+                options,
+            );
+        } catch (retryError) {
+            rethrowLoadFailure(retryError);
             return question;
         }
     }
@@ -464,14 +499,18 @@ export const hiderifyMeasuring = async (question: MeasuringQuestion) => {
     return question;
 };
 
-export const measuringPlanningPolygon = async (question: MeasuringQuestion) => {
+export const measuringPlanningPolygon = async (
+    question: MeasuringQuestion,
+    options: RequestOptions = {},
+) => {
     try {
-        const buffered = await bufferedDeterminer(question);
+        const buffered = await bufferedDeterminer(question, options);
 
         if (buffered === false) return false;
 
         return turf.polygonToLine(buffered);
-    } catch {
+    } catch (error) {
+        rethrowLoadFailure(error);
         return false;
     }
 };
