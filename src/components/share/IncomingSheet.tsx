@@ -8,7 +8,7 @@ import { questions, updateQuestionData } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { copyQuestion } from "@/lib/share/compare";
 import { startComparison } from "@/lib/share/compareSession";
-import { dismissIncoming, incoming, roomName } from "@/lib/share/incoming";
+import { dismissIncoming, incoming } from "@/lib/share/incoming";
 import type { AnswerLinkData, OpenedLink } from "@/lib/share/links";
 import { type MapState, replaceMap } from "@/lib/share/mapState";
 import { joinRoom, room, roomStatus } from "@/lib/share/roomSession";
@@ -17,7 +17,8 @@ import { answerChoices } from "@/maps/answers";
 import { questionHash } from "@/maps/hiderAnswer";
 import type { Question } from "@/maps/schema";
 
-import { inputClass, Note, Problem, Sheet } from "./parts";
+import { Note, Problem, Sheet } from "./parts";
+import { RoomFields, useRoomChoice } from "./RoomSection";
 
 /** A join under way changes the map, so it can't be dismissed. */
 let joining = false;
@@ -81,7 +82,21 @@ const MapChoice = ({ state }: { state: MapState }) => {
 
 const QuestionOffer = ({ question }: { question: Question }) => {
     const $questions = useStore(questions);
+    const $room = useStore(room);
+    const $hider = useStore(hider);
     const exists = $questions.some((q) => q.key === question.key);
+    if ($room && $hider.enabled) {
+        return (
+            <>
+                <Title>{questionTitle(question)}</Title>
+                <p className="text-[15px]">
+                    In a live room, questions reach you once the seekers submit
+                    them.
+                </p>
+                <Cancel label="Close" />
+            </>
+        );
+    }
     return (
         <>
             <Title>{questionTitle(question)}</Title>
@@ -176,8 +191,7 @@ const AnswerOffer = ({ answer }: { answer: AnswerLinkData }) => {
 const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
     const $room = useStore(room);
     const $status = useStore(roomStatus);
-    const $hider = useStore(hider);
-    const [name, setName] = useState(roomName.get());
+    const choice = useRoomChoice();
     const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
 
     if ($room?.id === id && $status.state !== "gone" && state !== "busy") {
@@ -196,16 +210,17 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
                 event.preventDefault();
                 setState("busy");
                 joining = true;
-                roomName.set(name.trim());
                 const before = incoming.get();
+                const undo = choice.apply();
                 try {
-                    await joinRoom(id, roomKey, name.trim());
+                    await joinRoom(id, roomKey, choice.name.trim());
                     joining = false;
                     // Not if it was cancelled or another link came meanwhile
                     if (incoming.get() === before) dismissIncoming();
                     panel.set("share");
                 } catch {
                     joining = false;
+                    undo();
                     setState("failed");
                 }
             }}
@@ -215,23 +230,7 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
                 Your map is replaced by the room&apos;s map. Yours is kept as a
                 backup and you can restore it under Share.
             </p>
-            {$hider.enabled && (
-                <Problem>
-                    Rooms are for seekers. Everything in a room is visible to
-                    everyone in it. Your hiding station and spot are never
-                    shared.
-                </Problem>
-            )}
-            <label className="flex flex-col gap-1 text-[13px]">
-                Your name
-                <input
-                    required
-                    maxLength={40}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className={inputClass}
-                />
-            </label>
+            <RoomFields choice={choice} />
             {state === "failed" && (
                 <Problem>
                     Could not join. The room may have expired, or you are
@@ -241,9 +240,13 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
             <Button
                 type="submit"
                 className="h-11"
-                disabled={!name.trim() || state === "busy"}
+                disabled={!choice.name.trim() || state === "busy"}
             >
-                {state === "busy" ? "Joining…" : "Join room"}
+                {state === "busy"
+                    ? "Joining…"
+                    : choice.shares
+                      ? "Join and share location"
+                      : "Join room"}
             </Button>
             {state !== "busy" && <Cancel />}
         </form>

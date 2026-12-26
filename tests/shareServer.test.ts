@@ -88,9 +88,9 @@ test("allowed origins", () => {
 
 test("presence is throttled and expires", () => {
     expect(shouldWritePresence(undefined, 0)).toBe(true);
-    expect(shouldWritePresence(0, 29_999)).toBe(false);
-    expect(shouldWritePresence(0, 30_000)).toBe(true);
+    expect(shouldWritePresence(0, 4999)).toBe(false);
+    expect(shouldWritePresence(0, 5000)).toBe(true);
     const client = { clientId: "a", name: "", seenAt: 0 };
-    expect(visibleClients([client], 300_000)).toHaveLength(1);
-    expect(visibleClients([client], 300_001)).toHaveLength(0);
+    expect(visibleClients([client], 3_600_000)).toHaveLength(1);
+    expect(visibleClients([client], 3_600_001)).toHaveLength(0);
 });

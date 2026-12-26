@@ -34,6 +34,9 @@ import {
 } from "@/lib/hiderController";
 import { mapPick } from "@/lib/mapOverlays";
 import { parseCoordinates } from "@/lib/parseCoordinates";
+import { clockTick, serverNow } from "@/lib/share/endgame";
+import { LOCATION_FRESH_MS, players } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
 
 import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
 import {
@@ -41,6 +44,7 @@ import {
     stationOf,
     useStationList,
 } from "./hider/useStationList";
+import { KeepScreenOn } from "./KeepScreenOn";
 
 ensureHiderController();
 
@@ -368,7 +372,46 @@ function SpotSection({ state }: { state: HiderState }) {
     );
 }
 
+/** What the hider can expect from the endgame warning in a room. */
+function RoomWarnings({ state }: { state: HiderState }) {
+    const everyone = useStore(players);
+    useStore(clockTick);
+    const seekers = everyone.filter((p) => p.role === "seeker" && !p.isMe);
+    const now = serverNow();
+    const sharing = seekers.filter(
+        (p) => p.location && now - p.location.at < LOCATION_FRESH_MS,
+    ).length;
+
+    return (
+        <section className="flex flex-col gap-2">
+            {!state.station && (
+                <Warning>
+                    Choose your station to get the endgame warning.
+                </Warning>
+            )}
+            {sharing === 0 ? (
+                <Warning>
+                    No seeker shares their location, so there is no endgame
+                    warning.
+                </Warning>
+            ) : (
+                <p className="text-[15px]">
+                    {sharing} of {seekers.length}{" "}
+                    {seekers.length === 1
+                        ? "seeker shares their location."
+                        : "seekers share their location."}
+                </p>
+            )}
+            <p className="text-[13px] text-muted-foreground">
+                Your station and spot stay on this phone.
+            </p>
+            <KeepScreenOn />
+        </section>
+    );
+}
+
 export function HiderPanel() {
+    const inRoom = !!useStore(room);
     const state = useStore(hider);
     const list = useStore(questions);
     const radius = useStore(hidingRadius);
@@ -416,6 +459,7 @@ export function HiderPanel() {
                 </p>
             ) : (
                 <>
+                    {inRoom && <RoomWarnings state={state} />}
                     <p className="text-[15px]" role="status">
                         {basisSentence(list, state, radius, unit)}
                     </p>

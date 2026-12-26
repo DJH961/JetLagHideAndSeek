@@ -57,6 +57,25 @@
     height: 30px;
 }
 
+/* Seekers: a filled dark disc with initials and a double ring, told apart by
+   shape and brightness, not by hue */
+.jl-point-seeker span {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    background: #0b3c78;
+    color: #fff;
+    box-shadow:
+        0 0 0 2px #14202b,
+        0 1px 4px 2px rgb(0 0 0 / 0.4);
+}
+
+.jl-point-seeker.jl-stale span {
+    border-style: dashed;
+    opacity: 0.5;
+}
+
 .jl-point svg {
     width: 18px;
     height: 18px;

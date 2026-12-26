@@ -13,9 +13,12 @@ import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
+import { startSeekersOnMap } from "@/lib/seekersOnMap";
 import { cn } from "@/lib/utils";
+import { startWakeLock } from "@/lib/wakeLock";
 
 import { BottomBar } from "./BottomBar";
+import { EndgameBanner, EventNotices, LocationStrip } from "./GameNotices";
 import { PanelSheet } from "./PanelSheet";
 import { PlacePicker } from "./PlacePicker";
 import { SettingsPanel } from "./SettingsPanel";
@@ -88,6 +91,7 @@ const TopBar = () => {
             <div className="pointer-events-auto empty:hidden">
                 <RoomBadge />
             </div>
+            <LocationStrip />
         </div>
     );
 };
@@ -107,6 +111,8 @@ export const AppShell = () => {
     }, [hiding, $panel]);
 
     useEffect(applyDefaultEdition, []);
+    useEffect(startSeekersOnMap, []);
+    useEffect(startWakeLock, []);
 
     // Leaflet only notices window resizes by itself
     useEffect(() => {
@@ -123,6 +129,7 @@ export const AppShell = () => {
             style={keyboard ?? undefined}
         >
             <ThemeController />
+            <EndgameBanner />
             <div
                 className="relative min-h-0 flex-1 md:flex"
                 data-sheet={$panel === "map" ? "closed" : $size}
@@ -162,6 +169,7 @@ export const AppShell = () => {
             {!typing && <BottomBar />}
             <LinkOpener />
             <TutorialDialog />
+            <EventNotices />
             <ToastContainer
                 position="bottom-center"
                 limit={3}

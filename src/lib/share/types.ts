@@ -28,7 +28,7 @@ export interface RoomEntry {
 
 export interface SyncRequest {
     clientId: string;
-    /** Encrypted display name, base64url. */
+    /** Encrypted `Presence` (older versions: the name), base64url. */
     name: string;
     /** Highest `rev` this phone has already received; 0 for everything. */
     since: number;
@@ -42,6 +42,6 @@ export interface SyncResponse {
     rev: number;
     /** Records that changed after `since`, including rejected older edits. */
     changes: RoomEntry[];
-    /** Phones seen in the last 5 minutes. */
+    /** Phones seen in the last 60 minutes. */
     clients: { clientId: string; name: string; seenAt: number }[];
 }

@@ -101,7 +101,7 @@ const STEPS: TutorialStep[] = [
     {
         title: "Share",
         content:
-            "Tap Share to send your team a short link or play in a shared room. Your hiding spot is never included.",
+            "Tap Share to send a link. Everyone can join one live room as seeker or hider; your spot stays on your phone.",
         panel: "map",
         target: byId("share-button"),
         place: "bottom",

@@ -4,6 +4,8 @@ import { CircleHelp, EyeOff, Map, Settings, TrainFront } from "lucide-react";
 import { type Panel, panel } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { hider } from "@/lib/hider";
+import { stageOf } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -16,8 +18,13 @@ const TABS = [
 
 export const BottomBar = () => {
     const $panel = useStore(panel);
-    const count = useStore(questions).length;
+    const list = useStore(questions);
     const { enabled } = useStore(hider);
+    // Hiders in a room are told how many are waiting for them
+    const count =
+        useStore(room) && enabled
+            ? list.filter((q) => stageOf(q) === "submitted").length
+            : list.length;
     const tabs = TABS.filter(({ id }) => id !== "hider" || enabled);
 
     return (

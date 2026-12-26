@@ -8,8 +8,8 @@ import type {
 export const MAX_BODY_BYTES = 1024 * 1024;
 export const MAX_ROOM_ENTRIES = 500;
 export const MAX_FUTURE_MS = 60_000;
-export const PRESENCE_WRITE_MS = 30_000;
-export const PRESENCE_VISIBLE_MS = 5 * 60_000;
+export const PRESENCE_WRITE_MS = 5000;
+export const PRESENCE_VISIBLE_MS = 60 * 60_000;
 export const EXPIRY_MS = 30 * 24 * 60 * 60_000;
 
 export type StoredEntry = RoomEntry & { rev: number };
