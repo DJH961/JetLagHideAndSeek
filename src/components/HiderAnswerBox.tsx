@@ -23,10 +23,13 @@ import {
     setBasis,
     undoSent,
 } from "@/lib/hiderController";
+import { stageOf } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
 import { currentAnswerId } from "@/maps/answers";
 import { determineBasis, type HiderAnswer } from "@/maps/hiderAnswer";
 import type { Question } from "@/maps/schema";
 
+import { answerText as savedAnswer } from "./cards/answerLabels";
 import { actionClass, primaryClass } from "./hider/styles";
 
 // Cards import this box, so answers are kept up to date from app start
@@ -100,6 +103,7 @@ function Mismatch({
     answerId: string;
     label: string;
 }) {
+    const inRoom = !!useStore(room);
     const saved = currentAnswerId(question);
     if (saved === null || saved === answerId) return null;
 
@@ -111,8 +115,9 @@ function Mismatch({
                     aria-hidden
                 />
                 <span>
-                    The card says <b>{savedLabel(question, saved)}</b>, your
-                    answer is <b>{label}</b>.
+                    {inRoom ? "Sent" : "The card says"}{" "}
+                    <b>{savedLabel(question, saved)}</b>, your answer is{" "}
+                    <b>{label}</b>.
                 </span>
             </p>
             <button
@@ -122,7 +127,7 @@ function Mismatch({
                     attempt(() => pickAnswer(question.key, answerId))
                 }
             >
-                Set card to {label}
+                {inRoom ? "Send" : "Set card to"} {label}
             </button>
         </div>
     );
@@ -134,6 +139,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const answers = useStore(hiderAnswers);
     const radius = useStore(hidingRadius);
     const unit = useStore(hidingRadiusUnits);
+    const inRoom = !!useStore(room);
 
     const question = list.find((q) => q.key === questionKey);
     if (!state.enabled || !question) return null;
@@ -141,7 +147,11 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const box = "flex flex-col gap-2 border-b border-border pb-3 text-[15px]";
     const sent = state.sent[questionKey];
 
-    if (sent && isSentCurrent(question, state)) {
+    const current = !!sent && isSentCurrent(question, state);
+    // In a room, "sent" means that the question holds an answer
+    const holds = !inRoom || currentAnswerId(question) !== null;
+
+    if (sent && current && holds) {
         return (
             <div className={box}>
                 <p className="flex items-center gap-2 text-[17px] font-semibold">
@@ -158,8 +168,10 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                     answerId={sent.answerId}
                     label={sent.label}
                 />
-                <div className="grid grid-cols-2 gap-2">
-                    <CopyButton text={answerText(question, sent.label)} />
+                <div className={inRoom ? "grid" : "grid grid-cols-2 gap-2"}>
+                    {!inRoom && (
+                        <CopyButton text={answerText(question, sent.label)} />
+                    )}
                     <button
                         type="button"
                         className={actionClass}
@@ -188,9 +200,28 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             unit,
         ) === "spot";
 
+    // Sent from another hider's phone, or entered by the seekers
+    if (inRoom && stageOf(question) === "answered") {
+        return (
+            <div className={box}>
+                <p className="flex items-center gap-2 text-[17px] font-semibold">
+                    <Lock className="size-4" aria-hidden />
+                    Sent: {savedAnswer(question)}
+                </p>
+                {answer?.status === "ok" && (
+                    <Mismatch
+                        question={question}
+                        answerId={answer.answerId}
+                        label={answer.label}
+                    />
+                )}
+            </div>
+        );
+    }
+
     return (
         <div className={box} aria-busy={loading}>
-            {sent && (
+            {sent && !current && (
                 <p className="text-[13px] font-semibold">
                     This question changed since you sent &quot;{sent.label}
                     &quot;. Check the new answer and send it again.
@@ -206,7 +237,10 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                             className="mt-0.5 size-4 shrink-0 text-destructive"
                             aria-hidden
                         />
-                        <span>No answer yet. {answer.message}</span>
+                        <span>
+                            No answer yet. {answer.message}
+                            {inRoom && " You can tap an answer below."}
+                        </span>
                     </p>
                     <div className="grid grid-cols-2 gap-2">
                         <button
@@ -271,8 +305,10 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             </div>
 
             {answer?.status === "ok" && (
-                <div className="grid grid-cols-2 gap-2">
-                    <CopyButton text={answerText(question, answer.label)} />
+                <div className={inRoom ? "grid" : "grid grid-cols-2 gap-2"}>
+                    {!inRoom && (
+                        <CopyButton text={answerText(question, answer.label)} />
+                    )}
                     <button
                         type="button"
                         // Only one filled button: a picked answer already is
@@ -285,7 +321,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                         onClick={() => attempt(() => sendAnswer(questionKey))}
                     >
                         <Check className="size-4" aria-hidden />
-                        Mark as sent
+                        {inRoom ? "Send answer" : "Mark as sent"}
                     </button>
                 </div>
             )}

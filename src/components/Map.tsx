@@ -34,6 +34,7 @@ import {
 } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { holedMask } from "@/maps";
 import { determineMapBoundaries } from "@/maps/api";
@@ -351,7 +352,11 @@ export const Map = ({ className }: { className?: string }) => {
         const stopHider = hider.listen((next, previous) => {
             if (next.enabled !== previous?.enabled) fillContextMenu(map);
         });
+        const stopRoom = room.listen((next, previous) => {
+            if (!next !== !previous) fillContextMenu(map);
+        });
         return () => {
+            stopRoom();
             stopHider();
             stopPreviews();
             detachOverlays();

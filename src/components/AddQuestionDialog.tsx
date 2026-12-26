@@ -1,3 +1,4 @@
+import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import { ArrowLeft, ClipboardPaste, Plus, X } from "lucide-react";
 import React from "react";
@@ -18,7 +19,9 @@ import {
     formatDistance,
     tentacleDistance,
 } from "@/lib/edition";
+import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
+import { room } from "@/lib/share/roomSession";
 import type { APILocations, Question } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
@@ -242,6 +245,10 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
 /** The button at the bottom of the question list, opening the picker inline. */
 export const AddQuestion = () => {
     const [open, setOpen] = React.useState(false);
+    const inRoom = !!useStore(room);
+    const isHider = useStore(hider).enabled;
+    // Questions are the seekers' to ask
+    if (inRoom && isHider) return null;
     return (
         <div
             data-tutorial-id="add-question"

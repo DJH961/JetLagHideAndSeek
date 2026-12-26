@@ -1,8 +1,18 @@
 import { useStore } from "@nanostores/react";
 
-import { defaultUnit } from "@/lib/context";
+import {
+    defaultUnit,
+    hidingRadius,
+    hidingRadiusUnits,
+} from "@/lib/context";
 import { type Edition, edition, EDITIONS } from "@/lib/edition";
+import { hider } from "@/lib/hider";
+import { sendChosen, undoSent } from "@/lib/hiderController";
 import { mapOverlays } from "@/lib/mapOverlays";
+import { stageOf } from "@/lib/share/gameRoom";
+import { manualAnswers } from "@/lib/share/manualAnswers";
+import { room } from "@/lib/share/roomSession";
+import type { Question } from "@/maps/schema";
 
 /** The edition chosen, or the one matching the unit setting until then. */
 export const useEdition = (): Edition => {
@@ -30,3 +40,43 @@ export const BUTTON_SELECTED =
     "border-primary bg-primary font-semibold text-primary-foreground hover:bg-primary";
 export const FIELD =
     "min-h-11 rounded-md border border-input bg-card px-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+
+export const useAnswerMode = (question: Question) => {
+    const inRoom = !!useStore(room);
+    const isHider = useStore(hider).enabled;
+    const manual = useStore(manualAnswers).includes(question.key);
+    return {
+        inRoom,
+        /** The possible answers are shown, but tapping does nothing. */
+        infoOnly:
+            inRoom && !isHider && !manual && stageOf(question) !== "answered",
+    };
+};
+
+/** A tap on an answer: in a room, a hider's tap sends it. */
+export const chooseAnswer = (
+    questionKey: number,
+    answerId: string | null,
+    label: string,
+    pick: (key: number, answerId: string | null) => void,
+) => {
+    if (!room.get() || !hider.get().enabled) return pick(questionKey, answerId);
+    if (answerId !== null) {
+        sendChosen(questionKey, {
+            answerId,
+            label,
+            radius: hidingRadius.get(),
+            unit: hidingRadiusUnits.get(),
+        });
+    } else if (hider.get().sent[questionKey]) {
+        undoSent(questionKey);
+    } else {
+        pick(questionKey, null);
+    }
+};
+
+/** An answer shown as information rather than as a button. */
+export const ANSWER_INFO =
+    "border-transparent bg-muted hover:bg-muted disabled:cursor-default disabled:opacity-100";
+export const TEXT_BUTTON =
+    "inline-flex min-h-10 items-center self-center rounded-md px-2 text-[13px] text-muted-foreground underline underline-offset-4 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
