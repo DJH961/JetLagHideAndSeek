@@ -21,12 +21,15 @@ import {
 } from "@/lib/edition";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
+import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { currentFix } from "@/lib/share/seekerLocation";
 import type { APILocations, Question } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
 import { CategoryGrid } from "./cards/CategoryGrid";
 import { BUTTON, BUTTON_SELECTED, useEdition } from "./cards/shared";
+import { coveredHeight, TOP_INSET } from "./map/view";
 import { TypeIcon } from "./TypeIcon";
 
 const TYPES: Question["id"][] = [
@@ -37,17 +40,34 @@ const TYPES: Question["id"][] = [
     "measuring",
 ];
 
-const mapCentre = () => {
+/** Seekers ask from where they are, so a room's live location comes first. */
+const ownLocation = () => {
+    const fix = room.get() && !hider.get().enabled ? currentFix() : null;
+    return fix && Date.now() - fix.at < LOCATION_FRESH_MS
+        ? { lat: fix.lat, lng: fix.lng }
+        : null;
+};
+
+/** My live location, else the middle of the part of the map one can see. */
+const startingPoint = () => {
+    const own = ownLocation();
+    if (own) return own;
     const map = leafletMapContext.get();
     if (!map) {
         toast.error("The map is not ready yet. Try again in a moment.");
         return null;
     }
-    const { lat, lng } = map.getCenter().wrap();
+    const { x, y } = map.getSize();
+    const { lat, lng } = map
+        .containerPointToLatLng([
+            x / 2,
+            (TOP_INSET + y - coveredHeight(map)) / 2,
+        ])
+        .wrap();
     return { lat, lng };
 };
 
-/** Data of a new question of a category, at the map centre. */
+/** Data of a new question of a category, at the starting point. */
 const categoryData = (
     kind: CategoryKind,
     value: string,
@@ -114,7 +134,7 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
     };
 
     const addDistance = (distance: Distance) => {
-        const centre = mapCentre();
+        const centre = startingPoint();
         if (!centre) return;
         if (type === "radius") {
             add("radius", {
@@ -194,8 +214,8 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                 <>
                     <p className="text-[13px] text-muted-foreground">
                         {type === "radius"
-                            ? "Radius around the map centre"
-                            : "Distance travelled east from the map centre"}
+                            ? `Radius around ${ownLocation() ? "your location" : "the middle of the map"}`
+                            : `Distance travelled, starting at ${ownLocation() ? "your location" : "the middle of the map"}`}
                     </p>
                     <div className="grid grid-cols-3 gap-1">
                         {EDITIONS[chosen][
@@ -220,7 +240,7 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                 <CategoryGrid
                     kind={type}
                     onPick={(value) => {
-                        const centre = mapCentre();
+                        const centre = startingPoint();
                         if (!centre) return;
                         rememberCategory(type, value);
                         add(

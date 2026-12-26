@@ -352,7 +352,7 @@ export const SettingsPanel = () => {
                                     light: "Light",
                                     dark: "Dark",
                                 }),
-                                transport: "Transport",
+                                transport: "Transport (default)",
                                 neighbourhood: "Neighbourhood",
                                 osmcarto: "OpenStreetMap",
                             }}
@@ -495,7 +495,7 @@ export const SettingsPanel = () => {
                             onChange={(e) =>
                                 thunderforestApiKey.set(e.target.value)
                             }
-                            placeholder="Paste your key"
+                            placeholder="Preset, or paste your own"
                         />
                         <a
                             href="https://manage.thunderforest.com/users/sign_up?price=hobby-project-usd"

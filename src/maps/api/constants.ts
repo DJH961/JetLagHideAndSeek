@@ -13,6 +13,10 @@ export const OVERPASS_HOSTS = {
 // https://carto.com/basemaps/apikey/. While empty, OpenStreetMap tiles are used.
 export const CARTO_API_KEY = "cb1_5vnv_1_f97a9bb5f530425720a98096";
 
+// Also public. The free plan allows 150,000 tiles a month; when it is used up
+// the map falls back to CARTO. A key entered in Settings is used instead.
+export const THUNDERFOREST_API_KEY = "64c6985974b548faa5d18de32e44cea4";
+
 export const GEOCODER_API = "https://photon.komoot.io/api/";
 
 export const ICON_COLORS = {
