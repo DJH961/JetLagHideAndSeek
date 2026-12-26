@@ -54,7 +54,7 @@ import {
     shareOrFallback,
     uploadToPastebin,
 } from "@/lib/utils";
-import { OVERPASS_HOSTS } from "@/maps/api/constants";
+import { CARTO_API_KEY, OVERPASS_HOSTS } from "@/maps/api/constants";
 import { questionsSchema } from "@/maps/schema";
 
 import { LatitudeLongitude } from "./LatLngPicker";
@@ -542,9 +542,11 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             <Select
                                 trigger="Base map style"
                                 options={{
-                                    voyager: "CARTO Voyager",
-                                    light: "CARTO Light",
-                                    dark: "CARTO Dark",
+                                    ...(CARTO_API_KEY && {
+                                        voyager: "CARTO Voyager",
+                                        light: "CARTO Light",
+                                        dark: "CARTO Dark",
+                                    }),
                                     transport: "Thunderforest Transport",
                                     neighbourhood:
                                         "Thunderforest Neighbourhood",

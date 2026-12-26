@@ -1,5 +1,4 @@
 // @ts-check
-import partytown from "@astrojs/partytown";
 import react from "@astrojs/react";
 import tailwind from "@astrojs/tailwind";
 import AstroPWA from "@vite-pwa/astro";
@@ -12,11 +11,6 @@ export default defineConfig({
         tailwind({
             applyBaseStyles: false,
         }),
-        partytown({
-            config: {
-                forward: ["dataLayer.push"],
-            },
-        }),
         AstroPWA({
             manifest: {
                 name: "Jet Lag Hide and Seek Map Generator",
@@ -25,17 +19,17 @@ export default defineConfig({
                     "Automatically generate maps for Jet Lag The Game: Hide and Seek with ease! Simply name the questions and watch the map eliminate hundreds of possibilities in seconds.",
                 icons: [
                     {
-                        src: "https://taibeled.github.io/JetLagHideAndSeek/JLIcon.png",
+                        src: "JLIcon.png",
                         sizes: "1080x1080",
                         type: "image/png",
                     },
                     {
-                        src: "https://taibeled.github.io/JetLagHideAndSeek/android-chrome-192x192.png",
+                        src: "android-chrome-192x192.png",
                         sizes: "192x192",
                         type: "image/png",
                     },
                     {
-                        src: "https://taibeled.github.io/JetLagHideAndSeek/android-chrome-512x512.png",
+                        src: "android-chrome-512x512.png",
                         sizes: "512x512",
                         type: "image/png",
                     },
@@ -47,6 +41,6 @@ export default defineConfig({
     devToolbar: {
         enabled: false,
     },
-    site: "https://taibeled.github.io",
+    site: "https://djh961.github.io",
     base: "JetLagHideAndSeek",
 });
