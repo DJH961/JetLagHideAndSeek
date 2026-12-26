@@ -14,6 +14,7 @@ import { leafletMapContext } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
 
@@ -25,6 +26,16 @@ import { SettingsPanel } from "./SettingsPanel";
 import { ShareButton } from "./ShareButton";
 import { ThemeController } from "./ThemeController";
 import { TutorialDialog } from "./TutorialDialog";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "./ui/alert-dialog";
 import { Segmented } from "./ui/segmented";
 
 /** The part of the screen left by the on-screen keyboard, while it is open. */
@@ -59,6 +70,8 @@ const useKeyboardViewport = () => {
 
 const TopBar = () => {
     const { enabled } = useStore(hider);
+    const inRoom = !!useStore(room);
+    const [confirming, setConfirming] = useState(false);
 
     return (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-[1020] flex flex-col items-center gap-2 p-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] group-[.fullscreen]:hidden md:max-w-xl">
@@ -78,6 +91,11 @@ const TopBar = () => {
                         onChange={(role) => {
                             const next = role === "hider";
                             if (next === enabled) return;
+                            // Seekers see drafts, so not by a stray tap
+                            if (!next && inRoom) {
+                                setConfirming(true);
+                                return;
+                            }
                             setHiderEnabled(next);
                             if (next) {
                                 panelSize.set("half");
@@ -92,6 +110,27 @@ const TopBar = () => {
                 <RoomBadge />
             </div>
             <LocationStrip />
+            <AlertDialog open={confirming} onOpenChange={setConfirming}>
+                <AlertDialogContent className="pointer-events-auto">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Become a seeker?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            You will see the seekers&apos; drafts.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel className="h-11">
+                            Cancel
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                            className="h-11"
+                            onClick={() => setHiderEnabled(false)}
+                        >
+                            Become a seeker
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 };

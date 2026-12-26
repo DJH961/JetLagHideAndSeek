@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "react-toastify";
 
 import { Button } from "@/components/ui/button";
-import { panel, showQuestion } from "@/lib/appearance";
+import { panel, panelSize, showQuestion } from "@/lib/appearance";
 import { questions, updateQuestionData } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { copyQuestion } from "@/lib/share/compare";
@@ -69,7 +69,7 @@ const MapChoice = ({ state }: { state: MapState }) => {
                 onClick={() => {
                     replaceMap(state);
                     dismissIncoming();
-                    toast.info("Map replaced. Undo it under Share.");
+                    toast.info("Map replaced. Undo it under Room.");
                 }}
             >
                 Replace mine
@@ -192,6 +192,8 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
     const $room = useStore(room);
     const $status = useStore(roomStatus);
     const choice = useRoomChoice();
+    // Decided once: joining itself fills the map
+    const [hadQuestions] = useState(() => questions.get().length > 0);
     const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
 
     if ($room?.id === id && $status.state !== "gone" && state !== "busy") {
@@ -217,7 +219,8 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
                     joining = false;
                     // Not if it was cancelled or another link came meanwhile
                     if (incoming.get() === before) dismissIncoming();
-                    panel.set("share");
+                    panelSize.set("half");
+                    panel.set(choice.role === "hider" ? "hider" : "questions");
                 } catch {
                     joining = false;
                     undo();
@@ -226,10 +229,12 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
             }}
         >
             <Title>Join the live room?</Title>
-            <p className="text-[15px]">
-                Your map is replaced by the room&apos;s map. Yours is kept as a
-                backup and you can restore it under Share.
-            </p>
+            {hadQuestions && (
+                <p className="text-[15px]">
+                    Your map is replaced by the room&apos;s map. Yours is kept
+                    as a backup and you can restore it under Room.
+                </p>
+            )}
             <RoomFields choice={choice} />
             {state === "failed" && (
                 <Problem>
@@ -240,13 +245,17 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
             <Button
                 type="submit"
                 className="h-11"
-                disabled={!choice.name.trim() || state === "busy"}
+                disabled={
+                    !choice.name.trim() || !choice.role || state === "busy"
+                }
             >
                 {state === "busy"
                     ? "Joining…"
-                    : choice.shares
-                      ? "Join and share location"
-                      : "Join room"}
+                    : !choice.role
+                      ? "Choose seeker or hider"
+                      : choice.shares
+                        ? "Join and share location"
+                        : "Join room"}
             </Button>
             {state !== "busy" && <Cancel />}
         </form>

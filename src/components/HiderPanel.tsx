@@ -27,7 +27,6 @@ import {
     metresOutsideZone,
     rulingOutQuestions,
     setEndgame,
-    setHiderEnabled,
     setSpot,
     setStation,
     spotQuestions,
@@ -111,7 +110,13 @@ function Warning({ children }: { children: React.ReactNode }) {
     );
 }
 
-function StationSection({ state }: { state: HiderState }) {
+function StationSection({
+    state,
+    inRoom,
+}: {
+    state: HiderState;
+    inRoom: boolean;
+}) {
     const { stations, error, reload } = useStationList();
     const [search, setSearch] = useState("");
     const [busy, setBusy] = useState(false);
@@ -155,17 +160,38 @@ function StationSection({ state }: { state: HiderState }) {
     };
 
     const { station } = state;
+    const [changing, setChanging] = useState(false);
+    useEffect(() => setChanging(false), [station]);
+
+    if (station && !changing) {
+        return (
+            <section className="flex flex-col gap-2">
+                <h3 className="text-[17px] font-semibold">Your station</h3>
+                <div className="flex items-center justify-between gap-3">
+                    <b className="min-w-0 break-words text-[15px]">
+                        {station.name || "Unnamed stop"}
+                    </b>
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={() => setChanging(true)}
+                    >
+                        Change
+                    </button>
+                </div>
+            </section>
+        );
+    }
 
     return (
         <section className="flex flex-col gap-2">
             <h3 className="text-[17px] font-semibold">Your station</h3>
-            <p className="text-[15px]">
-                {station ? (
-                    <b>{station.name || "Unnamed stop"}</b>
-                ) : (
-                    "Not chosen yet."
-                )}
-            </p>
+            {!station && (
+                <p className="text-[15px]">
+                    Choose your station to get answers
+                    {inRoom && " and the endgame warning"}.
+                </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
                 <button
                     type="button"
@@ -189,6 +215,15 @@ function StationSection({ state }: { state: HiderState }) {
                     Tap on the map
                 </button>
             </div>
+            {station && (
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => setChanging(false)}
+                >
+                    Keep {station.name || "Unnamed stop"}
+                </button>
+            )}
             <input
                 type="search"
                 className={inputClass}
@@ -373,7 +408,7 @@ function SpotSection({ state }: { state: HiderState }) {
 }
 
 /** What the hider can expect from the endgame warning in a room. */
-function RoomWarnings({ state }: { state: HiderState }) {
+function RoomNotes() {
     const everyone = useStore(players);
     useStore(clockTick);
     const seekers = everyone.filter((p) => p.role === "seeker" && !p.isMe);
@@ -383,30 +418,11 @@ function RoomWarnings({ state }: { state: HiderState }) {
     ).length;
 
     return (
-        <section className="flex flex-col gap-2">
-            {!state.station && (
-                <Warning>
-                    Choose your station to get the endgame warning.
-                </Warning>
-            )}
-            {sharing === 0 ? (
-                <Warning>
-                    No seeker shares their location, so there is no endgame
-                    warning.
-                </Warning>
-            ) : (
-                <p className="text-[15px]">
-                    {sharing} of {seekers.length}{" "}
-                    {seekers.length === 1
-                        ? "seeker shares their location."
-                        : "seekers share their location."}
-                </p>
-            )}
-            <p className="text-[13px] text-muted-foreground">
-                Your station and spot stay on this phone.
-            </p>
-            <KeepScreenOn />
-        </section>
+        <p className="text-[13px] text-muted-foreground">
+            {seekers.length === 0
+                ? "No seekers in the room yet."
+                : `${sharing} of ${seekers.length} ${seekers.length === 1 ? "seeker shares their location" : "seekers share their location"}${sharing === 0 ? ", so there is no endgame warning" : ""}.`}
+        </p>
     );
 }
 
@@ -441,28 +457,19 @@ export function HiderPanel() {
             data-tutorial-id="hider-panel"
             className="flex flex-col gap-5 p-3 text-foreground"
         >
-            <label className={`${checkClass} font-semibold`}>
-                <input
-                    type="checkbox"
-                    role="switch"
-                    className={boxClass}
-                    checked={state.enabled}
-                    onChange={(e) => setHiderEnabled(e.target.checked)}
-                />
-                I am the hider
-            </label>
-
             {!state.enabled ? (
                 <p className="text-[15px] text-muted-foreground">
-                    Turn this on to get the answer to every question worked out
-                    for you. Your station and position stay on this phone.
+                    Switch to Hider at the top of the map to get the answer to
+                    every question worked out for you.
                 </p>
             ) : (
                 <>
-                    {inRoom && <RoomWarnings state={state} />}
-                    <p className="text-[15px]" role="status">
-                        {basisSentence(list, state, radius, unit)}
-                    </p>
+                    <StationSection state={state} inRoom={inRoom} />
+                    {(state.station || state.endgame === "on") && (
+                        <p className="text-[15px]" role="status">
+                            {basisSentence(list, state, radius, unit)}
+                        </p>
+                    )}
                     {outside > 0 && (
                         <Warning>
                             Your spot is {distanceText(outside)} outside your
@@ -483,7 +490,6 @@ export function HiderPanel() {
                         </Warning>
                     )}
 
-                    <StationSection state={state} />
                     <SpotSection state={state} />
 
                     <fieldset className="flex flex-col">
@@ -508,6 +514,14 @@ export function HiderPanel() {
                             </label>
                         ))}
                     </fieldset>
+
+                    <div className="flex flex-col gap-2">
+                        {inRoom && <RoomNotes />}
+                        <p className="text-[13px] text-muted-foreground">
+                            Your station and spot stay on this phone.
+                        </p>
+                        <KeepScreenOn />
+                    </div>
                 </>
             )}
         </div>

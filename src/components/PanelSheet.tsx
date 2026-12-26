@@ -19,7 +19,7 @@ const TITLES: Record<SheetPanel, string> = {
     questions: "Questions",
     stations: "Stations",
     hider: "Hider",
-    share: "Share",
+    share: "Room and sharing",
     settings: "Settings",
 };
 

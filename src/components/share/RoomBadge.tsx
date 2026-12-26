@@ -27,16 +27,17 @@ export const RoomBadge = () => {
     if (!$room) return null;
     const { icon: Icon, short } = ROOM_STATES[$status.state];
     const count = $status.state === "gone" ? 0 : $players.length;
+    const counted = `${count} ${count === 1 ? "player" : "players"}`;
+    const text = $status.state === "live" && count > 0 ? counted : short;
     return (
         <button
             type="button"
-            aria-label={`Live room: ${short}${count ? `, ${count} ${count === 1 ? "player" : "players"}` : ""}`}
+            aria-label={`Live room: ${text}`}
             onClick={() => panel.set("share")}
             className="flex min-h-10 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[13px] font-semibold text-card-foreground shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <Icon aria-hidden className="size-4" />
-            {short}
-            {count > 0 && <span className="tabular-nums">, {count}</span>}
+            <span className="tabular-nums">{text}</span>
         </button>
     );
 };

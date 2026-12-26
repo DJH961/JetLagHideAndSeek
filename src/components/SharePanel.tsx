@@ -39,7 +39,8 @@ export const SharePanel = () => {
                 <CompareView />
             ) : (
                 <>
-                    <div className="flex flex-col gap-3">
+                    {SHARE_API_URL && <RoomSection />}
+                    <Section title="Share a map without a room">
                         <ShareMyMap />
                         {$compared && (
                             <Button
@@ -52,9 +53,9 @@ export const SharePanel = () => {
                                 Show comparison
                             </Button>
                         )}
-                    </div>
-                    {SHARE_API_URL && <RoomSection />}
-                    <Section title="Open a link">
+                        <h3 className="text-[15px] font-semibold">
+                            Open a link
+                        </h3>
                         <OpenLink />
                         {$backup && (
                             <>

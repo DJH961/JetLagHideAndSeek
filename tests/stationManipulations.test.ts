@@ -20,7 +20,7 @@ describe("mergeDuplicateStation", () => {
 
         const result = await mergeDuplicateStation(places, radius, units);
         expect(result).toHaveLength(1);
-        expect(result[0].geometry.coordinates).toEqual([121, 11]); // average
+        expect(result[0].geometry.coordinates).toEqual([120, 10]); // one of them
     });
 
     it("merges duplicates in the western hemisphere", async () => {
@@ -41,7 +41,7 @@ describe("mergeDuplicateStation", () => {
 
         const result = await mergeDuplicateStation(places, radius, units);
         expect(result).toHaveLength(1);
-        expect(result[0].geometry.coordinates).toEqual([-81, 24]);
+        expect(result[0].geometry.coordinates).toEqual([-80, 25]);
     });
 
     it("merges duplicates in the southern hemisphere", async () => {
@@ -62,7 +62,57 @@ describe("mergeDuplicateStation", () => {
 
         const result = await mergeDuplicateStation(places, radius, units);
         expect(result).toHaveLength(1);
-        expect(result[0].geometry.coordinates).toEqual([31, -21]);
+        expect(result[0].geometry.coordinates).toEqual([30, -20]);
+    });
+
+    it("keeps the tram stop of a stop that also has buses", async () => {
+        const stop = (id: string, lng: number, tags = {}) => ({
+            type: "Feature" as const,
+            geometry: { type: "Point" as const, coordinates: [lng, 49.6] },
+            properties: { id, name: "Hamilius", ...tags },
+        });
+        const places = [
+            stop("node/1", 6.1259),
+            stop("node/2", 6.126),
+            stop("node/3", 6.1265, { railway: "tram_stop" }),
+        ];
+
+        for (const order of [places, [...places].reverse()]) {
+            const result = await mergeDuplicateStation(
+                order as any,
+                500,
+                "meters",
+            );
+            expect(result.map((x) => x.properties.id)).toEqual(["node/3"]);
+        }
+    });
+
+    it("merges platforms named after the same stop", async () => {
+        const names = [
+            "Luxembourg, Hamilius Q.1",
+            "Luxembourg, Hamilius Q.2",
+            "Hamilius",
+            "Luxembourg, Um Bock",
+            "Strassen, Centre",
+        ];
+        const places = names.map((name, i) => ({
+            type: "Feature" as const,
+            geometry: {
+                type: "Point" as const,
+                coordinates: [6.12 + i * 0.0005, 49.6],
+            },
+            properties: { id: `node/${i}`, name },
+        }));
+        const result = await mergeDuplicateStation(
+            places as any,
+            500,
+            "meters",
+        );
+        expect(result.map((x) => x.properties.name).sort()).toEqual([
+            "Hamilius",
+            "Strassen, Centre",
+            "Um Bock",
+        ]);
     });
 
     it("handles 3 or more duplicates", async () => {
@@ -88,7 +138,7 @@ describe("mergeDuplicateStation", () => {
 
         const result = await mergeDuplicateStation(places, radius, units);
         expect(result).toHaveLength(1);
-        expect(result[0].geometry.coordinates).toEqual([20, 20]); // average of 10,20,30
+        expect(result[0].geometry.coordinates).toEqual([20, 20]); // the most central
     });
 
     it("returns all places unchanged when all names are unique", async () => {

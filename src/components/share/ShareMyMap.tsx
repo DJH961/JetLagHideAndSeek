@@ -143,7 +143,8 @@ export const ShareMyMap = ({ label = "Share my map" }: { label?: string }) => {
                 <>
                     <p role="status" className="text-[15px]">
                         This map is too large for a link. Save it as a file and
-                        send that; they open it under Share, Open a file.
+                        send that; they open it under Room and sharing, Open a
+                        file.
                     </p>
                     <Button
                         type="button"
