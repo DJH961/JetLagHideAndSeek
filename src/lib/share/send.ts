@@ -1,4 +1,5 @@
 /** Words for questions and answers, and handing a link to the phone. */
+import { findCategory } from "@/components/cards/categories";
 import { formatDistance } from "@/lib/edition";
 import { hider, type HiderState } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
@@ -10,7 +11,7 @@ import { createAnswerLink, createQuestionLink } from "./links";
 const words = (type: string) =>
     type.replace(/-full$/, "").replace(/[_-]/g, " ");
 
-/** Such as "Radar 2 km" or "Matching: zoo". */
+/** As on the cards: "Radar 2 km", "Museums within 2 km". */
 export function questionTitle(question: Question): string {
     const name = QUESTION_LABELS[question.id];
     const data = question.data as any;
@@ -19,10 +20,18 @@ export function questionTitle(question: Question): string {
             return `${name} ${formatDistance({ value: data.radius, unit: data.unit })}`;
         case "thermometer":
             return name;
-        case "tentacles":
-            return `${name}: ${words(data.locationType)} ${formatDistance({ value: data.radius, unit: data.unit })}`;
+        case "tentacles": {
+            const reach = formatDistance({
+                value: data.radius,
+                unit: data.unit,
+            });
+            const places =
+                findCategory("tentacles", data.locationType)?.name ??
+                words(data.locationType);
+            return `${places} within ${reach}`;
+        }
         default:
-            return `${name}: ${words(data.type)}`;
+            return `${name}: ${findCategory(question.id, data.type)?.line ?? words(data.type)}`;
     }
 }
 

@@ -28,6 +28,11 @@ export const Section = ({
     </section>
 );
 
+/** A list with a thin line between its entries. */
+export const Rows = ({ children }: { children: ReactNode }) => (
+    <ul className="flex flex-col divide-y divide-border">{children}</ul>
+);
+
 /** Black on white in both themes, so that cameras can read it. */
 export const QrCode = ({ text }: { text: string }) => {
     const grid = encodeQr(text);

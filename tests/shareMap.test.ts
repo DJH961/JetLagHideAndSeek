@@ -1,5 +1,5 @@
 import * as turf from "@turf/turf";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
     disabledStations,
@@ -14,6 +14,7 @@ import {
     compareAreas,
     compareQuestions,
     copyQuestion,
+    pairEffect,
 } from "@/lib/share/compare";
 import {
     createAnswerLink,
@@ -61,12 +62,15 @@ const polygonState = (): MapState =>
 const open = async (link: string) => openLink(parseLink(link)!);
 
 beforeEach(() => {
+    // Tests never talk to the real sharing service.
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
     setLinkBaseUrl("https://example.test/app/");
     applyMapState(polygonState());
     mapBackup.set(null);
 });
 
 afterEach(() => {
+    vi.unstubAllGlobals();
     hider.set(INITIAL_HIDER);
 });
 
@@ -307,5 +311,80 @@ describe("comparing", () => {
         copyQuestion(radius(9));
         expect(questions.get().map((q) => q.key)).toEqual([0.25, 9]);
         expect((questions.get()[0].data as any).radius).toBe(7);
+    });
+
+    it("pairs the same question with pins a little apart", () => {
+        const mine = [radius(1), radius(2, { lng: 6.2 })];
+        const theirs = [
+            radius(11, { lng: 6.201, within: false }),
+            radius(12, { lng: 6.101, radius: 4.828032, unit: "kilometers" }),
+        ];
+        const result = compareQuestions(mine, theirs);
+        expect(result.onlyMine).toEqual([]);
+        expect(result.onlyTheirs).toEqual([]);
+        expect(result.different.map((p) => [p.mine.key, p.theirs.key])).toEqual(
+            expect.arrayContaining([
+                [1, 12],
+                [2, 11],
+            ]),
+        );
+        const first = result.different.find((p) => p.mine.key === 1)!;
+        expect(first.differs).toEqual(["location"]);
+        expect(first.distance).toBeGreaterThan(60);
+        expect(first.distance).toBeLessThan(85);
+    });
+
+    it("never pairs pins which are too far apart", () => {
+        const small = { radius: 500, unit: "meters" };
+        const thermometer = (key: number, lngB: number) =>
+            questionSchema.parse({
+                id: "thermometer",
+                key,
+                data: { latA: 49.6, lngA: 6.1, latB: 49.6, lngB },
+            });
+        const result = compareQuestions(
+            [radius(1), radius(2, small), thermometer(3, 6.2)],
+            [
+                radius(11, { lng: 6.13 }),
+                radius(12, { ...small, lng: 6.105 }),
+                thermometer(13, 6.23),
+            ],
+        );
+        expect(result.different).toEqual([]);
+        expect(result.onlyMine).toHaveLength(3);
+        expect(result.onlyTheirs).toHaveLength(3);
+    });
+
+    it("replaces my question with theirs, without a duplicate", () => {
+        questions.set([radius(1, { color: "gold" }), radius(2)]);
+        copyQuestion(radius(11, { lng: 6.101, color: "red" }), 1);
+        expect(questions.get().map((q) => q.key)).toEqual([1, 2]);
+        expect(questions.get()[0].data).toMatchObject({
+            lng: 6.101,
+            color: "gold",
+        });
+    });
+
+    it("works out what their pin would change", async () => {
+        const mine = parseMapState({ ...box(), questions: [radius(1)] });
+        const moved = radius(11, { lng: 6.11 });
+        const theirs = parseMapState({ ...box(), questions: [moved] });
+        const base = await compareAreas(mine, theirs);
+        const pair = { mine: mine.questions[0], theirs: moved };
+
+        // A 4.8 km circle moved by 720 m: about 2 * r * d on each side
+        const effect = await pairEffect(base, mine.questions, pair);
+        expect(effect.size).toBe("real");
+        expect(effect.lost / 1e6).toBeGreaterThan(6);
+        expect(effect.lost / 1e6).toBeLessThan(8);
+        expect(effect.gained / effect.lost).toBeCloseTo(1, 1);
+        expect(effect.after).toBeCloseTo(effect.before, 3);
+        expect(effect.removed).not.toBeNull();
+
+        const none = await pairEffect(base, mine.questions, {
+            mine: pair.mine,
+            theirs: pair.mine,
+        });
+        expect(none.size).toBe("none");
     });
 });

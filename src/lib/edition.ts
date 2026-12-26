@@ -61,7 +61,7 @@ export const EDITIONS = {
     }
 >;
 
-/** Null until the user has chosen, which asks them on first use. */
+/** Null only before the first start, which sets Metric. */
 export const edition = persistentAtom<Edition | null>("edition", null, {
     encode: JSON.stringify,
     decode: JSON.parse,

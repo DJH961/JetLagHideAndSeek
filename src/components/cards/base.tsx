@@ -15,7 +15,7 @@ import { HiderAnswerBox } from "@/components/HiderAnswerBox";
 import { formatCoordinates } from "@/components/LatLngPicker";
 import { PatternFill } from "@/components/PatternFill";
 import { SendQuestionButton } from "@/components/SendQuestionButton";
-import { BandDrawing, TypeIcon } from "@/components/TypeIcon";
+import { TypeIcon } from "@/components/TypeIcon";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -87,6 +87,8 @@ const Disc = ({ number, color }: { number: number; color?: PinColor }) => {
 /** A part of the question which can be changed by tapping it. */
 export interface Picker {
     label: string;
+    /** Shown before the label. */
+    icon?: React.ReactNode;
     /** Call `close` when done. */
     content: (close: () => void) => React.ReactNode;
 }
@@ -248,13 +250,7 @@ export const QuestionCard = ({
                 {style && (
                     <PatternFill pattern={style.pattern} ink={style.ink} />
                 )}
-                {type === "measuring" && <BandDrawing type={type} />}
-                <div
-                    className={cn(
-                        "relative flex items-center gap-1.5 px-1.5 pt-1",
-                        type === "measuring" && "pt-2",
-                    )}
-                >
+                <div className="relative flex items-center gap-1.5 px-1.5 pt-1">
                     <button
                         type="button"
                         onClick={showOnMap}
@@ -274,13 +270,12 @@ export const QuestionCard = ({
                                 pin && formatCoordinates(pin.lat, pin.lng),
                                 colorblind && style && `${style.name} pin`,
                                 ...flags,
-                                answer === null && "Not answered yet",
+                                answer === null && "Not answered",
                             ]
                                 .filter(Boolean)
                                 .join(" · ")}
                         </p>
                     </div>
-                    {type !== "measuring" && <BandDrawing type={type} />}
                     <button
                         type="button"
                         aria-expanded
@@ -301,6 +296,7 @@ export const QuestionCard = ({
                             onClick={() => setPicking(picking === i ? null : i)}
                             className="flex min-h-10 min-w-0 items-center gap-1 rounded-md text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed"
                         >
+                            {picker.icon}
                             <span className="min-w-0 break-words">
                                 {picker.label}
                             </span>

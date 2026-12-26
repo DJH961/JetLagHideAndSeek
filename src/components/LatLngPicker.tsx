@@ -273,7 +273,7 @@ const SEGMENT =
     "flex min-h-11 flex-col items-center justify-center text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
 
 export const formatCoordinates = (latitude: number, longitude: number) =>
-    `${Math.abs(latitude).toFixed(5)}° ${latitude > 0 ? "N" : "S"}, ${Math.abs(longitude).toFixed(5)}° ${longitude > 0 ? "E" : "W"}`;
+    `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
 
 export const LatitudeLongitude = ({
     latitude,

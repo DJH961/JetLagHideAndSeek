@@ -9,12 +9,13 @@ import { QuestionList } from "@/components/QuestionList";
 import { LinkOpener, RoomBadge, SharePanel } from "@/components/SharePanel";
 import { StationsPanel } from "@/components/ZoneSidebar";
 import { isDark, panel, panelSize } from "@/lib/appearance";
+import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
+import { cn } from "@/lib/utils";
 
 import { BottomBar } from "./BottomBar";
-import { EditionDialog } from "./EditionDialog";
 import { PanelSheet } from "./PanelSheet";
 import { PlacePicker } from "./PlacePicker";
 import { SettingsPanel } from "./SettingsPanel";
@@ -105,6 +106,8 @@ export const AppShell = () => {
         if (!hiding && $panel === "hider") panel.set("map");
     }, [hiding, $panel]);
 
+    useEffect(applyDefaultEdition, []);
+
     // Leaflet only notices window resizes by itself
     useEffect(() => {
         const observer = new ResizeObserver(() =>
@@ -129,7 +132,10 @@ export const AppShell = () => {
                     {/* Under the zoom buttons; beside them on short phones */}
                     <div
                         data-tutorial-id="share-button"
-                        className="absolute right-2.5 top-[calc(env(safe-area-inset-top)+208px)] z-[1020] rounded-md shadow-md group-[.fullscreen]:hidden md:top-[calc(env(safe-area-inset-top)+258px)] [@media(max-width:767px)_and_(max-height:620px)]:right-[58px] [@media(max-width:767px)_and_(max-height:620px)]:top-[calc(env(safe-area-inset-top)+114px)]"
+                        className={cn(
+                            "absolute right-2.5 top-[calc(env(safe-area-inset-top)+208px)] z-[1020] rounded-md shadow-md group-[.fullscreen]:hidden md:top-[calc(env(safe-area-inset-top)+258px)] [@media(max-width:767px)_and_(max-height:620px)]:right-[58px] [@media(max-width:767px)_and_(max-height:620px)]:top-[calc(env(safe-area-inset-top)+114px)]",
+                            $panel !== "map" && "max-md:hidden",
+                        )}
                     >
                         <ShareButton />
                     </div>
@@ -155,7 +161,6 @@ export const AppShell = () => {
             </div>
             {!typing && <BottomBar />}
             <LinkOpener />
-            <EditionDialog />
             <TutorialDialog />
             <ToastContainer
                 position="bottom-center"

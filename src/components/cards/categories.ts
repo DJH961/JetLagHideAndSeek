@@ -1,31 +1,6 @@
 import { persistentAtom } from "@nanostores/persistent";
-import {
-    Building2,
-    CaseSensitive,
-    Clapperboard,
-    FerrisWheel,
-    Fish,
-    Flag,
-    Hospital,
-    Landmark,
-    LandPlot,
-    Library,
-    type LucideIcon,
-    Map,
-    MapPin,
-    Milestone,
-    Mountain,
-    PawPrint,
-    Plane,
-    Ruler,
-    Sandwich,
-    SquareDashed,
-    Store,
-    TrainFront,
-    TrainTrack,
-    Trees,
-    Waves,
-} from "lucide-react";
+
+import type { PlaceValue } from "@/components/PlaceIcon";
 
 export type CategoryKind = "matching" | "measuring" | "tentacles";
 
@@ -37,27 +12,26 @@ export type CategoryGroup =
     | "Custom";
 
 export interface Category {
-    value: string;
+    value: PlaceValue;
     /** Short name in the grid. */
     name: string;
     /** What the card asks. */
     line: string;
-    Icon: LucideIcon;
     group: CategoryGroup;
 }
 
-const PLACES: [string, string, string, LucideIcon][] = [
-    ["museum", "Museum", "Museums", Landmark],
-    ["library", "Library", "Libraries", Library],
-    ["cinema", "Cinema", "Cinemas", Clapperboard],
-    ["hospital", "Hospital", "Hospitals", Hospital],
-    ["park", "Park", "Parks", Trees],
-    ["zoo", "Zoo", "Zoos", PawPrint],
-    ["aquarium", "Aquarium", "Aquariums", Fish],
-    ["theme_park", "Theme park", "Theme parks", FerrisWheel],
-    ["golf_course", "Golf course", "Golf courses", LandPlot],
-    ["peak", "Mountain", "Mountains", Mountain],
-    ["consulate", "Consulate", "Consulates", Flag],
+const PLACES: [PlaceValue, string, string][] = [
+    ["museum", "Museum", "Museums"],
+    ["library", "Library", "Libraries"],
+    ["cinema", "Cinema", "Cinemas"],
+    ["hospital", "Hospital", "Hospitals"],
+    ["park", "Park", "Parks"],
+    ["zoo", "Zoo", "Zoos"],
+    ["aquarium", "Aquarium", "Aquariums"],
+    ["theme_park", "Theme park", "Theme parks"],
+    ["golf_course", "Golf course", "Golf courses"],
+    ["peak", "Mountain", "Mountains"],
+    ["consulate", "Consulate", "Consulates"],
 ];
 
 const category = (
@@ -65,28 +39,25 @@ const category = (
     value: string,
     name: string,
     line: string,
-    Icon: LucideIcon,
-): Category => ({ group, value, name, line, Icon });
+): Category => ({
+    group,
+    value: value as PlaceValue,
+    name,
+    line,
+});
 
 /** Against every place in the game area (small and medium games). */
-const inZone = PLACES.map(([value, name, , Icon]) =>
-    category(
-        "Places",
-        `${value}-full`,
-        name,
-        `Nearest ${name.toLowerCase()}`,
-        Icon,
-    ),
+const inZone = PLACES.map(([value, name]) =>
+    category("Places", `${value}-full`, name, `Nearest ${name.toLowerCase()}`),
 );
 
 /** Large game: only rules out hiding zones. */
-const perStation = PLACES.map(([value, name, , Icon]) =>
+const perStation = PLACES.map(([value, name]) =>
     category(
         "Only narrows stations",
         value,
         name,
         `Nearest ${name.toLowerCase()} (stations only)`,
-        Icon,
     ),
 );
 
@@ -102,97 +73,70 @@ const TENTACLE_TYPES = [
 
 export const CATEGORIES: Record<CategoryKind, Category[]> = {
     matching: [
-        category("Places", "airport", "Airport", "Nearest airport", Plane),
-        category(
-            "Places",
-            "major-city",
-            "Major city",
-            "Nearest major city",
-            Building2,
-        ),
+        category("Places", "airport", "Airport", "Nearest airport"),
+        category("Places", "major-city", "Major city", "Nearest major city"),
         ...inZone,
-        category("Areas and borders", "zone", "Admin zone", "Same zone", Map),
+        category("Areas and borders", "zone", "Admin zone", "Same zone"),
         category(
             "Areas and borders",
             "letter-zone",
             "Zone letter",
             "Zone's first letter",
-            CaseSensitive,
         ),
         category(
             "Only narrows stations",
             "same-first-letter-station",
             "Station letter",
             "Station's first letter",
-            CaseSensitive,
         ),
         category(
             "Only narrows stations",
             "same-length-station",
             "Name length",
             "Station name length",
-            Ruler,
         ),
         category(
             "Only narrows stations",
             "same-train-line",
             "Train line",
             "Same train line",
-            TrainTrack,
         ),
         ...perStation,
-        category(
-            "Custom",
-            "custom-zone",
-            "Custom zones",
-            "Custom zones",
-            SquareDashed,
-        ),
+        category("Custom", "custom-zone", "Custom zones", "Custom zones"),
         category(
             "Custom",
             "custom-points",
             "Custom points",
             "Nearest custom point",
-            MapPin,
         ),
     ],
     measuring: [
-        category("Places", "airport", "Airport", "Nearest airport", Plane),
-        category(
-            "Places",
-            "city",
-            "Major city",
-            "Nearest major city",
-            Building2,
-        ),
+        category("Places", "airport", "Airport", "Nearest airport"),
+        category("Places", "city", "Major city", "Nearest major city"),
         ...inZone,
         category(
             "Areas and borders",
             "coastline",
             "Coastline",
             "Distance to coastline",
-            Waves,
         ),
         category(
             "Areas and borders",
             "admin-measure",
             "Admin border",
             "Distance to admin border",
-            Milestone,
         ),
         category(
             "Transport",
             "highspeed-measure-shinkansen",
             "High-speed rail",
             "Distance to high-speed rail",
-            TrainTrack,
         ),
         category(
             "Only narrows stations",
             "rail-measure",
             "Train station",
             "Nearest train station",
-            TrainFront,
         ),
         ...perStation,
         category(
@@ -200,29 +144,25 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             "mcdonalds",
             "McDonald's",
             "Nearest McDonald's",
-            Sandwich,
         ),
         category(
             "Only narrows stations",
             "seven11",
             "7-Eleven",
             "Nearest 7-Eleven",
-            Store,
         ),
         category(
             "Custom",
             "custom-measure",
             "Custom places",
             "Nearest custom item",
-            MapPin,
         ),
     ],
     tentacles: [
         ...PLACES.filter(([value]) => TENTACLE_TYPES.includes(value)).map(
-            ([value, , plural, Icon]) =>
-                category("Places", value, plural, plural, Icon),
+            ([value, , plural]) => category("Places", value, plural, plural),
         ),
-        category("Custom", "custom", "Custom places", "Custom places", MapPin),
+        category("Custom", "custom", "Custom places", "Custom places"),
     ],
 };
 

@@ -7,10 +7,19 @@ import {
     polyGeoJSON,
     questions,
 } from "@/lib/context";
-import { mapOverlays, type OverlayArea } from "@/lib/mapOverlays";
-import type { Pattern } from "@/lib/questionStyle";
+import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
+import { type Pattern, questionNumber } from "@/lib/questionStyle";
+import type { Question } from "@/maps/schema";
 
-import { type AreaComparison, compareAreas } from "./compare";
+import {
+    type AreaComparison,
+    compareAreas,
+    compareQuestions,
+    copyQuestion,
+    type DifferentPair,
+    type Effect,
+    pairEffect,
+} from "./compare";
 import {
     type MapState,
     parseMapState,
@@ -77,14 +86,81 @@ export const compareResult = atom<
     | { status: "error" }
 >({ status: "loading" });
 
+/** By the key of my question; missing while still being worked out. */
+export const compareEffects = atom<Record<number, Effect | "error">>({});
+/** The pair shown on the map instead of the comparison areas. */
+export const shownPair = atom<DifferentPair | null>(null);
+/** Pairs where I took theirs, by the key of my question, for undoing it. */
+export const takenPairs = atom<Record<number, DifferentPair>>({});
+
+/** Their pins as ghosts and what would change with them. */
+function pairOverlays(pair: DifferentPair): Overlay[] {
+    const overlays: Overlay[] = [];
+    const effect = compareEffects.get()[pair.mine.key];
+    const popup = {
+        title: "With their pin",
+        text: "Compared with your remaining area",
+        action: "Back to comparison",
+        run: () => showPair(null),
+    };
+    if (effect && effect !== "error") {
+        for (const [id, area, color, pattern, label, dashed] of [
+            ["removed", effect.removed, "#D55E00", "diagonal", "Removed", true],
+            ["added", effect.added, "#0072B2", "dots", "Added", false],
+        ] as const) {
+            if (!area) continue;
+            overlays.push({
+                type: "area",
+                id: `pair-${id}`,
+                area,
+                fill: color,
+                fillOpacity: 0.45,
+                stroke: color,
+                dashed,
+                pattern,
+                label,
+                popup,
+            });
+        }
+    }
+    const mine = pair.mine.data as any;
+    const theirs = pair.theirs.data as any;
+    const ends =
+        pair.theirs.id === "thermometer"
+            ? [
+                  ["A", "Their start"],
+                  ["B", "Their end"],
+              ]
+            : [["", "Theirs"]];
+    const number = questionNumber(questions.get(), pair.mine.key);
+    for (const [end, label] of ends) {
+        overlays.push({
+            type: "point",
+            id: `pair-pin${end}`,
+            kind: "place",
+            lat: theirs[`lat${end}`],
+            lng: theirs[`lng${end}`],
+            label,
+            number: number || undefined,
+            from: { lat: mine[`lat${end}`], lng: mine[`lng${end}`] },
+        });
+    }
+    return overlays;
+}
+
 function draw() {
     const result = compareResult.get();
     if (!comparing.get() || result.status !== "ready") {
         mapOverlays.setKey("compare", undefined);
         return;
     }
+    const pair = shownPair.get();
+    if (pair) {
+        mapOverlays.setKey("compare", pairOverlays(pair));
+        return;
+    }
     const shown = compareLayers.get();
-    const overlays: OverlayArea[] = [];
+    const overlays: Overlay[] = [];
     for (const { id, label, color, pattern, dashed } of LAYERS) {
         const area = result.areas[id];
         if (!area || !shown[id]) continue;
@@ -114,20 +190,78 @@ export async function runComparison() {
     if (compareResult.get().status === "error") {
         compareResult.set({ status: "loading" });
     }
+    const mine = readMapState();
+    const { different } = compareQuestions(mine.questions, theirs.questions);
+    // A pin shown on the map follows my edits.
+    const shown = shownPair.get()?.mine.key;
+    shownPair.set(different.find((x) => x.mine.key === shown) ?? null);
+    let areas: AreaComparison;
     try {
-        const areas = await compareAreas(
-            readMapState(),
-            theirs,
-            controller.signal,
-        );
+        areas = await compareAreas(mine, theirs, controller.signal);
         if (controller.signal.aborted) return;
         compareResult.set({ status: "ready", areas });
     } catch {
         if (controller.signal.aborted) return;
         compareResult.set({ status: "error" });
+        draw();
+        return;
     }
     draw();
+
+    // After the areas are on screen: what each difference changes
+    for (const pair of different) {
+        let effect: Effect | "error";
+        try {
+            // Lets the screen and the map keep up between questions
+            await new Promise((resolve) => setTimeout(resolve));
+            effect = await pairEffect(
+                areas,
+                mine.questions,
+                pair,
+                controller.signal,
+            );
+        } catch {
+            effect = "error";
+        }
+        if (controller.signal.aborted) return;
+        compareEffects.set({
+            ...compareEffects.get(),
+            [pair.mine.key]: effect,
+        });
+        if (shownPair.get()?.mine.key === pair.mine.key) draw();
+    }
 }
+
+export function showPair(pair: DifferentPair | null) {
+    shownPair.set(pair);
+    draw();
+}
+
+/** Replaces my questions with theirs, remembering mine for `undoTake`. */
+export function takeTheirs(pairs: DifferentPair[]) {
+    const taken = { ...takenPairs.get() };
+    for (const pair of pairs) {
+        taken[pair.mine.key] = pair;
+        copyQuestion(pair.theirs, pair.mine.key);
+    }
+    takenPairs.set(taken);
+    showPair(null);
+}
+
+export function undoTake(key: number) {
+    const taken = { ...takenPairs.get() };
+    const mine: Question | undefined = taken[key]?.mine;
+    if (!mine) return;
+    copyQuestion(mine);
+    delete taken[key];
+    takenPairs.set(taken);
+}
+
+const forgetPairs = () => {
+    compareEffects.set({});
+    takenPairs.set({});
+    shownPair.set(null);
+};
 
 export function showComparison() {
     if (!comparedMap.get()) return;
@@ -137,6 +271,7 @@ export function showComparison() {
 }
 
 export function startComparison(theirs: MapState) {
+    forgetPairs();
     comparedMap.set(theirs);
     try {
         globalThis.sessionStorage?.setItem(
@@ -153,12 +288,14 @@ export function startComparison(theirs: MapState) {
 /** Takes it off the screen; the other map is kept. */
 export function closeComparison() {
     running?.abort();
+    shownPair.set(null);
     comparing.set(false);
     draw();
 }
 
 export function removeComparison() {
     closeComparison();
+    forgetPairs();
     comparedMap.set(null);
     compareResult.set({ status: "loading" });
     try {

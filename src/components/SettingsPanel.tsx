@@ -14,6 +14,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 import { colorblindMode, panel, theme } from "@/lib/appearance";
+import { applyEdition, applyGameSize } from "@/lib/applyEdition";
 import {
     allowGooglePlusCodes,
     animateMapMovements,
@@ -44,7 +45,6 @@ import {
 import { cn } from "@/lib/utils";
 import { CARTO_API_KEY, OVERPASS_HOSTS } from "@/maps/api/constants";
 
-import { applyEdition, applyGameSize } from "./EditionDialog";
 import { PrepareAreaButton } from "./PrepareAreaButton";
 import PresetsDialog from "./PresetsDialog";
 import { Button } from "./ui/button";

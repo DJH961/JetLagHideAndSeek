@@ -3,6 +3,7 @@ import * as React from "react";
 
 import CustomInitDialog from "@/components/CustomInitDialog";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
+import { PlaceIcon } from "@/components/PlaceIcon";
 import {
     customInitPreference,
     questions,
@@ -136,6 +137,7 @@ export const MeasuringQuestionComponent = ({
             color={data.color}
             pickers={[
                 {
+                    icon: <PlaceIcon value={data.type} />,
                     label: category.line,
                     content: (close) => (
                         <CategoryGrid

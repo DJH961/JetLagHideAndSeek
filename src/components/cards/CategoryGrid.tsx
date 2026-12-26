@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react";
 
+import { PlaceIcon } from "@/components/PlaceIcon";
 import { defaultCustomQuestions } from "@/lib/context";
 import { cn } from "@/lib/utils";
 
@@ -72,7 +73,7 @@ export const CategoryGrid = ({
                                             : "bg-card hover:bg-accent",
                                     )}
                                 >
-                                    <item.Icon aria-hidden className="size-5" />
+                                    <PlaceIcon value={item.value} />
                                     <span className="max-w-full break-words">
                                         {item.name}
                                         {title === "Recently used" &&

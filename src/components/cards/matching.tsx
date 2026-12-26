@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 
 import CustomInitDialog from "@/components/CustomInitDialog";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
+import { PlaceIcon } from "@/components/PlaceIcon";
 import {
     customInitPreference,
     triggerLocalRefresh,
@@ -134,6 +135,7 @@ export const MatchingQuestionComponent = ({
             color={data.color}
             pickers={[
                 {
+                    icon: <PlaceIcon value={data.type} />,
                     label:
                         data.type === "zone"
                             ? `Same zone, level ${data.cat.adminLevel}`

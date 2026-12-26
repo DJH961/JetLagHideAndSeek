@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type Panel, panel, panelSize } from "@/lib/appearance";
 import { showTutorial, tutorialStep } from "@/lib/context";
-import { edition } from "@/lib/edition";
+import { incoming } from "@/lib/share/incoming";
 import { cn } from "@/lib/utils";
 
 import { RadiusQuestionComponent } from "./QuestionCards";
@@ -152,9 +152,9 @@ const Highlight = ({ target }: { target?: string }) => {
 };
 
 export const TutorialDialog = () => {
-    // The edition question comes first
-    const $edition = useStore(edition);
-    const open = useStore(showTutorial) && $edition !== null;
+    // A map or room someone sent comes first; this would cover it
+    const $incoming = useStore(incoming);
+    const open = useStore(showTutorial) && $incoming === null;
     const $step = useStore(tutorialStep);
     const index = Math.min($step, STEPS.length - 1);
     const step = STEPS[index];

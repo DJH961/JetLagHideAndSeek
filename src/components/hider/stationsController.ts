@@ -82,15 +82,30 @@ const showGeoJSON = (
     layer.addTo(map);
 };
 
+/** Small when zoomed out, so hundreds of stops don't merge into one blob. */
+const dotRadius = (zoom: number) => Math.min(4, Math.max(1.5, zoom - 10.5));
+
 /** A dot which selects the station's zone when tapped. */
-const zoneDot = (color: string, circle: StationCircle) =>
-    L.circleMarker(
-        [
-            circle.properties.geometry.coordinates[1],
-            circle.properties.geometry.coordinates[0],
-        ],
-        { radius: 4, color, fillColor: color, fillOpacity: 1, weight: 1 },
-    ).on("click", () => selectedStation.set(circle.properties.properties.id));
+const zoneDot = (color: string, circle: StationCircle) => {
+    const [lng, lat] = circle.properties.geometry.coordinates;
+    const dot = L.circleMarker([lat, lng], {
+        radius: 4,
+        color,
+        fillColor: color,
+        fillOpacity: 1,
+        weight: 1,
+    }).on("click", () => selectedStation.set(circle.properties.properties.id));
+
+    let map: L.Map | undefined;
+    const resize = () => map && dot.setRadius(dotRadius(map.getZoom()));
+    dot.on("add", () => {
+        map = (dot as any)._map;
+        resize();
+        map?.on("zoomend", resize);
+    });
+    dot.on("remove", () => map?.off("zoomend", resize));
+    return dot;
+};
 
 const drawAll = (map: L.Map, circles: StationCircle[], style: string) => {
     if (style === "no-display" || circles.length === 0) return;

@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { LatitudeLongitude } from "@/components/LatLngPicker";
+import { PlaceIcon } from "@/components/PlaceIcon";
 import { answerPreviews, pickAnswer } from "@/lib/answerPreviews";
 import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
 import { EDITIONS, formatDistance, tentacleDistance } from "@/lib/edition";
@@ -91,6 +92,7 @@ export const TentacleQuestionComponent = ({
             color={data.color}
             pickers={[
                 {
+                    icon: <PlaceIcon value={data.locationType} />,
                     label: category.line,
                     content: (close) => (
                         <CategoryGrid
