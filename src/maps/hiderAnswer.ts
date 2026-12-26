@@ -111,6 +111,7 @@ const IGNORED_FIELDS = new Set([
     "zoneName",
     // The answer itself
     "answered",
+    "submittedAt",
     "within",
     "warmer",
     "same",

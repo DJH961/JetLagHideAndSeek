@@ -55,6 +55,7 @@ const IGNORED = new Set([
     "collapsed",
     "drag",
     "hidden",
+    "submittedAt",
     // Filled in while evaluating
     "zoneName",
 ]);

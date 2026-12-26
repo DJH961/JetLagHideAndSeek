@@ -137,6 +137,8 @@ const thermometerQuestionSchema = z
         collapsed: z.boolean().default(false),
         hidden: z.boolean().default(false),
         answered: z.boolean().default(true),
+        /** When it was submitted to the hiders of a room; absent for drafts. */
+        submittedAt: z.number().optional(),
     })
     .transform((question) => {
         if (question.colorA === question.colorB) {
@@ -162,6 +164,8 @@ const ordinaryBaseQuestionSchema = z.object({
     hidden: z.boolean().default(false),
     /** False until the hider's answer is entered. Old data counts as true. */
     answered: z.boolean().default(true),
+    /** When it was submitted to the hiders of a room; absent for drafts. */
+    submittedAt: z.number().optional(),
 });
 
 const radiusQuestionSchema = ordinaryBaseQuestionSchema.extend({
