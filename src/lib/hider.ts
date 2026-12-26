@@ -6,7 +6,14 @@ import { persistentAtom } from "@nanostores/persistent";
  */
 export interface HiderState {
     enabled: boolean;
-    station: { id: string; name: string; lat: number; lng: number } | null;
+    station: {
+        id: string;
+        name: string;
+        /** Which of the station's locations, such as "Tram stop". */
+        detail?: string;
+        lat: number;
+        lng: number;
+    } | null;
     /** Where the hider physically is. */
     spot: { lat: number; lng: number; updatedAt: number } | null;
     /** Auto: a question is endgame when the seekers asked inside the zone. */

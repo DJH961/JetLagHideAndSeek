@@ -1,12 +1,14 @@
 import { useStore } from "@nanostores/react";
 import {
     Check,
+    ChevronDown,
     Copy,
     Lock,
     RotateCw,
     TriangleAlert,
     Undo2,
 } from "lucide-react";
+import { useState } from "react";
 import { toast } from "react-toastify";
 
 import { pickAnswer } from "@/lib/answerPreviews";
@@ -25,6 +27,7 @@ import {
 } from "@/lib/hiderController";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { cn } from "@/lib/utils";
 import { currentAnswerId } from "@/maps/answers";
 import { determineBasis, type HiderAnswer } from "@/maps/hiderAnswer";
 import type { Question } from "@/maps/schema";
@@ -133,6 +136,64 @@ function Mismatch({
     );
 }
 
+/** The answer itself: the first thing to see on the card. */
+function Verdict({
+    heading,
+    label,
+    done,
+    children,
+}: {
+    heading: string;
+    label: string;
+    done?: boolean;
+    children?: React.ReactNode;
+}) {
+    return (
+        <div role="status">
+            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
+                {done && <Lock className="size-3.5" aria-hidden />}
+                {heading}
+            </p>
+            <p className="break-words text-[28px] font-bold leading-tight">
+                {label}
+            </p>
+            {children}
+        </div>
+    );
+}
+
+/** The other answers and details, out of the way once an answer is known. */
+export function OtherAnswers({
+    questionKey,
+    children,
+}: {
+    questionKey: number;
+    children: React.ReactNode;
+}) {
+    const entry = useStore(hiderAnswers)[questionKey];
+    const answer = entry?.state === "ready" ? entry.answer : entry?.previous;
+    const [open, setOpen] = useState(false);
+    if (answer?.status === "unknown") return children;
+
+    return (
+        <div className="flex flex-col gap-3">
+            <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+                className="flex min-h-11 items-center justify-between gap-2 rounded-md px-1 text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+                All answers and details
+                <ChevronDown
+                    aria-hidden
+                    className={cn("size-5 shrink-0", open && "rotate-180")}
+                />
+            </button>
+            {open && children}
+        </div>
+    );
+}
+
 export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const state = useStore(hider);
     const list = useStore(questions);
@@ -144,7 +205,8 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const question = list.find((q) => q.key === questionKey);
     if (!state.enabled || !question) return null;
 
-    const box = "flex flex-col gap-2 border-b border-border pb-3 text-[15px]";
+    const box =
+        "flex flex-col gap-3 rounded-md border-2 border-primary p-3 text-[15px]";
     const sent = state.sent[questionKey];
 
     const current = !!sent && isSentCurrent(question, state);
@@ -154,15 +216,14 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     if (sent && current && holds) {
         return (
             <div className={box}>
-                <p className="flex items-center gap-2 text-[17px] font-semibold">
-                    <Lock className="size-4" aria-hidden />
-                    Sent{" "}
-                    {new Date(sent.at).toLocaleTimeString([], {
+                <Verdict
+                    done
+                    heading={`Sent ${new Date(sent.at).toLocaleTimeString([], {
                         hour: "2-digit",
                         minute: "2-digit",
-                    })}
-                    : {sent.label}
-                </p>
+                    })}`}
+                    label={sent.label}
+                />
                 <Mismatch
                     question={question}
                     answerId={sent.answerId}
@@ -204,10 +265,11 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     if (inRoom && stageOf(question) === "answered") {
         return (
             <div className={box}>
-                <p className="flex items-center gap-2 text-[17px] font-semibold">
-                    <Lock className="size-4" aria-hidden />
-                    Sent: {savedAnswer(question)}
-                </p>
+                <Verdict
+                    done
+                    heading="Sent"
+                    label={savedAnswer(question) ?? ""}
+                />
                 {answer?.status === "ok" && (
                     <Mismatch
                         question={question}
@@ -215,6 +277,24 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                         label={answer.label}
                     />
                 )}
+            </div>
+        );
+    }
+
+    if (basis === "station" && !state.station) {
+        return (
+            <div className={box}>
+                <p>
+                    Choose the stop where you arrived, and your answer appears
+                    here.
+                </p>
+                <button
+                    type="button"
+                    className={cn(primaryClass, "min-h-14 text-[17px]")}
+                    onClick={() => panel.set("hider")}
+                >
+                    Choose your station
+                </button>
             </div>
         );
     }
@@ -262,15 +342,16 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </>
             ) : (
                 <>
-                    <p role="status" className="text-[17px] font-semibold">
-                        Your answer: {answer.label}
-                        {loading && (
-                            <span className="ml-2 text-[13px] font-normal text-muted-foreground">
-                                Updating…
-                            </span>
-                        )}
-                    </p>
-                    <p className="text-[13px] tabular-nums">{answer.reason}</p>
+                    <Verdict
+                        heading={
+                            loading ? "Your answer, updating…" : "Your answer"
+                        }
+                        label={answer.label}
+                    >
+                        <p className="mt-1 text-[15px] tabular-nums">
+                            {answer.reason}
+                        </p>
+                    </Verdict>
                     {answer.closeCall && (
                         <p className="flex gap-2 text-[13px] font-semibold">
                             <TriangleAlert
@@ -289,21 +370,6 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </>
             )}
 
-            <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] text-muted-foreground">
-                    {basisText(basis)}
-                </span>
-                {canSwitch && (
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={() => setBasis(question, otherBasis)}
-                    >
-                        Use your {otherBasis}
-                    </button>
-                )}
-            </div>
-
             {answer?.status === "ok" && (
                 <div className={inRoom ? "grid" : "grid grid-cols-2 gap-2"}>
                     {!inRoom && (
@@ -312,19 +378,35 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                     <button
                         type="button"
                         // Only one filled button: a picked answer already is
-                        className={
+                        className={cn(
                             currentAnswerId(question) === null
                                 ? primaryClass
-                                : actionClass
-                        }
+                                : actionClass,
+                            "min-h-14 text-[17px]",
+                        )}
                         disabled={loading}
                         onClick={() => attempt(() => sendAnswer(questionKey))}
                     >
                         <Check className="size-4" aria-hidden />
-                        {inRoom ? "Send answer" : "Mark as sent"}
+                        {inRoom ? `Send "${answer.label}"` : "Mark as sent"}
                     </button>
                 </div>
             )}
+
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] text-muted-foreground">
+                    {basisText(basis)}
+                </span>
+                {canSwitch && (
+                    <button
+                        type="button"
+                        className="min-h-11 rounded-md px-1 text-[13px] font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => setBasis(question, otherBasis)}
+                    >
+                        Use your {otherBasis}
+                    </button>
+                )}
+            </div>
         </div>
     );
 }

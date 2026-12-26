@@ -3,6 +3,8 @@ import * as turf from "@turf/turf";
 import type { StationPlace } from "@/maps/api";
 import { arcDistance } from "@/maps/geo-utils/operators";
 
+const PLATFORM = /[\s,]+((?:Q\.?|Quai|Platform|Gleis)\s*\d+[a-z]?)$/i;
+
 /**
  * Names without what only tells platforms apart: "Luxembourg, Hamilius Q.2"
  * becomes "Hamilius" where most stops start with "Luxembourg, ".
@@ -21,9 +23,13 @@ const plainNames = (places: StationPlace[]) => {
     const shared = count > 1 && count * 2 > names.length ? common : "";
     return (name: string) =>
         (name.startsWith(shared) ? name.slice(shared.length) : name)
-            .replace(/[\s,]+(?:Q\.?|Quai|Platform|Gleis)\s*\d+[a-z]?$/i, "")
+            .replace(PLATFORM, "")
             .trim() || name;
 };
+
+/** Every real location, with merged stations taken apart again. */
+export const allStops = (places: StationPlace[]): StationPlace[] =>
+    places.flatMap((place) => place.stops ?? [place]);
 
 const isRail = ({ properties }: any) =>
     properties?.railway !== undefined || properties?.tram === "yes";
@@ -70,6 +76,7 @@ export async function mergeDuplicateStation(
                   properties: {
                       ...place.properties,
                       name: plain(place.properties.name),
+                      platform: PLATFORM.exec(place.properties.name)?.[1],
                   },
               }
             : place,
@@ -139,8 +146,12 @@ export async function mergeDuplicateStation(
         }
     }
 
-    // 2. Keep one member per group
-    const merged = [...grouped.values()].map(representative);
+    // 2. One member stands for its group
+    const merged = [...grouped.values()].map((group) =>
+        group.length > 1
+            ? { ...representative(group), stops: group }
+            : group[0],
+    );
     return merged;
 }
 

@@ -21,9 +21,11 @@ import {
     nearestToQuestion,
     QuestionSpecificLocation,
     type StationCircle,
+    type StationPlace,
     trainLineNodeFinder,
 } from "@/maps/api";
 import {
+    allStops,
     arcDistance,
     extractStationName,
     geoSpatialVoronoi,
@@ -71,6 +73,36 @@ const assertRadius = (radius: number) => {
     }
 };
 
+/** Stations of which a location is left, with only those locations. */
+const regroup = (places: StationPlace[], circles: StationCircle[]) => {
+    const left = new Map(circles.map((x) => [x.properties, x]));
+    return places.flatMap((place): StationCircle[] => {
+        const zones = (place.stops ?? [place]).flatMap(
+            (stop) => left.get(stop) ?? [],
+        );
+        if (zones.length === 0) return [];
+        const stops = zones.map((x) => x.properties);
+        const shown =
+            stops.find((x) => x.properties.id === place.properties.id) ??
+            stops[0];
+        const zone =
+            zones.length === 1
+                ? zones[0]
+                : turf.union(turf.featureCollection(zones))!;
+        return [
+            {
+                ...zone,
+                // The id stays, as disabled stations are remembered by it
+                properties: {
+                    ...place,
+                    geometry: shown.geometry,
+                    stops: stops.length > 1 ? stops : undefined,
+                },
+            },
+        ];
+    });
+};
+
 export async function computeZones(mapData: any, signal: AbortSignal) {
     const radius = hidingRadius.get();
     const unit = hidingRadiusUnits.get();
@@ -85,7 +117,9 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
         }),
     );
 
-    let circles = places
+    // Each location of a station is checked on its own: seekers don't know at
+    // which one the hiders arrived
+    let circles = allStops(places)
         .map((place) =>
             turf.circle(turf.getCoord(place), radius, {
                 steps: 32,
@@ -120,7 +154,7 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
         signal.throwIfAborted();
     }
 
-    return { circles, notices };
+    return { circles: regroup(places, circles), notices };
 }
 
 async function filterZones(
@@ -273,6 +307,14 @@ export async function selectionProcess(
     assertRadius($hidingRadius);
     const notices: string[] = [];
 
+    const points = allStops(stations.map((x) => x.properties));
+    // Places count from every location of this station
+    const spread = Math.max(
+        0,
+        ...(station.properties.stops ?? []).map((stop: StationPlace) =>
+            turf.distance(stop, station.properties, { units: "miles" }),
+        ),
+    );
     const bbox = turf.bbox(station);
 
     const bounds: [[number, number], [number, number]] = [
@@ -348,7 +390,8 @@ export async function selectionProcess(
                     ),
                 margin:
                     convertRadius($hidingRadius, $hidingRadiusUnits, "miles") *
-                    2,
+                        2 +
+                    spread,
                 unit: $hidingRadiusUnits,
                 signal,
             });
@@ -423,21 +466,20 @@ export async function selectionProcess(
 
             const nearestTrainStation = turf.nearestPoint(
                 location,
-                turf.featureCollection(
-                    stations.map((x) => x.properties.geometry),
-                ),
+                turf.featureCollection(points),
             );
 
             const distance = await arcDistance(location, nearestTrainStation);
 
             const nearbyStations = await Promise.all(
-                stations.map(
+                points.map(
                     async (x) =>
                         (await arcDistance(
                             station.properties.geometry,
-                            x.properties.geometry,
+                            x.geometry,
                         )) <
                         distance +
+                            convertRadius(spread, "miles", "kilometers") +
                             convertRadius(
                                 $hidingRadius,
                                 $hidingRadiusUnits,
@@ -445,9 +487,9 @@ export async function selectionProcess(
                             ),
                 ),
             );
-            const circles = stations
+            const circles = points
                 .filter((_, index) => nearbyStations[index])
-                .map((x) => turf.circle(x.properties.geometry, distance));
+                .map((x) => turf.circle(x.geometry, distance));
 
             if (question.data.hiderCloser) {
                 mapData = safeUnion(

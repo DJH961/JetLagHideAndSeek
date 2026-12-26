@@ -41,6 +41,7 @@ import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
 import {
     nearestStation,
     stationOf,
+    stopsOf,
     useStationList,
 } from "./hider/useStationList";
 import { KeepScreenOn } from "./KeepScreenOn";
@@ -141,7 +142,7 @@ function StationSection({
         const wanted = plain(search.trim());
         if (!wanted || !stations) return [];
         const found = stations
-            .map(stationOf)
+            .map((place) => ({ ...stationOf(place), stops: stopsOf(place) }))
             .filter((s) => plain(s.name).includes(wanted));
         const { spot } = state;
         if (spot) found.sort((a, b) => metres(spot, a) - metres(spot, b));
@@ -168,13 +169,24 @@ function StationSection({
             <section className="flex flex-col gap-2">
                 <h3 className="text-[17px] font-semibold">Your station</h3>
                 <div className="flex items-center justify-between gap-3">
-                    <b className="min-w-0 break-words text-[15px]">
-                        {station.name || "Unnamed stop"}
-                    </b>
+                    <p className="min-w-0 break-words text-[15px]">
+                        <b className="block text-[17px]">
+                            {station.name || "Unnamed stop"}
+                        </b>
+                        {station.detail && (
+                            <span className="text-muted-foreground">
+                                {station.detail}
+                            </span>
+                        )}
+                    </p>
                     <button
                         type="button"
                         className={actionClass}
-                        onClick={() => setChanging(true)}
+                        onClick={() => {
+                            // Its other locations are the likely choice
+                            setSearch(station.name);
+                            setChanging(true);
+                        }}
                     >
                         Change
                     </button>
@@ -188,7 +200,8 @@ function StationSection({
             <h3 className="text-[17px] font-semibold">Your station</h3>
             {!station && (
                 <p className="text-[15px]">
-                    Choose your station to get answers
+                    Choose the exact stop where you arrived. You then get the
+                    answer to every question
                     {inRoom && " and the endgame warning"}.
                 </p>
             )}
@@ -206,8 +219,9 @@ function StationSection({
                     type="button"
                     className={actionClass}
                     onClick={() =>
-                        pickOnMap("Tap near your station", (lat, lng) =>
-                            setNear({ lat, lng }),
+                        pickOnMap(
+                            "Tap the stop where you arrived",
+                            (lat, lng) => setNear({ lat, lng }),
                         )
                     }
                 >
@@ -259,16 +273,11 @@ function StationSection({
             {search.trim() && stations && (
                 <ul className="flex flex-col divide-y divide-border">
                     {matches.slice(0, 20).map((match) => (
-                        <li key={match.id}>
-                            <button
-                                type="button"
-                                className="flex min-h-11 w-full items-center justify-between gap-2 px-2 text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                onClick={() => {
-                                    setStation(match);
-                                    setSearch("");
-                                }}
-                            >
-                                <span>{match.name}</span>
+                        <li key={match.id} className="py-1">
+                            <p className="flex justify-between gap-2 px-1 pt-1 text-[15px]">
+                                <b className="min-w-0 break-words">
+                                    {match.name || "Unnamed stop"}
+                                </b>
                                 {state.spot && (
                                     <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
                                         {distanceText(
@@ -276,7 +285,27 @@ function StationSection({
                                         )}
                                     </span>
                                 )}
-                            </button>
+                            </p>
+                            {match.stops.length > 1 && (
+                                <p className="px-1 text-[13px] text-muted-foreground">
+                                    Where exactly did you arrive?
+                                </p>
+                            )}
+                            <div className="flex flex-wrap gap-2 py-1">
+                                {match.stops.map((stop) => (
+                                    <button
+                                        key={stop.id}
+                                        type="button"
+                                        className={actionClass}
+                                        onClick={() => {
+                                            setStation(stop);
+                                            setSearch("");
+                                        }}
+                                    >
+                                        {stop.detail}
+                                    </button>
+                                ))}
+                            </div>
                         </li>
                     ))}
                     {matches.length === 0 && (

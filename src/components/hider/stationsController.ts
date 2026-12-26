@@ -25,7 +25,7 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { tokenColor } from "@/lib/hiderController";
-import type { StationCircle } from "@/maps/api";
+import type { StationCircle, StationPlace } from "@/maps/api";
 import { extractStationLabel, lngLatToText, safeUnion } from "@/maps/geo-utils";
 
 import { computeZones, errorText, selectionProcess } from "./zones";
@@ -86,9 +86,12 @@ const showGeoJSON = (
 const dotRadius = (zoom: number) => Math.min(4, Math.max(1.5, zoom - 10.5));
 
 /** A dot which selects the station's zone when tapped. */
-const zoneDot = (color: string, circle: StationCircle) => {
-    const [lng, lat] = circle.properties.geometry.coordinates;
-    const dot = L.circleMarker([lat, lng], {
+const zoneDot = (
+    color: string,
+    circle: StationCircle,
+    at = pointOf(circle.properties),
+) => {
+    const dot = L.circleMarker(at, {
         radius: 4,
         color,
         fillColor: color,
@@ -107,13 +110,39 @@ const zoneDot = (color: string, circle: StationCircle) => {
     return dot;
 };
 
+const pointOf = ({ geometry }: StationPlace) =>
+    [geometry.coordinates[1], geometry.coordinates[0]] as [number, number];
+
+/** A station's locations: one dot each, tied together by a line. */
+const stationMarks = (color: string, circle: StationCircle) => {
+    const { stops } = circle.properties;
+    if (!stops) return [zoneDot(color, circle)];
+    const hub = pointOf(circle.properties);
+    return [
+        ...stops.map((stop) =>
+            L.polyline([hub, pointOf(stop)], {
+                color,
+                weight: 3,
+                opacity: 0.7,
+                interactive: false,
+            }),
+        ),
+        ...stops.map((stop) => zoneDot(color, circle, pointOf(stop))),
+    ];
+};
+
+const drawMarks = (map: L.Map, circles: StationCircle[]) => {
+    const color = tokenColor("--ring");
+    const marks = L.layerGroup(circles.flatMap((c) => stationMarks(color, c)));
+    // @ts-expect-error This is intentionally added as a check
+    marks.hidingZones = true;
+    marks.addTo(map);
+};
+
 const drawAll = (map: L.Map, circles: StationCircle[], style: string) => {
     if (style === "no-display" || circles.length === 0) return;
     if (style === "stations") {
-        showGeoJSON(
-            map,
-            turf.featureCollection(circles.map((c) => c.properties)),
-        );
+        drawMarks(map, circles);
         return;
     }
     if (style === "no-overlap") {
@@ -128,16 +157,13 @@ const drawAll = (map: L.Map, circles: StationCircle[], style: string) => {
                 );
             },
         });
+        drawMarks(map, circles);
         return;
     }
     showGeoJSON(map, safeUnion(turf.featureCollection(circles)), {
         interactive: false,
     });
-    const color = tokenColor("--ring");
-    const dots = L.layerGroup(circles.map((c) => zoneDot(color, c)));
-    // @ts-expect-error This is intentionally added as a check
-    dots.hidingZones = true;
-    dots.addTo(map);
+    drawMarks(map, circles);
 };
 
 const loadZones = () => {

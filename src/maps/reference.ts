@@ -18,7 +18,7 @@ import {
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
-import { arcDistance, extractStationName } from "@/maps/geo-utils";
+import { allStops, arcDistance, extractStationName } from "@/maps/geo-utils";
 import { findAdminZoneInfo } from "@/maps/questions/measuring";
 import type { APILocations, Question, Units } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
@@ -150,7 +150,7 @@ const station = async (pin: Pin, options: RequestOptions) => {
         : await loadStations(options.signal);
     return nearestPlace(
         pin,
-        stations.map((x: any) => ({
+        allStops(stations).map((x: any) => ({
             lng: x.geometry.coordinates[0],
             lat: x.geometry.coordinates[1],
             name: extractStationName(x) || "Unnamed station",
@@ -589,7 +589,7 @@ const stationZone = async (pin: Pin, type: string, options: RequestOptions) => {
     const stations: any[] = loaded.length
         ? loaded.map((x) => x.properties)
         : await loadStations(options.signal);
-    const places = stations.map((x) =>
+    const places = allStops(stations).map((x) =>
         toPlace({
             lng: x.geometry.coordinates[0],
             lat: x.geometry.coordinates[1],

@@ -12,7 +12,7 @@ import { atom } from "nanostores";
 import { useEffect, useRef, useState } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
-import { HiderAnswerBox } from "@/components/HiderAnswerBox";
+import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
 import { formatCoordinates } from "@/components/LatLngPicker";
 import { PatternFill } from "@/components/PatternFill";
 import { SendQuestionButton } from "@/components/SendQuestionButton";
@@ -427,7 +427,13 @@ export const QuestionCard = ({
                 {$hider.enabled && number > 0 && (
                     <HiderAnswerBox questionKey={questionKey} />
                 )}
-                {children}
+                {$hider.enabled && number > 0 ? (
+                    <OtherAnswers questionKey={questionKey}>
+                        {children}
+                    </OtherAnswers>
+                ) : (
+                    children
+                )}
             </div>
 
             <div className="grid grid-cols-4 gap-1 px-2 pb-1 pt-2">

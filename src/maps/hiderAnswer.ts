@@ -14,7 +14,7 @@ import {
 } from "./api/overpass";
 import { findTentacleLocations, nearestToQuestion } from "./api/places";
 import { QuestionSpecificLocation } from "./api/types";
-import { arcDistance, extractStationName } from "./geo-utils";
+import { allStops, arcDistance, extractStationName } from "./geo-utils";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -275,7 +275,7 @@ const determineTentacles = async (
 };
 
 const stationList = async (signal?: AbortSignal) => {
-    const stations = await loadStations(signal);
+    const stations = allStops(await loadStations(signal));
     if (stations.length === 0) {
         throw new Unanswerable("No train stations were found.");
     }

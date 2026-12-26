@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { mergeDuplicateStation } from "../src/maps/geo-utils/stationManipulations";
+import {
+    allStops,
+    mergeDuplicateStation,
+} from "../src/maps/geo-utils/stationManipulations";
 
 describe("mergeDuplicateStation", () => {
     it("merges duplicates in the eastern hemisphere", async () => {
@@ -84,6 +87,12 @@ describe("mergeDuplicateStation", () => {
                 "meters",
             );
             expect(result.map((x) => x.properties.id)).toEqual(["node/3"]);
+            // The real locations stay known
+            expect(
+                allStops(result)
+                    .map((x) => x.properties.id)
+                    .sort(),
+            ).toEqual(["node/1", "node/2", "node/3"]);
         }
     });
 

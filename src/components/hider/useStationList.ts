@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
+import _ from "lodash";
 import { useEffect, useState } from "react";
 
 import {
@@ -18,6 +19,38 @@ import type { StationPlace } from "@/maps/api";
 import { extractStationName } from "@/maps/geo-utils";
 import { loadStations } from "@/maps/stations";
 
+const kindOf = ({ properties: p }: StationPlace) =>
+    p.railway === "tram_stop" || p.tram === "yes"
+        ? "Tram stop"
+        : p.railway
+          ? "Train station"
+          : p.amenity === "bus_station"
+            ? "Bus station"
+            : p.highway === "bus_stop" || p.bus === "yes"
+              ? "Bus stop"
+              : "Stop";
+
+const DIRECTIONS = [
+    "north",
+    "north-east",
+    "east",
+    "south-east",
+    "south",
+    "south-west",
+    "west",
+    "north-west",
+];
+
+/** Tells the locations of one station apart. */
+const detailOf = (stop: StationPlace, hub: StationPlace) => {
+    const kind = kindOf(stop);
+    if (stop.properties.platform) return `${kind} ${stop.properties.platform}`;
+    const away = Math.round(turf.distance(hub, stop, { units: "meters" }));
+    if (away < 5) return kind;
+    const bearing = (turf.bearing(hub, stop) + 360) % 360;
+    return `${kind}, ${away} m ${DIRECTIONS[Math.round(bearing / 45) % 8]}`;
+};
+
 export const stationOf = (
     place: StationPlace,
 ): NonNullable<HiderState["station"]> => ({
@@ -27,18 +60,22 @@ export const stationOf = (
     lat: place.geometry.coordinates[1],
 });
 
+/** Every exact location of a station. */
+export const stopsOf = (place: StationPlace) =>
+    (place.stops ?? [place]).map((stop) => ({
+        ...stationOf(stop),
+        detail: detailOf(stop, place),
+    }));
+
 export const nearestStation = (
     stations: StationPlace[],
     at: { lat: number; lng: number },
 ) =>
     stations.length === 0
         ? null
-        : stationOf(
-              turf.nearestPoint(
-                  turf.point([at.lng, at.lat]),
-                  turf.featureCollection(stations),
-              ) as unknown as StationPlace,
-          );
+        : _.minBy(stations.flatMap(stopsOf), (stop) =>
+              turf.distance([at.lng, at.lat], [stop.lng, stop.lat]),
+          )!;
 
 /** All stations for the current station settings; null while loading. */
 export const useStationList = () => {
