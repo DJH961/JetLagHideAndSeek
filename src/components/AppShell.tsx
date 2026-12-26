@@ -15,7 +15,6 @@ import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
 import { room } from "@/lib/share/roomSession";
-import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
 
 import { BottomBar } from "./BottomBar";

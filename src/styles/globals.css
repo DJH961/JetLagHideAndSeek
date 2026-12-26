@@ -62,7 +62,7 @@ html
 }
 
 .leaflet-control-container .leaflet-top.leaflet-right {
-    top: calc(env(safe-area-inset-top) + 104px);
+    top: calc(env(safe-area-inset-top) + 60px);
 }
 
 main.fullscreen .leaflet-top {
