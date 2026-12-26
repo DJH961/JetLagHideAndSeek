@@ -1,17 +1,18 @@
 import { useStore } from "@nanostores/react";
 import { type DragEndEvent, Icon } from "leaflet";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Fragment } from "react/jsx-runtime";
 import { Marker } from "react-leaflet";
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
     autoSave,
+    HIDER_KEY,
     hiderMode,
-    questionModified,
     questions,
     save,
     triggerLocalRefresh,
+    updateQuestionData,
 } from "@/lib/context";
 import type { ICON_COLORS } from "@/maps/api";
 
@@ -47,24 +48,32 @@ const ColoredMarker = ({
     const $hiderMode = useStore(hiderMode);
     const $autoSave = useStore(autoSave);
     const [open, setOpen] = useState(false);
+    // Stable identities, so an unrelated render never interrupts a drag.
+    const position = useMemo<[number, number]>(
+        () => [latitude, longitude],
+        [latitude, longitude],
+    );
+    const icon = useMemo(
+        () =>
+            color
+                ? new Icon({
+                      iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-${color}.png`,
+                      shadowUrl:
+                          "https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png",
+                      iconSize: [25, 41],
+                      iconAnchor: [12, 41],
+                      popupAnchor: [1, -34],
+                      shadowSize: [41, 41],
+                  })
+                : undefined,
+        [color],
+    );
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <Marker
-                position={[latitude, longitude]}
-                icon={
-                    color
-                        ? new Icon({
-                              iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-${color}.png`,
-                              shadowUrl:
-                                  "https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png",
-                              iconSize: [25, 41],
-                              iconAnchor: [12, 41],
-                              popupAnchor: [1, -34],
-                              shadowSize: [41, 41],
-                          })
-                        : undefined
-                }
+                position={position}
+                {...(icon ? { icon } : {})}
                 draggable={true}
                 eventHandlers={{
                     dragstart: () => {
@@ -95,11 +104,11 @@ const ColoredMarker = ({
                                 longitude={$hiderMode.longitude}
                                 inlineEdit
                                 onChange={(latitude, longitude) => {
-                                    hiderMode.set({
-                                        latitude:
-                                            latitude ?? $hiderMode.latitude,
-                                        longitude:
-                                            longitude ?? $hiderMode.longitude,
+                                    updateQuestionData(HIDER_KEY, {
+                                        ...(latitude !== null && { latitude }),
+                                        ...(longitude !== null && {
+                                            longitude,
+                                        }),
                                     });
                                 }}
                                 label="Hider Location"
@@ -200,18 +209,11 @@ export const DraggableMarkers = () => {
                     latitude={$hiderMode.latitude}
                     longitude={$hiderMode.longitude}
                     onChange={(e) => {
-                        $hiderMode.latitude =
-                            e.target.getLatLng().lat ?? $hiderMode.latitude;
-                        $hiderMode.longitude =
-                            e.target.getLatLng().lng ?? $hiderMode.longitude;
-
-                        if (autoSave.get()) {
-                            hiderMode.set({
-                                ...$hiderMode,
-                            });
-                        } else {
-                            triggerLocalRefresh.set(Math.random());
-                        }
+                        const { lat, lng } = e.target.getLatLng().wrap();
+                        updateQuestionData(HIDER_KEY, {
+                            latitude: lat,
+                            longitude: lng,
+                        });
                     }}
                 />
             )}
@@ -238,11 +240,13 @@ export const DraggableMarkers = () => {
                                 latitude={question.data.lat}
                                 longitude={question.data.lng}
                                 onChange={(e) => {
-                                    question.data.lat =
-                                        e.target.getLatLng().lat;
-                                    question.data.lng =
-                                        e.target.getLatLng().lng;
-                                    questionModified();
+                                    const { lat, lng } = e.target
+                                        .getLatLng()
+                                        .wrap();
+                                    updateQuestionData(question.key, {
+                                        lat: lat,
+                                        lng: lng,
+                                    });
                                 }}
                             />
                         );
@@ -257,11 +261,13 @@ export const DraggableMarkers = () => {
                                     latitude={question.data.latA}
                                     longitude={question.data.lngA}
                                     onChange={(e) => {
-                                        question.data.latA =
-                                            e.target.getLatLng().lat;
-                                        question.data.lngA =
-                                            e.target.getLatLng().lng;
-                                        questionModified();
+                                        const { lat, lng } = e.target
+                                            .getLatLng()
+                                            .wrap();
+                                        updateQuestionData(question.key, {
+                                            latA: lat,
+                                            lngA: lng,
+                                        });
                                     }}
                                 />
                                 <ColoredMarker
@@ -272,11 +278,13 @@ export const DraggableMarkers = () => {
                                     latitude={question.data.latB}
                                     longitude={question.data.lngB}
                                     onChange={(e) => {
-                                        question.data.latB =
-                                            e.target.getLatLng().lat;
-                                        question.data.lngB =
-                                            e.target.getLatLng().lng;
-                                        questionModified();
+                                        const { lat, lng } = e.target
+                                            .getLatLng()
+                                            .wrap();
+                                        updateQuestionData(question.key, {
+                                            latB: lat,
+                                            lngB: lng,
+                                        });
                                     }}
                                 />
                             </Fragment>

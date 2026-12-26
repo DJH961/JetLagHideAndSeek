@@ -11,13 +11,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from "@/components/ui/sidebar-l";
-import {
-    autoSave,
-    isLoading,
-    questions,
-    save,
-    triggerLocalRefresh,
-} from "@/lib/context";
+import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
 
 import { AddQuestionDialog } from "./AddQuestionDialog";
 import {
@@ -32,7 +26,6 @@ export const QuestionSidebar = () => {
     useStore(triggerLocalRefresh);
     const $questions = useStore(questions);
     const $autoSave = useStore(autoSave);
-    const $isLoading = useStore(isLoading);
 
     return (
         <Sidebar>
@@ -98,7 +91,7 @@ export const QuestionSidebar = () => {
                     <SidebarMenu data-tutorial-id="add-questions-buttons">
                         <SidebarMenuItem>
                             <AddQuestionDialog>
-                                <SidebarMenuButton disabled={$isLoading}>
+                                <SidebarMenuButton className="h-10">
                                     Add Question
                                 </SidebarMenuButton>
                             </AddQuestionDialog>
@@ -119,7 +112,6 @@ export const QuestionSidebar = () => {
                                 <SidebarMenuButton
                                     className="bg-blue-600 p-2 rounded-md font-semibold font-poppins transition-shadow duration-500"
                                     onClick={save}
-                                    disabled={$isLoading}
                                 >
                                     Save
                                 </SidebarMenuButton>

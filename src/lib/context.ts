@@ -87,6 +87,77 @@ export const questionModified = (..._: any[]) => {
     }
 };
 
+/** `updateQuestionData` key of the hider's own location. */
+export const HIDER_KEY = -1;
+
+const NUMBER_LIMITS: Record<string, [number, number]> = {
+    lat: [-90, 90],
+    latA: [-90, 90],
+    latB: [-90, 90],
+    latitude: [-90, 90],
+    lng: [-180, 180],
+    lngA: [-180, 180],
+    lngB: [-180, 180],
+    longitude: [-180, 180],
+    radius: [0, Number.MAX_VALUE],
+};
+
+const isWritable = (field: string, value: unknown) => {
+    const limits = NUMBER_LIMITS[field];
+    if (typeof value !== "number") return !limits;
+    if (!Number.isFinite(value)) return false;
+    return !limits || (value >= limits[0] && value <= limits[1]);
+};
+
+/**
+ * The only way question (and hider) locations change. Replaces the question and
+ * its data with new objects. Invalid numbers are skipped. With `autoSave` off,
+ * or with `silent`, the `questions` store is not notified, so the map keeps
+ * showing the saved state while cards and pins show the edit.
+ */
+export const updateQuestionData = (
+    key: number,
+    patch: Record<string, unknown>,
+    { silent = false }: { silent?: boolean } = {},
+) => {
+    const entries = Object.entries(patch).filter(([field, value]) =>
+        isWritable(field, value),
+    );
+    if (entries.length === 0) return false;
+    const clean = Object.fromEntries(entries);
+
+    if (key === HIDER_KEY) {
+        const $hiderMode = hiderMode.get();
+        if ($hiderMode === false) return false;
+        if (autoSave.get()) {
+            hiderMode.set({ ...$hiderMode, ...clean });
+        } else {
+            Object.assign($hiderMode, clean);
+            triggerLocalRefresh.set(Math.random());
+        }
+        return true;
+    }
+
+    const current = questions.get();
+    const index = current.findIndex((q) => q.key === key);
+    if (index === -1) return false;
+
+    const next = {
+        ...current[index],
+        data: { ...current[index].data, ...clean },
+    } as Question;
+
+    if (autoSave.get() && !silent) {
+        const copy = [...current];
+        copy[index] = next;
+        questions.set(copy);
+    } else {
+        current[index] = next;
+        triggerLocalRefresh.set(Math.random());
+    }
+    return true;
+};
+
 export const leafletMapContext = atom<Map | null>(null);
 
 export const defaultUnit = persistentAtom<Units>("defaultUnit", "miles");
@@ -336,8 +407,6 @@ export const autoZoom = persistentAtom<boolean>("autoZoom", true, {
     encode: JSON.stringify,
     decode: JSON.parse,
 });
-
-export const isLoading = atom<boolean>(false);
 
 export const baseTileLayer = persistentAtom<
     "voyager" | "light" | "dark" | "transport" | "neighbourhood" | "osmcarto"

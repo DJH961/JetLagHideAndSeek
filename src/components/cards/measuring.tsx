@@ -1,11 +1,11 @@
 import { useStore } from "@nanostores/react";
 import { Label } from "@radix-ui/react-label";
 import * as React from "react";
-import { Suspense, use } from "react";
 
 import CustomInitDialog from "@/components/CustomInitDialog";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import PresetsDialog from "@/components/PresetsDialog";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select } from "@/components/ui/select";
 import {
@@ -18,12 +18,10 @@ import {
     displayHidingZones,
     drawingQuestionKey,
     hiderMode,
-    isLoading,
-    questionModified,
     questions,
     triggerLocalRefresh,
+    updateQuestionData,
 } from "@/lib/context";
-import { cn } from "@/lib/utils";
 import {
     determineMeasuringBoundary,
     findAdminZoneInfo,
@@ -36,6 +34,7 @@ import {
 } from "@/maps/schema";
 
 import { QuestionCard } from "./base";
+import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 
 export const MeasuringQuestionComponent = ({
     data,
@@ -53,7 +52,8 @@ export const MeasuringQuestionComponent = ({
     const $questions = useStore(questions);
     const $displayHidingZones = useStore(displayHidingZones);
     const $drawingQuestionKey = useStore(drawingQuestionKey);
-    const $isLoading = useStore(isLoading);
+    const update = (patch: Record<string, unknown>) =>
+        updateQuestionData(questionKey, patch);
     const $customInitPref = useStore(customInitPreference);
     const [customDialogOpen, setCustomDialogOpen] = React.useState(false);
     const label = `Measuring
@@ -87,42 +87,23 @@ export const MeasuringQuestionComponent = ({
                             value={(
                                 (data as any).cat?.adminLevel ?? 4
                             ).toString()}
-                            onValueChange={(value) => {
-                                if (!(data as any).cat) {
-                                    (data as any).cat = { adminLevel: 4 };
-                                }
-                                (data as any).cat.adminLevel = parseInt(
-                                    value,
-                                ) as 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
-                                (data as any).cat.zoneName = undefined;
-                                questionModified();
-                            }}
-                            disabled={!data.drag || $isLoading}
+                            onValueChange={(value) =>
+                                update({
+                                    cat: {
+                                        ...(data as any).cat,
+                                        adminLevel: parseInt(value),
+                                        zoneName: undefined,
+                                    },
+                                })
+                            }
+                            disabled={!data.drag}
                         />
                     </SidebarMenuItem>
                     <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                        <Suspense
-                            fallback={
-                                <div className="flex items-center justify-center w-full h-[3rem]">
-                                    <svg
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        width="24"
-                                        height="24"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        className="animate-spin"
-                                    >
-                                        <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-                                    </svg>
-                                </div>
-                            }
-                        >
-                            <AdminZoneNameDisplay data={data} />
-                        </Suspense>
+                        <AdminZoneNameDisplay
+                            data={data}
+                            questionKey={questionKey}
+                        />
                     </SidebarMenuItem>
                 </>
             );
@@ -172,7 +153,7 @@ export const MeasuringQuestionComponent = ({
                                         drawingQuestionKey.set(-1);
                                     }
                                 }}
-                                disabled={!data.drag || $isLoading}
+                                disabled={!data.drag}
                             />
                             and use the buttons at the bottom left of the map.
                         </p>
@@ -188,6 +169,27 @@ export const MeasuringQuestionComponent = ({
             break;
     }
 
+    const startCustom = (prefill: boolean) => {
+        const source: any = data;
+        const geo = (features: unknown) => ({
+            type: "custom-measure",
+            geo: {
+                ...(source.geo ?? { type: "FeatureCollection" }),
+                features,
+            },
+        });
+
+        if (!prefill) {
+            cancelPrefill(questionKey);
+            update(geo([]));
+            return;
+        }
+
+        runPrefill(questionKey, async () =>
+            geo((await determineMeasuringBoundary(source)) || []),
+        );
+    };
+
     return (
         <QuestionCard
             questionKey={questionKey}
@@ -199,38 +201,20 @@ export const MeasuringQuestionComponent = ({
                 data.collapsed = collapsed; // Doesn't trigger a re-render so no need for questionModified
             }}
             locked={!data.drag}
-            setLocked={(locked) => questionModified((data.drag = !locked))}
+            setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
-            setHidden={(hidden) => questionModified((data.hidden = !hidden))}
+            setHidden={(hidden) => update({ hidden })}
         >
             <CustomInitDialog
                 open={customDialogOpen}
                 onOpenChange={setCustomDialogOpen}
-                onBlank={async () => {
-                    if (!(data as any).geo) {
-                        (data as any).geo = {
-                            type: "FeatureCollection",
-                            features: [],
-                        };
-                    } else {
-                        (data as any).geo.features = [];
-                    }
-                    data.type = "custom-measure";
-                    questionModified();
+                onBlank={() => {
                     setCustomDialogOpen(false);
+                    startCustom(false);
                 }}
-                onPrefill={async () => {
-                    const boundary = await determineMeasuringBoundary(data);
-                    if (!(data as any).geo) {
-                        (data as any).geo = {
-                            type: "FeatureCollection",
-                            features: [],
-                        };
-                    }
-                    (data as any).geo.features = boundary ? boundary : [];
-                    data.type = "custom-measure";
-                    questionModified();
+                onPrefill={() => {
                     setCustomDialogOpen(false);
+                    startCustom(true);
                 }}
             />
             <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
@@ -284,82 +268,51 @@ export const MeasuringQuestionComponent = ({
                             >,
                         )}
                     value={data.type}
-                    onValueChange={async (value) => {
+                    onValueChange={(value) => {
                         if (value === "custom-measure") {
                             if ($customInitPref === "ask") {
                                 setCustomDialogOpen(true);
                                 return;
                             }
-                            if ($customInitPref === "blank") {
-                                if (!(data as any).geo) {
-                                    (data as any).geo = {
-                                        type: "FeatureCollection",
-                                        features: [],
-                                    };
-                                } else {
-                                    (data as any).geo.features = [];
-                                }
-                            } else if ($customInitPref === "prefill") {
-                                const boundary =
-                                    await determineMeasuringBoundary(data);
-                                if (!(data as any).geo) {
-                                    (data as any).geo = {
-                                        type: "FeatureCollection",
-                                        features: [],
-                                    };
-                                }
-                                (data as any).geo.features = boundary
-                                    ? boundary
-                                    : [];
-                            }
-                            data.type = value;
-                            questionModified();
+                            startCustom($customInitPref === "prefill");
                             return;
                         }
-                        if (value === "admin-measure" && !(data as any).cat) {
-                            (data as any).cat = { adminLevel: 4 };
-                        }
-                        data.type = value;
-                        questionModified();
+                        cancelPrefill(questionKey);
+                        update({
+                            type: value,
+                            ...(value === "admin-measure" &&
+                                !(data as any).cat && {
+                                    cat: { adminLevel: 4 },
+                                }),
+                        });
                     }}
-                    disabled={!data.drag || $isLoading}
+                    disabled={!data.drag}
                 />
             </SidebarMenuItem>
+            <PrefillStatus questionKey={questionKey} />
             {questionSpecific}
             <LatitudeLongitude
                 latitude={data.lat}
                 longitude={data.lng}
                 colorName={data.color}
-                onChange={(lat, lng) => {
-                    if (lat !== null) {
-                        data.lat = lat;
-                    }
-                    if (lng !== null) {
-                        data.lng = lng;
-                    }
-                    questionModified();
-                }}
-                disabled={!data.drag || $isLoading}
+                onChange={(lat, lng) =>
+                    update({
+                        ...(lat !== null && { lat }),
+                        ...(lng !== null && { lng }),
+                    })
+                }
+                disabled={!data.drag}
             />
             <div className="flex gap-2 items-center p-2">
-                <Label
-                    className={cn(
-                        "font-semibold text-lg",
-                        $isLoading && "text-muted-foreground",
-                    )}
-                >
-                    Result
-                </Label>
+                <Label className="font-semibold text-lg">Result</Label>
                 <ToggleGroup
                     className="grow"
                     type="single"
                     value={data.hiderCloser ? "closer" : "further"}
                     onValueChange={(value: "closer" | "further") =>
-                        questionModified(
-                            (data.hiderCloser = value === "closer"),
-                        )
+                        update({ hiderCloser: value === "closer" })
                     }
-                    disabled={!!$hiderMode || !data.drag || $isLoading}
+                    disabled={!!$hiderMode || !data.drag}
                 >
                     <ToggleGroupItem value="further">
                         Hider Further
@@ -373,23 +326,84 @@ export const MeasuringQuestionComponent = ({
     );
 };
 
-const AdminZoneNameDisplay = ({ data }: { data: MeasuringQuestion }) => {
-    useStore(triggerLocalRefresh);
-
+const AdminZoneNameDisplay = ({
+    data,
+    questionKey,
+}: {
+    data: MeasuringQuestion;
+    questionKey: number;
+}) => {
     const adminLevel = (data as any).cat?.adminLevel ?? 4;
-    const zoneInfo = use(findAdminZoneInfo(data.lat, data.lng, adminLevel));
+    const request = `${data.lat},${data.lng},${adminLevel}`;
+    const [attempt, setAttempt] = React.useState(0);
+    const [result, setResult] = React.useState<{
+        request: string;
+        name?: string;
+        error?: boolean;
+    } | null>(null);
 
-    // Update the zone name in the data
-    if (
-        zoneInfo &&
-        (data as any).cat &&
-        (data as any).cat.zoneName !== zoneInfo.name
-    ) {
-        (data as any).cat.zoneName = zoneInfo.name;
-        questionModified();
+    React.useEffect(() => {
+        let cancelled = false;
+        setResult(null);
+        findAdminZoneInfo(data.lat, data.lng, adminLevel).then(
+            (zoneInfo) => {
+                if (cancelled) return;
+                setResult({ request, name: zoneInfo?.name });
+
+                // Update the zone name in the data
+                const current: any = questions
+                    .get()
+                    .find((q) => q.key === questionKey)?.data;
+                if (
+                    zoneInfo &&
+                    current?.cat &&
+                    current.cat.zoneName !== zoneInfo.name
+                ) {
+                    updateQuestionData(questionKey, {
+                        cat: { ...current.cat, zoneName: zoneInfo.name },
+                    });
+                }
+            },
+            () => {
+                // Failed lookups are memoized; forget them so Retry works.
+                (findAdminZoneInfo as any).cache?.clear?.();
+                if (!cancelled) setResult({ request, error: true });
+            },
+        );
+        return () => {
+            cancelled = true;
+        };
+    }, [request, attempt]);
+
+    const current = result?.request === request ? result : null;
+
+    if (!current) {
+        return (
+            <div className="flex items-center justify-center w-full h-[3rem]">
+                <span
+                    aria-label="Loading zone"
+                    className="size-6 animate-spin rounded-full border-2 border-current border-t-transparent"
+                />
+            </div>
+        );
     }
 
-    if (!zoneInfo) {
+    if (current.error) {
+        return (
+            <div className="flex items-center justify-center gap-2 w-full min-h-[3rem] text-sm">
+                <span className="text-red-400">Could not load the zone.</span>
+                <Button
+                    variant="outline"
+                    className="h-10"
+                    onClick={() => setAttempt((x) => x + 1)}
+                >
+                    Retry
+                </Button>
+            </div>
+        );
+    }
+
+    if (current.name === undefined) {
         return (
             <div className="flex items-center justify-center w-full h-[3rem] text-muted-foreground text-sm">
                 No zone found
@@ -401,7 +415,7 @@ const AdminZoneNameDisplay = ({ data }: { data: MeasuringQuestion }) => {
         <div className="flex flex-col items-center w-full h-[3rem]">
             <Label className="text-xs text-muted-foreground">Zone</Label>
             <span className="font-medium text-sm truncate max-w-full">
-                {zoneInfo.name}
+                {current.name}
             </span>
         </div>
     );

@@ -1,7 +1,6 @@
 import { useStore } from "@nanostores/react";
 
 import { LatitudeLongitude } from "@/components/LatLngPicker";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
     MENU_ITEM_CLASSNAME,
@@ -11,15 +10,15 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { UnitSelect } from "@/components/UnitSelect";
 import {
     hiderMode,
-    isLoading,
-    questionModified,
     questions,
     triggerLocalRefresh,
+    updateQuestionData,
 } from "@/lib/context";
 import { cn } from "@/lib/utils";
 import type { RadiusQuestion } from "@/maps/schema";
 
 import { QuestionCard } from "./base";
+import { NumberInput } from "./NumberInput";
 
 export const RadiusQuestionComponent = ({
     data,
@@ -35,7 +34,8 @@ export const RadiusQuestionComponent = ({
     useStore(triggerLocalRefresh);
     const $hiderMode = useStore(hiderMode);
     const $questions = useStore(questions);
-    const $isLoading = useStore(isLoading);
+    const update = (patch: Record<string, unknown>) =>
+        updateQuestionData(questionKey, patch);
     const label = `Radius
     ${
         $questions
@@ -55,29 +55,22 @@ export const RadiusQuestionComponent = ({
                 data.collapsed = collapsed; // Doesn't trigger a re-render so no need for questionModified
             }}
             locked={!data.drag}
-            setLocked={(locked) => questionModified((data.drag = !locked))}
+            setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
-            setHidden={(hidden) => questionModified((data.hidden = hidden))}
+            setHidden={(hidden) => update({ hidden })}
         >
             <SidebarMenuItem>
                 <div className={cn(MENU_ITEM_CLASSNAME, "gap-2 flex flex-row")}>
-                    <Input
-                        type="number"
+                    <NumberInput
                         className="rounded-md p-2 w-16"
                         value={data.radius}
-                        disabled={!data.drag || $isLoading}
-                        onChange={(e) =>
-                            questionModified(
-                                (data.radius = parseFloat(e.target.value)),
-                            )
-                        }
+                        disabled={!data.drag}
+                        onChange={(radius) => update({ radius })}
                     />
                     <UnitSelect
                         unit={data.unit}
-                        disabled={!data.drag || $isLoading}
-                        onChange={(unit) =>
-                            questionModified((data.unit = unit))
-                        }
+                        disabled={!data.drag}
+                        onChange={(unit) => update({ unit })}
                     />
                 </div>
             </SidebarMenuItem>
@@ -85,34 +78,24 @@ export const RadiusQuestionComponent = ({
                 latitude={data.lat}
                 longitude={data.lng}
                 colorName={data.color}
-                onChange={(lat, lng) => {
-                    if (lat !== null) {
-                        data.lat = lat;
-                    }
-                    if (lng !== null) {
-                        data.lng = lng;
-                    }
-                    questionModified();
-                }}
-                disabled={!data.drag || $isLoading}
+                onChange={(lat, lng) =>
+                    update({
+                        ...(lat !== null && { lat }),
+                        ...(lng !== null && { lng }),
+                    })
+                }
+                disabled={!data.drag}
             />
             <div className="flex gap-2 items-center p-2">
-                <Label
-                    className={cn(
-                        "font-semibold text-lg",
-                        $isLoading && "text-muted-foreground",
-                    )}
-                >
-                    Result
-                </Label>
+                <Label className="font-semibold text-lg">Result</Label>
                 <ToggleGroup
                     className="grow"
                     type="single"
                     value={data.within ? "inside" : "outside"}
                     onValueChange={(value: "inside" | "outside") =>
-                        questionModified((data.within = value === "inside"))
+                        update({ within: value === "inside" })
                     }
-                    disabled={!!$hiderMode || !data.drag || $isLoading}
+                    disabled={!!$hiderMode || !data.drag}
                 >
                     <ToggleGroupItem value="outside">Outside</ToggleGroupItem>
                     <ToggleGroupItem value="inside">Inside</ToggleGroupItem>

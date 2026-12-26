@@ -12,10 +12,12 @@ import { toast } from "react-toastify";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useDebounce } from "@/hooks/useDebounce";
-import { allowGooglePlusCodes, isLoading } from "@/lib/context";
+import { allowGooglePlusCodes } from "@/lib/context";
+import { parseCoordinates } from "@/lib/parseCoordinates";
 import { cn } from "@/lib/utils";
 import { determineName, geocode, ICON_COLORS } from "@/maps/api";
 
+import { NumberInput } from "./cards/NumberInput";
 import { Button } from "./ui/button";
 import {
     Command,
@@ -37,57 +39,10 @@ import {
 import { Separator } from "./ui/separator";
 import { SidebarMenuItem } from "./ui/sidebar-l";
 
-const parseCoordinatesFromText = (
-    text: string,
-): { lat: number | null; lng: number | null } => {
-    // Format: decimal degrees (e.g., 37.7749, -122.4194 or 37,7749, -122,4194)
-    const decimalPattern = /(-?\d+[.,]\d+)\s*,\s*(-?\d+[.,]\d+)/;
-
-    // Format: degrees, minutes, seconds (e.g., 37°46'26"N, 122°25'10"W)
-    const dmsPattern =
-        /(\d+)°\s*(\d+)['′]?\s*(?:(\d+(?:\.\d+)?)["″]?\s*)?([NS])[,\s]+(\d+)°\s*(\d+)['′]?\s*(?:(\d+(?:\.\d+)?)["″]?\s*)?([EW])/i;
-
-    // Format: decimal degrees with cardinal directions (e.g., 48,89607° N, 9,09885° E or 48.89607° N, 9.09885° E)
-    const decimalCardinalPattern =
-        /(\d+[.,]\d+)°\s*([NS])\s*,\s*(\d+[.,]\d+)°\s*([EW])/i;
-
-    const decimalMatch = text.match(decimalPattern);
-    if (decimalMatch) {
-        return {
-            lat: parseFloat(decimalMatch[1].replace(",", ".")),
-            lng: parseFloat(decimalMatch[2].replace(",", ".")),
-        };
-    }
-
-    const dmsMatch = text.match(dmsPattern);
-    if (dmsMatch) {
-        let lat =
-            parseInt(dmsMatch[1]) +
-            parseInt(dmsMatch[2]) / 60 +
-            (parseFloat(dmsMatch[3]) || 0) / 3600;
-        let lng =
-            parseInt(dmsMatch[5]) +
-            parseInt(dmsMatch[6]) / 60 +
-            (parseFloat(dmsMatch[7]) || 0) / 3600;
-
-        if (dmsMatch[4].toUpperCase() === "S") lat = -lat;
-        if (dmsMatch[8].toUpperCase() === "W") lng = -lng;
-
-        return { lat, lng };
-    }
-
-    const decimalCardinalMatch = text.match(decimalCardinalPattern);
-    if (decimalCardinalMatch) {
-        let lat = parseFloat(decimalCardinalMatch[1].replace(",", "."));
-        let lng = parseFloat(decimalCardinalMatch[3].replace(",", "."));
-
-        if (decimalCardinalMatch[2].toUpperCase() === "S") lat = -lat;
-        if (decimalCardinalMatch[4].toUpperCase() === "W") lng = -lng;
-
-        return { lat, lng };
-    }
-
-    return { lat: null, lng: null };
+const GPS_ERRORS: Record<number, string> = {
+    1: "Location access denied. Allow it in your browser settings.",
+    2: "Location unavailable. Check that GPS is turned on.",
+    3: "Timed out while fetching your location. Try again.",
 };
 
 const LatLngEditForm = ({
@@ -110,22 +65,26 @@ const LatLngEditForm = ({
     const googlePlusCodesRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
-        if (debouncedValue === "") {
-            setResults([]);
-            return;
-        } else {
-            setLoading(true);
-            setResults([]);
+        let outdated = false;
+        setError(false);
+        setResults([]);
+        setLoading(debouncedValue !== "");
+        if (debouncedValue !== "") {
             geocode(debouncedValue, "en", false)
                 .then((x) => {
+                    if (outdated) return;
                     setResults(x);
                     setLoading(false);
                 })
                 .catch(() => {
+                    if (outdated) return;
                     setError(true);
                     setLoading(false);
                 });
         }
+        return () => {
+            outdated = true;
+        };
     }, [debouncedValue]);
 
     const _latlngLabels = results.map((r) => determineName(r));
@@ -183,19 +142,16 @@ const LatLngEditForm = ({
             </Command>
             <div className="flex gap-2 items-center">
                 <Label className="min-w-16">Latitude</Label>
-                <Input
-                    type="number"
+                <NumberInput
                     value={Math.abs(latitude)}
                     min={0}
                     max={90}
-                    onChange={(e) => {
-                        if (isNaN(parseFloat(e.target.value))) return;
+                    onChange={(value) =>
                         onChange(
-                            parseFloat(e.target.value) *
-                                (latitude !== 0 ? Math.sign(latitude) : -1),
+                            value * (latitude !== 0 ? Math.sign(latitude) : -1),
                             null,
-                        );
-                    }}
+                        )
+                    }
                     disabled={disabled}
                 />
                 <Button
@@ -208,19 +164,17 @@ const LatLngEditForm = ({
             </div>
             <div className="flex gap-2 items-center">
                 <Label className="min-w-16">Longitude</Label>
-                <Input
-                    type="number"
+                <NumberInput
                     value={Math.abs(longitude)}
                     min={0}
                     max={180}
-                    onChange={(e) => {
-                        if (isNaN(parseFloat(e.target.value))) return;
+                    onChange={(value) =>
                         onChange(
                             null,
-                            parseFloat(e.target.value) *
+                            value *
                                 (longitude !== 0 ? Math.sign(longitude) : -1),
-                        );
-                    }}
+                        )
+                    }
                     disabled={disabled}
                 />
                 <Button
@@ -271,7 +225,7 @@ const LatLngEditForm = ({
                                         location,
                                         "en",
                                         false,
-                                    );
+                                    ).catch(() => []);
 
                                     if (geo.length === 0) {
                                         toast.error(
@@ -330,9 +284,81 @@ export const LatitudeLongitude = ({
     disabled?: boolean;
     inlineEdit?: boolean;
 }) => {
-    const $isLoading = useStore(isLoading);
-
     const color = colorName ? ICON_COLORS[colorName] : "transparent";
+
+    // Only this picker waits; `onChange` targets the question it was made for,
+    // so a late result still lands there after re-renders.
+    const [locating, setLocating] = useState(false);
+    const [pasting, setPasting] = useState(false);
+    const [pasteText, setPasteText] = useState<string | null>(null);
+    const request = useRef(0);
+
+    const change = (lat: number | null, lng: number | null) => {
+        request.current++; // A newer change beats a pending GPS or paste
+        setLocating(false);
+        setPasting(false);
+        onChange(lat, lng);
+    };
+
+    const locate = () => {
+        if (!navigator?.geolocation) {
+            toast.error("Geolocation is not supported by this browser.");
+            return;
+        }
+        const id = ++request.current;
+        setPasting(false);
+        setLocating(true);
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                if (id !== request.current) return;
+                setLocating(false);
+                onChange(position.coords.latitude, position.coords.longitude);
+            },
+            (error) => {
+                if (id !== request.current) return;
+                setLocating(false);
+                toast.error(
+                    GPS_ERRORS[error.code] ?? "Could not fetch location.",
+                );
+            },
+            { maximumAge: 0, enableHighAccuracy: true, timeout: 15000 },
+        );
+    };
+
+    const applyText = (text: string) => {
+        const coords = parseCoordinates(text);
+        if (!coords) {
+            toast.error("No valid coordinates found.");
+            return;
+        }
+        setPasteText(null);
+        change(coords.lat, coords.lng);
+    };
+
+    const paste = async () => {
+        const id = ++request.current;
+        setLocating(false);
+        setPasting(true);
+        let text: string;
+        try {
+            text = await navigator.clipboard.readText();
+        } catch {
+            if (id !== request.current) return;
+            setPasting(false);
+            setPasteText("");
+            return;
+        }
+        if (id !== request.current) return;
+        setPasting(false);
+        applyText(text);
+    };
+
+    const spinner = (
+        <span
+            aria-label="Loading"
+            className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+        />
+    );
 
     return (
         <>
@@ -340,17 +366,11 @@ export const LatitudeLongitude = ({
                 style={{
                     backgroundColor: color,
                 }}
-                className={cn(
-                    "p-2 rounded-md space-y-1 mt-2",
-                    $isLoading && "brightness-50",
-                )}
+                className="p-2 rounded-md space-y-1 mt-2"
             >
                 {!inlineEdit && (
                     <div
-                        className={cn(
-                            "flex justify-between items-center",
-                            $isLoading && "opacity-50",
-                        )}
+                        className="flex justify-between items-center"
                         style={{
                             color: colorName === "gold" ? "black" : undefined,
                         }}
@@ -376,7 +396,7 @@ export const LatitudeLongitude = ({
                 <div
                     className={cn(
                         !inlineEdit &&
-                            "flex justify-center gap-2 *:max-w-12 *:w-[20%]",
+                            "flex justify-center gap-2 *:max-w-12 *:w-[20%] *:h-10",
                     )}
                 >
                     {inlineEdit ? (
@@ -384,7 +404,7 @@ export const LatitudeLongitude = ({
                             <LatLngEditForm
                                 latitude={latitude}
                                 longitude={longitude}
-                                onChange={onChange}
+                                onChange={change}
                                 disabled={disabled}
                             />
                         </div>
@@ -408,7 +428,7 @@ export const LatitudeLongitude = ({
                                 <LatLngEditForm
                                     latitude={latitude}
                                     longitude={longitude}
-                                    onChange={onChange}
+                                    onChange={change}
                                     disabled={disabled}
                                 />
                                 <DialogFooter>
@@ -428,95 +448,21 @@ export const LatitudeLongitude = ({
                     >
                         <Button
                             variant="outline"
-                            onClick={() => {
-                                if (!navigator || !navigator.geolocation)
-                                    return alert("Geolocation not supported");
-
-                                isLoading.set(true);
-
-                                toast.promise(
-                                    new Promise<GeolocationPosition>(
-                                        (resolve, reject) => {
-                                            navigator.geolocation.getCurrentPosition(
-                                                resolve,
-                                                reject,
-                                                {
-                                                    maximumAge: 0,
-                                                    enableHighAccuracy: true,
-                                                },
-                                            );
-                                        },
-                                    )
-                                        .then((position) => {
-                                            onChange(
-                                                position.coords.latitude,
-                                                position.coords.longitude,
-                                            );
-                                        })
-                                        .finally(() => {
-                                            isLoading.set(false);
-                                        }),
-                                    {
-                                        pending: "Fetching location",
-                                        success: "Location fetched",
-                                        error: "Could not fetch location",
-                                    },
-                                    { autoClose: 500 },
-                                );
-                            }}
+                            className={cn(inlineEdit && "h-10 w-12")}
+                            onClick={locate}
                             disabled={disabled}
                             title="Set to current location"
                         >
-                            <LocateIcon />
+                            {locating ? spinner : <LocateIcon />}
                         </Button>
                         <Button
                             variant="outline"
-                            onClick={() => {
-                                if (!navigator || !navigator.clipboard) {
-                                    toast.error(
-                                        "Clipboard API not supported in your browser",
-                                    );
-                                    return;
-                                }
-
-                                isLoading.set(true);
-
-                                toast.promise(
-                                    navigator.clipboard
-                                        .readText()
-                                        .then((text) => {
-                                            const coords =
-                                                parseCoordinatesFromText(text);
-                                            if (
-                                                coords.lat !== null &&
-                                                coords.lng !== null
-                                            ) {
-                                                onChange(
-                                                    coords.lat,
-                                                    coords.lng,
-                                                );
-                                                return;
-                                            }
-                                            throw new Error(
-                                                "Could not find coordinates in clipboard content",
-                                            );
-                                        })
-                                        .finally(() => {
-                                            isLoading.set(false);
-                                        }),
-                                    {
-                                        pending: "Reading from clipboard",
-                                        success:
-                                            "Coordinates set from clipboard",
-                                        error: "No valid coordinates found in clipboard",
-                                    },
-                                    { autoClose: 1000 },
-                                );
-                            }}
+                            className={cn(inlineEdit && "h-10 w-12")}
+                            onClick={paste}
                             disabled={disabled}
                             title="Paste coordinates from clipboard"
                         >
-                            <ClipboardPasteIcon />
+                            {pasting ? spinner : <ClipboardPasteIcon />}
                         </Button>
                         <Button
                             variant="outline"
@@ -548,6 +494,33 @@ export const LatitudeLongitude = ({
                         </Button>
                     </div>
                 </div>
+                {pasteText !== null && (
+                    <div className="flex flex-col gap-2 pt-1">
+                        <textarea
+                            autoFocus
+                            rows={2}
+                            className="w-full rounded-md border bg-background p-2 text-base text-foreground"
+                            placeholder="Paste coordinates or a map link here"
+                            value={pasteText}
+                            onChange={(e) => setPasteText(e.target.value)}
+                        />
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                variant="outline"
+                                className="h-10"
+                                onClick={() => setPasteText(null)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                className="h-10"
+                                onClick={() => applyText(pasteText)}
+                            >
+                                Use coordinates
+                            </Button>
+                        </div>
+                    </div>
+                )}
             </SidebarMenuItem>
             {children}
         </>

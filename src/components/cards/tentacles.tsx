@@ -1,11 +1,11 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { Suspense, use, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import PresetsDialog from "@/components/PresetsDialog";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import {
     MENU_ITEM_CLASSNAME,
@@ -15,10 +15,9 @@ import { UnitSelect } from "@/components/UnitSelect";
 import {
     drawingQuestionKey,
     hiderMode,
-    isLoading,
-    questionModified,
     questions,
     triggerLocalRefresh,
+    updateQuestionData,
 } from "@/lib/context";
 import { cn, mapToObj } from "@/lib/utils";
 import { findTentacleLocations } from "@/maps/api";
@@ -32,6 +31,8 @@ import {
 } from "@/maps/schema";
 
 import { QuestionCard } from "./base";
+import { NumberInput } from "./NumberInput";
+import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 
 export const TentacleQuestionComponent = ({
     data,
@@ -46,7 +47,9 @@ export const TentacleQuestionComponent = ({
 }) => {
     const $questions = useStore(questions);
     const $drawingQuestionKey = useStore(drawingQuestionKey);
-    const $isLoading = useStore(isLoading);
+    useStore(triggerLocalRefresh);
+    const update = (patch: Record<string, unknown>) =>
+        updateQuestionData(questionKey, patch);
     const label = `Tentacles
     ${
         $questions
@@ -66,29 +69,22 @@ export const TentacleQuestionComponent = ({
                 data.collapsed = collapsed; // Doesn't trigger a re-render so no need for questionModified
             }}
             locked={!data.drag}
-            setLocked={(locked) => questionModified((data.drag = !locked))}
+            setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
-            setHidden={(hidden) => questionModified((data.hidden = !hidden))}
+            setHidden={(hidden) => update({ hidden })}
         >
             <SidebarMenuItem>
                 <div className={cn(MENU_ITEM_CLASSNAME, "gap-2 flex flex-row")}>
-                    <Input
-                        type="number"
+                    <NumberInput
                         className="rounded-md p-2 w-16"
                         value={data.radius}
-                        onChange={(e) =>
-                            questionModified(
-                                (data.radius = parseFloat(e.target.value)),
-                            )
-                        }
-                        disabled={!data.drag || $isLoading}
+                        onChange={(radius) => update({ radius })}
+                        disabled={!data.drag}
                     />
                     <UnitSelect
                         unit={data.unit}
-                        onChange={(unit) =>
-                            questionModified((data.unit = unit))
-                        }
-                        disabled={!data.drag || $isLoading}
+                        onChange={(unit) => update({ unit })}
+                        disabled={!data.drag}
                     />
                 </div>
             </SidebarMenuItem>
@@ -119,32 +115,35 @@ export const TentacleQuestionComponent = ({
                             ]),
                     )}
                     value={data.locationType}
-                    onValueChange={async (value) => {
-                        if (value === "custom") {
-                            const priorLocations = await findTentacleLocations(
-                                data as TraditionalTentacleQuestion,
-                            );
-
-                            data.locationType = "custom";
-                            data.places = priorLocations.features.map((x) => ({
-                                ...x,
-                                properties: {
-                                    ...x.properties,
-                                    name:
-                                        x.properties?.["name:en"] ??
-                                        x.properties?.name,
-                                },
-                            }));
-                            data.location = false;
-                        } else {
-                            data.location = false;
-                            data.locationType = value;
+                    onValueChange={(value) => {
+                        if (value !== "custom") {
+                            cancelPrefill(questionKey);
+                            update({ location: false, locationType: value });
+                            return;
                         }
-                        questionModified();
+                        const source = data as TraditionalTentacleQuestion;
+                        runPrefill(questionKey, async () => {
+                            const prior = await findTentacleLocations(source);
+                            return {
+                                locationType: "custom",
+                                places: prior.features.map((x) => ({
+                                    ...x,
+                                    properties: {
+                                        ...x.properties,
+                                        name:
+                                            (x.properties as any)?.[
+                                                "name:en"
+                                            ] ?? x.properties?.name,
+                                    },
+                                })),
+                                location: false,
+                            };
+                        });
                     }}
-                    disabled={!data.drag || $isLoading}
+                    disabled={!data.drag}
                 />
             </SidebarMenuItem>
+            <PrefillStatus questionKey={questionKey} />
             {data.locationType === "custom" && data.drag && (
                 <>
                     <p className="px-2 mb-1 text-center text-orange-500">
@@ -159,7 +158,7 @@ export const TentacleQuestionComponent = ({
                                     drawingQuestionKey.set(-1);
                                 }
                             }}
-                            disabled={!data.drag || $isLoading}
+                            disabled={!data.drag}
                         />
                         and use the buttons at the bottom left of the map.
                     </p>
@@ -175,50 +174,20 @@ export const TentacleQuestionComponent = ({
                 latitude={data.lat}
                 longitude={data.lng}
                 colorName={data.color}
-                onChange={(lat, lng) => {
-                    if (lat !== null) {
-                        data.lat = lat;
-                    }
-                    if (lng !== null) {
-                        data.lng = lng;
-                    }
-                    questionModified();
-                }}
-                disabled={!data.drag || $isLoading}
+                onChange={(lat, lng) =>
+                    update({
+                        ...(lat !== null && { lat }),
+                        ...(lng !== null && { lng }),
+                    })
+                }
+                disabled={!data.drag}
             />
             <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                <Suspense
-                    fallback={
-                        <div className="flex items-center justify-center w-full h-8">
-                            <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                className="animate-spin"
-                            >
-                                <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-                            </svg>
-                        </div>
-                    }
-                >
-                    <TentacleLocationSelector
-                        data={data}
-                        promise={
-                            data.locationType === "custom"
-                                ? Promise.resolve(
-                                      turf.featureCollection(data.places),
-                                  )
-                                : findTentacleLocations(data)
-                        }
-                        disabled={!data.drag || $isLoading}
-                    />
-                </Suspense>
+                <TentacleLocationSelector
+                    data={data}
+                    questionKey={questionKey}
+                    disabled={!data.drag}
+                />
             </SidebarMenuItem>
         </QuestionCard>
     );
@@ -226,21 +195,53 @@ export const TentacleQuestionComponent = ({
 
 const TentacleLocationSelector = ({
     data,
-    promise,
+    questionKey,
     disabled,
 }: {
     data: TentacleQuestion;
-    promise: Promise<any>;
+    questionKey: number;
     disabled: boolean;
 }) => {
-    useStore(triggerLocalRefresh);
     const $hiderMode = useStore(hiderMode);
-    const locations = use(promise);
-    const [filteredFeatures, setFilteredFeatures] = useState<any[]>([]);
+    const [attempt, setAttempt] = useState(0);
+    const custom = data.locationType === "custom";
+    const request = custom
+        ? "custom"
+        : `${data.locationType},${data.lat},${data.lng},${data.radius},${data.unit}`;
+    const [loaded, setLoaded] = useState<{
+        request: string;
+        features?: any[];
+    } | null>(null);
+    const [filteredFeatures, setFilteredFeatures] = useState<any[] | null>(
+        null,
+    );
+
+    useEffect(() => {
+        if (custom) return;
+        let cancelled = false;
+        setLoaded(null);
+        findTentacleLocations(data as TraditionalTentacleQuestion).then(
+            (result) => {
+                if (!cancelled)
+                    setLoaded({ request, features: result.features });
+            },
+            () => {
+                if (!cancelled) setLoaded({ request });
+            },
+        );
+        return () => {
+            cancelled = true;
+        };
+    }, [request, attempt]);
+
+    const current = loaded?.request === request ? loaded : null;
+    const places = custom ? data.places : current?.features;
 
     // Filter locations to only those within the radius of the primary location
     useEffect(() => {
         let cancelled = false;
+        setFilteredFeatures(null);
+        if (!places) return;
 
         const filterLocations = async () => {
             if (
@@ -249,13 +250,13 @@ const TentacleLocationSelector = ({
                 data.radius === undefined ||
                 data.radius === null
             ) {
-                if (!cancelled) setFilteredFeatures(locations.features);
+                if (!cancelled) setFilteredFeatures(places);
                 return;
             }
 
             const center = turf.point([data.lng, data.lat]);
             const included = await Promise.all(
-                locations.features.map(async (feature: any) => {
+                places.map(async (feature: any) => {
                     const coords =
                         feature?.geometry?.coordinates ??
                         (feature?.properties?.lon && feature?.properties?.lat
@@ -275,9 +276,7 @@ const TentacleLocationSelector = ({
             );
             if (!cancelled) {
                 setFilteredFeatures(
-                    locations.features.filter(
-                        (_: any, index: number) => included[index],
-                    ),
+                    places.filter((_: any, index: number) => included[index]),
                 );
             }
         };
@@ -286,45 +285,65 @@ const TentacleLocationSelector = ({
         return () => {
             cancelled = true;
         };
-    }, [locations, data.lat, data.lng, data.radius, data.unit]);
+    }, [places, data.lat, data.lng, data.radius, data.unit]);
 
-    // If the currently selected location is no longer within radius, clear it.
-    const _selectedLocationName = data.location
-        ? data.location.properties?.name
-        : null;
-    if (
-        _selectedLocationName &&
-        !filteredFeatures.find(
-            (f: any) => f.properties.name === _selectedLocationName,
-        )
-    ) {
-        data.location = false;
-        questionModified();
+    if (current && !current.features) {
+        return (
+            <div className="flex items-center justify-center gap-2 w-full text-sm">
+                <span className="text-red-400">Could not load locations.</span>
+                <Button
+                    variant="outline"
+                    className="h-10"
+                    onClick={() => setAttempt((x) => x + 1)}
+                >
+                    Retry
+                </Button>
+            </div>
+        );
     }
 
-    return (
-        <Select
-            trigger="Location"
-            options={{
-                false: "Not Within",
-                ...mapToObj(filteredFeatures, (feature: any) => [
-                    feature.properties.name,
-                    feature.properties.name,
-                ]),
-            }}
-            value={data.location ? data.location.properties.name : "false"}
-            onValueChange={(value) => {
-                if (value === "false") {
-                    data.location = false;
-                } else {
-                    data.location = filteredFeatures.find(
-                        (feature: any) => feature.properties.name === value,
-                    );
-                }
+    const selected = data.location ? data.location.properties.name : null;
+    const listed = filteredFeatures?.some(
+        (f: any) => f.properties.name === selected,
+    );
 
-                questionModified();
-            }}
-            disabled={!!$hiderMode || disabled}
-        />
+    return (
+        <div className="flex flex-col gap-1 w-full">
+            {!filteredFeatures && (
+                <span className="text-sm text-muted-foreground">
+                    Loading locations…
+                </span>
+            )}
+            <Select
+                trigger="Location"
+                options={{
+                    false: "Not Within",
+                    // Keep the current pick selectable while the list loads
+                    ...(selected ? { [selected]: selected } : {}),
+                    ...mapToObj(filteredFeatures ?? [], (feature: any) => [
+                        feature.properties.name,
+                        feature.properties.name,
+                    ]),
+                }}
+                value={selected ?? "false"}
+                onValueChange={(value) => {
+                    const location =
+                        value === "false"
+                            ? false
+                            : filteredFeatures?.find(
+                                  (feature: any) =>
+                                      feature.properties.name === value,
+                              );
+                    if (location !== undefined)
+                        updateQuestionData(questionKey, { location });
+                }}
+                disabled={!!$hiderMode || disabled}
+            />
+            {selected && filteredFeatures && !listed && (
+                <span className="text-sm text-orange-500">
+                    The selected location is not in the list for this radius.
+                </span>
+            )}
+        </div>
     );
 };
