@@ -27,20 +27,24 @@ import {
     metresOutsideZone,
     rulingOutQuestions,
     setEndgame,
-    setHiderEnabled,
     setSpot,
     setStation,
     spotQuestions,
 } from "@/lib/hiderController";
 import { mapPick } from "@/lib/mapOverlays";
 import { parseCoordinates } from "@/lib/parseCoordinates";
+import { clockTick, serverNow } from "@/lib/share/endgame";
+import { LOCATION_FRESH_MS, players } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
 
 import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
 import {
     nearestStation,
     stationOf,
+    stopsOf,
     useStationList,
 } from "./hider/useStationList";
+import { KeepScreenOn } from "./KeepScreenOn";
 
 ensureHiderController();
 
@@ -107,7 +111,13 @@ function Warning({ children }: { children: React.ReactNode }) {
     );
 }
 
-function StationSection({ state }: { state: HiderState }) {
+function StationSection({
+    state,
+    inRoom,
+}: {
+    state: HiderState;
+    inRoom: boolean;
+}) {
     const { stations, error, reload } = useStationList();
     const [search, setSearch] = useState("");
     const [busy, setBusy] = useState(false);
@@ -132,7 +142,7 @@ function StationSection({ state }: { state: HiderState }) {
         const wanted = plain(search.trim());
         if (!wanted || !stations) return [];
         const found = stations
-            .map(stationOf)
+            .map((place) => ({ ...stationOf(place), stops: stopsOf(place) }))
             .filter((s) => plain(s.name).includes(wanted));
         const { spot } = state;
         if (spot) found.sort((a, b) => metres(spot, a) - metres(spot, b));
@@ -151,17 +161,50 @@ function StationSection({ state }: { state: HiderState }) {
     };
 
     const { station } = state;
+    const [changing, setChanging] = useState(false);
+    useEffect(() => setChanging(false), [station]);
+
+    if (station && !changing) {
+        return (
+            <section className="flex flex-col gap-2">
+                <h3 className="text-[17px] font-semibold">Your station</h3>
+                <div className="flex items-center justify-between gap-3">
+                    <p className="min-w-0 break-words text-[15px]">
+                        <b className="block text-[17px]">
+                            {station.name || "Unnamed stop"}
+                        </b>
+                        {station.detail && (
+                            <span className="text-muted-foreground">
+                                {station.detail}
+                            </span>
+                        )}
+                    </p>
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={() => {
+                            // Its other locations are the likely choice
+                            setSearch(station.name);
+                            setChanging(true);
+                        }}
+                    >
+                        Change
+                    </button>
+                </div>
+            </section>
+        );
+    }
 
     return (
         <section className="flex flex-col gap-2">
             <h3 className="text-[17px] font-semibold">Your station</h3>
-            <p className="text-[15px]">
-                {station ? (
-                    <b>{station.name || "Unnamed stop"}</b>
-                ) : (
-                    "Not chosen yet."
-                )}
-            </p>
+            {!station && (
+                <p className="text-[15px]">
+                    Choose the exact stop where you arrived. You then get the
+                    answer to every question
+                    {inRoom && " and the endgame warning"}.
+                </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
                 <button
                     type="button"
@@ -176,8 +219,9 @@ function StationSection({ state }: { state: HiderState }) {
                     type="button"
                     className={actionClass}
                     onClick={() =>
-                        pickOnMap("Tap near your station", (lat, lng) =>
-                            setNear({ lat, lng }),
+                        pickOnMap(
+                            "Tap the stop where you arrived",
+                            (lat, lng) => setNear({ lat, lng }),
                         )
                     }
                 >
@@ -185,6 +229,15 @@ function StationSection({ state }: { state: HiderState }) {
                     Tap on the map
                 </button>
             </div>
+            {station && (
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => setChanging(false)}
+                >
+                    Keep {station.name || "Unnamed stop"}
+                </button>
+            )}
             <input
                 type="search"
                 className={inputClass}
@@ -220,16 +273,11 @@ function StationSection({ state }: { state: HiderState }) {
             {search.trim() && stations && (
                 <ul className="flex flex-col divide-y divide-border">
                     {matches.slice(0, 20).map((match) => (
-                        <li key={match.id}>
-                            <button
-                                type="button"
-                                className="flex min-h-11 w-full items-center justify-between gap-2 px-2 text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                onClick={() => {
-                                    setStation(match);
-                                    setSearch("");
-                                }}
-                            >
-                                <span>{match.name}</span>
+                        <li key={match.id} className="py-1">
+                            <p className="flex justify-between gap-2 px-1 pt-1 text-[15px]">
+                                <b className="min-w-0 break-words">
+                                    {match.name || "Unnamed stop"}
+                                </b>
                                 {state.spot && (
                                     <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
                                         {distanceText(
@@ -237,7 +285,33 @@ function StationSection({ state }: { state: HiderState }) {
                                         )}
                                     </span>
                                 )}
-                            </button>
+                            </p>
+                            {match.stops.length > 1 && (
+                                <p className="px-1 text-[13px] text-muted-foreground">
+                                    Where exactly did you arrive?
+                                </p>
+                            )}
+                            <div className="flex flex-wrap gap-2 py-1">
+                                {match.stops.map((stop) => (
+                                    <button
+                                        key={stop.id}
+                                        type="button"
+                                        className={actionClass}
+                                        onClick={() => {
+                                            // The field goes away while in
+                                            // use, which would keep the sheet
+                                            // at its size for typing
+                                            (
+                                                document.activeElement as HTMLElement | null
+                                            )?.blur();
+                                            setStation(stop);
+                                            setSearch("");
+                                        }}
+                                    >
+                                        {stop.detail}
+                                    </button>
+                                ))}
+                            </div>
                         </li>
                     ))}
                     {matches.length === 0 && (
@@ -368,7 +442,27 @@ function SpotSection({ state }: { state: HiderState }) {
     );
 }
 
+/** What the hider can expect from the endgame warning in a room. */
+function RoomNotes() {
+    const everyone = useStore(players);
+    useStore(clockTick);
+    const seekers = everyone.filter((p) => p.role === "seeker" && !p.isMe);
+    const now = serverNow();
+    const sharing = seekers.filter(
+        (p) => p.location && now - p.location.at < LOCATION_FRESH_MS,
+    ).length;
+
+    return (
+        <p className="text-[13px] text-muted-foreground">
+            {seekers.length === 0
+                ? "No seekers in the room yet."
+                : `${sharing} of ${seekers.length} ${seekers.length === 1 ? "seeker shares their location" : "seekers share their location"}${sharing === 0 ? ", so there is no endgame warning" : ""}.`}
+        </p>
+    );
+}
+
 export function HiderPanel() {
+    const inRoom = !!useStore(room);
     const state = useStore(hider);
     const list = useStore(questions);
     const radius = useStore(hidingRadius);
@@ -398,27 +492,19 @@ export function HiderPanel() {
             data-tutorial-id="hider-panel"
             className="flex flex-col gap-5 p-3 text-foreground"
         >
-            <label className={`${checkClass} font-semibold`}>
-                <input
-                    type="checkbox"
-                    role="switch"
-                    className={boxClass}
-                    checked={state.enabled}
-                    onChange={(e) => setHiderEnabled(e.target.checked)}
-                />
-                I am the hider
-            </label>
-
             {!state.enabled ? (
                 <p className="text-[15px] text-muted-foreground">
-                    Turn this on to get the answer to every question worked out
-                    for you. Your station and position stay on this phone.
+                    Tap Seeker at the top of the map to become a hider and get
+                    the answer to every question worked out for you.
                 </p>
             ) : (
                 <>
-                    <p className="text-[15px]" role="status">
-                        {basisSentence(list, state, radius, unit)}
-                    </p>
+                    <StationSection state={state} inRoom={inRoom} />
+                    {(state.station || state.endgame === "on") && (
+                        <p className="text-[15px]" role="status">
+                            {basisSentence(list, state, radius, unit)}
+                        </p>
+                    )}
                     {outside > 0 && (
                         <Warning>
                             Your spot is {distanceText(outside)} outside your
@@ -439,31 +525,50 @@ export function HiderPanel() {
                         </Warning>
                     )}
 
-                    <StationSection state={state} />
                     <SpotSection state={state} />
 
-                    <fieldset className="flex flex-col">
-                        <legend className="mb-1 text-[17px] font-semibold">
-                            Endgame
-                        </legend>
-                        {ENDGAME.map(([value, name, explanation]) => (
-                            <label key={value} className={checkClass}>
-                                <input
-                                    type="radio"
-                                    name="hider-endgame"
-                                    className={boxClass}
-                                    checked={state.endgame === value}
-                                    onChange={() => setEndgame(value)}
-                                />
-                                <span>
-                                    <b>{name}</b>
-                                    <span className="block text-[13px] text-muted-foreground">
-                                        {explanation}
+                    <details>
+                        <summary className="min-h-11 cursor-pointer content-center text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            Endgame answers:{" "}
+                            <b>
+                                {
+                                    ENDGAME.find(
+                                        ([value]) => value === state.endgame,
+                                    )![1]
+                                }
+                            </b>
+                        </summary>
+                        <fieldset className="flex flex-col">
+                            <legend className="sr-only">
+                                Which location answers
+                            </legend>
+                            {ENDGAME.map(([value, name, explanation]) => (
+                                <label key={value} className={checkClass}>
+                                    <input
+                                        type="radio"
+                                        name="hider-endgame"
+                                        className={boxClass}
+                                        checked={state.endgame === value}
+                                        onChange={() => setEndgame(value)}
+                                    />
+                                    <span>
+                                        <b>{name}</b>
+                                        <span className="block text-[13px] text-muted-foreground">
+                                            {explanation}
+                                        </span>
                                     </span>
-                                </span>
-                            </label>
-                        ))}
-                    </fieldset>
+                                </label>
+                            ))}
+                        </fieldset>
+                    </details>
+
+                    <div className="flex flex-col gap-2">
+                        {inRoom && <RoomNotes />}
+                        <p className="text-[13px] text-muted-foreground">
+                            Your station and spot stay on this phone.
+                        </p>
+                        <KeepScreenOn />
+                    </div>
                 </>
             )}
         </div>

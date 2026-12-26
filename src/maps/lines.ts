@@ -1,0 +1,254 @@
+/** Which bus, tram and train lines stop at which station. */
+import * as turf from "@turf/turf";
+import _ from "lodash";
+
+import { getOverpassData, type StationPlace } from "@/maps/api";
+import { allStops } from "@/maps/geo-utils";
+
+export type LineMode = "train" | "tram" | "bus";
+
+export interface Line {
+    id: string;
+    ref: string;
+    mode: LineMode;
+    /** The operator's own colour, as #rrggbb. */
+    color?: string;
+    /** Ids of the stop locations it serves. */
+    stops: Set<string>;
+    /** The direction with the most stops, which gives their order. */
+    route: { id: number; stops: Map<number, string> };
+}
+
+/** Trains stop at a point on the track, some way from the station's own. */
+const STATION_REACH_METRES = 400;
+/** Trains last: within one city they stop at few stations. */
+const MODES: LineMode[] = ["tram", "bus", "train"];
+
+const modeOf = (route: string): LineMode =>
+    route === "bus" ? "bus" : route === "tram" ? "tram" : "train";
+
+const refOf = (tags: Record<string, string>) =>
+    tags.ref?.trim() || tags.name?.split(":")[0].trim() || "";
+
+const linesQuery = (stops: StationPlace[]) => {
+    // Rounded outwards, so that the answer in the cache fits next time as well
+    const [w, s, e, n] = turf
+        .bbox(turf.featureCollection(stops))
+        .map((x, i) =>
+            ((i < 2 ? Math.floor(x * 100) : Math.ceil(x * 100)) / 100).toFixed(
+                2,
+            ),
+        );
+    const box = `(${s},${w},${n},${e})`;
+    return `
+[out:json][timeout:25];
+(node[highway=bus_stop]${box};node[railway~"^(tram_stop|station|halt|stop)$"]${box};)->.s;
+rel(bn.s)[route~"^(bus|tram|train|light_rail|subway)$"]->.r;
+foreach.r->.x(.x out tags;node.s(r.x);out skel;);
+`;
+};
+
+/** All lines at these stations: trams, buses, then trains, by number. */
+export const loadLines = async (
+    places: StationPlace[],
+    signal?: AbortSignal,
+): Promise<Line[]> => {
+    const stops = allStops(places);
+    if (stops.length === 0) return [];
+    const { elements } = await getOverpassData(
+        linesQuery(stops),
+        undefined,
+        undefined,
+        { signal },
+    );
+
+    const known = new Set(stops.map((x) => x.properties.id));
+    const stations = stops.filter((x) =>
+        ["station", "halt"].includes(x.properties.railway ?? ""),
+    );
+    const stationAt = _.memoize(
+        (node: { id: number; lat: number; lon: number }) => {
+            const at = [node.lon, node.lat];
+            const away = (x: StationPlace) =>
+                turf.distance(at, x, { units: "meters" });
+            const nearest = _.minBy(stations, away);
+            return nearest && away(nearest) <= STATION_REACH_METRES
+                ? nearest.properties.id
+                : undefined;
+        },
+        (node) => node.id,
+    );
+
+    const lines = new Map<string, Line>();
+    let line: Line | undefined;
+    let route: Line["route"] | undefined;
+    // Every line is followed by its stops
+    for (const element of elements as any[]) {
+        if (element.type === "relation") {
+            const mode = modeOf(element.tags.route);
+            const ref = refOf(element.tags);
+            const id = `${mode} ${ref}`;
+            line = ref
+                ? (lines.get(id) ?? {
+                      id,
+                      ref,
+                      mode,
+                      stops: new Set(),
+                      route: { id: element.id, stops: new Map() },
+                  })
+                : undefined;
+            if (!line) continue;
+            route = { id: element.id, stops: new Map() };
+            lines.set(id, line);
+            if (/^#[\da-f]{6}$/i.test(element.tags.colour ?? "")) {
+                line.color ??= element.tags.colour;
+            }
+        } else if (line && route) {
+            const own = `node/${element.id}`;
+            const id = known.has(own)
+                ? own
+                : line.mode === "train"
+                  ? stationAt(element)
+                  : undefined;
+            if (!id) continue;
+            line.stops.add(id);
+            route.stops.set(element.id, id);
+            if (route.stops.size > line.route.stops.size) line.route = route;
+        }
+    }
+
+    return [...lines.values()]
+        .filter((x) => x.stops.size > 0)
+        .sort(
+            (a, b) =>
+                MODES.indexOf(a.mode) - MODES.indexOf(b.mode) ||
+                a.ref.localeCompare(b.ref, undefined, { numeric: true }),
+        );
+};
+
+/** The lines at a station, at any of its locations still possible. */
+export const linesAt = (lines: Line[], place: StationPlace) => {
+    const ids = allStops([place]).map((x) => x.properties.id);
+    return lines.filter((line) => ids.some((id) => line.stops.has(id)));
+};
+
+/** Ids of the stop locations of a line, in the order it serves them. */
+export const loadStopOrder = async (
+    { route }: Line,
+    signal?: AbortSignal,
+): Promise<string[]> => {
+    const { elements } = await getOverpassData(
+        `[out:json][timeout:25];relation(${route.id});out body;`,
+        undefined,
+        undefined,
+        { signal },
+    );
+    const members: any[] = (elements as any[])[0]?.members ?? [];
+    return _.uniq(
+        members.flatMap((x) =>
+            x.type === "node" ? (route.stops.get(x.ref) ?? []) : [],
+        ),
+    );
+};
+
+const parts = (id: string) => {
+    const [mode, ...ref] = id.split(" ");
+    return { mode, ref: ref.join(" ") };
+};
+
+/** Lines 10 to 19 are one group, 20 to 29 the next; T1 has none. */
+export const lineDecade = (id: string): number | null => {
+    const { ref } = parts(id);
+    return /^\d+$/.test(ref) ? Math.floor(Number(ref) / 10) : null;
+};
+
+/** Which transport stops here, by the stop's own kind. */
+const modeAt = ({ properties: p }: StationPlace): LineMode =>
+    p.railway === "tram_stop" || p.tram === "yes"
+        ? "tram"
+        : p.railway
+          ? "train"
+          : "bus";
+
+/** Questions about the seekers' line, its group or their transport. */
+const LINE_TYPES = ["same-line", "same-line-group", "same-mode"];
+
+export const isLineQuestion = (question: { id: string; data: any }) =>
+    question.id === "matching" && LINE_TYPES.includes(question.data.type);
+
+/**
+ * What such a question names: `line` is an id such as "bus 14", or only
+ * "bus" when asking about the transport.
+ */
+export interface LineData {
+    type: string;
+    line?: string;
+}
+
+/** "Bus 14", "Bus lines 10 to 19" or "Bus". */
+export const lineText = ({ type, line = "" }: LineData) => {
+    const { mode, ref } = parts(line);
+    const name = mode[0]?.toUpperCase() + mode.slice(1);
+    const decade = lineDecade(line);
+    if (type === "same-mode") return name;
+    return type === "same-line-group" && decade !== null
+        ? `${name} lines ${decade * 10 || 1} to ${decade * 10 + 9}`
+        : `${name} ${ref}`;
+};
+
+/** `line` as far as it still fits after changing the type of question. */
+export const lineFor = (type: string, line?: string) => {
+    if (!line) return undefined;
+    const { mode, ref } = parts(line);
+    if (type === "same-mode") return mode;
+    if (!ref) return undefined;
+    return type === "same-line-group" && lineDecade(line) === null
+        ? undefined
+        : line;
+};
+
+const linesAsked = (lines: Line[], { type, line }: Required<LineData>) => {
+    const { mode } = parts(line);
+    const decade = lineDecade(line);
+    return lines.filter((x) =>
+        type === "same-mode"
+            ? x.mode === mode
+            : type === "same-line"
+              ? x.id === line
+              : x.mode === mode &&
+                decade !== null &&
+                lineDecade(x.id) === decade,
+    );
+};
+
+/**
+ * The lines a question is about, and the stop locations of every station they
+ * reach. One location counts for its whole station, whichever one the hiders
+ * used. Null when no line is chosen or it isn't known here.
+ */
+export const askedAbout = async (
+    places: StationPlace[],
+    { type, line }: LineData,
+    signal?: AbortSignal,
+): Promise<{ lines: Line[]; stops: Set<string> } | null> => {
+    if (!line) return null;
+    const isMode = type === "same-mode";
+    const all = loadLines(places, signal);
+    // The stops themselves tell their transport, so this works without lines
+    const lines = linesAsked(isMode ? await all.catch(() => []) : await all, {
+        type,
+        line,
+    });
+    signal?.throwIfAborted();
+    if (!isMode && lines.length === 0) return null;
+    const reaches = (place: StationPlace) =>
+        isMode
+            ? allStops([place]).some((stop) => modeAt(stop) === line)
+            : linesAt(lines, place).length > 0;
+    return {
+        lines,
+        stops: new Set(
+            allStops(places.filter(reaches)).map((x) => x.properties.id),
+        ),
+    };
+};

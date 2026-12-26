@@ -1,12 +1,14 @@
 import { useStore } from "@nanostores/react";
 import {
     Check,
+    ChevronDown,
     Copy,
     Lock,
     RotateCw,
     TriangleAlert,
     Undo2,
 } from "lucide-react";
+import { useState } from "react";
 import { toast } from "react-toastify";
 
 import { pickAnswer } from "@/lib/answerPreviews";
@@ -23,10 +25,15 @@ import {
     setBasis,
     undoSent,
 } from "@/lib/hiderController";
+import { stageOf } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
+import { cn } from "@/lib/utils";
 import { currentAnswerId } from "@/maps/answers";
 import { determineBasis, type HiderAnswer } from "@/maps/hiderAnswer";
+import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
+import { answerText as savedAnswer } from "./cards/answerLabels";
 import { actionClass, primaryClass } from "./hider/styles";
 
 // Cards import this box, so answers are kept up to date from app start
@@ -50,7 +57,9 @@ const savedLabel = (question: Question, id: string) =>
     (question.id === "tentacles"
         ? (question.data.location as any)?.properties?.name
         : undefined) ??
-    SIMPLE_LABELS[id] ??
+    (isLineQuestion(question)
+        ? { same: "Yes", different: "No" }[id]
+        : SIMPLE_LABELS[id]) ??
     "another answer";
 
 const copy = async (text: string) => {
@@ -100,6 +109,7 @@ function Mismatch({
     answerId: string;
     label: string;
 }) {
+    const inRoom = !!useStore(room);
     const saved = currentAnswerId(question);
     if (saved === null || saved === answerId) return null;
 
@@ -111,8 +121,9 @@ function Mismatch({
                     aria-hidden
                 />
                 <span>
-                    The card says <b>{savedLabel(question, saved)}</b>, your
-                    answer is <b>{label}</b>.
+                    {inRoom ? "Sent" : "The card says"}{" "}
+                    <b>{savedLabel(question, saved)}</b>, your answer is{" "}
+                    <b>{label}</b>.
                 </span>
             </p>
             <button
@@ -122,8 +133,66 @@ function Mismatch({
                     attempt(() => pickAnswer(question.key, answerId))
                 }
             >
-                Set card to {label}
+                {inRoom ? "Send" : "Set card to"} {label}
             </button>
+        </div>
+    );
+}
+
+/** The answer itself: the first thing to see on the card. */
+function Verdict({
+    heading,
+    label,
+    done,
+    children,
+}: {
+    heading: string;
+    label: string;
+    done?: boolean;
+    children?: React.ReactNode;
+}) {
+    return (
+        <div role="status">
+            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
+                {done && <Lock className="size-3.5" aria-hidden />}
+                {heading}
+            </p>
+            <p className="break-words text-[28px] font-bold leading-tight">
+                {label}
+            </p>
+            {children}
+        </div>
+    );
+}
+
+/** The other answers and details, out of the way once an answer is known. */
+export function OtherAnswers({
+    questionKey,
+    children,
+}: {
+    questionKey: number;
+    children: React.ReactNode;
+}) {
+    const entry = useStore(hiderAnswers)[questionKey];
+    const answer = entry?.state === "ready" ? entry.answer : entry?.previous;
+    const [open, setOpen] = useState(false);
+    if (answer?.status === "unknown") return children;
+
+    return (
+        <div className="flex flex-col gap-3">
+            <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+                className="flex min-h-11 items-center justify-between gap-2 rounded-md px-1 text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+                All answers and details
+                <ChevronDown
+                    aria-hidden
+                    className={cn("size-5 shrink-0", open && "rotate-180")}
+                />
+            </button>
+            {open && children}
         </div>
     );
 }
@@ -134,32 +203,39 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const answers = useStore(hiderAnswers);
     const radius = useStore(hidingRadius);
     const unit = useStore(hidingRadiusUnits);
+    const inRoom = !!useStore(room);
 
     const question = list.find((q) => q.key === questionKey);
     if (!state.enabled || !question) return null;
 
-    const box = "flex flex-col gap-2 border-b border-border pb-3 text-[15px]";
+    const box =
+        "flex flex-col gap-3 rounded-md border-2 border-primary p-3 text-[15px]";
     const sent = state.sent[questionKey];
 
-    if (sent && isSentCurrent(question, state)) {
+    const current = !!sent && isSentCurrent(question, state);
+    // In a room, "sent" means that the question holds an answer
+    const holds = !inRoom || currentAnswerId(question) !== null;
+
+    if (sent && current && holds) {
         return (
             <div className={box}>
-                <p className="flex items-center gap-2 text-[17px] font-semibold">
-                    <Lock className="size-4" aria-hidden />
-                    Sent{" "}
-                    {new Date(sent.at).toLocaleTimeString([], {
+                <Verdict
+                    done
+                    heading={`Sent ${new Date(sent.at).toLocaleTimeString([], {
                         hour: "2-digit",
                         minute: "2-digit",
-                    })}
-                    : {sent.label}
-                </p>
+                    })}`}
+                    label={sent.label}
+                />
                 <Mismatch
                     question={question}
                     answerId={sent.answerId}
                     label={sent.label}
                 />
-                <div className="grid grid-cols-2 gap-2">
-                    <CopyButton text={answerText(question, sent.label)} />
+                <div className={inRoom ? "grid" : "grid grid-cols-2 gap-2"}>
+                    {!inRoom && (
+                        <CopyButton text={answerText(question, sent.label)} />
+                    )}
                     <button
                         type="button"
                         className={actionClass}
@@ -188,9 +264,47 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             unit,
         ) === "spot";
 
+    // Sent from another hider's phone, or entered by the seekers
+    if (inRoom && stageOf(question) === "answered") {
+        return (
+            <div className={box}>
+                <Verdict
+                    done
+                    heading="Sent"
+                    label={savedAnswer(question) ?? ""}
+                />
+                {answer?.status === "ok" && (
+                    <Mismatch
+                        question={question}
+                        answerId={answer.answerId}
+                        label={answer.label}
+                    />
+                )}
+            </div>
+        );
+    }
+
+    if (basis === "station" && !state.station) {
+        return (
+            <div className={box}>
+                <p>
+                    Choose the stop where you arrived, and your answer appears
+                    here.
+                </p>
+                <button
+                    type="button"
+                    className={cn(primaryClass, "min-h-14 text-[17px]")}
+                    onClick={() => panel.set("hider")}
+                >
+                    Choose your station
+                </button>
+            </div>
+        );
+    }
+
     return (
         <div className={box} aria-busy={loading}>
-            {sent && (
+            {sent && !current && (
                 <p className="text-[13px] font-semibold">
                     This question changed since you sent &quot;{sent.label}
                     &quot;. Check the new answer and send it again.
@@ -206,7 +320,10 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                             className="mt-0.5 size-4 shrink-0 text-destructive"
                             aria-hidden
                         />
-                        <span>No answer yet. {answer.message}</span>
+                        <span>
+                            No answer yet. {answer.message}
+                            {inRoom && " You can tap an answer below."}
+                        </span>
                     </p>
                     <div className="grid grid-cols-2 gap-2">
                         <button
@@ -228,15 +345,16 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </>
             ) : (
                 <>
-                    <p role="status" className="text-[17px] font-semibold">
-                        Your answer: {answer.label}
-                        {loading && (
-                            <span className="ml-2 text-[13px] font-normal text-muted-foreground">
-                                Updating…
-                            </span>
-                        )}
-                    </p>
-                    <p className="text-[13px] tabular-nums">{answer.reason}</p>
+                    <Verdict
+                        heading={
+                            loading ? "Your answer, updating…" : "Your answer"
+                        }
+                        label={answer.label}
+                    >
+                        <p className="mt-1 text-[15px] tabular-nums">
+                            {answer.reason}
+                        </p>
+                    </Verdict>
                     {answer.closeCall && (
                         <p className="flex gap-2 text-[13px] font-semibold">
                             <TriangleAlert
@@ -255,6 +373,29 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </>
             )}
 
+            {answer?.status === "ok" && (
+                <div className={inRoom ? "grid" : "grid grid-cols-2 gap-2"}>
+                    {!inRoom && (
+                        <CopyButton text={answerText(question, answer.label)} />
+                    )}
+                    <button
+                        type="button"
+                        // Only one filled button: a picked answer already is
+                        className={cn(
+                            currentAnswerId(question) === null
+                                ? primaryClass
+                                : actionClass,
+                            "min-h-14 text-[17px]",
+                        )}
+                        disabled={loading}
+                        onClick={() => attempt(() => sendAnswer(questionKey))}
+                    >
+                        <Check className="size-4" aria-hidden />
+                        {inRoom ? `Send "${answer.label}"` : "Mark as sent"}
+                    </button>
+                </div>
+            )}
+
             <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] text-muted-foreground">
                     {basisText(basis)}
@@ -262,33 +403,13 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 {canSwitch && (
                     <button
                         type="button"
-                        className={actionClass}
+                        className="min-h-11 rounded-md px-1 text-[13px] font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => setBasis(question, otherBasis)}
                     >
                         Use your {otherBasis}
                     </button>
                 )}
             </div>
-
-            {answer?.status === "ok" && (
-                <div className="grid grid-cols-2 gap-2">
-                    <CopyButton text={answerText(question, answer.label)} />
-                    <button
-                        type="button"
-                        // Only one filled button: a picked answer already is
-                        className={
-                            currentAnswerId(question) === null
-                                ? primaryClass
-                                : actionClass
-                        }
-                        disabled={loading}
-                        onClick={() => attempt(() => sendAnswer(questionKey))}
-                    >
-                        <Check className="size-4" aria-hidden />
-                        Mark as sent
-                    </button>
-                </div>
-            )}
         </div>
     );
 }

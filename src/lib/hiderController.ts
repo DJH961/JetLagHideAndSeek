@@ -26,6 +26,7 @@ import { edition, formatDistance } from "@/lib/edition";
 import { hider, type HiderBasis, type HiderState } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { QUESTION_LABELS, questionNumber } from "@/lib/questionStyle";
+import { room } from "@/lib/share/roomSession";
 import { currentAnswerId } from "@/maps/answers";
 import { holedMask } from "@/maps/geo-utils";
 import {
@@ -162,6 +163,14 @@ const forget = (key: number) => {
 export const isSentCurrent = (question: Question, state: HiderState) =>
     state.sent[question.key]?.questionHash === questionHash(question);
 
+/**
+ * Whether nothing is left to work out. In a room a sent answer which the
+ * question no longer holds has to be sent again.
+ */
+const isDone = (question: Question, state: HiderState) =>
+    isSentCurrent(question, state) &&
+    !(room.get() && currentAnswerId(question) === null);
+
 const computeOne = (question: Question, state: HiderState) => {
     const { key } = question;
     const { input, similar, basis, radius, unit } = inputsOf(question, state);
@@ -226,7 +235,7 @@ export const recompute = () => {
     const wanted = new Set<number>();
 
     for (const question of list) {
-        if (isSentCurrent(question, state)) continue;
+        if (isDone(question, state)) continue;
         wanted.add(question.key);
         computeOne(question, state);
     }
@@ -272,6 +281,32 @@ export const sendAnswer = (key: number) => {
         },
     });
     return true;
+};
+
+/** In a room: sends an answer the hider picked by hand. */
+export const sendChosen = (
+    key: number,
+    {
+        answerId,
+        label,
+        radius,
+        unit,
+    }: { answerId: string; label: string; radius: number; unit: Units },
+) => {
+    const state = hider.get();
+    const question = questions.get().find((q) => q.key === key);
+    if (!question) return;
+    const sent = {
+        answerId,
+        label,
+        basis: determineBasis(question, state, radius, unit),
+        at: Date.now(),
+        questionHash: questionHash(question),
+        // Undo makes the question wait for an answer again
+        previousAnswerId: null,
+    };
+    pickAnswer(key, answerId);
+    update({ sent: { ...hider.get().sent, [key]: sent } });
 };
 
 /** Unlocks a sent answer and puts back what the question said before. */

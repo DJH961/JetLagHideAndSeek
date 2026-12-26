@@ -34,15 +34,21 @@ import {
 } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { holedMask } from "@/maps";
 import { determineMapBoundaries } from "@/maps/api";
-import { BLANK_GEOJSON, CARTO_API_KEY } from "@/maps/api/constants";
+import {
+    BLANK_GEOJSON,
+    CARTO_API_KEY,
+    THUNDERFOREST_API_KEY,
+} from "@/maps/api/constants";
 import { combineAreas, computeQuestionArea } from "@/maps/engine";
 
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
 import { fillContextMenu } from "./map/contextMenu";
+import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
 import { attachOverlays } from "./map/overlayLayers";
 import { attachView } from "./map/view";
@@ -56,7 +62,25 @@ const ELIMINATED = {
     dark: { color: "#AFC3DA", fillColor: "#55677D", fillOpacity: 0.42 },
 };
 
-const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
+/** Reports a tile server which refuses everything, such as an empty quota. */
+const refusalHandlers = (onRefused: () => void) => {
+    let failed = 0;
+    return {
+        tileload: () => {
+            failed = 0;
+        },
+        tileerror: () => {
+            failed++;
+            if (failed === 6 && navigator.onLine) onRefused();
+        },
+    };
+};
+
+const getTileLayer = (
+    tileLayer: string,
+    thunderforestApiKey: string,
+    onRefused: () => void,
+) => {
     if (!CARTO_API_KEY && ["voyager", "light", "dark"].includes(tileLayer))
         tileLayer = "osmcarto";
 
@@ -64,7 +88,7 @@ const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
         case "light":
             return (
                 <TileLayer
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; &copy; <a href="https://carto.com/attributions">CARTO</a>; Powered by Esri and Turf.js'
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
                     url={`https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`}
                     subdomains="abcd"
                     maxZoom={20} // This technically should be 6, but once the ratelimiting starts this can take over
@@ -76,7 +100,7 @@ const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
         case "dark":
             return (
                 <TileLayer
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; &copy; <a href="https://carto.com/attributions">CARTO</a>; Powered by Esri and Turf.js'
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
                     url={`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`}
                     subdomains="abcd"
                     maxZoom={20} // This technically should be 6, but once the ratelimiting starts this can take over
@@ -86,27 +110,18 @@ const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
             );
 
         case "transport":
-            if (thunderforestApiKey)
-                return (
-                    <TileLayer
-                        url={`https://tile.thunderforest.com/transport/{z}/{x}/{y}.png?apikey=${thunderforestApiKey}`}
-                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; &copy; <a href="http://www.thunderforest.com/">Thunderforest</a>; Powered by Esri and Turf.js'
-                        maxZoom={22}
-                        minZoom={2}
-                        noWrap
-                    />
-                );
-            break;
-
+        case "transport-dark":
         case "neighbourhood":
             if (thunderforestApiKey)
                 return (
                     <TileLayer
-                        url={`https://tile.thunderforest.com/neighbourhood/{z}/{x}/{y}.png?apikey=${thunderforestApiKey}`}
-                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; &copy; <a href="http://www.thunderforest.com/">Thunderforest</a>; Powered by Esri and Turf.js'
+                        key={tileLayer}
+                        url={`https://tile.thunderforest.com/${tileLayer}/{z}/{x}/{y}{r}.png?apikey=${thunderforestApiKey}`}
+                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://www.thunderforest.com/">Thunderforest</a>'
                         maxZoom={22}
                         minZoom={2}
                         noWrap
+                        eventHandlers={refusalHandlers(onRefused)}
                     />
                 );
             break;
@@ -114,7 +129,7 @@ const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
         case "osmcarto":
             return (
                 <TileLayer
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; Powered by Esri and Turf.js'
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
                     maxZoom={19}
                     minZoom={2}
@@ -125,7 +140,7 @@ const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
 
     return (
         <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; &copy; <a href="https://carto.com/attributions">CARTO</a>; Powered by Esri and Turf.js'
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
             url={`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`}
             subdomains="abcd"
             maxZoom={20} // This technically should be 6, but once the ratelimiting starts this can take over
@@ -139,13 +154,20 @@ export const Map = ({ className }: { className?: string }) => {
     const $mapGeoLocation = useStore(mapGeoLocation);
     const $questions = useStore(questions);
     const $baseTileLayer = useStore(baseTileLayer);
-    const $thunderforestApiKey = useStore(thunderforestApiKey);
+    const $thunderforestApiKey =
+        useStore(thunderforestApiKey) || THUNDERFOREST_API_KEY;
     const $mapGeoJSON = useStore(mapGeoJSON);
     const $polyGeoJSON = useStore(polyGeoJSON);
     const $additionalMapGeoLocations = useStore(additionalMapGeoLocations);
     const $isDark = useStore(isDark);
+    const [refused, setRefused] = useState(false);
+    const layer = refused ? "voyager" : $baseTileLayer;
     const tiles =
-        $baseTileLayer === "voyager" && $isDark ? "dark" : $baseTileLayer;
+        $isDark && layer === "voyager"
+            ? "dark"
+            : $isDark && layer === "transport"
+              ? "transport-dark"
+              : layer;
     const $followMe = useStore(followMe);
     const $permanentOverlay = useStore(permanentOverlay);
     const map = useStore(leafletMapContext);
@@ -177,7 +199,9 @@ export const Map = ({ className }: { className?: string }) => {
                 contextmenuWidth={200}
                 zoomControl={false}
             >
-                {getTileLayer(tiles, $thunderforestApiKey)}
+                {getTileLayer(tiles, $thunderforestApiKey, () =>
+                    setRefused(true),
+                )}
                 <ZoomControl position="topright" />
                 <DraggableMarkers />
                 <div className="leaflet-top leaflet-right">
@@ -275,8 +299,9 @@ export const Map = ({ className }: { className?: string }) => {
         const shadeStyle = () => {
             const layer = baseTileLayer.get();
             const dark =
-                !!CARTO_API_KEY &&
-                (layer === "dark" || (layer === "voyager" && isDark.get()));
+                layer === "dark" ||
+                (isDark.get() &&
+                    (layer === "voyager" || layer === "transport"));
             return ELIMINATED[dark ? "dark" : "light"];
         };
         const restyle = () => shade?.setStyle(shadeStyle());
@@ -345,16 +370,23 @@ export const Map = ({ className }: { className?: string }) => {
         controllerRef.current = controller;
         const stopDark = isDark.listen(restyle);
         const stopTiles = baseTileLayer.listen(restyle);
+        map.attributionControl?.setPrefix(false);
         const detachOverlays = attachOverlays(map);
+        const detachLines = attachLineOverlay(map);
         const stopPreviews = startAnswerPreviews();
         fillContextMenu(map);
         const stopHider = hider.listen((next, previous) => {
             if (next.enabled !== previous?.enabled) fillContextMenu(map);
         });
+        const stopRoom = room.listen((next, previous) => {
+            if (!next !== !previous) fillContextMenu(map);
+        });
         return () => {
+            stopRoom();
             stopHider();
             stopPreviews();
             detachOverlays();
+            detachLines();
             stopDark();
             stopTiles();
             shade?.remove();

@@ -18,7 +18,7 @@ import {
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
-import { arcDistance, extractStationName } from "@/maps/geo-utils";
+import { allStops, arcDistance, extractStationName } from "@/maps/geo-utils";
 import { findAdminZoneInfo } from "@/maps/questions/measuring";
 import type { APILocations, Question, Units } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
@@ -150,7 +150,7 @@ const station = async (pin: Pin, options: RequestOptions) => {
         : await loadStations(options.signal);
     return nearestPlace(
         pin,
-        stations.map((x: any) => ({
+        allStops(stations).map((x: any) => ({
             lng: x.geometry.coordinates[0],
             lat: x.geometry.coordinates[1],
             name: extractStationName(x) || "Unnamed station",
@@ -322,6 +322,11 @@ const referenceFor = async (
         case "same-length-station":
         case "same-train-line":
             return station(pin, options);
+        case "same-line":
+        case "same-line-group":
+        case "same-mode":
+            // About the line, wherever the pin is
+            return null;
     }
 
     if (type.endsWith("-full")) {
@@ -589,7 +594,7 @@ const stationZone = async (pin: Pin, type: string, options: RequestOptions) => {
     const stations: any[] = loaded.length
         ? loaded.map((x) => x.properties)
         : await loadStations(options.signal);
-    const places = stations.map((x) =>
+    const places = allStops(stations).map((x) =>
         toPlace({
             lng: x.geometry.coordinates[0],
             lat: x.geometry.coordinates[1],
@@ -669,6 +674,10 @@ const matchingZone = async (
         case "same-length-station":
         case "same-train-line":
             return stationZone(pin, data.type, options);
+        case "same-line":
+        case "same-line-group":
+        case "same-mode":
+            return null;
     }
     const places = await matchingPlaces(data, options);
     return places && nearestZone(pin, places);

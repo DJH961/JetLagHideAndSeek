@@ -11,6 +11,8 @@ import {
     polyGeoJSON,
 } from "@/lib/context";
 import { safeUnion } from "@/maps/geo-utils";
+import { inLuxembourg } from "@/maps/luxembourg";
+import { luxembourgZoneAt } from "@/maps/luxembourgZones";
 
 import { rethrowLoadFailure } from "./abort";
 import { cachedRequest, cacheFetch, deleteCached } from "./cache";
@@ -105,7 +107,10 @@ export const findAdminBoundary = async (
     longitude: number,
     adminLevel: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10,
     options: RequestOptions = {},
-) => {
+): Promise<any> => {
+    if (inLuxembourg(latitude, longitude)) {
+        return luxembourgZoneAt(latitude, longitude, adminLevel);
+    }
     const query = `
 [out:json];
 is_in(${latitude}, ${longitude})->.a;
@@ -118,8 +123,7 @@ out geom;
         CacheType.CACHE,
         options,
     );
-    const geo = osmtogeojson(data);
-    return geo.features?.[0];
+    return osmtogeojson(data).features?.[0];
 };
 
 export const fetchCoastline = async (options: RequestOptions = {}) => {

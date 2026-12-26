@@ -1,6 +1,8 @@
+import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
-import { TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
+import _ from "lodash";
+import { ChevronDown, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 import {
@@ -15,8 +17,9 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { cn } from "@/lib/utils";
-import { parseCustomStationsFromText } from "@/maps/api";
-import { extractStationLabel } from "@/maps/geo-utils";
+import { parseCustomStationsFromText, type StationCircle } from "@/maps/api";
+import { allStops, extractStationLabel } from "@/maps/geo-utils";
+import { type Line, type LineMode, linesAt, loadStopOrder } from "@/maps/lines";
 
 import {
     cancelSelection,
@@ -32,6 +35,9 @@ import {
     zoneStatus,
 } from "./hider/stationsController";
 import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
+import { useLines } from "./hider/useLines";
+import { kindOf } from "./hider/useStationList";
+import { LineBadge } from "./LineBadge";
 
 // Imported with the app, so zones are found while the panel is closed
 startStationsController();
@@ -267,13 +273,243 @@ function CustomList() {
     );
 }
 
+type Grouping = "line" | "kind" | "none";
+
+const GROUPINGS: [Grouping, string][] = [
+    ["line", "By line"],
+    ["kind", "By type"],
+    ["none", "A to Z"],
+];
+const stationGrouping = persistentAtom<Grouping>("stationGrouping", "line");
+
+const MODE_NAMES: Record<LineMode, string> = {
+    train: "Train",
+    tram: "Tram",
+    bus: "Bus",
+};
+
+interface Group {
+    id: string;
+    name: string;
+    line?: Line;
+    stations: StationCircle[];
+}
+
+const count = (n: number) => `${n} ${n === 1 ? "station" : "stations"}`;
+
+const groupStations = (
+    stations: StationCircle[],
+    grouping: Grouping,
+    lines: Line[] | null,
+): Group[] => {
+    if (grouping === "none" || (grouping === "line" && !lines)) {
+        return [{ id: "all", name: "", stations }];
+    }
+    const groups = new Map<string, Group>();
+    const add = (
+        id: string,
+        name: string,
+        station: StationCircle,
+        line?: Line,
+    ) => {
+        const group = groups.get(id) ?? { id, name, line, stations: [] };
+        group.stations.push(station);
+        groups.set(id, group);
+    };
+    // Keeps the order of the lines
+    if (grouping === "line") {
+        for (const line of lines!) {
+            groups.set(line.id, {
+                id: line.id,
+                name: MODE_NAMES[line.mode],
+                line,
+                stations: [],
+            });
+        }
+    }
+    for (const station of stations) {
+        if (grouping === "line") {
+            const own = linesAt(lines!, station.properties);
+            for (const line of own) add(line.id, "", station);
+            if (own.length === 0) add("none", "Line not known", station);
+        } else {
+            const kinds = new Set(allStops([station.properties]).map(kindOf));
+            for (const kind of kinds) add(kind, `${kind}s`, station);
+        }
+    }
+    const found = [...groups.values()].filter((x) => x.stations.length > 0);
+    return grouping === "kind" ? _.sortBy(found, "stations.length") : found;
+};
+
+function StationRow({
+    station,
+    lines,
+    within,
+}: {
+    station: StationCircle;
+    lines: Line[] | null;
+    /** The line whose list this is; the others are shown. */
+    within?: Line;
+}) {
+    const disabled = useStore(disabledStations);
+    const selected = useStore(selectedStation);
+    const id = station.properties.properties.id;
+    const isOff = disabled.includes(id);
+    const own = lines
+        ? linesAt(lines, station.properties).filter((x) => x !== within)
+        : [];
+    const name = String(extractStationLabel(station.properties));
+    return (
+        <li data-station-id={id} className="flex items-center">
+            <button
+                type="button"
+                aria-pressed={selected === id}
+                onClick={() => selectedStation.set(selected === id ? "" : id)}
+                className={cn(
+                    "min-h-11 min-w-0 flex-1 break-words rounded-md px-1 py-1.5 text-left text-[17px] font-semibold leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    isOff && "text-muted-foreground line-through",
+                    selected === id && "underline underline-offset-4",
+                )}
+            >
+                {name}
+                {own.length > 0 && (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                        {within ? "Also " : ""}
+                        {own
+                            .slice(0, 8)
+                            .map((x) => x.ref)
+                            .join(", ")}
+                        {own.length > 8 && ` and ${own.length - 8} more`}
+                    </span>
+                )}
+            </button>
+            <button
+                type="button"
+                aria-label={`${isOff ? "Enable" : "Disable"} ${name}`}
+                className="min-h-11 shrink-0 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() =>
+                    disabledStations.set(
+                        isOff
+                            ? disabled.filter((x) => x !== id)
+                            : [...disabled, id],
+                    )
+                }
+            >
+                {isOff ? "Enable" : "Disable"}
+            </button>
+        </li>
+    );
+}
+
+/** True once an element has come near the visible part of the page. */
+const useSeen = () => {
+    const ref = useRef<HTMLDivElement>(null);
+    const [seen, setSeen] = useState(false);
+    useEffect(() => {
+        if (seen || !ref.current) return;
+        const observer = new IntersectionObserver(
+            ([entry]) => entry.isIntersecting && setSeen(true),
+            { rootMargin: "600px" },
+        );
+        observer.observe(ref.current);
+        return () => observer.disconnect();
+    }, [seen]);
+    return [ref, seen] as const;
+};
+
+function StationGroup({
+    group,
+    lines,
+    searching,
+}: {
+    group: Group;
+    lines: Line[] | null;
+    searching: boolean;
+}) {
+    const [closed, setClosed] = useState(false);
+    // Hundreds of lines with all their names would slow a phone down
+    const [ref, seen] = useSeen();
+    const [shown, setShown] = useState(PAGE);
+    const open = !closed || searching;
+    const [order, setOrder] = useState<string[]>([]);
+    const { line } = group;
+
+    useEffect(() => {
+        if (!seen || !line) return;
+        const controller = new AbortController();
+        // Without it, for example offline, the list goes from A to Z
+        loadStopOrder(line, controller.signal)
+            .then((found) => !controller.signal.aborted && setOrder(found))
+            .catch(() => {});
+        return () => controller.abort();
+    }, [seen, line]);
+
+    const rows = useMemo(() => {
+        const position = new Map(order.map((id, i) => [id, i]));
+        return _.sortBy(group.stations, [
+            (x) =>
+                Math.min(
+                    ...allStops([x.properties]).map(
+                        (stop) => position.get(stop.properties.id) ?? Infinity,
+                    ),
+                ),
+            (x) => String(extractStationLabel(x.properties)).toLowerCase(),
+        ]);
+    }, [group.stations, order]);
+    return (
+        <div ref={ref} className="pb-2">
+            {group.name && (
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setClosed(!closed)}
+                    className="flex min-h-10 w-full items-center gap-1.5 rounded-md px-1 text-left text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                    {group.line && <LineBadge line={group.line} />}
+                    <span className="min-w-0 flex-1 tabular-nums">
+                        {group.name}, {count(rows.length)}
+                    </span>
+                    <ChevronDown
+                        aria-hidden
+                        className={cn("size-4 shrink-0", open && "rotate-180")}
+                    />
+                </button>
+            )}
+            {open && !seen && (
+                <div style={{ height: 44 * Math.min(rows.length, PAGE) }} />
+            )}
+            {open && seen && (
+                <ul className="flex flex-col">
+                    {rows.slice(0, shown).map((station) => (
+                        <StationRow
+                            key={station.properties.properties.id}
+                            station={station}
+                            lines={lines}
+                            within={line}
+                        />
+                    ))}
+                </ul>
+            )}
+            {open && seen && rows.length > shown && (
+                <button
+                    type="button"
+                    className={cn(actionClass, "w-full")}
+                    onClick={() => setShown(shown + PAGE)}
+                >
+                    Show more ({rows.length - shown} left)
+                </button>
+            )}
+        </div>
+    );
+}
+
 function StationRows() {
     const stations = useStore(trainStations);
     const disabled = useStore(disabledStations);
     const selected = useStore(selectedStation);
     const [search, setSearch] = useState("");
-    const [shown, setShown] = useState(PAGE);
-    const off = useMemo(() => new Set(disabled), [disabled]);
+    const grouping = useStore(stationGrouping);
+    const { lines, failed, retry } = useLines();
 
     const matches = useMemo(() => {
         const wanted = search.trim().toLowerCase();
@@ -285,6 +521,10 @@ function StationRows() {
               )
             : stations;
     }, [stations, search]);
+    const groups = useMemo(
+        () => groupStations(matches, grouping, lines),
+        [matches, grouping, lines],
+    );
 
     const current = stations.find(
         (s) => s.properties.properties.id === selected,
@@ -300,8 +540,7 @@ function StationRows() {
     return (
         <div className="flex flex-col gap-2">
             <h3 className="text-[17px] font-semibold tabular-nums">
-                {stations.length} possible station
-                {stations.length === 1 ? "" : "s"}
+                {count(stations.length)} still possible
             </h3>
             {current && (
                 <div className="flex items-center justify-between gap-2">
@@ -325,6 +564,69 @@ function StationRows() {
                     </button>
                 </div>
             )}
+            <div
+                className="grid grid-cols-3 gap-1"
+                role="group"
+                aria-label="Group stations"
+            >
+                {GROUPINGS.map(([value, name]) => (
+                    <button
+                        key={value}
+                        type="button"
+                        aria-pressed={grouping === value}
+                        className={cn(
+                            actionClass,
+                            "px-1 text-[13px]",
+                            grouping === value &&
+                                "border-primary bg-primary text-primary-foreground hover:bg-primary",
+                        )}
+                        onClick={() => stationGrouping.set(value)}
+                    >
+                        {name}
+                    </button>
+                ))}
+            </div>
+            <input
+                type="search"
+                className={inputClass}
+                placeholder="Search station by name"
+                aria-label="Search station by name"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+            />
+            {grouping === "line" && !lines && (
+                <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <p role="status">
+                        {failed
+                            ? "Could not load the lines."
+                            : "Loading lines…"}
+                    </p>
+                    {failed && (
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={retry}
+                        >
+                            Retry
+                        </button>
+                    )}
+                </div>
+            )}
+            <div className="flex flex-col divide-y divide-border">
+                {groups.map((group) => (
+                    <StationGroup
+                        key={`${grouping} ${group.id}`}
+                        group={group}
+                        lines={lines}
+                        searching={!!search.trim()}
+                    />
+                ))}
+            </div>
+            {matches.length === 0 && (
+                <p className="text-[13px]">
+                    No possible station with that name.
+                </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
                 <button
                     type="button"
@@ -346,73 +648,6 @@ function StationRows() {
                     Enable all
                 </button>
             </div>
-            <input
-                type="search"
-                className={inputClass}
-                placeholder="Search for a hiding zone"
-                aria-label="Search for a hiding zone"
-                value={search}
-                onChange={(e) => {
-                    setSearch(e.target.value);
-                    setShown(PAGE);
-                }}
-            />
-            <ul className="flex flex-col divide-y divide-border">
-                {matches.slice(0, shown).map((station) => {
-                    const id = station.properties.properties.id;
-                    const isOff = off.has(id);
-                    return (
-                        <li
-                            key={id}
-                            data-station-id={id}
-                            className="flex items-center gap-2 py-1"
-                        >
-                            <span
-                                className={cn(
-                                    "min-w-0 flex-1 break-words text-[15px]",
-                                    isOff &&
-                                        "text-muted-foreground line-through",
-                                )}
-                            >
-                                {extractStationLabel(station.properties)}
-                            </span>
-                            <button
-                                type="button"
-                                className={actionClass}
-                                aria-pressed={selected === id}
-                                onClick={() => selectedStation.set(id)}
-                            >
-                                Show
-                            </button>
-                            <button
-                                type="button"
-                                className={cn(actionClass, "w-24")}
-                                onClick={() =>
-                                    disabledStations.set(
-                                        isOff
-                                            ? disabled.filter((x) => x !== id)
-                                            : [...disabled, id],
-                                    )
-                                }
-                            >
-                                {isOff ? "Enable" : "Disable"}
-                            </button>
-                        </li>
-                    );
-                })}
-            </ul>
-            {matches.length === 0 && (
-                <p className="text-[13px]">No hiding zones found.</p>
-            )}
-            {matches.length > shown && (
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() => setShown(shown + PAGE)}
-                >
-                    Show more ({matches.length - shown} left)
-                </button>
-            )}
         </div>
     );
 }
@@ -427,24 +662,34 @@ export function StationsPanel() {
     const checking = useStore(selectionStatus);
     const found = useStore(zoneNotices);
     const checked = useStore(selectionNotices);
+    const [setup, setSetup] = useState(!show);
 
     return (
         <div className="flex flex-col gap-4 p-3 text-foreground">
-            <label className={cn(checkClass, "font-semibold")}>
-                <input
-                    type="checkbox"
-                    className={boxClass}
-                    checked={show}
-                    onChange={(e) => displayHidingZones.set(e.target.checked)}
-                />
-                <span>
-                    Show hiding zones
-                    <span className="block text-[13px] font-normal text-muted-foreground">
-                        Can slow down older phones.
-                    </span>
-                </span>
-            </label>
-
+            <div
+                className="grid grid-cols-2 gap-1"
+                role="group"
+                aria-label="Stations"
+            >
+                {[false, true].map((value) => (
+                    <button
+                        key={String(value)}
+                        type="button"
+                        aria-pressed={setup === value}
+                        className={cn(
+                            actionClass,
+                            setup === value &&
+                                "border-primary bg-primary text-primary-foreground hover:bg-primary",
+                        )}
+                        onClick={() => {
+                            setSetup(value);
+                            if (!value) displayHidingZones.set(true);
+                        }}
+                    >
+                        {value ? "Setup" : "Still possible"}
+                    </button>
+                ))}
+            </div>
             <Status
                 status={loading}
                 loading="Finding hiding zones…"
@@ -473,61 +718,84 @@ export function StationsPanel() {
                 </p>
             ))}
 
-            {show && stations.length > 0 && (
-                <div
-                    className="grid grid-cols-4 gap-1"
-                    role="group"
-                    aria-label="What the map shows"
-                >
-                    {DISPLAY_STYLES.map(([value, name]) => (
-                        <button
-                            key={value}
-                            type="button"
-                            aria-pressed={style === value}
-                            className={cn(
-                                actionClass,
-                                "px-1 text-[13px]",
-                                style === value &&
-                                    "border-primary bg-primary text-primary-foreground hover:bg-primary",
-                            )}
-                            onClick={() => {
-                                selectedStation.set("");
-                                displayHidingZonesStyle.set(value);
-                            }}
+            {setup ? (
+                <>
+                    <label className={cn(checkClass, "font-semibold")}>
+                        <input
+                            type="checkbox"
+                            className={boxClass}
+                            checked={show}
+                            onChange={(e) =>
+                                displayHidingZones.set(e.target.checked)
+                            }
+                        />
+                        <span>
+                            Show hiding zones
+                            <span className="block text-[13px] font-normal text-muted-foreground">
+                                Can slow down older phones.
+                            </span>
+                        </span>
+                    </label>
+
+                    {show && stations.length > 0 && (
+                        <div
+                            className="grid grid-cols-4 gap-1"
+                            role="group"
+                            aria-label="What the map shows"
                         >
-                            {name}
-                        </button>
-                    ))}
-                </div>
+                            {DISPLAY_STYLES.map(([value, name]) => (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    aria-pressed={style === value}
+                                    className={cn(
+                                        actionClass,
+                                        "px-1 text-[13px]",
+                                        style === value &&
+                                            "border-primary bg-primary text-primary-foreground hover:bg-primary",
+                                    )}
+                                    onClick={() => {
+                                        selectedStation.set("");
+                                        displayHidingZonesStyle.set(value);
+                                    }}
+                                >
+                                    {name}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    <TypeChoice />
+
+                    <div className="flex flex-col">
+                        <label className={checkClass}>
+                            <input
+                                type="checkbox"
+                                className={boxClass}
+                                checked={merge}
+                                onChange={(e) =>
+                                    mergeDuplicates.set(e.target.checked)
+                                }
+                            />
+                            Merge duplicated stations
+                        </label>
+                        <label className={checkClass}>
+                            <input
+                                type="checkbox"
+                                className={boxClass}
+                                checked={custom}
+                                onChange={(e) =>
+                                    useCustomStations.set(e.target.checked)
+                                }
+                            />
+                            Use a custom station list
+                        </label>
+                        {custom && <CustomList />}
+                    </div>
+                </>
+            ) : (
+                <StationRows />
             )}
-
-            <TypeChoice />
-
-            <div className="flex flex-col">
-                <label className={checkClass}>
-                    <input
-                        type="checkbox"
-                        className={boxClass}
-                        checked={merge}
-                        onChange={(e) => mergeDuplicates.set(e.target.checked)}
-                    />
-                    Merge duplicated stations
-                </label>
-                <label className={checkClass}>
-                    <input
-                        type="checkbox"
-                        className={boxClass}
-                        checked={custom}
-                        onChange={(e) =>
-                            useCustomStations.set(e.target.checked)
-                        }
-                    />
-                    Use a custom station list
-                </label>
-                {custom && <CustomList />}
-            </div>
-
-            {show && <StationRows />}
         </div>
     );
 }

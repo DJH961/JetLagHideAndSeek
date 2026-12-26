@@ -3,8 +3,68 @@ import * as turf from "@turf/turf";
 import type { StationPlace } from "@/maps/api";
 import { arcDistance } from "@/maps/geo-utils/operators";
 
+const PLATFORM = /[\s,]+((?:Q\.?|Quai|Platform|Gleis)\s*\d+[a-z]?)$/i;
+
 /**
- * Function to merge duplicates stations into one station, by averaging their longitude and latitude
+ * Names without what only tells platforms apart: "Luxembourg, Hamilius Q.2"
+ * becomes "Hamilius" where most stops start with "Luxembourg, ".
+ */
+const plainNames = (places: StationPlace[]) => {
+    const names = places.map((x) => x.properties.name ?? "");
+    const prefixes = new Map<string, number>();
+    for (const name of names) {
+        const prefix = /^[^,]+, /.exec(name)?.[0];
+        if (prefix) prefixes.set(prefix, (prefixes.get(prefix) ?? 0) + 1);
+    }
+    const [common, count] = [...prefixes].sort((a, b) => b[1] - a[1])[0] ?? [
+        "",
+        0,
+    ];
+    const shared = count > 1 && count * 2 > names.length ? common : "";
+    const bare = (name: string) =>
+        (name.startsWith(shared) ? name.slice(shared.length) : name)
+            .replace(PLATFORM, "")
+            .trim() || name;
+    const known = new Set(names.map(bare));
+    return (name: string) => {
+        const plain = bare(name);
+        // "Luxembourg, Hamilius" where the tram's stop is just "Hamilius"
+        const rest = /^[^,]+, (.+)$/.exec(plain)?.[1];
+        return rest && known.has(rest) ? rest : plain;
+    };
+};
+
+/** Every real location, with merged stations taken apart again. */
+export const allStops = (places: StationPlace[]): StationPlace[] =>
+    places.flatMap((place) => place.stops ?? [place]);
+
+const isRail = ({ properties }: any) =>
+    properties?.railway !== undefined || properties?.tram === "yes";
+
+/** The most central rail stop of a group, or bus stop where there is none. */
+const representative = (group: any[]) => {
+    const rail = group.filter(isRail);
+    const candidates = rail.length ? rail : group;
+    const spread = (place: any) =>
+        group.reduce(
+            (sum, other) => sum + turf.distance(place.geometry, other.geometry),
+            0,
+        );
+    return candidates
+        .map((place) => ({ place, spread: spread(place) }))
+        .sort(
+            // Every phone must keep the same one
+            (a, b) =>
+                a.spread - b.spread ||
+                String(a.place.properties?.id).localeCompare(
+                    String(b.place.properties?.id),
+                ),
+        )[0].place;
+};
+
+/**
+ * Merges stops of the same name into one of them, so that it lies on a stop
+ * the map shows and not between two platforms.
  * @param places    Array of all unmerged stations
  * @param radius    Radius of the hiding zone
  * @param units     turf.Units unit of the radius ("miles", "kilometers" etc.)
@@ -15,6 +75,19 @@ export async function mergeDuplicateStation(
     radius: number,
     units: turf.Units,
 ): Promise<StationPlace[]> {
+    const plain = plainNames(places);
+    places = places.map((place) =>
+        place.properties.name
+            ? {
+                  ...place,
+                  properties: {
+                      ...place.properties,
+                      name: plain(place.properties.name),
+                      platform: PLATFORM.exec(place.properties.name)?.[1],
+                  },
+              }
+            : place,
+    );
     const grouped = new Map<string, any[]>();
     // 1. Group by name
     for (const place of places) {
@@ -80,24 +153,12 @@ export async function mergeDuplicateStation(
         }
     }
 
-    // 2. Compute central point per group
-    const merged: any[] = [];
-    grouped.forEach((group) => {
-        const avgLng =
-            group.reduce((sum, p) => sum + p.geometry.coordinates[0], 0) /
-            group.length;
-        const avgLat =
-            group.reduce((sum, p) => sum + p.geometry.coordinates[1], 0) /
-            group.length;
-
-        merged.push({
-            ...group[0], // copy other fields from the first feature
-            geometry: {
-                type: "Point",
-                coordinates: [avgLng, avgLat],
-            },
-        });
-    });
+    // 2. One member stands for its group
+    const merged = [...grouped.values()].map((group) =>
+        group.length > 1
+            ? { ...representative(group), stops: group }
+            : group[0],
+    );
     return merged;
 }
 

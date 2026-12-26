@@ -8,6 +8,7 @@ import { PlaceIcon } from "@/components/PlaceIcon";
 import { answerPreviews, pickAnswer } from "@/lib/answerPreviews";
 import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
 import { EDITIONS, formatDistance, tentacleDistance } from "@/lib/edition";
+import { enterAnswer } from "@/lib/share/manualAnswers";
 import { cn } from "@/lib/utils";
 import {
     type AnswerChoice,
@@ -30,7 +31,17 @@ import { CustomControls } from "./CustomControls";
 import { DistancePicker } from "./DistancePicker";
 import { EdgeWarning } from "./EdgeWarning";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
-import { BUTTON, BUTTON_SELECTED, FIELD, useEdition, useOnMap } from "./shared";
+import {
+    ANSWER_INFO,
+    BUTTON,
+    BUTTON_SELECTED,
+    chooseAnswer,
+    FIELD,
+    TEXT_BUTTON,
+    useAnswerMode,
+    useEdition,
+    useOnMap,
+} from "./shared";
 
 export const TentacleQuestionComponent = ({
     data,
@@ -171,6 +182,7 @@ const PlaceList = ({
 }) => {
     const { data, key } = question;
     const previews = useStore(answerPreviews)[key];
+    const { inRoom, infoOnly } = useAnswerMode(question);
     const [attempt, setAttempt] = useState(0);
     const [all, setAll] = useState(false);
     const [search, setSearch] = useState("");
@@ -248,12 +260,22 @@ const PlaceList = ({
         <button
             type="button"
             aria-pressed={selected === id}
-            disabled={disabled}
-            onClick={() => pickAnswer(key, selected === id ? null : id)}
+            disabled={inRoom ? infoOnly : disabled}
+            onClick={() =>
+                chooseAnswer(
+                    key,
+                    selected === id ? null : id,
+                    id === "none"
+                        ? "Not within reach"
+                        : (rows.find((x) => x.id === id)?.label ?? id),
+                    pickAnswer,
+                )
+            }
             className={cn(
                 BUTTON,
                 "w-full justify-start gap-2 py-1 text-left",
                 selected === id && BUTTON_SELECTED,
+                infoOnly && ANSWER_INFO,
             )}
         >
             {content}
@@ -354,6 +376,15 @@ const PlaceList = ({
                 </button>
             )}
             {row("none", <span>Not within reach</span>)}
+            {infoOnly && (
+                <button
+                    type="button"
+                    className={TEXT_BUTTON}
+                    onClick={() => enterAnswer(key)}
+                >
+                    Enter the answer yourself
+                </button>
+            )}
         </div>
     );
 };

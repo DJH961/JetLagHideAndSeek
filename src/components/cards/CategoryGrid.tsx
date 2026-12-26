@@ -9,13 +9,16 @@ import {
     type Category,
     type CategoryGroup,
     type CategoryKind,
+    OLD_CATEGORIES,
     recentCategories,
 } from "./categories";
 
 const GROUPS: CategoryGroup[] = [
-    "Places",
-    "Areas and borders",
-    "Transport",
+    "Transit",
+    "Administrative divisions",
+    "Natural",
+    "Places of interest",
+    "Public utilities",
     "Only narrows stations",
     "Custom",
 ];
@@ -31,7 +34,9 @@ export const CategoryGrid = ({
 }) => {
     const recent = useStore(recentCategories)[kind] ?? [];
     const custom = useStore(defaultCustomQuestions);
-    const all = CATEGORIES[kind];
+    const all = CATEGORIES[kind].filter(
+        (x) => !OLD_CATEGORIES.includes(x.value),
+    );
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
         : GROUPS;

@@ -30,8 +30,8 @@ export interface OverlayPoint {
     id: string;
     lat: number;
     lng: number;
-    /** Station badge, person, or a place a question refers to. */
-    kind: "station" | "person" | "place";
+    /** Station badge, the hider, a place of a question, or a seeker. */
+    kind: "station" | "person" | "place" | "seeker";
     label: string;
     color?: string;
     /** Number of the question a place belongs to. */
@@ -53,6 +53,7 @@ export const mapOverlays = map<{
     references?: Overlay[];
     hider?: Overlay[];
     compare?: Overlay[];
+    seekers?: Overlay[];
 }>({});
 
 /**

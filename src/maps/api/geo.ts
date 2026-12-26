@@ -1,4 +1,6 @@
+import * as turf from "@turf/turf";
 import type { LatLngTuple } from "leaflet";
+import _ from "lodash";
 
 import type { APILocations, OpenStreetMap } from "./types";
 
@@ -66,4 +68,56 @@ export const determineName = (feature: OpenStreetMap) => {
         ].filter(Boolean);
         return parts.join(", ");
     }
+};
+
+const ADMIN_KINDS: Record<string, string> = {
+    country: "Country",
+    state: "Province or state",
+    county: "County or district",
+    city: "Municipality",
+    district: "City district",
+};
+
+/** What a search result is, to tell places with the same name apart. */
+export const placeKind = ({ properties }: OpenStreetMap) => {
+    const { osm_key, osm_value, type = "", countrycode } = properties;
+    if (countrycode === "LU" && type === "county") return "Canton";
+    if (osm_key === "place") {
+        if (osm_value === "state") return "State or region";
+        if (osm_value === "county") return "County or district";
+    } else if (osm_value === "administrative") {
+        return ADMIN_KINDS[type] ?? "Area";
+    } else if (osm_value === "census") {
+        return "Census area";
+    }
+    const value = osm_value?.replaceAll("_", " ") || "area";
+    return value[0].toUpperCase() + value.slice(1);
+};
+
+/** Rough width and height of a place, or null when unknown. */
+export const placeSize = (
+    { properties }: OpenStreetMap,
+    unit: turf.Units = "kilometers",
+) => {
+    // As reordered by `geocode`: north, west, south, east
+    const [north, west, south, east] = properties.extent ?? [];
+    if (east === undefined) return null;
+    const length = (to: [number, number]) =>
+        Math.max(
+            1,
+            Math.round(turf.distance([west, south], to, { units: unit })),
+        );
+    const short = unit === "miles" ? "mi" : "km";
+    return `about ${length([east, south])} × ${length([west, north])} ${short}`;
+};
+
+/** Where a place is and how big, such as "Belgium · about 75 × 104 km". */
+export const placeDetail = (feature: OpenStreetMap, unit?: turf.Units) => {
+    const { name, county, state, country, type } = feature.properties;
+    const within = _.uniq([county, state, country]).filter(
+        (x) => x && (x !== name || (x === country && type !== "country")),
+    );
+    return [within.join(", "), placeSize(feature, unit)]
+        .filter(Boolean)
+        .join(" · ");
 };

@@ -4,12 +4,15 @@ import { toast } from "react-toastify";
 
 import CustomInitDialog from "@/components/CustomInitDialog";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
+import { lineReach } from "@/components/map/lineOverlay";
 import { PlaceIcon } from "@/components/PlaceIcon";
 import {
     customInitPreference,
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { isLineQuestion, lineFor, lineText } from "@/maps/lines";
+import { defaultZoneLevel, zoneNoun } from "@/maps/luxembourg";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -22,6 +25,7 @@ import { QuestionCard } from "./base";
 import { findCategory, rememberCategory } from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls, ZoneLevel } from "./CustomControls";
+import { LineChoice } from "./LineChoice";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import { ReferenceLine } from "./ReferenceLine";
 
@@ -65,6 +69,8 @@ export const MatchingQuestionComponent = ({
         updateQuestionData(questionKey, patch);
     const question = { id: "matching", key: questionKey, data } as const;
     const category = findCategory("matching", data.type);
+    const line = (data as { line?: string }).line;
+    const reach = useStore(lineReach);
 
     const startCustom = (
         type: "custom-zone" | "custom-points",
@@ -72,7 +78,9 @@ export const MatchingQuestionComponent = ({
     ) => {
         const source: any = data;
         // The category should be defined such that no error is thrown if this is a zone question.
-        const cat = source.cat ?? { adminLevel: 3 };
+        const cat = source.cat ?? {
+            adminLevel: defaultZoneLevel(data.lat, data.lng, 3),
+        };
         const blank = () => {
             toast.info(
                 type === "custom-zone"
@@ -120,7 +128,10 @@ export const MatchingQuestionComponent = ({
         update({
             type: value,
             // The category should be defined such that no error is thrown if this is a zone question.
-            cat: (data as any).cat ?? { adminLevel: 3 },
+            cat: (data as any).cat ?? {
+                adminLevel: defaultZoneLevel(data.lat, data.lng, 3),
+            },
+            line: lineFor(value, line),
             ...(value === "same-length-station" && {
                 lengthComparison: "same",
                 same: true,
@@ -138,7 +149,7 @@ export const MatchingQuestionComponent = ({
                     icon: <PlaceIcon value={data.type} />,
                     label:
                         data.type === "zone"
-                            ? `Same zone, level ${data.cat.adminLevel}`
+                            ? `Same ${zoneNoun(data.lat, data.lng, data.cat.adminLevel)}`
                             : category.line,
                     content: (close) => (
                         <CategoryGrid
@@ -151,6 +162,23 @@ export const MatchingQuestionComponent = ({
                         />
                     ),
                 },
+                ...(isLineQuestion(question) && line
+                    ? [
+                          {
+                              label: lineText(data),
+                              content: (close: () => void) => (
+                                  <LineChoice
+                                      type={data.type}
+                                      at={data}
+                                      onPick={(line) => {
+                                          close();
+                                          update({ line });
+                                      }}
+                                  />
+                              ),
+                          },
+                      ]
+                    : []),
             ]}
             pin={data.type === "custom-zone" ? undefined : data}
             answer={answerText(question)}
@@ -195,6 +223,7 @@ export const MatchingQuestionComponent = ({
             <PrefillStatus questionKey={questionKey} />
             {(data.type === "zone" || data.type === "letter-zone") && (
                 <ZoneLevel
+                    at={data}
                     level={data.cat.adminLevel}
                     onChange={(adminLevel) =>
                         update({ cat: { ...data.cat, adminLevel } })
@@ -202,7 +231,33 @@ export const MatchingQuestionComponent = ({
                     disabled={!data.drag}
                 />
             )}
-            <ReferenceLine question={question} label={referenceLabel(data)} />
+            {!isLineQuestion(question) ? (
+                <ReferenceLine
+                    question={question}
+                    label={referenceLabel(data)}
+                />
+            ) : line ? (
+                <p className="text-[13px]">
+                    {reach?.key === questionKey &&
+                        `Reaches ${reach.reached} of the ${reach.total} stations still possible. `}
+                    <span className="text-muted-foreground">
+                        Counts even if the hiders took something else.
+                    </span>
+                </p>
+            ) : (
+                <div className="flex flex-col gap-2">
+                    <h3 className="text-[17px] font-semibold">
+                        {data.type === "same-mode"
+                            ? "What are you travelling with?"
+                            : "Which line are you on?"}
+                    </h3>
+                    <LineChoice
+                        type={data.type}
+                        at={data}
+                        onPick={(line) => update({ line })}
+                    />
+                </div>
+            )}
             {(data.type === "custom-zone" || data.type === "custom-points") &&
                 data.drag && (
                     <CustomControls
@@ -211,7 +266,9 @@ export const MatchingQuestionComponent = ({
                         presetTypeHint={data.type}
                     />
                 )}
-            <Answers question={question} disabled={!data.drag} />
+            {(!isLineQuestion(question) || line) && (
+                <Answers question={question} disabled={!data.drag} />
+            )}
             {data.type === "same-train-line" && (
                 <p className="text-xs text-muted-foreground">
                     Train line data may miss stations.

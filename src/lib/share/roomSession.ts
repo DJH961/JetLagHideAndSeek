@@ -6,6 +6,7 @@ import {
     additionalMapGeoLocations,
     customStations,
     disabledStations,
+    displayHidingZones,
     displayHidingZonesOptions,
     hidingRadius,
     hidingRadiusUnits,
@@ -14,8 +15,11 @@ import {
     polyGeoJSON,
     questions,
     triggerLocalRefresh,
+    updateQuestionData,
     useCustomStations,
 } from "@/lib/context";
+import { hider } from "@/lib/hider";
+import { questionHash } from "@/maps/hiderAnswer";
 import { type Question, questionSchema } from "@/maps/schema";
 
 import { createRoom, ShareNotFoundError, syncRoom } from "./api";
@@ -26,6 +30,16 @@ import {
     importKey,
     toBase64Url,
 } from "./crypto";
+import { gameEvent } from "./gameEvents";
+import {
+    type Player,
+    players,
+    type Presence,
+    type Role,
+    shareLocation,
+    stageOf,
+    visibleTo,
+} from "./gameRoom";
 import {
     applyGameArea,
     applyStations,
@@ -48,6 +62,14 @@ import {
     type RoomState,
     trackLocal,
 } from "./room";
+import {
+    buildPresence,
+    currentFix,
+    parsePresence,
+    pauseSeekerLocation,
+    stopSeekerLocation,
+    watchSeekerLocation,
+} from "./seekerLocation";
 import type { SyncResponse } from "./types";
 
 export interface RoomSession {
@@ -57,6 +79,8 @@ export interface RoomSession {
     name: string;
     state: RoomState;
     joinedAt: number;
+    /** The role the questions on the map belong to. */
+    role?: Role;
 }
 
 export interface RoomStatus {
@@ -72,6 +96,13 @@ export const room = persistentAtom<RoomSession | null>("room", null, {
 
 const OFF: RoomStatus = { state: "off", lastSyncAt: null, clients: [] };
 export const roomStatus = atom<RoomStatus>(OFF);
+
+/** So that rejoining a room doesn't list this phone twice. */
+const lastMembership = persistentAtom<{ id: string; clientId: string } | null>(
+    "roomMembership",
+    null,
+    { encode: JSON.stringify, decode: JSON.parse },
+);
 
 export interface RoomDeps {
     api: { createRoom: typeof createRoom; syncRoom: typeof syncRoom };
@@ -118,9 +149,25 @@ export const setRoomDeps = (overrides: Partial<RoomDeps>) => {
 };
 
 const POLL_MS = 10_000;
+const BUSY_POLL_MS = 5000;
+const BUSY_MS = 2 * 60_000;
+/** The server stores a phone's presence at most this often. */
+const PRESENCE_MS = 5000;
+const MOVED_M = 50;
 const MAX_BACKOFF_MS = 60_000;
 const DEBOUNCE_MS = 1000;
 const QUESTION = "q:";
+/** All a hider may change about a question. */
+const ANSWER_FIELDS = [
+    "answered",
+    "within",
+    "warmer",
+    "same",
+    "lengthComparison",
+    "hiderCloser",
+];
+
+const myRole = (): Role => (hider.get().enabled ? "hider" : "seeker");
 
 /** A question as it is synced: without what each phone decides for itself. */
 const toRecord = (question: Question) => {
@@ -166,13 +213,10 @@ const normalize = (key: string, value: unknown): unknown => {
     return question && toRecord(question);
 };
 
-/**
- * The records on this phone. A record the room holds in a form this phone
- * can't use is passed through, so that it is neither deleted nor overwritten.
- */
-function localRecords(state: RoomState): RoomRecords {
+/** What the map holds, in the same normal form as remote records. */
+function storeRecords(): RoomRecords {
     const records: RoomRecords = {};
-    // In the same normal form as remote records, or they would echo forever.
+    // Otherwise they would echo forever.
     const add = (key: string, value: unknown) => {
         records[key] = normalize(key, value) ?? value;
     };
@@ -185,9 +229,46 @@ function localRecords(state: RoomState): RoomRecords {
     for (const question of questions.get()) {
         add(QUESTION + question.key, toRecord(question));
     }
-    for (const [key, record] of Object.entries(state.records)) {
-        if (record.value !== null && !normalize(key, record.value)) {
-            records[key] = record.value;
+    return records;
+}
+
+const isVisibleRecord = (role: Role, key: string, value: unknown) => {
+    const question = parseQuestion(key, value);
+    return !!question && visibleTo(role, question);
+};
+
+/** `record` with the answer of `answer`. */
+const withAnswer = (record: any, answer: any) => {
+    const data = { ...record.data };
+    const fields =
+        record.id === "tentacles"
+            ? [...ANSWER_FIELDS, "location"]
+            : ANSWER_FIELDS;
+    for (const field of fields) {
+        if (answer.data[field] === undefined) delete data[field];
+        else data[field] = answer.data[field];
+    }
+    return { ...record, data };
+};
+
+/**
+ * The records this phone stands for. A record the room holds in a form this
+ * phone can't use is passed through, so that it is neither deleted nor
+ * overwritten. For hiders, so is every question they can't see, and of the
+ * others only the answer is theirs to change.
+ */
+function localRecords(state: RoomState, role: Role): RoomRecords {
+    const own = storeRecords();
+    const records: RoomRecords = role === "hider" ? { area: own.area } : own;
+    for (const [key, { value }] of Object.entries(state.records)) {
+        if (value === null) continue;
+        if (!normalize(key, value)) {
+            records[key] = value;
+        } else if (role === "hider" && key.startsWith(QUESTION)) {
+            records[key] =
+                own[key] && isVisibleRecord(role, key, value)
+                    ? normalize(key, withAnswer(value, own[key]))
+                    : value;
         }
     }
     return records;
@@ -197,12 +278,25 @@ let applying = false;
 /** Changes whenever the room does, so that late responses are dropped. */
 let generation = 0;
 
-/** Puts the merged records into the stores. `before` is what they held. */
-function showRecords(before: RoomRecords, after: RoomRecords) {
-    const changed = (key: string) => !sameJson(before[key], after[key]);
+const submittedAt = (question: Question) =>
+    (question.data as { submittedAt?: number }).submittedAt;
+
+/** A submitted question is locked on the map. */
+const lock = (question: Question) => {
+    if (submittedAt(question) !== undefined) {
+        (question.data as any).drag = false;
+    }
+    return question;
+};
+
+/**
+ * Puts the merged records into the stores, as far as `role` may see them.
+ * `before` is what the stores hold.
+ */
+function showRecords(before: RoomRecords, after: RoomRecords, role: Role) {
     applying = true;
     try {
-        if (changed("area")) {
+        if (!sameJson(before.area, after.area)) {
             const parsed = parseArea(after.area);
             if (parsed) {
                 applyGameArea(parsed.area);
@@ -210,6 +304,11 @@ function showRecords(before: RoomRecords, after: RoomRecords) {
             }
         }
 
+        const visible = (key: string) => {
+            const value = after[key];
+            if (role === "seeker" || value === undefined) return value;
+            return isVisibleRecord(role, key, value) ? value : undefined;
+        };
         const current = questions.get();
         const next: Question[] = [];
         let modified = false;
@@ -217,29 +316,34 @@ function showRecords(before: RoomRecords, after: RoomRecords) {
         for (const question of current) {
             const key = QUESTION + question.key;
             present.add(key);
-            if (!changed(key)) {
+            const value = visible(key);
+            if (sameJson(before[key], value)) {
                 next.push(question);
                 continue;
             }
-            if (after[key] === undefined) {
+            if (value === undefined) {
                 modified = true;
                 continue;
             }
-            const remote = parseQuestion(key, after[key]);
+            const remote = parseQuestion(key, value);
             if (!remote) {
                 next.push(question);
                 continue;
             }
             const { collapsed, hidden, drag } = question.data as any;
             Object.assign(remote.data, { collapsed, hidden, drag });
+            const wasSubmitted = submittedAt(question) !== undefined;
+            if (wasSubmitted !== (submittedAt(remote) !== undefined)) {
+                (remote.data as any).drag = wasSubmitted;
+            }
             next.push(remote);
             modified = true;
         }
-        for (const [key, value] of Object.entries(after)) {
+        for (const key of Object.keys(after)) {
             if (!key.startsWith(QUESTION) || present.has(key)) continue;
-            const remote = parseQuestion(key, value);
+            const remote = parseQuestion(key, visible(key));
             if (remote) {
-                next.push(remote);
+                next.push(lock(remote));
                 modified = true;
             }
         }
@@ -249,14 +353,227 @@ function showRecords(before: RoomRecords, after: RoomRecords) {
     }
 }
 
+const recordValues = (state: RoomState): RoomRecords =>
+    Object.fromEntries(
+        Object.entries(state.records)
+            .filter(([, record]) => record.value !== null)
+            .map(([key, record]) => [key, record.value]),
+    );
+
+/* Players and location */
+
+/** The last presence the server got from this phone. */
+let sentPresence: Presence | null = null;
+let sentAt = 0;
+let changedAt = -Infinity;
+
+const myPresence = (session: RoomSession) =>
+    buildPresence(
+        session.name,
+        hider.get().enabled,
+        shareLocation.get(),
+        currentFix(),
+        session.state.clockOffset,
+    );
+
+/** Shows my own entry as it is now, also while offline. */
+function showPlayers(list: Player[] = players.get(), seenAt?: number) {
+    const session = room.get();
+    if (!session) return;
+    const old = list.find((p) => p.clientId === session.clientId);
+    const me: Player = {
+        ...myPresence(session),
+        clientId: session.clientId,
+        seenAt:
+            seenAt ??
+            old?.seenAt ??
+            deps.now() + (session.state.clockOffset ?? 0),
+        isMe: true,
+    };
+    players.set(old ? list.map((p) => (p === old ? me : p)) : [...list, me]);
+}
+
+/** Metres; good enough for short distances. */
+const distance = (
+    a: { lat: number; lng: number },
+    b: { lat: number; lng: number },
+) =>
+    111_195 *
+    Math.hypot(
+        a.lat - b.lat,
+        (a.lng - b.lng) * Math.cos((a.lat * Math.PI) / 180),
+    );
+
+/** A sync as soon as the server will take the new presence. */
+function syncPresence() {
+    dirty = running !== null;
+    if (!failures) schedule(Math.max(0, sentAt + PRESENCE_MS - deps.now()));
+}
+
+function onFix() {
+    showPlayers();
+    const fix = currentFix();
+    const sent = sentPresence?.location;
+    if (fix ? !sent || distance(fix, sent) > MOVED_M : sent) syncPresence();
+}
+
+/** Watches the location only while it is to be shared and can be. */
+function updateTracking() {
+    const wanted =
+        !!cleanup &&
+        !!room.get() &&
+        roomStatus.get().state !== "gone" &&
+        !hider.get().enabled &&
+        shareLocation.get();
+    if (!wanted) stopSeekerLocation();
+    else if (deps.isVisible()) watchSeekerLocation(onFix);
+    else pauseSeekerLocation();
+}
+
+/** Switches the map to what the chosen role may see. */
+function syncRole() {
+    const session = room.get();
+    const role = myRole();
+    const old = session?.role ?? "seeker";
+    if (!session || role === old) return;
+    // Edits made in the old role first.
+    const state = trackLocal(
+        session.state,
+        localRecords(session.state, old),
+        deps.now(),
+    );
+    room.set({ ...session, state, role });
+    const before = storeRecords();
+    showRecords(before, { ...recordValues(state), area: before.area }, role);
+}
+
+function onPresenceChoice() {
+    if (!room.get()) return;
+    syncRole();
+    updateTracking();
+    showPlayers();
+    const presence = myPresence(room.get()!);
+    if (
+        sentPresence &&
+        (presence.role !== sentPresence.role ||
+            (sentPresence.location && !presence.location))
+    ) {
+        syncPresence();
+    }
+}
+
+/* Game */
+
+/** Locks or unlocks a question for the hiders, and sends that soon. */
+function setSubmitted(key: number, value: number | undefined) {
+    const changed = updateQuestionData(key, {
+        submittedAt: value,
+        drag: value === undefined,
+    });
+    if (changed) {
+        onLocalChange();
+        dirty = running !== null;
+        if (!failures) schedule(0);
+    }
+    return changed;
+}
+
+const ownStage = (key: number) => {
+    const question = questions.get().find((q) => q.key === key);
+    return room.get() && myRole() === "seeker" && question
+        ? stageOf(question)
+        : null;
+};
+
+/** Shows a draft to the hiders. Works offline, and is then sent later. */
+export function submitQuestion(key: number): boolean {
+    if (ownStage(key) !== "draft") return false;
+    const offset = room.get()!.state.clockOffset ?? 0;
+    return setSubmitted(key, Math.round(deps.now() + offset));
+}
+
+/** Makes a question a draft again, as long as it is not answered. */
+export function takeBackQuestion(key: number): boolean {
+    if (ownStage(key) !== "submitted") return false;
+    return setSubmitted(key, undefined);
+}
+
+/**
+ * A hider answered while a seeker changed something which leaves the question
+ * as it was: the answer stays, whichever edit the server kept.
+ */
+function carryAnswers(
+    session: RoomSession,
+    local: RoomRecords,
+    incoming: PlainEntry[],
+    merged: RoomRecords,
+) {
+    for (const [key, record] of Object.entries(merged)) {
+        if (!key.startsWith(QUESTION)) continue;
+        const kept = parseQuestion(key, record);
+        if (!kept || stageOf(kept) !== "submitted") continue;
+        const candidates = incoming
+            .filter((e) => e.key === key && e.clientId !== session.clientId)
+            .map((e) => e.value);
+        if (session.state.records[key]?.pending) candidates.push(local[key]);
+        for (const candidate of candidates) {
+            const answer = parseQuestion(key, candidate);
+            if (
+                answer &&
+                stageOf(answer) === "answered" &&
+                submittedAt(answer) === submittedAt(kept) &&
+                questionHash(answer) === questionHash(kept)
+            ) {
+                merged[key] = normalize(key, withAnswer(record, candidate));
+                break;
+            }
+        }
+    }
+}
+
+/** Tells about questions others submitted or answered. */
+function announce(
+    session: RoomSession,
+    incoming: PlainEntry[],
+    merged: RoomRecords,
+) {
+    const role = myRole();
+    for (const entry of incoming) {
+        const { key } = entry;
+        if (entry.clientId === session.clientId || !key.startsWith(QUESTION)) {
+            continue;
+        }
+        const now = parseQuestion(key, merged[key]);
+        if (!now || submittedAt(now) === undefined) continue;
+        const before = parseQuestion(key, session.state.records[key]?.value);
+        const was = before && stageOf(before);
+        if (
+            role === "hider" &&
+            stageOf(now) === "submitted" &&
+            (!was || was === "draft")
+        ) {
+            gameEvent.set({ type: "submitted", key: now.key });
+        }
+        if (
+            role === "seeker" &&
+            stageOf(now) === "answered" &&
+            was &&
+            was !== "answered"
+        ) {
+            gameEvent.set({ type: "answered", key: now.key });
+        }
+    }
+}
+
 async function exchange(
     session: RoomSession,
     cryptoKey: CryptoKey,
     sent: PlainEntry[],
 ) {
+    const presence = myPresence(session);
     const response: SyncResponse = await deps.api.syncRoom(session.id, {
         clientId: session.clientId,
-        name: await encryptJson(cryptoKey, session.name),
+        name: await encryptJson(cryptoKey, presence),
         since: session.state.rev,
         changes: await encryptEntries(cryptoKey, sent),
     });
@@ -275,20 +592,27 @@ async function exchange(
             unreadable++;
         }
     }
-    const clients = await Promise.all(
-        response.clients.map(async (client) => ({
-            ...client,
-            name: await decryptJson<string>(cryptoKey, client.name).catch(
-                () => "",
+    const others = await Promise.all(
+        response.clients.map(async ({ clientId, name, seenAt }) => ({
+            ...parsePresence(
+                await decryptJson(cryptoKey, name).catch(() => null),
             ),
+            clientId,
+            seenAt,
+            isMe: clientId === session.clientId,
         })),
     );
+    const clients = others.map(({ clientId, name, seenAt }) => ({
+        clientId,
+        name,
+        seenAt,
+    }));
     const plain: PlainResponse = {
         now: response.now,
         rev: response.rev,
         changes,
     };
-    return { plain, clients, unreadable };
+    return { plain, clients, others, presence, unreadable };
 }
 
 /* The loop */
@@ -320,6 +644,7 @@ function schedule(delay: number, { replace = false } = {}) {
 }
 
 async function syncOnce() {
+    syncRole();
     const session = room.get();
     if (!session || roomStatus.get().state === "gone") return;
     const mine = generation;
@@ -334,12 +659,12 @@ async function syncOnce() {
         if (mine !== generation || !current) return;
         const state = trackLocal(
             current.state,
-            localRecords(current.state),
+            localRecords(current.state, current.role ?? "seeker"),
             deps.now(),
         );
         room.set({ ...current, state });
         const sent = outgoingChanges(state);
-        const { plain, clients } = await exchange(
+        const { plain, clients, others, presence } = await exchange(
             { ...current, state },
             cryptoKey,
             sent,
@@ -347,34 +672,43 @@ async function syncOnce() {
 
         const latest = room.get();
         if (mine !== generation || !latest) return;
-        const local = localRecords(latest.state);
-        const merged = applyResponse(
-            latest.state,
-            local,
-            sent,
-            plain,
-            deps.now(),
-        );
-        room.set({ ...latest, state: merged.state });
-        showRecords(local, merged.records);
+        // The role may have been switched while waiting.
+        syncRole();
+        const now = room.get()!;
+        const role = now.role ?? "seeker";
+        const local = localRecords(now.state, role);
+        const merged = applyResponse(now.state, local, sent, plain, deps.now());
+        carryAnswers(now, local, plain.changes, merged.records);
+        room.set({ ...now, state: merged.state });
+        showRecords(storeRecords(), merged.records, role);
         failures = 0;
-        roomStatus.set({ state: "live", lastSyncAt: deps.now(), clients });
+        sentPresence = presence;
+        sentAt = deps.now();
+        if (sent.length || plain.changes.length) changedAt = sentAt;
+        roomStatus.set({ state: "live", lastSyncAt: sentAt, clients });
+        showPlayers(others, plain.now);
+        announce(now, plain.changes, merged.records);
+        // Picks up an answer which was carried over.
+        onLocalChange();
 
         // The first response only measures the clock; send right after it.
         const unsent =
             current.state.clockOffset === null &&
             outgoingChanges(merged.state).length > 0;
         if (deps.isVisible()) {
-            schedule(unsent ? DEBOUNCE_MS : POLL_MS);
+            const busy = deps.now() - changedAt < BUSY_MS;
+            schedule(unsent ? DEBOUNCE_MS : busy ? BUSY_POLL_MS : POLL_MS);
         }
     } catch (error) {
         if (mine !== generation) return;
         if (error instanceof ShareNotFoundError) {
             cancelTimer();
             roomStatus.set({ ...roomStatus.get(), state: "gone", clients: [] });
+            updateTracking();
             return;
         }
         roomStatus.set({ ...roomStatus.get(), state: "offline" });
+        showPlayers();
         failures++;
         if (deps.isVisible()) {
             schedule(Math.min(POLL_MS * 2 ** (failures - 1), MAX_BACKOFF_MS), {
@@ -399,19 +733,23 @@ export function syncNow(): Promise<void> {
 }
 
 function onLocalChange() {
-    const session = room.get();
-    if (applying || !session) return;
+    if (applying || !room.get()) return;
+    syncRole();
+    const session = room.get()!;
+    const role = session.role ?? "seeker";
     // Stamps the edit with the time it was made, also while offline.
-    const state = trackLocal(
-        session.state,
-        localRecords(session.state),
-        deps.now(),
-    );
+    const local = localRecords(session.state, role);
+    const state = trackLocal(session.state, local, deps.now());
     const changed = Object.entries(state.records).some(
         ([key, record]) => session.state.records[key] !== record,
     );
+    if (changed) room.set({ ...session, state });
+    // Puts back what a hider must not change.
+    if (role === "hider") {
+        const before = storeRecords();
+        showRecords(before, { ...local, area: before.area }, role);
+    }
     if (!changed) return;
-    room.set({ ...session, state });
     dirty = true;
     // While failing, the backoff decides when to try again.
     if (!failures) schedule(DEBOUNCE_MS, { replace: true });
@@ -442,13 +780,20 @@ export function startRoomLoop() {
                 onLocalChange,
             ),
         ),
+        hider.listen((value, old) => {
+            if (value.enabled !== old?.enabled) onPresenceChoice();
+        }),
+        shareLocation.listen(onPresenceChoice),
         deps.onVisibilityChange(() => {
+            updateTracking();
             if (deps.isVisible()) wake();
             else cancelTimer();
         }),
         deps.onOnline(wake),
     ];
     onLocalChange();
+    updateTracking();
+    showPlayers();
     if (deps.isVisible()) schedule(0, { replace: true });
 }
 
@@ -457,6 +802,7 @@ export function stopRoomLoop() {
     cleanup?.forEach((remove) => remove());
     cleanup = null;
     failures = 0;
+    updateTracking();
 }
 
 /* Membership */
@@ -468,14 +814,46 @@ function reset() {
     generation++;
     running = null;
     failures = 0;
+    dirty = false;
+    sentPresence = null;
+    sentAt = 0;
+    changedAt = -Infinity;
     cancelTimer();
+}
+
+/** Tells the room to stop showing where this phone was. */
+function sayGoodbye(session: RoomSession) {
+    const { api, now, setTimeout } = deps;
+    const send = async () => {
+        const presence = buildPresence(
+            session.name,
+            session.role === "hider",
+            false,
+            null,
+            null,
+        );
+        await api.syncRoom(session.id, {
+            clientId: session.clientId,
+            name: await encryptJson(await importKey(session.key), presence),
+            since: session.state.rev,
+            changes: [],
+        });
+    };
+    setTimeout(
+        () => void send().catch(() => {}),
+        Math.max(0, sentAt + PRESENCE_MS - now()),
+    );
 }
 
 /** Keeps the map as it is. */
 export function leaveRoom() {
+    const session = room.get();
+    if (session && sentPresence?.location) sayGoodbye(session);
     reset();
     room.set(null);
     roomStatus.set(OFF);
+    stopSeekerLocation();
+    players.set([]);
 }
 
 // Opening another map must not push it into the room.
@@ -489,16 +867,32 @@ export async function startRoom(
 ): Promise<{ id: string; key: string }> {
     const { id, key } = await deps.api.createRoom();
     leaveRoom();
+    displayHidingZones.set(true);
     const clientId = newClientId();
+    lastMembership.set({ id, clientId });
+    // A new room has no hiders yet, so nothing unanswered counts as submitted.
+    for (const question of questions.get()) {
+        if (stageOf(question) === "submitted") {
+            updateQuestionData(question.key, {
+                submittedAt: undefined,
+                drag: true,
+            });
+        }
+    }
     const empty = createRoomState(clientId);
     room.set({
         id,
         key,
         clientId,
         name,
-        state: trackLocal(empty, localRecords(empty), deps.now()),
+        // Everything, also the drafts of a hider.
+        state: trackLocal(empty, localRecords(empty, "seeker"), deps.now()),
         joinedAt: deps.now(),
+        role: "seeker",
     });
+    syncRole();
+    updateTracking();
+    showPlayers();
     // Once for the clock offset, once to upload.
     await syncNow();
     if (roomStatus.get().state === "live") await syncNow();
@@ -512,7 +906,9 @@ export async function startRoom(
 export async function joinRoom(id: string, key: string, name: string) {
     if (room.get()?.id === id && roomStatus.get().state !== "gone") return;
     const cryptoKey = await importKey(key);
-    const clientId = newClientId();
+    const last = lastMembership.get();
+    const clientId = last?.id === id ? last.clientId : newClientId();
+    const role = myRole();
     const session: RoomSession = {
         id,
         key,
@@ -520,8 +916,9 @@ export async function joinRoom(id: string, key: string, name: string) {
         name,
         state: createRoomState(clientId),
         joinedAt: deps.now(),
+        role,
     };
-    const { plain, clients, unreadable } = await exchange(
+    const { plain, clients, others, presence, unreadable } = await exchange(
         session,
         cryptoKey,
         [],
@@ -536,7 +933,8 @@ export async function joinRoom(id: string, key: string, name: string) {
     const list = Object.entries(merged.records)
         .filter(([k]) => k.startsWith(QUESTION))
         .map(([k, value]) => parseQuestion(k, value))
-        .filter((q): q is Question => q !== null);
+        .filter((q): q is Question => q !== null && visibleTo(role, q))
+        .map(lock);
 
     replaceMap({
         ...own,
@@ -546,8 +944,15 @@ export async function joinRoom(id: string, key: string, name: string) {
         presets: [],
     });
     reset();
+    // The stations are what the game is about
+    displayHidingZones.set(true);
+    lastMembership.set({ id, clientId });
     room.set({ ...session, state: merged.state });
-    roomStatus.set({ state: "live", lastSyncAt: deps.now(), clients });
+    sentPresence = presence;
+    sentAt = deps.now();
+    roomStatus.set({ state: "live", lastSyncAt: sentAt, clients });
+    showPlayers(others, plain.now);
     onLocalChange();
+    updateTracking();
     schedule(POLL_MS);
 }

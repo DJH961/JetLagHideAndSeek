@@ -57,23 +57,23 @@ export const LAYERS: {
     dashed: boolean;
 }[] = [
     {
-        id: "both",
-        label: "Both maps",
-        color: "#009E73",
-        pattern: "horizontal",
-        dashed: false,
-    },
-    {
         id: "onlyMine",
-        label: "Only mine",
+        label: "Only you",
         color: "#0072B2",
         pattern: "diagonal",
         dashed: false,
     },
     {
+        id: "both",
+        label: "Both",
+        color: "#6B7280",
+        pattern: "horizontal",
+        dashed: false,
+    },
+    {
         id: "onlyTheirs",
-        label: "Only theirs",
-        color: "#D55E00",
+        label: "Only them",
+        color: "#E69F00",
         pattern: "dots",
         dashed: true,
     },
@@ -97,10 +97,18 @@ export const zoneChecks = atom<
 >({});
 /** By the key of my question; missing while still being worked out. */
 export const compareEffects = atom<Record<number, Effect | "error">>({});
+/** What each effect was worked out for, as `checkedFor`. */
+export const effectsFor = atom<Record<number, string>>({});
 /** The pair shown on the map instead of the comparison areas. */
 export const shownPair = atom<DifferentPair | null>(null);
-/** Pairs where I took theirs, by the key of my question, for undoing it. */
-export const takenPairs = atom<Record<number, DifferentPair>>({});
+/** What the user chose for one difference; `rank` keeps its place. */
+export type Decision = { rank: number } & (
+    | { kind: "kept"; sig: string }
+    | { kind: "took"; pair: DifferentPair }
+    | { kind: "added"; theirs: Question }
+);
+/** By card: `m` and my key, or `t` and theirs for one I don't have. */
+export const decisions = atom<Record<string, Decision>>({});
 
 /** Their pins as ghosts and what would change with them. */
 function pairOverlays(pair: DifferentPair): Overlay[] {
@@ -292,6 +300,10 @@ export async function runComparison() {
             ...compareEffects.get(),
             [pair.mine.key]: effect,
         });
+        effectsFor.set({
+            ...effectsFor.get(),
+            [pair.mine.key]: checkedFor(pair),
+        });
         if (shownPair.get()?.mine.key === pair.mine.key) draw();
     }
 }
@@ -301,30 +313,47 @@ export function showPair(pair: DifferentPair | null) {
     draw();
 }
 
-/** Replaces my questions with theirs, remembering mine for `undoTake`. */
-export function takeTheirs(pairs: DifferentPair[]) {
-    const taken = { ...takenPairs.get() };
-    for (const pair of pairs) {
-        taken[pair.mine.key] = pair;
-        copyQuestion(pair.theirs, pair.mine.key);
-    }
-    takenPairs.set(taken);
+const decide = (id: string, decision: Decision) =>
+    decisions.set({ ...decisions.get(), [id]: decision });
+
+/** Leaves my question as it is, until either version changes. */
+export function keepMine(id: string, sig: string, rank: number) {
+    decide(id, { kind: "kept", sig, rank });
     showPair(null);
 }
 
-export function undoTake(key: number) {
-    const taken = { ...takenPairs.get() };
-    const mine: Question | undefined = taken[key]?.mine;
-    if (!mine) return;
-    copyQuestion(mine);
-    delete taken[key];
-    takenPairs.set(taken);
+/** Replaces my questions with theirs, remembering mine for undoing. */
+export function takeTheirs(pairs: DifferentPair[], rank: number) {
+    for (const pair of pairs) {
+        decide(`m${pair.mine.key}`, { kind: "took", pair, rank });
+        copyQuestion(pair.theirs, pair.mine.key);
+    }
+    showPair(null);
+}
+
+/** Adds a question of theirs which I don't have. */
+export function addTheirs(theirs: Question, rank: number) {
+    decide(`t${theirs.key}`, { kind: "added", theirs, rank });
+    copyQuestion(theirs);
+}
+
+export function undoDecision(id: string) {
+    const { [id]: decision, ...rest } = decisions.get();
+    if (!decision) return;
+    decisions.set(rest);
+    if (decision.kind === "took") copyQuestion(decision.pair.mine);
+    if (decision.kind === "added") {
+        questions.set(
+            questions.get().filter((q) => q.key !== decision.theirs.key),
+        );
+    }
 }
 
 const forgetPairs = () => {
     zoneChecks.set({});
     compareEffects.set({});
-    takenPairs.set({});
+    effectsFor.set({});
+    decisions.set({});
     shownPair.set(null);
 };
 

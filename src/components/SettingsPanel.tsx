@@ -352,7 +352,7 @@ export const SettingsPanel = () => {
                                     light: "Light",
                                     dark: "Dark",
                                 }),
-                                transport: "Transport",
+                                transport: "Transport (default)",
                                 neighbourhood: "Neighbourhood",
                                 osmcarto: "OpenStreetMap",
                             }}
@@ -450,6 +450,10 @@ export const SettingsPanel = () => {
                     Based on the original project by taibeled
                     <ExternalLink className="size-3.5" aria-hidden />
                 </a>
+                <p className="text-xs text-muted-foreground">
+                    Maps by Leaflet, OpenStreetMap contributors, Thunderforest
+                    and CARTO. Geometry powered by Esri and Turf.js.
+                </p>
             </Section>
 
             <details className="group/advanced border-b px-4">
@@ -495,7 +499,7 @@ export const SettingsPanel = () => {
                             onChange={(e) =>
                                 thunderforestApiKey.set(e.target.value)
                             }
-                            placeholder="Paste your key"
+                            placeholder="Preset, or paste your own"
                         />
                         <a
                             href="https://manage.thunderforest.com/users/sign_up?price=hobby-project-usd"

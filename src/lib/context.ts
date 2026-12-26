@@ -10,7 +10,6 @@ import type {
     OpenStreetMap,
     StationCircle,
 } from "@/maps/api";
-import { CARTO_API_KEY } from "@/maps/api/constants";
 import { extractStationLabel } from "@/maps/geo-utils";
 import {
     type DeepPartial,
@@ -205,8 +204,9 @@ export const customStations = persistentAtom<CustomStation[]>(
     },
 );
 export const mergeDuplicates = persistentAtom<boolean>(
-    "removeDuplicates",
-    false,
+    // A new name, as phones have stored the former default
+    "mergeStops",
+    true,
     {
         encode: JSON.stringify,
         decode: JSON.parse,
@@ -383,7 +383,7 @@ export const autoZoom = persistentAtom<boolean>("autoZoom", true, {
 
 export const baseTileLayer = persistentAtom<
     "voyager" | "light" | "dark" | "transport" | "neighbourhood" | "osmcarto"
->("baseTileLayer", CARTO_API_KEY ? "voyager" : "osmcarto");
+>("mapStyle", "transport");
 export const thunderforestApiKey = persistentAtom<string>(
     "thunderforestApiKey",
     "",

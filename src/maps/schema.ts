@@ -137,6 +137,8 @@ const thermometerQuestionSchema = z
         collapsed: z.boolean().default(false),
         hidden: z.boolean().default(false),
         answered: z.boolean().default(true),
+        /** When it was submitted to the hiders of a room; absent for drafts. */
+        submittedAt: z.number().optional(),
     })
     .transform((question) => {
         if (question.colorA === question.colorB) {
@@ -162,6 +164,8 @@ const ordinaryBaseQuestionSchema = z.object({
     hidden: z.boolean().default(false),
     /** False until the hider's answer is entered. Old data counts as true. */
     answered: z.boolean().default(true),
+    /** When it was submitted to the hiders of a room; absent for drafts. */
+    submittedAt: z.number().optional(),
 });
 
 const radiusQuestionSchema = ordinaryBaseQuestionSchema.extend({
@@ -343,7 +347,14 @@ const hidingZoneMatchingQuestionsSchema = baseMatchingQuestionSchema.extend({
         z
             .literal("same-train-line")
             .describe("Station On Same Train Line Question"),
+        z.literal("same-line").describe("My Line Reaches Your Station"),
+        z
+            .literal("same-line-group")
+            .describe("A Line Of My Group Reaches Your Station"),
+        z.literal("same-mode").describe("My Transport Stops At Your Station"),
     ]),
+    /** The seekers' line as in `LineData`, for questions about lines. */
+    line: z.string().optional(),
 });
 
 const customMatchingQuestionSchema = baseMatchingQuestionSchema.extend({

@@ -7,12 +7,21 @@ import {
     pickAnswer,
 } from "@/lib/answerPreviews";
 import { colorblindMode } from "@/lib/appearance";
+import { enterAnswer } from "@/lib/share/manualAnswers";
 import { cn } from "@/lib/utils";
 import { affectsArea, currentAnswerId } from "@/maps/answers";
 import type { Question } from "@/maps/schema";
 
 import { answerOptions } from "./answerLabels";
-import { BUTTON, BUTTON_SELECTED, useOnMap } from "./shared";
+import {
+    ANSWER_INFO,
+    BUTTON,
+    BUTTON_SELECTED,
+    chooseAnswer,
+    TEXT_BUTTON,
+    useAnswerMode,
+    useOnMap,
+} from "./shared";
 
 /** A, B, ... Z, AA, as on the answer areas of the map. */
 export const answerLetter = (index: number): string =>
@@ -71,6 +80,7 @@ export const Answers = ({
     const current = currentAnswerId(question);
     const onMap = useOnMap(question.key);
     const options = answerOptions(question);
+    const { inRoom, infoOnly } = useAnswerMode(question);
 
     return (
         <div className="flex flex-col gap-1">
@@ -93,17 +103,21 @@ export const Answers = ({
                             key={option.id}
                             type="button"
                             aria-pressed={selected}
-                            disabled={disabled}
+                            // In a room the lock is about the question only
+                            disabled={inRoom ? infoOnly : disabled}
                             onClick={() =>
-                                pickAnswer(
+                                chooseAnswer(
                                     question.key,
                                     selected ? null : option.id,
+                                    option.label,
+                                    pickAnswer,
                                 )
                             }
                             className={cn(
                                 BUTTON,
                                 "min-h-14 flex-col gap-0 border-2 py-1 text-[17px]",
                                 selected && BUTTON_SELECTED,
+                                infoOnly && ANSWER_INFO,
                             )}
                         >
                             <span className="flex items-center gap-1 font-semibold">
@@ -133,6 +147,15 @@ export const Answers = ({
                     );
                 })}
             </div>
+            {infoOnly && (
+                <button
+                    type="button"
+                    className={TEXT_BUTTON}
+                    onClick={() => enterAnswer(question.key)}
+                >
+                    Enter the answer yourself
+                </button>
+            )}
             {previews?.state === "error" && (
                 <p className="text-xs text-destructive">
                     No shares shown: {previews.message}

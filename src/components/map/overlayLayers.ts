@@ -11,6 +11,7 @@ import {
 } from "@/lib/mapOverlays";
 import { PATTERN_SVG } from "@/lib/patterns";
 import type { Pattern } from "@/lib/questionStyle";
+import type { SeekerPoint } from "@/lib/seekersOnMap";
 
 import { findLabelSpot, labelWidth, screenRings } from "./labels";
 import { coveredHeight, TOP_INSET } from "./view";
@@ -24,6 +25,8 @@ const areaIds = new WeakMap<object, number>();
 let nextAreaId = 0;
 
 const signatureOf = (overlay: Overlay) => {
+    // Seekers move and age all the time and are updated in place
+    if (overlay.type === "point" && overlay.kind === "seeker") return "seeker";
     if (overlay.type === "point") {
         const { kind, label, color, number, from, onMove } = overlay;
         return JSON.stringify([kind, label, color, number, from, !!onMove]);
@@ -50,7 +53,17 @@ const GLYPHS = {
     person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-5 4-7 7-7s6 2 7 7"/>',
 };
 
-const pointIcon = ({ kind, color, number }: OverlayPoint) => {
+const seekerIcon = ({ initials, stale }: SeekerPoint) =>
+    L.divIcon({
+        className: `jl-point jl-point-seeker${stale ? " jl-stale" : ""}`,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
+        html: `<span>${escapeHtml(initials)}</span>`,
+    });
+
+const pointIcon = (point: OverlayPoint) => {
+    const { kind, color, number } = point;
+    if (kind === "seeker") return seekerIcon(point as SeekerPoint);
     const fill = color ?? "#14202B";
     const content =
         kind === "place"
@@ -205,9 +218,10 @@ export const attachOverlays = (map: L.Map) => {
             draggable: !!point.onMove,
             title: point.label,
             alt: point.label,
+            zIndexOffset: point.kind === "seeker" ? 500 : 0,
         });
         marker.bindTooltip(escapeHtml(point.label), {
-            permanent: !!point.from,
+            permanent: !!point.from || point.kind === "seeker",
             direction: "right",
             offset: [14, 0],
         });
@@ -216,6 +230,24 @@ export const attachOverlays = (map: L.Map) => {
             (record.overlay as OverlayPoint).onMove?.(lat, lng);
         });
         record.layers.push(marker);
+    };
+
+    /** Changes the marker itself, as a new one would flicker. */
+    const updateSeeker = (
+        marker: L.Marker,
+        before: SeekerPoint,
+        point: SeekerPoint,
+    ) => {
+        if (
+            before.label === point.label &&
+            before.initials === point.initials &&
+            before.stale === point.stale
+        ) {
+            return;
+        }
+        marker.options.title = marker.options.alt = point.label;
+        marker.setIcon(seekerIcon(point));
+        marker.setTooltipContent(escapeHtml(point.label));
     };
 
     const remove = (record: Drawn) => {
@@ -312,12 +344,20 @@ export const attachOverlays = (map: L.Map) => {
             const signature = signatureOf(overlay);
             const old = drawn.get(id);
             if (old?.signature === signature) {
+                const before = old.overlay;
                 old.overlay = overlay;
                 if (overlay.type === "point") {
                     (old.layers[old.layers.length - 1] as L.Marker).setLatLng([
                         overlay.lat,
                         overlay.lng,
                     ]);
+                    if (overlay.kind === "seeker") {
+                        updateSeeker(
+                            old.layers[0] as L.Marker,
+                            before as SeekerPoint,
+                            overlay as SeekerPoint,
+                        );
+                    }
                     if (overlay.from) {
                         for (const layer of old.layers.slice(0, -1)) {
                             (layer as L.Polyline).setLatLngs([

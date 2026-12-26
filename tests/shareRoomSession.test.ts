@@ -314,6 +314,10 @@ describe("live room", () => {
     it("polls, debounces, backs off and pauses while hidden", async () => {
         const { a } = await pair();
         await a.sync();
+        // Quicker for two minutes after a change
+        expect(a.delays()).toEqual([5000]);
+        serverTime += 2 * 60_000;
+        await a.sync();
         expect(a.delays()).toEqual([10_000]);
         a.add(2);
         expect(a.delays()).toEqual([1000]);

@@ -17,6 +17,7 @@ import {
     LOCATION_FIRST_TAG,
     preparePlaces,
 } from "@/maps/api";
+import { loadLines } from "@/maps/lines";
 import { loadStations } from "@/maps/stations";
 
 /** How far outside the game area places can still matter. */
@@ -172,7 +173,9 @@ export const prepareArea = async (only?: PrepareFailures) => {
         if (!only || only.stations) {
             report("Downloading stations...");
             try {
-                await loadStations(signal);
+                const stations = await loadStations(signal);
+                // Only groups the list of stations, so it may fail
+                await loadLines(stations, signal).catch(() => {});
             } catch (error) {
                 fail("Stations", error);
                 failures.stations = true;

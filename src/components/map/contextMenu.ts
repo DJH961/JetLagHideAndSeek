@@ -5,7 +5,8 @@ import { toast } from "react-toastify";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { edition, EDITIONS } from "@/lib/edition";
 import { hider } from "@/lib/hider";
-import { extractStationLabel } from "@/maps/geo-utils";
+import { room } from "@/lib/share/roomSession";
+import { allStops, extractStationLabel } from "@/maps/geo-utils";
 
 /** Stations closer than this are taken to be the tapped one. */
 const STATION_REACH = 150;
@@ -20,8 +21,9 @@ const presets = () =>
 const setStation = ({ lat, lng }: Spot) => {
     let station = { id: "custom", name: "Chosen point", lat, lng };
     let best = STATION_REACH;
-    for (const zone of trainStations.get()) {
-        const place = zone.properties;
+    for (const place of allStops(
+        trainStations.get().map((zone) => zone.properties),
+    )) {
         const [x, y] = place.geometry.coordinates;
         const distance = turf.distance([lng, lat], [x, y], { units: "meters" });
         if (distance > best) continue;
@@ -55,7 +57,7 @@ const copyCoordinates = ({ lat, lng }: Spot) => {
     );
 };
 
-/** The long press menu; rebuilt when hider mode is switched. */
+/** The long press menu; rebuilt when the role or room changes. */
 export const fillContextMenu = (map: L.Map) => {
     const menu = (map as any).contextmenu;
     if (!menu) return;
@@ -68,30 +70,35 @@ export const fillContextMenu = (map: L.Map) => {
                 run({ lat: e.latlng.lat, lng: e.latlng.wrap().lng }),
         });
 
-    add("Add radar", (spot) => {
-        const { value, unit } = presets().radar[3];
-        addQuestion({
-            id: "radius",
-            data: { ...spot, radius: value, unit },
+    const answering = hider.get().enabled && !!room.get();
+    if (!answering) {
+        add("Add radar", (spot) => {
+            const { value, unit } = presets().radar[3];
+            addQuestion({
+                id: "radius",
+                data: { ...spot, radius: value, unit },
+            });
         });
-    });
-    add("Add thermometer", ({ lat, lng }) => {
-        const { value, unit } = presets().thermometer[1];
-        const [lngB, latB] = turf.destination([lng, lat], value, 90, {
-            units: unit,
-        }).geometry.coordinates;
-        addQuestion({
-            id: "thermometer",
-            data: { latA: lat, lngA: lng, latB, lngB },
+        add("Add thermometer", ({ lat, lng }) => {
+            const { value, unit } = presets().thermometer[1];
+            const [lngB, latB] = turf.destination([lng, lat], value, 90, {
+                units: unit,
+            }).geometry.coordinates;
+            addQuestion({
+                id: "thermometer",
+                data: { latA: lat, lngA: lng, latB, lngB },
+            });
         });
-    });
-    add("Add tentacles", (spot) =>
-        addQuestion({ id: "tentacles", data: spot }),
-    );
-    add("Add matching", (spot) => addQuestion({ id: "matching", data: spot }));
-    add("Add measuring", (spot) =>
-        addQuestion({ id: "measuring", data: spot }),
-    );
+        add("Add tentacles", (spot) =>
+            addQuestion({ id: "tentacles", data: spot }),
+        );
+        add("Add matching", (spot) =>
+            addQuestion({ id: "matching", data: spot }),
+        );
+        add("Add measuring", (spot) =>
+            addQuestion({ id: "measuring", data: spot }),
+        );
+    }
 
     if (hider.get().enabled) {
         add("Set my station here", setStation);
@@ -104,17 +111,19 @@ export const fillContextMenu = (map: L.Map) => {
         });
     }
 
-    add("Exclude country", (spot) =>
-        addQuestion({
-            id: "matching",
-            data: {
-                ...spot,
-                same: false,
-                answered: true,
-                cat: { adminLevel: 2 },
-                type: "zone",
-            },
-        }),
-    );
+    if (!answering) {
+        add("Exclude country", (spot) =>
+            addQuestion({
+                id: "matching",
+                data: {
+                    ...spot,
+                    same: false,
+                    answered: true,
+                    cat: { adminLevel: 2 },
+                    type: "zone",
+                },
+            }),
+        );
+    }
     add("Copy coordinates", copyCoordinates);
 };

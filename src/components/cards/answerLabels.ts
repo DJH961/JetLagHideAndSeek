@@ -1,4 +1,5 @@
 import { currentAnswerId } from "@/maps/answers";
+import { isLineQuestion, type LineData, lineText } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 export const answerOptions = (
@@ -20,6 +21,12 @@ export const answerOptions = (
         case "thermometer":
             return options("warmer", "colder");
         case "matching":
+            if (isLineQuestion(question)) {
+                return [
+                    { id: "same", label: "Yes" },
+                    { id: "different", label: "No" },
+                ];
+            }
             return question.data.type === "same-length-station"
                 ? options("shorter", "same", "longer")
                 : options("same", "different");
@@ -28,6 +35,17 @@ export const answerOptions = (
         case "tentacles":
             return [];
     }
+};
+
+/** What is asked, for a question about the seekers' line. */
+export const lineQuestionText = (data: LineData) => {
+    if (!data.line) return "Can our line reach your station?";
+    const text = lineText(data);
+    return data.type === "same-mode"
+        ? `Does a ${text.toLowerCase()} stop at your station?`
+        : data.type === "same-line"
+          ? `Does ${text} stop at your station?`
+          : `Do any of ${text} stop at your station?`;
 };
 
 /** The saved answer in words, or null while not answered. */

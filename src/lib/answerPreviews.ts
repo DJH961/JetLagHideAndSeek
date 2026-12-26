@@ -13,6 +13,7 @@ import {
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { questionCommand } from "@/lib/questionStatus";
 import { type Pattern, pinStyle } from "@/lib/questionStyle";
+import { canPickAnswer } from "@/lib/share/manualAnswers";
 import {
     affectsArea,
     answerChoices,
@@ -252,7 +253,16 @@ export const startAnswerPreviews = (): (() => void) => {
                             title: name,
                             text: `${Math.round(answer.share * 100)}% of the area left`,
                             action: "Pick this answer",
-                            run: () => pickAnswer(question.key, answer.id),
+                            run: () => {
+                                if (canPickAnswer(question.key)) {
+                                    pickAnswer(question.key, answer.id);
+                                    return;
+                                }
+                                toast.info(
+                                    "The hiders answer this one. To enter the answer yourself, use the question card.",
+                                    { toastId: "hiders-answer" },
+                                );
+                            },
                         },
                     }),
                 });

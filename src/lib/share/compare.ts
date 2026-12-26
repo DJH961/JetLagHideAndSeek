@@ -55,6 +55,7 @@ const IGNORED = new Set([
     "collapsed",
     "drag",
     "hidden",
+    "submittedAt",
     // Filled in while evaluating
     "zoneName",
 ]);
@@ -558,3 +559,25 @@ export const withoutZoneChange = (
         const entry = checks[pair.mine.key];
         return entry?.for === checkedFor(pair) && entry.check.status === "same";
     });
+
+/** An answer to draw for a question which has none yet: what a yes leaves. */
+const ASSUMED: Partial<Record<Question["id"], Record<string, unknown>>> = {
+    radius: { within: true },
+    thermometer: { warmer: true },
+    matching: { same: true },
+    measuring: { hiderCloser: true },
+};
+
+/** What this one question leaves of the game area, for a small picture. */
+export function pictureArea(
+    question: Question,
+    mapData: MapArea,
+    signal?: AbortSignal,
+): Promise<Area | null> {
+    const copy = structuredClone(question);
+    copy.data.hidden = false;
+    if (copy.data.answered === false && ASSUMED[copy.id]) {
+        Object.assign(copy.data, ASSUMED[copy.id], { answered: true });
+    }
+    return computeQuestionArea(copy, mapData, signal);
+}

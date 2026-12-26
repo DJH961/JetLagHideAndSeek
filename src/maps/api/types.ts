@@ -1,4 +1,4 @@
-import type { Feature, Point, Polygon } from "geojson";
+import type { Feature, MultiPolygon, Point, Polygon } from "geojson";
 import type { LatLngTuple } from "leaflet";
 
 import type { Question } from "@/maps/schema";
@@ -20,6 +20,7 @@ export interface OpenStreetMapProperties {
     extent?: number[];
     country?: string;
     state?: string;
+    county?: string;
     osm_key: string;
     countrycode: string;
     osm_value: string;
@@ -58,8 +59,15 @@ export interface StationPlaceProperties {
     [key: string]: string | undefined;
 }
 
-export type StationPlace = Feature<Point, StationPlaceProperties>;
-export type StationCircle = Feature<Polygon, StationPlace>;
+/**
+ * A station. Merged ones keep all their real locations in `stops`, such as a
+ * tram stop and the bus stops around it.
+ */
+export type StationPlace = Feature<Point, StationPlaceProperties> & {
+    stops?: StationPlace[];
+};
+/** The hiding zone: around all locations of the station. */
+export type StationCircle = Feature<Polygon | MultiPolygon, StationPlace>;
 
 export type {
     APILocations,

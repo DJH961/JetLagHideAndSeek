@@ -11,7 +11,8 @@ import {
 import { atom } from "nanostores";
 import { useEffect, useRef, useState } from "react";
 
-import { HiderAnswerBox } from "@/components/HiderAnswerBox";
+import { actionClass, primaryClass } from "@/components/hider/styles";
+import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
 import { formatCoordinates } from "@/components/LatLngPicker";
 import { PatternFill } from "@/components/PatternFill";
 import { SendQuestionButton } from "@/components/SendQuestionButton";
@@ -46,7 +47,14 @@ import {
     QUESTION_LABELS,
     questionNumber,
 } from "@/lib/questionStyle";
+import { stageOf, visibleTo } from "@/lib/share/gameRoom";
+import {
+    room,
+    submitQuestion,
+    takeBackQuestion,
+} from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
+import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 import { BUTTON } from "./shared";
@@ -82,6 +90,16 @@ const Disc = ({ number, color }: { number: number; color?: PinColor }) => {
             </span>
         </span>
     );
+};
+
+const sentAt = (question?: Question) => {
+    const at = (question?.data as { submittedAt?: number })?.submittedAt;
+    if (at === undefined) return "";
+    const time = new Date(at).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+    return `, sent ${time}`;
 };
 
 /** A part of the question which can be changed by tapping it. */
@@ -134,6 +152,7 @@ export const QuestionCard = ({
     const colorblind = useStore(colorblindMode);
     const status = useStore(questionStatus)[questionKey];
     const $openCard = useStore(openCard);
+    const inRoom = !!useStore(room);
     const [picking, setPicking] = useState<number | null>(null);
     const [highlighted, setHighlighted] = useState(false);
     const [closedAlone, setClosedAlone] = useState(false);
@@ -141,11 +160,26 @@ export const QuestionCard = ({
 
     const number = questionNumber($questions, questionKey);
     const style = color ? pinStyle(color, colorblind) : null;
+    const question = $questions.find((q) => q.key === questionKey);
+    const stage = inRoom && question ? stageOf(question) : null;
+    const hiding = inRoom && $hider.enabled;
+    const lineMissing =
+        !!question && isLineQuestion(question) && !(question.data as any).line;
+    /** In a room, only drafts of seekers can still be changed. */
+    const fixed = hiding || (stage !== null && stage !== "draft");
+    const isLocked = locked || fixed;
+    const newest = $questions.findLast(
+        (q) => !hiding || visibleTo("hider", q),
+    )?.key;
     // Cards outside the list, as in the tutorial, open and close on their own
     const collapsed = number
-        ? ($openCard === undefined ? $questions.at(-1)?.key : $openCard) !==
-          questionKey
+        ? ($openCard === undefined ? newest : $openCard) !== questionKey
         : closedAlone;
+
+    // The pin on the map and the card's controls follow `drag`
+    useEffect(() => {
+        if (fixed && !locked) setLocked(true);
+    }, [fixed, locked]);
 
     const scrollHere = () =>
         requestAnimationFrame(() => {
@@ -200,7 +234,9 @@ export const QuestionCard = ({
         ? { backgroundColor: style.fill, color: style.ink }
         : undefined;
     const showOnMap = () => showQuestion(questionKey, "map");
-    const flags = [hidden && "Hidden", locked && "Locked"].filter(Boolean);
+    const flags = [hidden && "Hidden", locked && !fixed && "Locked"].filter(
+        Boolean,
+    );
     const line = pickers.map((x) => x.label).join(" ");
     const open = picking === null ? undefined : pickers[picking];
 
@@ -229,7 +265,11 @@ export const QuestionCard = ({
                             </span>
                             <span className="block text-xs text-muted-foreground">
                                 {[
-                                    answer ?? "Not answered",
+                                    stage === "draft"
+                                        ? "Draft"
+                                        : stage === "submitted"
+                                          ? "Waiting for answer"
+                                          : (answer ?? "Not answered"),
                                     colorblind && style && `${style.name} pin`,
                                     ...flags,
                                 ]
@@ -270,7 +310,8 @@ export const QuestionCard = ({
                                 pin && formatCoordinates(pin.lat, pin.lng),
                                 colorblind && style && `${style.name} pin`,
                                 ...flags,
-                                answer === null && "Not answered",
+                                stage === "draft" && "Draft",
+                                !inRoom && answer === null && "Not answered",
                             ]
                                 .filter(Boolean)
                                 .join(" · ")}
@@ -291,7 +332,7 @@ export const QuestionCard = ({
                         <button
                             key={i}
                             type="button"
-                            disabled={locked}
+                            disabled={isLocked}
                             aria-expanded={picking === i}
                             onClick={() => setPicking(picking === i ? null : i)}
                             className="flex min-h-10 min-w-0 items-center gap-1 rounded-md text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed"
@@ -300,7 +341,7 @@ export const QuestionCard = ({
                             <span className="min-w-0 break-words">
                                 {picker.label}
                             </span>
-                            {picking === i ? (
+                            {fixed ? null : picking === i ? (
                                 <ChevronUp
                                     aria-hidden
                                     className="size-4 shrink-0"
@@ -314,12 +355,12 @@ export const QuestionCard = ({
                         </button>
                     ))}
                 </div>
-                {open && !locked && (
+                {open && !isLocked && (
                     <div className="relative mb-1 border-y border-border bg-background p-2">
                         {open.content(() => setPicking(null))}
                     </div>
                 )}
-                <div className="relative">{location}</div>
+                {!fixed && <div className="relative">{location}</div>}
             </div>
 
             {status && (
@@ -360,29 +401,69 @@ export const QuestionCard = ({
             )}
 
             <div className="flex flex-col gap-4 px-2 pb-2 pt-3">
+                {!$hider.enabled && stage === "draft" && (
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        disabled={lineMissing}
+                        onClick={() => submitQuestion(questionKey)}
+                    >
+                        {lineMissing
+                            ? "Choose your line below"
+                            : "Submit to hiders"}
+                    </button>
+                )}
+                {!$hider.enabled && stage === "submitted" && (
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="min-w-0 text-[15px] font-semibold">
+                            Waiting for the hiders{sentAt(question)}
+                        </p>
+                        <button
+                            type="button"
+                            className={cn(actionClass, "shrink-0 font-normal")}
+                            onClick={() => {
+                                takeBackQuestion(questionKey);
+                                setLocked(false);
+                            }}
+                        >
+                            Take back
+                        </button>
+                    </div>
+                )}
                 {$hider.enabled && number > 0 && (
                     <HiderAnswerBox questionKey={questionKey} />
                 )}
-                {children}
+                {$hider.enabled && number > 0 ? (
+                    <OtherAnswers questionKey={questionKey}>
+                        {children}
+                    </OtherAnswers>
+                ) : (
+                    children
+                )}
             </div>
 
             <div className="grid grid-cols-4 gap-1 px-2 pb-1 pt-2">
-                <div className={SEND_LIKE_FOOTER}>
-                    <SendQuestionButton questionKey={questionKey} />
-                </div>
-                <button
-                    type="button"
-                    aria-pressed={locked}
-                    className={FOOTER_BUTTON}
-                    onClick={() => setLocked(!locked)}
-                >
-                    {locked ? (
-                        <Lock aria-hidden className="size-4" />
-                    ) : (
-                        <LockOpen aria-hidden className="size-4" />
-                    )}
-                    {locked ? "Locked" : "Lock"}
-                </button>
+                {!hiding && (
+                    <>
+                        <div className={SEND_LIKE_FOOTER}>
+                            <SendQuestionButton questionKey={questionKey} />
+                        </div>
+                        <button
+                            type="button"
+                            aria-pressed={isLocked}
+                            disabled={fixed}
+                            className={cn(FOOTER_BUTTON, "disabled:opacity-50")}
+                            onClick={() => setLocked(!locked)}
+                        >
+                            {isLocked ? (
+                                <Lock aria-hidden className="size-4" />
+                            ) : (
+                                <LockOpen aria-hidden className="size-4" />
+                            )}
+                            {isLocked ? "Locked" : "Lock"}
+                        </button>
+                    </>
+                )}
                 <button
                     type="button"
                     aria-pressed={hidden}
@@ -396,46 +477,49 @@ export const QuestionCard = ({
                     )}
                     {hidden ? "Hidden" : "Hide"}
                 </button>
-                <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                        <button type="button" className={FOOTER_BUTTON}>
-                            <Trash2 aria-hidden className="size-4" />
-                            Delete
-                        </button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                        <AlertDialogHeader>
-                            <AlertDialogTitle>
-                                Delete question {number || ""}?
-                            </AlertDialogTitle>
-                            <AlertDialogDescription>
-                                This cannot be undone.
-                            </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                                onClick={() => questions.set([])}
-                            >
-                                Delete all questions
-                            </AlertDialogAction>
-                            <AlertDialogAction
-                                className="mb-2 sm:mb-0"
-                                onClick={() =>
-                                    questions.set(
-                                        questions
-                                            .get()
-                                            .filter(
-                                                (q) => q.key !== questionKey,
-                                            ),
-                                    )
-                                }
-                            >
-                                Delete question
-                            </AlertDialogAction>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
+                {!hiding && (
+                    <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                            <button type="button" className={FOOTER_BUTTON}>
+                                <Trash2 aria-hidden className="size-4" />
+                                Delete
+                            </button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>
+                                    Delete question {number || ""}?
+                                </AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    This cannot be undone.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                    onClick={() => questions.set([])}
+                                >
+                                    Delete all questions
+                                </AlertDialogAction>
+                                <AlertDialogAction
+                                    className="mb-2 sm:mb-0"
+                                    onClick={() =>
+                                        questions.set(
+                                            questions
+                                                .get()
+                                                .filter(
+                                                    (q) =>
+                                                        q.key !== questionKey,
+                                                ),
+                                        )
+                                    }
+                                >
+                                    Delete question
+                                </AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
+                )}
             </div>
         </section>
     );

@@ -25,6 +25,8 @@ import {
     groupObjects,
     modifyMapData,
 } from "@/maps/geo-utils";
+import { inLuxembourg, noZoneReason } from "@/maps/luxembourg";
+import { luxembourgBorders } from "@/maps/luxembourgZones";
 import type { APILocations, MeasuringQuestion } from "@/maps/schema";
 
 import { createMemo } from "./memo";
@@ -156,7 +158,10 @@ export const determineMeasuringBoundary = async (
             );
 
             if (!zoneInfo) {
-                toast.error("No admin boundary found at this location");
+                toast.error(
+                    noZoneReason(question.lat, question.lng, adminLevel) ??
+                        "No admin boundary found at this location",
+                );
                 throw new Error("No boundary found");
             }
 
@@ -165,6 +170,14 @@ export const determineMeasuringBoundary = async (
                 (question as any).cat = { adminLevel };
             }
             (question as any).cat.zoneName = zoneInfo.name;
+
+            // The nearest border may be far from the seekers' own zone
+            if (
+                inLuxembourg(question.lat, question.lng) &&
+                (adminLevel === 6 || adminLevel === 8 || adminLevel === 9)
+            ) {
+                return [await luxembourgBorders(adminLevel)];
+            }
 
             // Convert the polygon to its outline (the border)
             const outline = turf.polygonToLine(zoneInfo.boundary);

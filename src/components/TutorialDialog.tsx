@@ -93,18 +93,18 @@ const STEPS: TutorialStep[] = [
     {
         title: "Hiding",
         content:
-            "Switch to Hider at the top. A Hider tab appears: pick your station and exact spot to get the answer to each question. Both stay on this phone.",
+            "Tap Seeker at the top to become a hider. A Hider tab appears: pick your station and exact spot to get the answer to each question. Both stay on this phone.",
         panel: "map",
         target: byId("role-switch"),
         place: "bottom",
     },
     {
-        title: "Share",
+        title: "Room",
         content:
-            "Tap Share to send your team a short link or play in a shared room. Your hiding spot is never included.",
+            "Tap Room to play together live, as seeker or hider; your spot stays on your phone. You can also send your map there.",
         panel: "map",
-        target: byId("share-button"),
-        place: "bottom",
+        target: byId("nav-share"),
+        place: "top",
     },
     {
         title: "Settings",

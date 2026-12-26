@@ -17,7 +17,13 @@ import { allowGooglePlusCodes } from "@/lib/context";
 import { parseCoordinates } from "@/lib/parseCoordinates";
 import { pinStyle } from "@/lib/questionStyle";
 import { cn } from "@/lib/utils";
-import { determineName, geocode, ICON_COLORS } from "@/maps/api";
+import {
+    determineName,
+    geocode,
+    ICON_COLORS,
+    type OpenStreetMap,
+    placeKind,
+} from "@/maps/api";
 
 import { NumberInput } from "./cards/NumberInput";
 import { BUTTON, BUTTON_SELECTED } from "./cards/shared";
@@ -91,7 +97,8 @@ const LatLngEditForm = ({
         };
     }, [debouncedValue]);
 
-    const _latlngLabels = results.map((r) => determineName(r));
+    const label = (r: OpenStreetMap) => `${determineName(r)} · ${placeKind(r)}`;
+    const _latlngLabels = results.map(label);
     const _latlngLabelCounts: Record<string, number> = {};
     _latlngLabels.forEach((l) => {
         _latlngLabelCounts[l] = (_latlngLabelCounts[l] || 0) + 1;
@@ -100,7 +107,7 @@ const LatLngEditForm = ({
     const _latlngOcc: Record<string, number> = {};
     results.forEach((r) => {
         const key = `${r.properties.osm_id}${r.properties.name}`;
-        const lbl = determineName(r);
+        const lbl = label(r);
         const idx = (_latlngOcc[lbl] = (_latlngOcc[lbl] || 0) + 1);
         _latlngLabelByKey[key] =
             _latlngLabelCounts[lbl] > 1 ? `${lbl} (${idx})` : lbl;
@@ -135,8 +142,7 @@ const LatLngEditForm = ({
                                 {(() => {
                                     const _key = `${result.properties.osm_id}${result.properties.name}`;
                                     return (
-                                        _latlngLabelByKey[_key] ||
-                                        determineName(result)
+                                        _latlngLabelByKey[_key] || label(result)
                                     );
                                 })()}
                             </CommandItem>
