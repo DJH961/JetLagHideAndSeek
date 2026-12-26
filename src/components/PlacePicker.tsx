@@ -1,13 +1,6 @@
 import { useStore } from "@nanostores/react";
-import {
-    ChevronsUpDown,
-    LucideCircleDashed,
-    LucideMinusSquare,
-    LucidePlusSquare,
-    LucideX,
-} from "lucide-react";
+import { Check, ChevronsUpDown, Minus, Pencil, Undo2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { BsCircleFill } from "react-icons/bs";
 import { toast } from "react-toastify";
 
 import {
@@ -32,6 +25,7 @@ import {
     polyGeoJSON,
     questions,
 } from "@/lib/context";
+import { drawArea } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 import {
     CacheType,
@@ -42,13 +36,6 @@ import {
 } from "@/maps/api";
 
 import { Button } from "./ui/button";
-import { Separator } from "./ui/separator";
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "./ui/tooltip";
 
 export const PlacePicker = ({
     className = "",
@@ -100,128 +87,120 @@ export const PlacePicker = ({
     });
     const _placeSeen: Record<string, number> = {};
 
+    const placeName = $polyGeoJSON
+        ? "Drawn area"
+        : $mapGeoLocation?.properties?.name
+          ? [
+                $mapGeoLocation,
+                ...$additionalMapGeoLocations.map((x) => x.location),
+            ]
+                .map((location) => determineName(location))
+                .join("; ")
+          : "Game area";
+
+    const areaChanged = () => {
+        mapGeoJSON.set(null);
+        polyGeoJSON.set(null);
+        questions.set([...questions.get()]);
+    };
+
     return (
-        <Popover open={useTutorialStep(open, [3])} onOpenChange={setOpen}>
+        <Popover open={useTutorialStep(open, [1])} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
                 <Button
                     variant="outline"
                     role="combobox"
                     aria-expanded={open}
                     className={cn(
-                        "w-[300px] justify-between light text-slate-700",
+                        "h-11 justify-between bg-card px-3 shadow-md",
                         className,
                     )}
                     data-tutorial-id="place-picker"
                 >
-                    {$polyGeoJSON
-                        ? "Polygon selected"
-                        : $mapGeoLocation &&
-                            $mapGeoLocation.properties &&
-                            $mapGeoLocation.properties.name
-                          ? [
-                                $mapGeoLocation,
-                                ...$additionalMapGeoLocations.map(
-                                    (x) => x.location,
-                                ),
-                            ]
-                                .map((location) => determineName(location))
-                                .join("; ")
-                          : "Hiding bounds"}
-                    <ChevronsUpDown className="opacity-50" />
+                    <span className="truncate">{placeName}</span>
+                    <ChevronsUpDown className="opacity-60" aria-hidden />
                 </Button>
             </PopoverTrigger>
             <PopoverContent
-                className="w-[300px] p-0 light"
+                align="start"
+                className="max-h-[var(--radix-popover-content-available-height)] w-[min(340px,calc(100vw-1rem))] overflow-y-auto p-0"
                 data-tutorial-id="place-picker-content"
             >
-                <div
+                <div className="flex flex-col gap-1 border-b p-1">
+                    {$polyGeoJSON && (
+                        <Button
+                            variant="outline"
+                            className="h-11 font-normal"
+                            onClick={() => {
+                                polyGeoJSON.set(null);
+                                mapGeoJSON.set(null);
+                                questions.set([...questions.get()]);
+                            }}
+                        >
+                            <Undo2 aria-hidden />
+                            Back to selected places
+                        </Button>
+                    )}
+                    <Button
+                        variant="outline"
+                        className="h-11 font-normal"
+                        onClick={() => {
+                            drawArea.set(true);
+                            setOpen(false);
+                        }}
+                    >
+                        <Pencil aria-hidden />
+                        Draw game area
+                    </Button>
+                </div>
+                <ul
                     className={cn(
-                        "font-normal flex flex-col",
+                        "flex flex-col",
                         $polyGeoJSON && "bg-muted text-muted-foreground",
                     )}
                 >
                     {[
                         { location: $mapGeoLocation, added: true, base: true },
                         ...$additionalMapGeoLocations,
-                    ].map((location, index) => (
-                        <div
-                            className={cn(
-                                "flex justify-between items-center px-3 py-2",
-                                index % 2 === 1 && "bg-slate-100",
-                                !$polyGeoJSON &&
-                                    "transition-colors duration-200 hover:bg-slate-200",
-                            )}
+                    ].map((location) => (
+                        <li
+                            className="flex min-h-11 items-center gap-1 border-b pl-3 pr-1 text-sm"
                             key={determineName(location.location)}
                         >
-                            <div className="flex min-w-0 items-center gap-3">
-                                <TooltipProvider>
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <span className="relative h-6 w-9 shrink-0 text-slate-700">
-                                                <BsCircleFill className="absolute size-6" />
-                                                {location.added ? (
-                                                    <BsCircleFill className="absolute left-3 size-6" />
-                                                ) : (
-                                                    <LucideCircleDashed className="absolute left-3 size-6 rounded-full bg-white" />
-                                                )}
-                                            </span>
-                                        </TooltipTrigger>
-
-                                        <TooltipContent>
-                                            {location.added
-                                                ? "Included location"
-                                                : "Excluded location"}
-                                        </TooltipContent>
-                                    </Tooltip>
-                                </TooltipProvider>
-                                <span className="truncate">
-                                    {determineName(location.location)}
-                                </span>
-                            </div>
-                            <div
+                            <span
                                 className={cn(
-                                    "flex shrink-0 flex-row gap-2 *:stroke-[1.5]",
-                                    $polyGeoJSON && "hidden",
+                                    "min-w-0 flex-1 truncate",
+                                    !location.added && "line-through",
                                 )}
                             >
-                                {!location.base &&
-                                    (location.added ? (
-                                        <LucidePlusSquare
-                                            className="text-green-700 cursor-pointer"
-                                            onClick={() => {
-                                                location.added = false;
-
-                                                additionalMapGeoLocations.set([
-                                                    ...$additionalMapGeoLocations,
-                                                ]);
-                                                mapGeoJSON.set(null);
-                                                polyGeoJSON.set(null);
-                                                questions.set([
-                                                    ...questions.get(),
-                                                ]);
-                                            }}
-                                        />
+                                {determineName(location.location)}
+                            </span>
+                            {!$polyGeoJSON && !location.base && (
+                                <button
+                                    type="button"
+                                    aria-pressed={location.added}
+                                    onClick={() => {
+                                        location.added = !location.added;
+                                        additionalMapGeoLocations.set([
+                                            ...$additionalMapGeoLocations,
+                                        ]);
+                                        areaChanged();
+                                    }}
+                                    className="flex h-10 shrink-0 items-center gap-1 rounded-md px-2 text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                    {location.added ? (
+                                        <Check className="size-4" aria-hidden />
                                     ) : (
-                                        <LucideMinusSquare
-                                            className="text-red-700 cursor-pointer"
-                                            onClick={() => {
-                                                location.added = true;
-
-                                                additionalMapGeoLocations.set([
-                                                    ...$additionalMapGeoLocations,
-                                                ]);
-                                                mapGeoJSON.set(null);
-                                                polyGeoJSON.set(null);
-                                                questions.set([
-                                                    ...questions.get(),
-                                                ]);
-                                            }}
-                                        />
-                                    ))}
-                                <LucideX
-                                    className={cn(
-                                        "scale-[90%] text-gray-700 cursor-pointer hover:bg-slate-300 rounded-full transition-colors duration-200",
+                                        <Minus className="size-4" aria-hidden />
                                     )}
+                                    {location.added ? "Included" : "Excluded"}
+                                </button>
+                            )}
+                            {!$polyGeoJSON && (
+                                <button
+                                    type="button"
+                                    aria-label={`Remove ${determineName(location.location)}`}
+                                    className="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     onClick={() => {
                                         if (location.base) {
                                             const addedLocations =
@@ -244,10 +223,7 @@ export const PlacePicker = ({
                                                 );
                                             } else {
                                                 return toast.error(
-                                                    "Please add another location in addition mode.",
-                                                    {
-                                                        autoClose: 3000,
-                                                    },
+                                                    "Add another place before removing this one.",
                                                 );
                                             }
                                         } else {
@@ -262,19 +238,18 @@ export const PlacePicker = ({
                                             );
                                         }
 
-                                        mapGeoJSON.set(null);
-                                        polyGeoJSON.set(null);
-                                        questions.set([...questions.get()]);
+                                        areaChanged();
                                     }}
-                                />
-                            </div>
-                        </div>
+                                >
+                                    <X className="size-4" aria-hidden />
+                                </button>
+                            )}
+                        </li>
                     ))}
-                </div>
-                <Separator className="h-[0.5px]" />
+                </ul>
                 <Command shouldFilter={false}>
                     <CommandInput
-                        placeholder="Search place..."
+                        placeholder="Search a place to add"
                         onKeyUp={(x) => {
                             setInputValue(x.currentTarget.value);
                         }}
@@ -282,20 +257,14 @@ export const PlacePicker = ({
                     <CommandList>
                         <CommandEmpty>
                             {loading ? (
-                                <>Loading...</>
+                                <>Searching…</>
                             ) : error ? (
                                 <>
-                                    <a
-                                        href="https://github.com/komoot/photon"
-                                        className="text-blue-500"
-                                    >
-                                        Photon
-                                    </a>{" "}
-                                    is down. Please draw a polygon instead at
-                                    the bottom left of the map.
+                                    Place search is down. Draw the area with the
+                                    polygon tool on the map instead.
                                 </>
                             ) : (
-                                "No locations found."
+                                "No places found."
                             )}
                         </CommandEmpty>
                         <CommandGroup>
@@ -316,7 +285,7 @@ export const PlacePicker = ({
                                         polyGeoJSON.set(null);
                                         questions.set([...questions.get()]);
                                     }}
-                                    className="cursor-pointer"
+                                    className="min-h-10 cursor-pointer"
                                 >
                                     {(() => {
                                         const _label = determineName(result);
@@ -332,7 +301,7 @@ export const PlacePicker = ({
                     </CommandList>
                     <Button
                         variant="outline"
-                        className="font-normal bg-slate-50 hover:bg-slate-200"
+                        className="m-1 font-normal text-destructive"
                         onClick={() => {
                             mapGeoJSON.set(null);
                             polyGeoJSON.set(null);
@@ -340,21 +309,8 @@ export const PlacePicker = ({
                             clearCache(CacheType.ZONE_CACHE);
                         }}
                     >
-                        Clear Questions & Cache
+                        Clear questions and cache
                     </Button>
-                    {$polyGeoJSON && (
-                        <Button
-                            variant="outline"
-                            className="font-normal hover:bg-slate-200"
-                            onClick={() => {
-                                polyGeoJSON.set(null);
-                                mapGeoJSON.set(null);
-                                questions.set([...questions.get()]);
-                            }}
-                        >
-                            Reuse Preset Locations
-                        </Button>
-                    )}
                 </Command>
             </PopoverContent>
         </Popover>

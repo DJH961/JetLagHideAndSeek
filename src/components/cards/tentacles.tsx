@@ -1,38 +1,35 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
+import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { LatitudeLongitude } from "@/components/LatLngPicker";
-import PresetsDialog from "@/components/PresetsDialog";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Select } from "@/components/ui/select";
+import { PlaceIcon } from "@/components/PlaceIcon";
+import { answerPreviews, pickAnswer } from "@/lib/answerPreviews";
+import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
+import { EDITIONS, formatDistance, tentacleDistance } from "@/lib/edition";
+import { cn } from "@/lib/utils";
 import {
-    MENU_ITEM_CLASSNAME,
-    SidebarMenuItem,
-} from "@/components/ui/sidebar-l";
-import { UnitSelect } from "@/components/UnitSelect";
-import {
-    drawingQuestionKey,
-    hiderMode,
-    questions,
-    triggerLocalRefresh,
-    updateQuestionData,
-} from "@/lib/context";
-import { cn, mapToObj } from "@/lib/utils";
+    type AnswerChoice,
+    answerChoices,
+    currentAnswerId,
+} from "@/maps/answers";
 import { findTentacleLocations } from "@/maps/api";
-import { arcDistance } from "@/maps/geo-utils";
-import {
-    determineUnionizedStrings,
-    NO_GROUP,
-    type TentacleQuestion,
-    tentacleQuestionSchema,
-    type TraditionalTentacleQuestion,
+import type {
+    APILocations,
+    TentacleQuestion,
+    TraditionalTentacleQuestion,
 } from "@/maps/schema";
 
+import { answerText } from "./answerLabels";
+import { answerLetter, leftText, Swatch } from "./Answers";
 import { QuestionCard } from "./base";
-import { NumberInput } from "./NumberInput";
+import { findCategory, rememberCategory } from "./categories";
+import { CategoryGrid } from "./CategoryGrid";
+import { CustomControls } from "./CustomControls";
+import { DistancePicker } from "./DistancePicker";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
+import { BUTTON, BUTTON_SELECTED, FIELD, useEdition, useOnMap } from "./shared";
 
 export const TentacleQuestionComponent = ({
     data,
@@ -45,305 +42,316 @@ export const TentacleQuestionComponent = ({
     sub?: string;
     className?: string;
 }) => {
-    const $questions = useStore(questions);
-    const $drawingQuestionKey = useStore(drawingQuestionKey);
     useStore(triggerLocalRefresh);
+    const chosen = useEdition();
     const update = (patch: Record<string, unknown>) =>
         updateQuestionData(questionKey, patch);
-    const label = `Tentacles
-    ${
-        $questions
-            .filter((q) => q.id === "tentacles")
-            .map((q) => q.key)
-            .indexOf(questionKey) + 1
-    }`;
+    const question = { id: "tentacles", key: questionKey, data } as const;
+    const distance = { value: data.radius, unit: data.unit };
+    const category = findCategory("tentacles", data.locationType);
+
+    const setCategory = (value: string) => {
+        rememberCategory("tentacles", value);
+        if (value === data.locationType) return;
+        if (value !== "custom") {
+            cancelPrefill(questionKey);
+            const reach = tentacleDistance(chosen, value as APILocations);
+            update({
+                location: false,
+                answered: false,
+                locationType: value,
+                radius: reach.value,
+                unit: reach.unit,
+            });
+            return;
+        }
+        const source = data as TraditionalTentacleQuestion;
+        runPrefill(questionKey, async () => {
+            const prior = await findTentacleLocations(source);
+            return {
+                locationType: "custom",
+                places: prior.features.map((x) => ({
+                    ...x,
+                    properties: {
+                        ...x.properties,
+                        name:
+                            (x.properties as any)?.["name:en"] ??
+                            x.properties?.name,
+                    },
+                })),
+                location: false,
+                answered: false,
+            };
+        });
+    };
 
     return (
         <QuestionCard
             questionKey={questionKey}
-            label={label}
+            type="tentacles"
+            color={data.color}
+            pickers={[
+                {
+                    icon: <PlaceIcon value={data.locationType} />,
+                    label: category.line,
+                    content: (close) => (
+                        <CategoryGrid
+                            kind="tentacles"
+                            value={data.locationType}
+                            onPick={(value) => {
+                                close();
+                                setCategory(value);
+                            }}
+                        />
+                    ),
+                },
+                {
+                    label: `within ${formatDistance(distance)}`,
+                    content: (close) => (
+                        <DistancePicker
+                            label="Reach"
+                            presets={[
+                                EDITIONS[chosen].tentacles.near,
+                                EDITIONS[chosen].tentacles.far,
+                            ]}
+                            current={distance}
+                            onPick={({ value, unit }) =>
+                                update({ radius: value, unit })
+                            }
+                            onPreset={close}
+                        />
+                    ),
+                },
+            ]}
+            pin={data}
+            answer={answerText(question)}
             sub={sub}
             className={className}
-            collapsed={data.collapsed}
-            setCollapsed={(collapsed) => {
-                data.collapsed = collapsed; // Doesn't trigger a re-render so no need for questionModified
-            }}
             locked={!data.drag}
             setLocked={(locked) => update({ drag: !locked })}
             hidden={data.hidden}
             setHidden={(hidden) => update({ hidden })}
-        >
-            <SidebarMenuItem>
-                <div className={cn(MENU_ITEM_CLASSNAME, "gap-2 flex flex-row")}>
-                    <NumberInput
-                        className="rounded-md p-2 w-16"
-                        value={data.radius}
-                        onChange={(radius) => update({ radius })}
-                        disabled={!data.drag}
-                    />
-                    <UnitSelect
-                        unit={data.unit}
-                        onChange={(unit) => update({ unit })}
-                        disabled={!data.drag}
-                    />
-                </div>
-            </SidebarMenuItem>
-            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                <Select
-                    trigger="Location Type"
-                    options={Object.fromEntries(
-                        tentacleQuestionSchema.options
-                            .filter((x) => x.description === NO_GROUP)
-                            .flatMap((x) =>
-                                determineUnionizedStrings(x.shape.locationType),
-                            )
-                            .map((x) => [(x._def as any).value, x.description]),
-                    )}
-                    groups={Object.fromEntries(
-                        tentacleQuestionSchema.options
-                            .filter((x) => x.description !== NO_GROUP)
-                            .map((x) => [
-                                x.description,
-                                Object.fromEntries(
-                                    determineUnionizedStrings(
-                                        x.shape.locationType,
-                                    ).map((x) => [
-                                        (x._def as any).value,
-                                        x.description,
-                                    ]),
-                                ),
-                            ]),
-                    )}
-                    value={data.locationType}
-                    onValueChange={(value) => {
-                        if (value !== "custom") {
-                            cancelPrefill(questionKey);
-                            update({ location: false, locationType: value });
-                            return;
-                        }
-                        const source = data as TraditionalTentacleQuestion;
-                        runPrefill(questionKey, async () => {
-                            const prior = await findTentacleLocations(source);
-                            return {
-                                locationType: "custom",
-                                places: prior.features.map((x) => ({
-                                    ...x,
-                                    properties: {
-                                        ...x.properties,
-                                        name:
-                                            (x.properties as any)?.[
-                                                "name:en"
-                                            ] ?? x.properties?.name,
-                                    },
-                                })),
-                                location: false,
-                            };
-                        });
-                    }}
+            location={
+                <LatitudeLongitude
+                    latitude={data.lat}
+                    longitude={data.lng}
+                    onChange={(lat, lng) =>
+                        update({
+                            ...(lat !== null && { lat }),
+                            ...(lng !== null && { lng }),
+                        })
+                    }
                     disabled={!data.drag}
                 />
-            </SidebarMenuItem>
+            }
+        >
             <PrefillStatus questionKey={questionKey} />
             {data.locationType === "custom" && data.drag && (
-                <>
-                    <p className="px-2 mb-1 text-center text-orange-500">
-                        To modify tentacle locations, enable it:
-                        <Checkbox
-                            className="mx-1 my-1"
-                            checked={$drawingQuestionKey === questionKey}
-                            onCheckedChange={(checked) => {
-                                if (checked) {
-                                    drawingQuestionKey.set(questionKey);
-                                } else {
-                                    drawingQuestionKey.set(-1);
-                                }
-                            }}
-                            disabled={!data.drag}
-                        />
-                        and use the buttons at the bottom left of the map.
-                    </p>
-                    <div className="flex justify-center mb-2">
-                        <PresetsDialog
-                            data={data}
-                            presetTypeHint="custom-tentacles"
-                        />
-                    </div>
-                </>
-            )}
-            <LatitudeLongitude
-                latitude={data.lat}
-                longitude={data.lng}
-                colorName={data.color}
-                onChange={(lat, lng) =>
-                    update({
-                        ...(lat !== null && { lat }),
-                        ...(lng !== null && { lng }),
-                    })
-                }
-                disabled={!data.drag}
-            />
-            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                <TentacleLocationSelector
-                    data={data}
+                <CustomControls
                     questionKey={questionKey}
-                    disabled={!data.drag}
+                    data={data}
+                    presetTypeHint="custom-tentacles"
                 />
-            </SidebarMenuItem>
+            )}
+            <PlaceList question={question} disabled={!data.drag} />
         </QuestionCard>
     );
 };
 
-const TentacleLocationSelector = ({
-    data,
-    questionKey,
+const VISIBLE = 5;
+
+const PlaceList = ({
+    question,
     disabled,
 }: {
-    data: TentacleQuestion;
-    questionKey: number;
+    question: { id: "tentacles"; key: number; data: TentacleQuestion };
     disabled: boolean;
 }) => {
-    const $hiderMode = useStore(hiderMode);
+    const { data, key } = question;
+    const previews = useStore(answerPreviews)[key];
     const [attempt, setAttempt] = useState(0);
-    const custom = data.locationType === "custom";
-    const request = custom
-        ? "custom"
-        : `${data.locationType},${data.lat},${data.lng},${data.radius},${data.unit}`;
+    const [all, setAll] = useState(false);
+    const [search, setSearch] = useState("");
+    const request = JSON.stringify([
+        data.locationType,
+        data.lat,
+        data.lng,
+        data.radius,
+        data.unit,
+        data.locationType === "custom" ? data.places : null,
+    ]);
     const [loaded, setLoaded] = useState<{
         request: string;
-        features?: any[];
+        places?: AnswerChoice[];
     } | null>(null);
-    const [filteredFeatures, setFilteredFeatures] = useState<any[] | null>(
-        null,
-    );
 
     useEffect(() => {
-        if (custom) return;
-        let cancelled = false;
+        const controller = new AbortController();
         setLoaded(null);
-        findTentacleLocations(data as TraditionalTentacleQuestion).then(
-            (result) => {
-                if (!cancelled)
-                    setLoaded({ request, features: result.features });
+        answerChoices(question, controller.signal).then(
+            (choices) => {
+                if (controller.signal.aborted) return;
+                setLoaded({
+                    request,
+                    places: choices.filter((x) => x.id !== "none"),
+                });
             },
             () => {
-                if (!cancelled) setLoaded({ request });
+                if (!controller.signal.aborted) setLoaded({ request });
             },
         );
-        return () => {
-            cancelled = true;
-        };
+        return () => controller.abort();
     }, [request, attempt]);
 
     const current = loaded?.request === request ? loaded : null;
-    const places = custom ? data.places : current?.features;
+    const selected = currentAnswerId(question);
+    const onMap = useOnMap(key);
+    const category = findCategory("tentacles", data.locationType);
+    const noun = category.name.toLowerCase();
 
-    // Filter locations to only those within the radius of the primary location
-    useEffect(() => {
-        let cancelled = false;
-        setFilteredFeatures(null);
-        if (!places) return;
+    // Letters follow the order of the answers, not the order listed here
+    const rows = (current?.places ?? [])
+        .map((place, i) => ({
+            ...place,
+            letter: answerLetter(i),
+            distance: turf.distance(
+                [data.lng, data.lat],
+                (place.patch.location as any).geometry.coordinates,
+                { units: data.unit },
+            ),
+        }))
+        .sort((a, b) => a.distance - b.distance);
+    const found = search
+        ? rows.filter((x) =>
+              x.label.toLowerCase().includes(search.toLowerCase()),
+          )
+        : rows;
+    const shown =
+        all || search
+            ? found
+            : found.filter((x, i) => i < VISIBLE || x.id === selected);
+    const missing =
+        current?.places &&
+        selected !== null &&
+        selected !== "none" &&
+        !rows.some((x) => x.id === selected);
 
-        const filterLocations = async () => {
-            if (
-                data.lat === null ||
-                data.lng === null ||
-                data.radius === undefined ||
-                data.radius === null
-            ) {
-                if (!cancelled) setFilteredFeatures(places);
-                return;
-            }
-
-            const center = turf.point([data.lng, data.lat]);
-            const included = await Promise.all(
-                places.map(async (feature: any) => {
-                    const coords =
-                        feature?.geometry?.coordinates ??
-                        (feature?.properties?.lon && feature?.properties?.lat
-                            ? [feature.properties.lon, feature.properties.lat]
-                            : null);
-
-                    if (!coords) return false;
-
-                    return (
-                        (await arcDistance(
-                            center,
-                            turf.point(coords),
-                            data.unit,
-                        )) <= data.radius
-                    );
-                }),
-            );
-            if (!cancelled) {
-                setFilteredFeatures(
-                    places.filter((_: any, index: number) => included[index]),
-                );
-            }
-        };
-
-        filterLocations();
-        return () => {
-            cancelled = true;
-        };
-    }, [places, data.lat, data.lng, data.radius, data.unit]);
-
-    if (current && !current.features) {
-        return (
-            <div className="flex items-center justify-center gap-2 w-full text-sm">
-                <span className="text-red-400">Could not load locations.</span>
-                <Button
-                    variant="outline"
-                    className="h-10"
-                    onClick={() => setAttempt((x) => x + 1)}
-                >
-                    Retry
-                </Button>
-            </div>
-        );
-    }
-
-    const selected = data.location ? data.location.properties.name : null;
-    const listed = filteredFeatures?.some(
-        (f: any) => f.properties.name === selected,
+    const row = (
+        id: string,
+        content: React.ReactNode,
+        preview = previews?.state === "ready"
+            ? previews.answers.find((x) => x.id === id)
+            : undefined,
+    ) => (
+        <button
+            type="button"
+            aria-pressed={selected === id}
+            disabled={disabled}
+            onClick={() => pickAnswer(key, selected === id ? null : id)}
+            className={cn(
+                BUTTON,
+                "w-full justify-start gap-2 py-1 text-left",
+                selected === id && BUTTON_SELECTED,
+            )}
+        >
+            {content}
+            <span className="ml-auto shrink-0 text-right text-xs font-normal tabular-nums">
+                {preview && leftText(preview)}
+            </span>
+            {selected === id && (
+                <Check aria-hidden className="size-4 shrink-0" />
+            )}
+        </button>
     );
 
     return (
-        <div className="flex flex-col gap-1 w-full">
-            {!filteredFeatures && (
-                <span className="text-sm text-muted-foreground">
-                    Loading locations…
-                </span>
+        <div role="group" aria-label="Answer" className="flex flex-col gap-1">
+            {!current && (
+                <p className="text-[13px] text-muted-foreground" role="status">
+                    Loading {noun}…
+                </p>
             )}
-            <Select
-                trigger="Location"
-                options={{
-                    false: "Not Within",
-                    // Keep the current pick selectable while the list loads
-                    ...(selected ? { [selected]: selected } : {}),
-                    ...mapToObj(filteredFeatures ?? [], (feature: any) => [
-                        feature.properties.name,
-                        feature.properties.name,
-                    ]),
-                }}
-                value={selected ?? "false"}
-                onValueChange={(value) => {
-                    const location =
-                        value === "false"
-                            ? false
-                            : filteredFeatures?.find(
-                                  (feature: any) =>
-                                      feature.properties.name === value,
-                              );
-                    if (location !== undefined)
-                        updateQuestionData(questionKey, { location });
-                }}
-                disabled={!!$hiderMode || disabled}
-            />
-            {selected && filteredFeatures && !listed && (
-                <span className="text-sm text-orange-500">
-                    The selected location is not in the list for this radius.
-                </span>
+            {current && !current.places && (
+                <div className="flex items-center gap-2 text-[13px]">
+                    <span className="flex-1 text-destructive">
+                        Could not load {noun}. Check your connection.
+                    </span>
+                    <button
+                        type="button"
+                        className={BUTTON}
+                        onClick={() => setAttempt((x) => x + 1)}
+                    >
+                        Retry
+                    </button>
+                </div>
             )}
+            {rows.length > VISIBLE && (
+                <input
+                    type="search"
+                    aria-label={`Search ${noun}`}
+                    placeholder={`Search ${noun}`}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className={FIELD}
+                />
+            )}
+            {missing && (
+                <>
+                    <p className="text-xs text-destructive">
+                        The selected place is not within this reach. Tap it to
+                        clear.
+                    </p>
+                    {row(
+                        selected,
+                        <span className="min-w-0 break-words">
+                            {answerText(question)}
+                        </span>,
+                    )}
+                </>
+            )}
+            {shown.map((place) => (
+                <div key={place.id}>
+                    {row(
+                        place.id,
+                        <>
+                            {onMap && (
+                                <Swatch
+                                    color={place.color}
+                                    letter={place.letter}
+                                    lettered
+                                />
+                            )}
+                            <span className="min-w-0">
+                                <span className="block break-words">
+                                    {place.label}
+                                </span>
+                                <span className="block text-xs font-normal tabular-nums">
+                                    {formatDistance({
+                                        value: place.distance,
+                                        unit: data.unit,
+                                    })}
+                                </span>
+                            </span>
+                        </>,
+                    )}
+                </div>
+            ))}
+            {search && found.length === 0 && (
+                <p className="text-[13px] text-muted-foreground">
+                    No match for “{search}”.
+                </p>
+            )}
+            {!search && rows.length > VISIBLE && (
+                <button
+                    type="button"
+                    aria-expanded={all}
+                    className={BUTTON}
+                    onClick={() => setAll(!all)}
+                >
+                    {all ? "Show fewer" : `Show all ${rows.length} ${noun}`}
+                </button>
+            )}
+            {row("none", <span>Not within reach</span>)}
         </div>
     );
 };

@@ -1,0 +1,29 @@
+import {
+    Blend,
+    type LucideIcon,
+    Radar,
+    Ruler,
+    Thermometer,
+    Waypoints,
+} from "lucide-react";
+
+import type { Question } from "@/maps/schema";
+
+export const TYPE_ICONS: Record<Question["id"], LucideIcon> = {
+    radius: Radar,
+    thermometer: Thermometer,
+    tentacles: Waypoints,
+    matching: Blend,
+    measuring: Ruler,
+};
+
+export const TypeIcon = ({
+    type,
+    className = "size-7",
+}: {
+    type: Question["id"];
+    className?: string;
+}) => {
+    const Icon = TYPE_ICONS[type];
+    return <Icon aria-hidden className={`shrink-0 ${className}`} />;
+};

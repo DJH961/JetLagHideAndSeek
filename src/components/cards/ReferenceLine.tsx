@@ -1,0 +1,109 @@
+import { useStore } from "@nanostores/react";
+import * as turf from "@turf/turf";
+import { useEffect, useState } from "react";
+
+import { trainStations } from "@/lib/context";
+import { formatDistance } from "@/lib/edition";
+import { findReference, type Reference } from "@/maps/reference";
+import type { Question } from "@/maps/schema";
+
+import { BUTTON, useDisplayUnit } from "./shared";
+
+type Result =
+    | { request: string; reference: Reference | null }
+    | { request: string; failed: true };
+
+/** What the seekers are compared with, following the pin. */
+export const ReferenceLine = ({
+    question,
+    label,
+}: {
+    question: Question & { id: "matching" | "measuring" };
+    /** Such as "Seekers' nearest library". */
+    label: string;
+}) => {
+    const unit = useDisplayUnit();
+    const stations = useStore(trainStations).length;
+    const data = question.data as any;
+    const request = JSON.stringify([
+        data.type,
+        data.lat,
+        data.lng,
+        data.cat?.adminLevel,
+        data.geo,
+        stations,
+    ]);
+    const [attempt, setAttempt] = useState(0);
+    const [result, setResult] = useState<Result | null>(null);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        setResult(null);
+        findReference(question, { signal: controller.signal }).then(
+            (reference) => {
+                if (!controller.signal.aborted) {
+                    setResult({ request, reference });
+                }
+            },
+            (error) => {
+                if (controller.signal.aborted) return;
+                console.log(error);
+                setResult({ request, failed: true });
+            },
+        );
+        return () => controller.abort();
+    }, [request, attempt]);
+
+    const current = result?.request === request ? result : null;
+
+    if (current && "failed" in current) {
+        return (
+            <div
+                className="flex flex-wrap items-center gap-2 text-[13px]"
+                role="status"
+            >
+                <span className="min-w-0 flex-1 text-destructive">
+                    Could not load the {label.replace("Seekers' ", "seekers' ")}
+                    . Check your connection.
+                </span>
+                <button
+                    type="button"
+                    className={BUTTON}
+                    onClick={() => setAttempt((x) => x + 1)}
+                >
+                    Retry
+                </button>
+            </div>
+        );
+    }
+
+    const reference = current?.reference;
+
+    return (
+        <p className="break-words text-[13px]" role="status">
+            <span className="text-muted-foreground">{label}: </span>
+            {!current ? (
+                <span className="text-muted-foreground">Loading…</span>
+            ) : !reference ? (
+                "none found"
+            ) : (
+                <>
+                    <span className="font-semibold">{reference.name}</span>
+                    {reference.distance !== null && (
+                        <span className="tabular-nums">
+                            ,{" "}
+                            {formatDistance({
+                                value: turf.convertLength(
+                                    reference.distance,
+                                    "meters",
+                                    unit,
+                                ),
+                                unit,
+                            })}
+                        </span>
+                    )}
+                </>
+            )}
+        </p>
+    );
+};

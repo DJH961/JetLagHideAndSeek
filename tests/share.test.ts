@@ -1,8 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import {
     createSnapshot,
-    ShareUnavailableError,
+    ShareError,
     syncRoom,
 } from "@/lib/share/api";
 import {
@@ -45,9 +45,11 @@ test("entries survive encryption, deletions stay null", async () => {
     expect((await decryptResponse(key, response)).changes).toEqual(entries);
 });
 
-test("unconfigured service is reported as unavailable", async () => {
-    await expect(createSnapshot({})).rejects.toThrow(ShareUnavailableError);
+test("unreachable service is reported", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
+    await expect(createSnapshot({})).rejects.toThrow(ShareError);
     await expect(
         syncRoom("x", { clientId: "a", name: "", since: 0, changes: [] }),
-    ).rejects.toThrow(ShareUnavailableError);
+    ).rejects.toThrow(ShareError);
+    vi.unstubAllGlobals();
 });

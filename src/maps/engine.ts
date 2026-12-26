@@ -30,7 +30,7 @@ export async function adjustMapGeoDataForQuestion(
     options: RequestOptions = {},
 ): Promise<any> {
     throwIfAborted(options.signal);
-    if (question.data.hidden) {
+    if (question.data.hidden || question.data.answered === false) {
         return mapGeoData;
     }
 
@@ -57,7 +57,8 @@ export async function adjustMapGeoDataForQuestion(
     }
 }
 
-const MAX_CACHED_AREAS = 100;
+// Room for one tentacle preview with hundreds of places
+const MAX_CACHED_AREAS = 500;
 const areaCache = new WeakMap<MapArea, Map<string, Area | null>>();
 const unions = new WeakMap<MapArea, Area | null>();
 
@@ -91,13 +92,31 @@ const IGNORED_FIELDS = new Set([
     "collapsed",
     "drag",
     "hidden",
+    "answered",
     // Filled in while evaluating
     "zoneName",
 ]);
 
+const listIds = new Map<string, number>();
+
+/** A short stand-in for a long list of places, compared by content. */
+const identifyList = (list: unknown) => {
+    const text = JSON.stringify(list);
+    let id = listIds.get(text);
+    if (id === undefined) {
+        id = ++nextObjectId;
+        listIds.set(text, id);
+        if (listIds.size > 20) listIds.delete(listIds.keys().next().value!);
+    }
+    return id;
+};
+
 const questionKey = (question: Question) => {
     const data = JSON.stringify(question.data, (key, value) => {
         if (IGNORED_FIELDS.has(key)) return undefined;
+        if (key === "places" && Array.isArray(value)) {
+            return identifyList(value);
+        }
         if (value && typeof value === "object" && !Array.isArray(value)) {
             return Object.fromEntries(
                 Object.keys(value)
@@ -132,7 +151,9 @@ export const computeQuestionArea = async (
     signal?: AbortSignal,
 ): Promise<Area | null> => {
     throwIfAborted(signal);
-    if (question.data.hidden) return unionOf(mapData);
+    if (question.data.hidden || question.data.answered === false) {
+        return unionOf(mapData);
+    }
 
     let cache = areaCache.get(mapData);
     if (!cache) {
@@ -144,7 +165,10 @@ export const computeQuestionArea = async (
     if (cached !== undefined) return cached;
 
     // The question may be edited while its data is loading.
-    const snapshot = structuredClone(question) as any;
+    // Lists of places are only read, and copying long ones is slow.
+    const { places, ...data } = question.data as any;
+    const snapshot = structuredClone({ ...question, data }) as any;
+    if (places !== undefined) snapshot.data.places = places;
     let area: Area | null = null;
     if (mapData.features.length > 0) {
         const result = await adjustMapGeoDataForQuestion(snapshot, mapData, {

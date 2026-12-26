@@ -1,19 +1,11 @@
 import * as turf from "@turf/turf";
-import type {
-    Feature,
-    FeatureCollection,
-    MultiPolygon,
-    Point,
-    Polygon,
-} from "geojson";
+import type { Feature, MultiPolygon, Polygon } from "geojson";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
 import {
     additionalMapGeoLocations,
-    hiderMode,
-    mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
 } from "@/lib/context";
@@ -21,20 +13,13 @@ import {
     findAdminBoundary,
     findPlacesInZone,
     LOCATION_FIRST_TAG,
-    nearestToQuestion,
     prettifyLocation,
     type RequestOptions,
-    rethrowLoadFailure,
     throwIfAborted,
-    trainLineNodeFinder,
 } from "@/maps/api";
-import { holedMask, modifyMapData, safeUnion } from "@/maps/geo-utils";
+import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
-import type {
-    APILocations,
-    HomeGameMatchingQuestions,
-    MatchingQuestion,
-} from "@/maps/schema";
+import type { APILocations, MatchingQuestion } from "@/maps/schema";
 
 import { createMemo } from "./memo";
 
@@ -306,186 +291,4 @@ export const adjustPerMatching = async (
     }
 
     return modifyMapData(mapData, boundary, question.same);
-};
-
-export const hiderifyMatching = async (
-    question: MatchingQuestion,
-    options: RequestOptions = {},
-) => {
-    const $hiderMode = hiderMode.get();
-    if ($hiderMode === false) {
-        return question;
-    }
-
-    if (
-        [
-            "aquarium",
-            "zoo",
-            "theme_park",
-            "peak",
-            "museum",
-            "hospital",
-            "cinema",
-            "library",
-            "golf_course",
-            "consulate",
-            "park",
-        ].includes(question.type)
-    ) {
-        const questionNearest = await nearestToQuestion(
-            question as HomeGameMatchingQuestions,
-            options,
-        );
-        const hiderNearest = await nearestToQuestion(
-            {
-                lat: $hiderMode.latitude,
-                lng: $hiderMode.longitude,
-                same: true,
-                type: (question as HomeGameMatchingQuestions).type,
-                drag: false,
-                color: "black",
-                collapsed: false,
-                hidden: false,
-            },
-            options,
-        );
-
-        question.same =
-            questionNearest.properties.id === hiderNearest.properties.id;
-
-        return question;
-    }
-
-    if (
-        question.type === "same-first-letter-station" ||
-        question.type === "same-length-station" ||
-        question.type === "same-train-line"
-    ) {
-        const hiderPoint = turf.point([
-            $hiderMode.longitude,
-            $hiderMode.latitude,
-        ]);
-        const seekerPoint = turf.point([question.lng, question.lat]);
-
-        const places = osmtogeojson(
-            await findPlacesInZone(
-                "[railway=station]",
-                "Finding train stations. This may take a while. Do not press any buttons while this is processing. Don't worry, it will be cached.",
-                "node",
-                "center",
-                [],
-                0,
-                options,
-            ),
-        ) as FeatureCollection<Point>;
-
-        const nearestHiderTrainStation = turf.nearestPoint(hiderPoint, places);
-        const nearestSeekerTrainStation = turf.nearestPoint(
-            seekerPoint,
-            places,
-        );
-
-        if (question.type === "same-train-line") {
-            const nodes = await trainLineNodeFinder(
-                nearestSeekerTrainStation.properties.id,
-                options,
-            );
-
-            const hiderId = parseInt(
-                nearestHiderTrainStation.properties.id.split("/")[1],
-            );
-
-            if (nodes.includes(hiderId)) {
-                question.same = true;
-            } else {
-                question.same = false;
-            }
-        }
-
-        const hiderEnglishName =
-            nearestHiderTrainStation.properties["name:en"] ||
-            nearestHiderTrainStation.properties.name;
-        const seekerEnglishName =
-            nearestSeekerTrainStation.properties["name:en"] ||
-            nearestSeekerTrainStation.properties.name;
-
-        if (!hiderEnglishName || !seekerEnglishName) {
-            return question;
-        }
-
-        if (question.type === "same-first-letter-station") {
-            if (
-                hiderEnglishName[0].toUpperCase() ===
-                seekerEnglishName[0].toUpperCase()
-            ) {
-                question.same = true;
-            } else {
-                question.same = false;
-            }
-        } else if (question.type === "same-length-station") {
-            if (hiderEnglishName.length === seekerEnglishName.length) {
-                question.lengthComparison = "same";
-            } else if (hiderEnglishName.length < seekerEnglishName.length) {
-                question.lengthComparison = "shorter";
-            } else {
-                question.lengthComparison = "longer";
-            }
-        }
-
-        return question;
-    }
-
-    const $mapGeoJSON = mapGeoJSON.get();
-    if ($mapGeoJSON === null) return question;
-
-    let feature = null;
-
-    try {
-        feature = holedMask(
-            (await adjustPerMatching(question, $mapGeoJSON, options))!,
-        );
-    } catch (error) {
-        rethrowLoadFailure(error);
-        try {
-            feature = await adjustPerMatching(
-                question,
-                {
-                    type: "FeatureCollection",
-                    features: [holedMask($mapGeoJSON)],
-                },
-                options,
-            );
-        } catch (retryError) {
-            rethrowLoadFailure(retryError);
-            return question;
-        }
-    }
-
-    if (feature === null || feature === undefined) return question;
-
-    const hiderPoint = turf.point([$hiderMode.longitude, $hiderMode.latitude]);
-
-    if (turf.booleanPointInPolygon(hiderPoint, feature)) {
-        question.same = !question.same;
-    }
-
-    return question;
-};
-
-export const matchingPlanningPolygon = async (
-    question: MatchingQuestion,
-    options: RequestOptions = {},
-) => {
-    try {
-        const boundary = await determineMatchingBoundary(question, options);
-
-        if (boundary === false) {
-            return false;
-        }
-
-        return turf.polygonToLine(boundary);
-    } catch (error) {
-        rethrowLoadFailure(error);
-        return false;
-    }
 };

@@ -1,5 +1,3 @@
-import type { Feature, FeatureCollection } from "geojson";
-
 import {
     questionCommand,
     type QuestionStatus,
@@ -8,8 +6,6 @@ import {
 import type { Area, MapArea } from "@/maps/engine";
 import type { Question } from "@/maps/schema";
 
-export type PlanningShape = FeatureCollection | Feature;
-
 export interface MapControllerDeps {
     computeArea: (
         question: Question,
@@ -17,12 +13,6 @@ export interface MapControllerDeps {
         signal: AbortSignal,
     ) => Promise<Area | null>;
     combine: (mapData: MapArea, areas: (Area | null)[]) => Area | null;
-    /** Hider mode: returns the question with its answer filled in. */
-    prepare?: (question: Question) => Promise<Question>;
-    /** Outline shown for an unlocked question in planning mode. */
-    planning?: (
-        question: Question,
-    ) => Promise<PlanningShape | false | null | undefined>;
     setStatus?: (key: number, status: QuestionStatus | null) => void;
     commands?: Pick<typeof questionCommand, "listen">;
 }
@@ -31,7 +21,6 @@ export interface MapSnapshot {
     mapData: MapArea;
     /** What is still possible; null when nothing is left. */
     area: Area | null;
-    planning: { key: number; shape: PlanningShape }[];
     /** Number of questions still loading. */
     pending: number;
     /** Changes only when the set of applied results changes. */
@@ -40,14 +29,7 @@ export interface MapSnapshot {
 
 export interface MapControllerCallbacks {
     onChange: (snapshot: MapSnapshot) => void;
-    /** `prepare` changed these fields of a question. */
-    onPrepared?: (key: number, patch: Record<string, unknown>) => void;
     onError?: (error: unknown) => void;
-}
-
-export interface MapControllerSettings {
-    planningMode: boolean;
-    hider: false | { latitude: number; longitude: number };
 }
 
 interface Entry {
@@ -58,7 +40,6 @@ interface Entry {
     /** Set once computed; `resultId` identifies the computation. */
     area?: Area | null;
     resultId?: number;
-    shape?: PlanningShape;
 }
 
 /** Changes to these never change the map. */
@@ -68,6 +49,7 @@ const COSMETIC = new Set([
     "colorB",
     "collapsed",
     "zoneName",
+    "drag",
 ]);
 
 const stringify = (value: unknown) =>
@@ -91,18 +73,12 @@ export const createMapController = (
     const entries = new Map<number, Entry>();
     let order: number[] = [];
     let mapData: MapArea | null = null;
-    let settings: MapControllerSettings = { planningMode: false, hider: false };
     let mapId = 0;
     let resultCount = 0;
     let combined: { revision: string; area: Area | null } | null = null;
 
     const signatureOf = (question: Question) =>
-        stringify({
-            id: question.id,
-            data: question.data,
-            planning: question.data.drag && settings.planningMode,
-            hider: question.data.drag && settings.hider,
-        });
+        stringify({ id: question.id, data: question.data });
 
     const emit = () => {
         if (!mapData) return;
@@ -127,9 +103,6 @@ export const createMapController = (
                 area: combined.area,
                 revision,
                 pending: list.filter(([, e]) => e.state === "loading").length,
-                planning: list.flatMap(([key, e]) =>
-                    e.shape ? [{ key, shape: e.shape }] : [],
-                ),
             });
         } catch (error) {
             callbacks.onError?.(error);
@@ -150,38 +123,10 @@ export const createMapController = (
             entry.controller !== controller;
 
         try {
-            let question = entry.question;
-
-            if (deps.prepare && settings.hider && question.data.drag) {
-                const prepared = await deps.prepare(structuredClone(question));
-                if (outdated()) return;
-
-                const before = question.data as Record<string, unknown>;
-                const patch = Object.fromEntries(
-                    Object.entries(prepared.data).filter(
-                        ([field, value]) =>
-                            stringify(value) !== stringify(before[field]),
-                    ),
-                );
-                question = prepared;
-                entry.question = prepared;
-                // So that writing the answer back does not start over
-                entry.signature = signatureOf(prepared);
-                if (Object.keys(patch).length > 0)
-                    callbacks.onPrepared?.(key, patch);
-                if (outdated()) return;
-            }
-
-            if (settings.planningMode && question.data.drag) {
-                const shape = await deps.planning?.(question);
-                if (outdated()) return;
-                entry.shape = shape || undefined;
-            } else {
-                const area = await deps.computeArea(question, data, signal);
-                if (outdated()) return;
-                entry.area = area;
-                entry.resultId = ++resultCount;
-            }
+            const area = await deps.computeArea(entry.question, data, signal);
+            if (outdated()) return;
+            entry.area = area;
+            entry.resultId = ++resultCount;
 
             entry.state = "done";
             setStatus(key, null);
@@ -242,15 +187,10 @@ export const createMapController = (
     );
 
     return {
-        update(
-            questions: Question[],
-            nextMapData: MapArea | null,
-            nextSettings: MapControllerSettings = settings,
-        ) {
+        update(questions: Question[], nextMapData: MapArea | null) {
             const newMap = nextMapData !== mapData;
             if (newMap) mapId++;
             mapData = nextMapData;
-            settings = nextSettings;
 
             // Without a game area there is nothing to compute yet
             const visible = mapData

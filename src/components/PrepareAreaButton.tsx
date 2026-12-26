@@ -9,6 +9,7 @@ import {
     prepareRun,
 } from "@/lib/prepareArea";
 
+/** A settings row: whether the game area is downloaded, and the action. */
 export const PrepareAreaButton = () => {
     const $key = useStore(currentAreaKey);
     const $prepared = useStore(preparedArea);
@@ -20,62 +21,65 @@ export const PrepareAreaButton = () => {
     const failures = run?.failures;
     const isPrepared = $prepared?.key === $key;
 
+    const status = loading
+        ? run?.progress
+        : failures
+          ? "Some downloads failed"
+          : isPrepared
+            ? "Ready"
+            : "Not prepared";
+
     return (
-        <div className="flex w-full min-w-0 flex-col gap-2 text-sm">
-            <p>
-                Downloads stations and places now, so questions answer faster
-                during the game.
-            </p>
-            <div role="status" className="flex flex-col gap-1 break-words">
-                {loading ? (
-                    <p>{run?.progress}</p>
-                ) : failures ? (
-                    <>
-                        <p className="text-red-500">Some downloads failed.</p>
-                        {failures.messages.map((message) => (
-                            <p key={message} className="text-red-500">
-                                {message}
-                            </p>
-                        ))}
-                    </>
-                ) : run?.state === "cancelled" ? (
-                    <p>Cancelled.</p>
-                ) : null}
-                {!loading && (
-                    <p>
-                        {isPrepared
-                            ? `This area is prepared (${new Date($prepared.at).toLocaleString()}).`
-                            : "This area is not prepared yet."}
+        <div className="py-2">
+            <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <p className="text-[15px]">Prepare game area</p>
+                    <p
+                        role="status"
+                        className="break-words text-[13px] text-muted-foreground"
+                    >
+                        <span
+                            className={
+                                failures
+                                    ? "text-destructive"
+                                    : "font-semibold text-foreground"
+                            }
+                        >
+                            {status}
+                        </span>
+                        {!loading && !isPrepared && !failures
+                            ? " · downloads places for faster answers"
+                            : ""}
                     </p>
-                )}
-            </div>
-            {loading ? (
+                </div>
                 <Button
                     variant="outline"
-                    className="h-11 w-full"
-                    onClick={cancelPrepare}
+                    size="sm"
+                    className="shrink-0"
+                    onClick={
+                        loading
+                            ? cancelPrepare
+                            : () => prepareArea(failures ?? undefined)
+                    }
                 >
-                    Cancel
+                    {loading
+                        ? "Cancel"
+                        : failures
+                          ? "Retry"
+                          : isPrepared
+                            ? "Again"
+                            : "Prepare"}
                 </Button>
-            ) : (
-                <>
-                    {failures && (
-                        <Button
-                            className="h-11 w-full"
-                            onClick={() => prepareArea(failures)}
-                        >
-                            Retry failed parts
-                        </Button>
-                    )}
-                    <Button
-                        variant={failures ? "outline" : "default"}
-                        className="h-11 w-full"
-                        onClick={() => prepareArea()}
+            </div>
+            {!loading &&
+                failures?.messages.map((message) => (
+                    <p
+                        key={message}
+                        className="break-words text-[13px] text-destructive"
                     >
-                        {isPrepared ? "Download again" : "Prepare game area"}
-                    </Button>
-                </>
-            )}
+                        {message}
+                    </p>
+                ))}
         </div>
     );
 };

@@ -1,0 +1,473 @@
+import { useStore } from "@nanostores/react";
+import {
+    ClipboardPaste,
+    Crosshair,
+    LocateFixed,
+    MapPin,
+    TriangleAlert,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+import { panelSize } from "@/lib/appearance";
+import {
+    hidingRadius,
+    hidingRadiusUnits,
+    questionFinishedMapData,
+    questions,
+} from "@/lib/context";
+import { formatDistance } from "@/lib/edition";
+import { hider, type HiderState } from "@/lib/hider";
+import {
+    basisSentence,
+    ensureHiderController,
+    followGps,
+    gpsError,
+    isZoneEliminated,
+    metres,
+    metresOutsideZone,
+    rulingOutQuestions,
+    setEndgame,
+    setHiderEnabled,
+    setSpot,
+    setStation,
+    spotQuestions,
+} from "@/lib/hiderController";
+import { mapPick } from "@/lib/mapOverlays";
+import { parseCoordinates } from "@/lib/parseCoordinates";
+
+import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
+import {
+    nearestStation,
+    stationOf,
+    useStationList,
+} from "./hider/useStationList";
+
+ensureHiderController();
+
+const ENDGAME: [HiderState["endgame"], string, string][] = [
+    ["auto", "Auto", "Spot only when seekers ask inside your zone."],
+    ["on", "On", "Always answer from your spot."],
+    ["off", "Off", "Always answer from your station."],
+];
+
+const currentPosition = () =>
+    new Promise<{ lat: number; lng: number }>((resolve, reject) => {
+        if (!navigator.geolocation) {
+            reject(new Error("This device has no GPS."));
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            ({ coords }) =>
+                resolve({ lat: coords.latitude, lng: coords.longitude }),
+            (error) =>
+                reject(
+                    new Error(
+                        error.code === 1
+                            ? "Location access is blocked. Allow it in your browser settings."
+                            : "No GPS position. Try again or tap on the map.",
+                    ),
+                ),
+            { enableHighAccuracy: true, timeout: 20_000 },
+        );
+    });
+
+const pickOnMap = (hint: string, then: (lat: number, lng: number) => void) => {
+    // Half height leaves the map usable on phones
+    panelSize.set("half");
+    mapPick.setKey("pick", {
+        hint,
+        onPick: (lat, lng) => {
+            mapPick.setKey("pick", undefined);
+            then(lat, lng);
+        },
+    });
+};
+
+const ago = (time: number) => {
+    const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
+    if (seconds < 60) return "just now";
+    if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+    return `${Math.floor(seconds / 3600)} h ago`;
+};
+
+const distanceText = (value: number) =>
+    value < 1000
+        ? formatDistance({ value: Math.round(value), unit: "meters" })
+        : formatDistance({ value: value / 1000, unit: "kilometers" });
+
+function Warning({ children }: { children: React.ReactNode }) {
+    return (
+        <p className="flex gap-2 rounded-md border border-destructive p-3 text-[15px]">
+            <TriangleAlert
+                className="mt-0.5 size-4 shrink-0 text-destructive"
+                aria-hidden
+            />
+            <span>{children}</span>
+        </p>
+    );
+}
+
+function StationSection({ state }: { state: HiderState }) {
+    const { stations, error, reload } = useStationList();
+    const [search, setSearch] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [problem, setProblem] = useState<string | null>(null);
+    /** A position waiting for the station list to arrive. */
+    const [near, setNear] = useState<{ lat: number; lng: number } | null>(null);
+
+    useEffect(() => {
+        if (!near || !stations) return;
+        const found = nearestStation(stations, near);
+        if (found) setStation(found);
+        else setProblem("No stations found. Check the types under Stations.");
+        setNear(null);
+    }, [near, stations]);
+
+    const matches = useMemo(() => {
+        const plain = (text: string) =>
+            text
+                .normalize("NFD")
+                .replace(/\p{Diacritic}/gu, "")
+                .toLowerCase();
+        const wanted = plain(search.trim());
+        if (!wanted || !stations) return [];
+        const found = stations
+            .map(stationOf)
+            .filter((s) => plain(s.name).includes(wanted));
+        const { spot } = state;
+        if (spot) found.sort((a, b) => metres(spot, a) - metres(spot, b));
+        return found;
+    }, [search, stations, state.spot]);
+
+    const nearestToMe = async () => {
+        setBusy(true);
+        setProblem(null);
+        try {
+            setNear(await currentPosition());
+        } catch (e) {
+            setProblem((e as Error).message);
+        }
+        setBusy(false);
+    };
+
+    const { station } = state;
+
+    return (
+        <section className="flex flex-col gap-2">
+            <h3 className="text-[17px] font-semibold">Your station</h3>
+            <p className="text-[15px]">
+                {station ? (
+                    <b>{station.name || "Unnamed stop"}</b>
+                ) : (
+                    "Not chosen yet."
+                )}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={nearestToMe}
+                    disabled={busy || near !== null}
+                >
+                    <LocateFixed className="size-4" aria-hidden />
+                    {busy || near ? "Finding…" : "Nearest to me"}
+                </button>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() =>
+                        pickOnMap("Tap near your station", (lat, lng) =>
+                            setNear({ lat, lng }),
+                        )
+                    }
+                >
+                    <MapPin className="size-4" aria-hidden />
+                    Tap on the map
+                </button>
+            </div>
+            <input
+                type="search"
+                className={inputClass}
+                placeholder="Search station by name"
+                aria-label="Search station by name"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+            />
+            {problem && <Warning>{problem}</Warning>}
+            {error ? (
+                <div className="flex items-center justify-between gap-2">
+                    <p className="text-[13px]" role="status">
+                        Could not load stations. {error}
+                    </p>
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={reload}
+                    >
+                        Retry
+                    </button>
+                </div>
+            ) : (
+                !stations && (
+                    <p
+                        className="text-[13px] text-muted-foreground"
+                        role="status"
+                    >
+                        Loading stations…
+                    </p>
+                )
+            )}
+            {search.trim() && stations && (
+                <ul className="flex flex-col divide-y divide-border">
+                    {matches.slice(0, 20).map((match) => (
+                        <li key={match.id}>
+                            <button
+                                type="button"
+                                className="flex min-h-11 w-full items-center justify-between gap-2 px-2 text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                onClick={() => {
+                                    setStation(match);
+                                    setSearch("");
+                                }}
+                            >
+                                <span>{match.name}</span>
+                                {state.spot && (
+                                    <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
+                                        {distanceText(
+                                            metres(state.spot, match),
+                                        )}
+                                    </span>
+                                )}
+                            </button>
+                        </li>
+                    ))}
+                    {matches.length === 0 && (
+                        <li className="py-2 text-[13px]">
+                            No station with that name.
+                        </li>
+                    )}
+                    {matches.length > 20 && (
+                        <li className="py-2 text-[13px] text-muted-foreground">
+                            {matches.length - 20} more. Type more of the name.
+                        </li>
+                    )}
+                </ul>
+            )}
+        </section>
+    );
+}
+
+function SpotSection({ state }: { state: HiderState }) {
+    const follow = useStore(followGps);
+    const error = useStore(gpsError);
+    const [pasted, setPasted] = useState("");
+    const [problem, setProblem] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [, setTick] = useState(0);
+
+    useEffect(() => {
+        const timer = setInterval(() => setTick((n) => n + 1), 15_000);
+        return () => clearInterval(timer);
+    }, []);
+
+    const useGps = async () => {
+        setBusy(true);
+        setProblem(null);
+        try {
+            const here = await currentPosition();
+            setSpot(here.lat, here.lng);
+        } catch (e) {
+            setProblem((e as Error).message);
+        }
+        setBusy(false);
+    };
+
+    const applyText = (text: string) => {
+        const found = parseCoordinates(text);
+        if (!found) {
+            setProblem(
+                "No coordinates found. Paste something like 49.61, 6.13 or a map link.",
+            );
+            return;
+        }
+        setProblem(null);
+        setPasted("");
+        setSpot(found.lat, found.lng);
+    };
+
+    const paste = async () => {
+        try {
+            applyText(await navigator.clipboard.readText());
+        } catch {
+            setProblem("Could not read the clipboard. Paste into the field.");
+        }
+    };
+
+    const { spot } = state;
+
+    return (
+        <section className="flex flex-col gap-2">
+            <h3 className="text-[17px] font-semibold">Your spot</h3>
+            <p className="text-[15px] tabular-nums">
+                {spot
+                    ? `${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}, updated ${ago(spot.updatedAt)}`
+                    : "Not set yet."}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={useGps}
+                    disabled={busy}
+                >
+                    <Crosshair className="size-4" aria-hidden />
+                    {busy ? "Finding…" : "Use GPS"}
+                </button>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => pickOnMap("Tap where you are", setSpot)}
+                >
+                    <MapPin className="size-4" aria-hidden />
+                    Tap on the map
+                </button>
+            </div>
+            <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    if (pasted.trim()) applyText(pasted);
+                    else paste();
+                }}
+            >
+                <input
+                    className={inputClass}
+                    placeholder="49.61, 6.13 or map link"
+                    aria-label="Coordinates or map link"
+                    value={pasted}
+                    onChange={(e) => setPasted(e.target.value)}
+                />
+                <button type="submit" className={actionClass}>
+                    <ClipboardPaste className="size-4" aria-hidden />
+                    {pasted.trim() ? "Set" : "Paste"}
+                </button>
+            </form>
+            <label className={checkClass}>
+                <input
+                    type="checkbox"
+                    className={boxClass}
+                    checked={follow}
+                    onChange={(e) => {
+                        gpsError.set(null);
+                        followGps.set(e.target.checked);
+                    }}
+                />
+                Keep updating with GPS while this page is open
+            </label>
+            {(problem || error) && <Warning>{problem || error}</Warning>}
+        </section>
+    );
+}
+
+export function HiderPanel() {
+    const state = useStore(hider);
+    const list = useStore(questions);
+    const radius = useStore(hidingRadius);
+    const unit = useStore(hidingRadiusUnits);
+    const mask = useStore(questionFinishedMapData);
+
+    const eliminated = useMemo(
+        () =>
+            state.station
+                ? isZoneEliminated(state.station, mask, radius, unit)
+                : false,
+        [state.station, mask, radius, unit],
+    );
+
+    const outside = metresOutsideZone(state, radius, unit);
+    const needsSpot =
+        !state.spot &&
+        (state.endgame === "on" ||
+            spotQuestions(list, state, radius, unit).length > 0);
+    const culprits =
+        eliminated && state.station
+            ? rulingOutQuestions(state.station, list, radius, unit)
+            : [];
+
+    return (
+        <div
+            data-tutorial-id="hider-panel"
+            className="flex flex-col gap-5 p-3 text-foreground"
+        >
+            <label className={`${checkClass} font-semibold`}>
+                <input
+                    type="checkbox"
+                    role="switch"
+                    className={boxClass}
+                    checked={state.enabled}
+                    onChange={(e) => setHiderEnabled(e.target.checked)}
+                />
+                I am the hider
+            </label>
+
+            {!state.enabled ? (
+                <p className="text-[15px] text-muted-foreground">
+                    Turn this on to get the answer to every question worked out
+                    for you. Your station and position stay on this phone.
+                </p>
+            ) : (
+                <>
+                    <p className="text-[15px]" role="status">
+                        {basisSentence(list, state, radius, unit)}
+                    </p>
+                    {outside > 0 && (
+                        <Warning>
+                            Your spot is {distanceText(outside)} outside your
+                            hiding zone.
+                        </Warning>
+                    )}
+                    {needsSpot && (
+                        <Warning>
+                            Endgame needs your exact spot. Set it below.
+                        </Warning>
+                    )}
+                    {eliminated && (
+                        <Warning>
+                            {culprits.length > 0
+                                ? `The answer to ${culprits.join(" and ")} rules out your station.`
+                                : "The answers so far rule out your station."}{" "}
+                            Check the answers you gave.
+                        </Warning>
+                    )}
+
+                    <StationSection state={state} />
+                    <SpotSection state={state} />
+
+                    <fieldset className="flex flex-col">
+                        <legend className="mb-1 text-[17px] font-semibold">
+                            Endgame
+                        </legend>
+                        {ENDGAME.map(([value, name, explanation]) => (
+                            <label key={value} className={checkClass}>
+                                <input
+                                    type="radio"
+                                    name="hider-endgame"
+                                    className={boxClass}
+                                    checked={state.endgame === value}
+                                    onChange={() => setEndgame(value)}
+                                />
+                                <span>
+                                    <b>{name}</b>
+                                    <span className="block text-[13px] text-muted-foreground">
+                                        {explanation}
+                                    </span>
+                                </span>
+                            </label>
+                        ))}
+                    </fieldset>
+                </>
+            )}
+        </div>
+    );
+}
+
+export default HiderPanel;

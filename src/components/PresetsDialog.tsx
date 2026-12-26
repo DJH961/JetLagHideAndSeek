@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 
 type Props = {
-    data: any;
+    data?: any;
     presetTypeHint: string;
     triggerLabel?: string;
 };
@@ -23,7 +23,7 @@ const PresetsDialog: React.FC<Props> = ({
     return (
         <Dialog>
             <DialogTrigger asChild>
-                <Button size="sm" className="w-full">
+                <Button variant="outline" size="sm" className="w-full">
                     {triggerLabel}
                 </Button>
             </DialogTrigger>

@@ -1,0 +1,658 @@
+import * as turf from "@turf/turf";
+import type { Feature, FeatureCollection } from "geojson";
+
+import { defaultUnit } from "@/lib/context";
+import { edition, EDITIONS, formatDistance } from "@/lib/edition";
+import type { HiderBasis, HiderState } from "@/lib/hider";
+
+import { answerChoices } from "./answers";
+import { throwIfAborted } from "./api/abort";
+import {
+    fetchCoastline,
+    findPlacesSpecificInZone,
+    trainLineNodeFinder,
+} from "./api/overpass";
+import { findTentacleLocations, nearestToQuestion } from "./api/places";
+import { QuestionSpecificLocation } from "./api/types";
+import { arcDistance, extractStationName } from "./geo-utils";
+import {
+    determineMatchingBoundary,
+    findMatchingPlaces,
+} from "./questions/matching";
+import { determineMeasuringBoundary } from "./questions/measuring";
+import { tentaclePartition } from "./questions/tentacles";
+import type { Question, Units } from "./schema";
+import { loadStations } from "./stations";
+
+export type HiderAnswer =
+    | {
+          status: "ok";
+          answerId: string;
+          label: string;
+          patch: Record<string, unknown>;
+          basis: HiderBasis;
+          /** One sentence with the numbers behind the answer. */
+          reason: string;
+          /** A slightly different position would change the answer. */
+          closeCall: boolean;
+      }
+    | { status: "unknown"; basis: HiderBasis; message: string };
+
+type LatLng = { lat: number; lng: number };
+
+/** Uses the same sphere as the circles drawn around stations. */
+export const isInHidingZone = (
+    point: LatLng,
+    station: LatLng,
+    radius: number,
+    unit: Units,
+) =>
+    turf.distance([point.lng, point.lat], [station.lng, station.lat], {
+        units: unit,
+    }) <= radius;
+
+/** True when no part of the station's hiding zone is left in the area. */
+export const isStationRuledOut = (
+    station: LatLng,
+    remainingArea: Parameters<typeof turf.booleanPointInPolygon>[1] | null,
+    radius: number,
+    unit: Units,
+) => {
+    if (remainingArea === null) return true;
+    const zone = turf.circle([station.lng, station.lat], radius, {
+        units: unit,
+        steps: 64,
+    });
+    return (
+        turf.intersect(turf.featureCollection([zone, remainingArea as any])) ===
+        null
+    );
+};
+
+/** These ask about the hider's station itself, wherever the hider is. */
+const STATION_NAME_TYPES = new Set([
+    "same-first-letter-station",
+    "same-length-station",
+    "same-train-line",
+]);
+
+const isStationQuestion = (question: Question) =>
+    question.id === "matching" && STATION_NAME_TYPES.has(question.data.type);
+
+export const determineBasis = (
+    question: Question,
+    hiderState: HiderState,
+    radius: number,
+    unit: Units,
+): HiderBasis => {
+    if (isStationQuestion(question)) return "station";
+
+    const override = hiderState.basisOverrides[question.key];
+    if (override) return override;
+    if (hiderState.endgame === "on") return "spot";
+    if (hiderState.endgame === "off" || !hiderState.station) return "station";
+
+    const seekers =
+        question.id === "thermometer"
+            ? { lat: question.data.latB, lng: question.data.lngB }
+            : { lat: question.data.lat!, lng: question.data.lng! };
+    return isInHidingZone(seekers, hiderState.station, radius, unit)
+        ? "spot"
+        : "station";
+};
+
+const IGNORED_FIELDS = new Set([
+    "color",
+    "colorA",
+    "colorB",
+    "collapsed",
+    "drag",
+    "hidden",
+    "zoneName",
+    // The answer itself
+    "answered",
+    "within",
+    "warmer",
+    "same",
+    "lengthComparison",
+    "hiderCloser",
+    "location",
+]);
+
+/** Changes when, and only when, a question needs a new answer. */
+export const questionHash = (question: Question) =>
+    JSON.stringify([question.id, question.data], (key, value) => {
+        if (IGNORED_FIELDS.has(key)) return undefined;
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+            return Object.fromEntries(
+                Object.keys(value)
+                    .sort()
+                    .map((k) => [k, value[k]]),
+            );
+        }
+        return value;
+    });
+
+/** A reason to give no answer, worded for the hider. */
+class Unanswerable extends Error {}
+
+interface Result {
+    answerId: string;
+    reason: string;
+    closeCall: boolean;
+}
+
+/** Whether a difference of `gap` is too small to rely on. */
+const isClose = (gap: number, compared: number, unit: Units) =>
+    Math.abs(gap) <=
+    Math.max(turf.convertLength(25, "meters", unit), 0.02 * Math.abs(compared));
+
+const show = (value: number, unit: Units) =>
+    formatDistance({ value: Math.abs(value), unit });
+
+const displayUnit = (): Units => {
+    const chosen = edition.get();
+    return chosen ? EDITIONS[chosen].defaultUnit : defaultUnit.get();
+};
+
+const typeName = (type: string) =>
+    type.replace(/-full$/, "").replace(/[_-]/g, " ");
+
+const toFeatures = (data: any): Feature<any>[] =>
+    Array.isArray(data) ? data : (data?.features ?? []);
+
+const distanceBetween = (a: LatLng, b: number[], unit: Units) =>
+    turf.distance([a.lng, a.lat], b, { units: unit });
+
+/** Distance to the closest of several shapes, as used to draw the areas. */
+const distanceToFeatures = async (
+    point: LatLng,
+    features: Feature<any>[],
+    unit: Units,
+) => {
+    const from = turf.point([point.lng, point.lat]);
+    return Math.min(
+        ...(await Promise.all(
+            features.map((feature) => arcDistance(from, feature, unit)),
+        )),
+    );
+};
+
+interface Context {
+    point: LatLng;
+    basis: HiderBasis;
+    hiderState: HiderState;
+    signal?: AbortSignal;
+}
+
+const subject = (basis: HiderBasis) =>
+    basis === "station" ? "Your station is" : "You are";
+
+const determineRadius = async (
+    question: Question & { id: "radius" },
+    { point, basis }: Context,
+): Promise<Result> => {
+    const { lat, lng, radius, unit } = question.data;
+    const distance = await distanceToFeatures(
+        point,
+        [turf.point([lng!, lat!])],
+        unit,
+    );
+    return {
+        answerId: distance <= radius ? "yes" : "no",
+        reason: `${subject(basis)} ${show(distance, unit)} away, radius ${show(radius, unit)}.`,
+        closeCall: isClose(distance - radius, radius, unit),
+    };
+};
+
+const determineThermometer = (
+    question: Question & { id: "thermometer" },
+    { point, basis }: Context,
+): Result => {
+    const unit = displayUnit();
+    const { latA, lngA, latB, lngB } = question.data;
+    const start = distanceBetween(point, [lngA!, latA!], unit);
+    const end = distanceBetween(point, [lngB!, latB!], unit);
+    return {
+        answerId: end < start ? "warmer" : "colder",
+        reason: `${subject(basis)} ${show(end, unit)} from the end and ${show(start, unit)} from the start.`,
+        closeCall: isClose(end - start, start, unit),
+    };
+};
+
+const determineTentacles = async (
+    question: Question & { id: "tentacles" },
+    { point, basis, signal }: Context,
+): Promise<Result> => {
+    const { lat, lng, radius, unit } = question.data;
+    const fromSeekers = await distanceToFeatures(
+        point,
+        [turf.point([lng!, lat!])],
+        unit,
+    );
+    const nearEdge = isClose(fromSeekers - radius, radius, unit);
+    const { points } = await tentaclePartition(question.data, { signal });
+
+    if (fromSeekers > radius || points.features.length === 0) {
+        return {
+            answerId: "none",
+            reason:
+                fromSeekers > radius
+                    ? `${subject(basis)} ${show(fromSeekers, unit)} from the seekers, reach ${show(radius, unit)}.`
+                    : `There is no such place within ${show(radius, unit)} of the seekers.`,
+            closeCall: fromSeekers > radius && nearEdge,
+        };
+    }
+
+    const ranked = points.features
+        .map((place: any) => ({
+            place,
+            distance: distanceBetween(point, place.geometry.coordinates, unit),
+        }))
+        .sort((a: any, b: any) => a.distance - b.distance);
+    const [first, second] = ranked;
+    const answers = await answerChoices(question, signal);
+    // Matched by position, as custom places may have no id
+    const answer = answers.find(
+        (x) =>
+            (x.patch.location as any)?.geometry?.coordinates.join() ===
+            first.place.geometry.coordinates.join(),
+    )!;
+
+    return {
+        answerId: answer.id,
+        reason: `${answer.label} is closest at ${show(first.distance, unit)}.`,
+        closeCall:
+            nearEdge ||
+            (second !== undefined &&
+                isClose(
+                    second.distance - first.distance,
+                    first.distance,
+                    unit,
+                )),
+    };
+};
+
+const stationList = async (signal?: AbortSignal) => {
+    const stations = await loadStations(signal);
+    if (stations.length === 0) {
+        throw new Unanswerable("No train stations were found.");
+    }
+    return stations;
+};
+
+const determineStationName = async (
+    question: Question & { id: "matching" },
+    { hiderState, signal }: Context,
+): Promise<Result> => {
+    const station = hiderState.station!;
+    const { lat, lng, type } = question.data;
+    const seekers = turf.nearestPoint(
+        turf.point([lng!, lat!]),
+        turf.featureCollection(await stationList(signal)),
+    ) as any;
+    const theirs: string | undefined = extractStationName(seekers);
+    const sure = { closeCall: false };
+
+    if (type === "same-train-line") {
+        const seekerId: string | undefined = seekers.properties.id;
+        const ownId = Number(station.id.split("/")[1]);
+        if (!seekerId?.includes("/") || !Number.isFinite(ownId)) {
+            throw new Unanswerable(
+                "Train lines are only known for OpenStreetMap stations.",
+            );
+        }
+        const nodes = await trainLineNodeFinder(seekerId, { signal });
+        if (nodes.length === 0) {
+            throw new Unanswerable(
+                `No train line was found for ${theirs || "the seekers' station"}.`,
+            );
+        }
+        const same = nodes.includes(ownId);
+        return {
+            ...sure,
+            answerId: same ? "same" : "different",
+            reason: `${station.name} is ${same ? "" : "not "}on a train line of ${theirs || "the seekers' station"}.`,
+        };
+    }
+
+    if (!theirs || !station.name) {
+        throw new Unanswerable("One of the two stations has no name.");
+    }
+
+    if (type === "same-first-letter-station") {
+        const same = station.name[0].toUpperCase() === theirs[0].toUpperCase();
+        return {
+            ...sure,
+            answerId: same ? "same" : "different",
+            reason: `${station.name} starts with ${station.name[0].toUpperCase()}, ${theirs} with ${theirs[0].toUpperCase()}.`,
+        };
+    }
+
+    const own = station.name.length;
+    return {
+        ...sure,
+        answerId:
+            own === theirs.length
+                ? "same"
+                : own < theirs.length
+                  ? "shorter"
+                  : "longer",
+        reason: `${station.name} has ${own} characters, ${theirs} has ${theirs.length}.`,
+    };
+};
+
+/** Matching and measuring against the nearest place of one kind. */
+const determineNearestPlace = async (
+    question: Question & { id: "matching" | "measuring" },
+    { point, signal }: Context,
+): Promise<Result> => {
+    const unit = displayUnit();
+    const data = question.data as any;
+    const seekers = { lat: data.lat, lng: data.lng };
+    const theirs = await nearestToQuestion(data, { signal });
+    const own = await nearestToQuestion({ ...data, ...point }, { signal });
+    const ownDistance = await distanceToFeatures(point, [own], unit);
+    const closest = `${own.properties.name} is closest at ${show(ownDistance, unit)}`;
+
+    if (question.id === "measuring") {
+        const theirDistance = await distanceToFeatures(seekers, [theirs], unit);
+        return {
+            answerId: ownDistance < theirDistance ? "closer" : "further",
+            reason: `${closest}, the seekers are ${show(theirDistance, unit)} from theirs.`,
+            closeCall: isClose(
+                ownDistance - theirDistance,
+                theirDistance,
+                unit,
+            ),
+        };
+    }
+
+    const same = own.properties.id === theirs.properties.id;
+    let closeCall = false;
+    if (same) {
+        // Is another one nearly as close?
+        const reach =
+            ownDistance +
+            Math.max(
+                turf.convertLength(25, "meters", unit),
+                0.02 * ownDistance,
+            );
+        try {
+            const nearby = await findTentacleLocations(
+                { ...point, radius: reach, unit, locationType: data.type },
+                "Finding matching locations...",
+                { signal },
+            );
+            closeCall = nearby.features.length > 1;
+        } catch {
+            // Only the hint is missing; the answer itself is known
+            throwIfAborted(signal);
+        }
+    } else {
+        const other = await distanceToFeatures(point, [theirs], unit);
+        closeCall = isClose(other - ownDistance, ownDistance, unit);
+    }
+
+    return {
+        answerId: same ? "same" : "different",
+        reason: same
+            ? `${closest}, the same as the seekers'.`
+            : `${closest}, the seekers' is ${theirs.properties.name}.`,
+        closeCall,
+    };
+};
+
+const NEAREST_TYPES = new Set([
+    "aquarium",
+    "zoo",
+    "theme_park",
+    "peak",
+    "museum",
+    "hospital",
+    "cinema",
+    "library",
+    "golf_course",
+    "consulate",
+    "park",
+]);
+
+const determineMatching = async (
+    question: Question & { id: "matching" },
+    context: Context,
+): Promise<Result> => {
+    const data = question.data;
+    if (STATION_NAME_TYPES.has(data.type)) {
+        return determineStationName(question, context);
+    }
+    if (NEAREST_TYPES.has(data.type)) {
+        return determineNearestPlace(question, context);
+    }
+
+    const { point, basis, signal } = context;
+    const unit = displayUnit();
+    const boundary = await determineMatchingBoundary(data, { signal });
+    throwIfAborted(signal);
+    if (!boundary) {
+        throw new Unanswerable("There is nothing to compare against.");
+    }
+
+    const parts = turf.flatten(boundary as FeatureCollection<any>).features;
+    const at = turf.point([point.lng, point.lat]);
+    const same = parts.some((part) =>
+        turf.booleanPointInPolygon(at, part as any),
+    );
+    const answerId = same ? "same" : "different";
+
+    if (
+        data.type === "zone" ||
+        data.type === "letter-zone" ||
+        data.type === "custom-zone"
+    ) {
+        const border = Math.min(
+            ...parts.flatMap((part) =>
+                turf
+                    .flatten(turf.polygonToLine(part as any) as any)
+                    .features.map((line) =>
+                        turf.pointToLineDistance(at, line as any, {
+                            units: unit,
+                        }),
+                    ),
+            ),
+        );
+        const name =
+            boundary.properties?.["name:en"] ?? boundary.properties?.name;
+        const zone =
+            data.type === "letter-zone"
+                ? "a zone with the same first letter"
+                : (name ?? "the zone");
+        return {
+            answerId,
+            reason: `${subject(basis)} ${same ? "inside" : "outside"} ${zone}, ${show(border, unit)} from its border.`,
+            closeCall: isClose(border, 0, unit),
+        };
+    }
+
+    const places = toFeatures(await findMatchingPlaces(data, { signal }));
+    const distances = places.map((place: any) =>
+        distanceBetween(point, place.geometry.coordinates, unit),
+    );
+    const theirs = places.map((place: any) =>
+        distanceBetween(
+            { lat: data.lat!, lng: data.lng! },
+            place.geometry.coordinates,
+            unit,
+        ),
+    );
+    const shared = theirs.indexOf(Math.min(...theirs));
+    const others = distances.filter((_, i) => i !== shared);
+    const name = data.type === "custom-points" ? "point" : typeName(data.type);
+
+    return {
+        answerId,
+        reason: `Your closest ${name} is ${show(Math.min(...distances), unit)} away and ${same ? "" : "not "}the same as the seekers'.`,
+        closeCall:
+            others.length > 0 &&
+            isClose(
+                Math.min(...others) - distances[shared],
+                distances[shared],
+                unit,
+            ),
+    };
+};
+
+const measuringResult = (
+    own: number,
+    theirs: number,
+    name: string,
+    basis: HiderBasis,
+    unit: Units,
+): Result => ({
+    answerId: own < theirs ? "closer" : "further",
+    reason: `${subject(basis)} ${show(own, unit)} from the nearest ${name}, the seekers ${show(theirs, unit)}.`,
+    closeCall: isClose(own - theirs, theirs, unit),
+});
+
+const determineMeasuring = async (
+    question: Question & { id: "measuring" },
+    context: Context,
+): Promise<Result> => {
+    const data = question.data;
+    if (NEAREST_TYPES.has(data.type)) {
+        return determineNearestPlace(question, context);
+    }
+
+    const { point, basis, signal } = context;
+    const unit = displayUnit();
+    const seekers = { lat: data.lat!, lng: data.lng! };
+
+    if (data.type === "coastline") {
+        const coast = turf.lineToPolygon(
+            await fetchCoastline({ signal }),
+        ) as any;
+        // Negative on land, as for the drawn area
+        const signed = (at: LatLng) =>
+            turf.pointToPolygonDistance(turf.point([at.lng, at.lat]), coast, {
+                units: unit,
+                method: "geodesic",
+            });
+        const own = signed(point);
+        const theirs = signed(seekers);
+        return {
+            answerId: own > theirs ? "closer" : "further",
+            reason: `${subject(basis)} ${show(own, unit)} from the coast, the seekers ${show(theirs, unit)}.`,
+            closeCall: isClose(own - theirs, theirs, unit),
+        };
+    }
+
+    let features: Feature<any>[];
+    let name = typeName(data.type);
+    if (data.type === "rail-measure") {
+        features = await stationList(signal);
+        name = "train station";
+    } else if (data.type === "mcdonalds" || data.type === "seven11") {
+        features = (
+            await findPlacesSpecificInZone(
+                data.type === "mcdonalds"
+                    ? QuestionSpecificLocation.McDonalds
+                    : QuestionSpecificLocation.Seven11,
+                { signal },
+            )
+        ).features;
+        name = data.type === "mcdonalds" ? "McDonald's" : "7-Eleven";
+    } else {
+        // Filled in with the zone name while loading, so pass a copy
+        features = toFeatures(
+            await determineMeasuringBoundary(structuredClone(data), {
+                signal,
+            }),
+        );
+        if (data.type === "admin-measure") name = "admin border";
+        if (data.type === "highspeed-measure-shinkansen") {
+            name = "high-speed line";
+        }
+        if (data.type === "custom-measure") name = "drawn item";
+    }
+    throwIfAborted(signal);
+    if (features.length === 0) {
+        throw new Unanswerable(`No ${name} was found to measure to.`);
+    }
+
+    return measuringResult(
+        await distanceToFeatures(point, features, unit),
+        await distanceToFeatures(seekers, features, unit),
+        name,
+        basis,
+        unit,
+    );
+};
+
+/**
+ * The truthful answer for the hider. Never guesses: anything missing or not
+ * loadable gives "unknown". Rejects only when aborted.
+ */
+export const determineHiderAnswer = async (
+    question: Question,
+    hiderState: HiderState,
+    radius: number,
+    unit: Units,
+    signal?: AbortSignal,
+): Promise<HiderAnswer> => {
+    throwIfAborted(signal);
+    const basis = determineBasis(question, hiderState, radius, unit);
+    const unknown = (message: string): HiderAnswer => ({
+        status: "unknown",
+        basis,
+        message,
+    });
+
+    const point = basis === "spot" ? hiderState.spot : hiderState.station;
+    if (!point) {
+        return unknown(
+            basis === "spot"
+                ? "Your exact spot is missing."
+                : "Choose your station first.",
+        );
+    }
+    const context: Context = { point, basis, hiderState, signal };
+
+    try {
+        let result: Result;
+        switch (question.id) {
+            case "radius":
+                result = await determineRadius(question, context);
+                break;
+            case "thermometer":
+                result = determineThermometer(question, context);
+                break;
+            case "tentacles":
+                result = await determineTentacles(question, context);
+                break;
+            case "matching":
+                result = await determineMatching(question, context);
+                break;
+            case "measuring":
+                result = await determineMeasuring(question, context);
+                break;
+        }
+        const answer = (await answerChoices(question, signal)).find(
+            (x) => x.id === result.answerId,
+        )!;
+        throwIfAborted(signal);
+        return {
+            status: "ok",
+            answerId: answer.id,
+            label: answer.label,
+            patch: answer.patch,
+            basis,
+            reason: result.reason,
+            closeCall: result.closeCall,
+        };
+    } catch (error) {
+        throwIfAborted(signal);
+        if ((error as Error)?.name === "AbortError") throw error;
+        if (error instanceof Unanswerable) return unknown(error.message);
+        const detail = error instanceof Error ? ` ${error.message}` : "";
+        return unknown(`Could not work out this answer.${detail}`);
+    }
+};

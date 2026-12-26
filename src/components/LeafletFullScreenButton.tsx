@@ -1,34 +1,36 @@
-import { useState } from "react";
-import { AiOutlineFullscreen, AiOutlineFullscreenExit } from "react-icons/ai";
+import { Maximize, Minimize } from "lucide-react";
+import { useEffect, useState } from "react";
 
 export const LeafletFullScreenButton = () => {
-    const [isFullScreen, setIsFullScreen] = useState<boolean>(false);
+    const [isFullScreen, setIsFullScreen] = useState(false);
+
+    useEffect(() => {
+        const update = () => setIsFullScreen(!!document.fullscreenElement);
+        document.addEventListener("fullscreenchange", update);
+        return () => document.removeEventListener("fullscreenchange", update);
+    }, []);
+
+    // iPhones cannot make part of a page fullscreen
+    if (!document.fullscreenEnabled) return null;
+
+    const Icon = isFullScreen ? Minimize : Maximize;
 
     return (
-        <a
-            className="leaflet-full-screen-specific-name bg-white hover:bg-[#f4f4f4] w-[30px] h-[30px] rounded-sm leading-[30px] text-[22px] flex items-center justify-center border-2 border-black border-opacity-30 cursor-pointer"
+        <button
+            type="button"
+            aria-label={isFullScreen ? "Leave fullscreen" : "Fullscreen map"}
+            className="leaflet-full-screen-specific-name flex size-10 cursor-pointer items-center justify-center rounded-md border border-input bg-card text-foreground shadow-md hover:bg-accent"
             onClick={() => {
-                const dialogContainer: HTMLDivElement | null =
-                    document.querySelector(
-                        "#map-modal-dialog-container-leaflet",
-                    );
-
-                if (!document.fullscreenElement) {
-                    if (dialogContainer) {
-                        dialogContainer.requestFullscreen();
-                    }
-                    setIsFullScreen(true);
-                } else {
+                if (document.fullscreenElement) {
                     document.exitFullscreen();
-                    setIsFullScreen(false);
+                } else {
+                    document
+                        .querySelector("#map-modal-dialog-container-leaflet")
+                        ?.requestFullscreen();
                 }
             }}
         >
-            {isFullScreen ? (
-                <AiOutlineFullscreenExit className="w-6 h-6 text-black" />
-            ) : (
-                <AiOutlineFullscreen className="w-6 h-6 text-black" />
-            )}
-        </a>
+            <Icon className="size-5" aria-hidden />
+        </button>
     );
 };

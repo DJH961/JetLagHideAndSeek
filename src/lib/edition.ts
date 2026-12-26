@@ -1,6 +1,6 @@
 import { persistentAtom } from "@nanostores/persistent";
 
-import type { Units } from "@/maps/schema";
+import type { APILocations, Units } from "@/maps/schema";
 
 export type Edition = "metric" | "imperial";
 
@@ -61,11 +61,34 @@ export const EDITIONS = {
     }
 >;
 
-/** Null until the user has chosen, which asks them on first use. */
+/** Null only before the first start, which sets Metric. */
 export const edition = persistentAtom<Edition | null>("edition", null, {
     encode: JSON.stringify,
     decode: JSON.parse,
 });
+
+export type GameSize = "small" | "medium" | "large";
+
+export const gameSize = persistentAtom<GameSize>("gameSize", "medium", {
+    encode: JSON.stringify,
+    decode: JSON.parse,
+});
+
+const NEAR_TENTACLES = new Set<string>([
+    "museum",
+    "hospital",
+    "cinema",
+    "library",
+] satisfies APILocations[]);
+
+/** The reach of a tentacle question of this edition for one kind of place. */
+export const tentacleDistance = (
+    chosen: Edition,
+    locationType: APILocations | "custom",
+): Distance =>
+    EDITIONS[chosen].tentacles[
+        NEAR_TENTACLES.has(locationType) ? "near" : "far"
+    ];
 
 const UNIT_LABELS: Record<Units, string> = {
     miles: "mi",
@@ -73,5 +96,17 @@ const UNIT_LABELS: Record<Units, string> = {
     meters: "m",
 };
 
-export const formatDistance = ({ value, unit }: Distance) =>
-    `${Number(value.toFixed(value < 10 ? 2 : 1))} ${UNIT_LABELS[unit]}`;
+/** Metric distances below 1 km are shown in whole metres. */
+export const formatDistance = ({ value, unit }: Distance): string => {
+    if (unit !== "miles") {
+        const meters = unit === "meters" ? value : value * 1000;
+        if (Math.round(meters) < 1000) return `${Math.round(meters)} m`;
+        if (unit === "meters") {
+            return formatDistance({
+                value: meters / 1000,
+                unit: "kilometers",
+            });
+        }
+    }
+    return `${Number(value.toFixed(value < 10 ? 2 : 1))} ${UNIT_LABELS[unit]}`;
+};

@@ -1,0 +1,403 @@
+import * as L from "leaflet";
+
+import { panel, panelSize } from "@/lib/appearance";
+import { questions } from "@/lib/context";
+import {
+    mapOverlays,
+    mapPick,
+    type Overlay,
+    type OverlayArea,
+    type OverlayPoint,
+} from "@/lib/mapOverlays";
+import { PATTERN_SVG } from "@/lib/patterns";
+import type { Pattern } from "@/lib/questionStyle";
+
+import { findLabelSpot, labelWidth, screenRings } from "./labels";
+import { coveredHeight, TOP_INSET } from "./view";
+
+const SVG = "http://www.w3.org/2000/svg";
+
+const escapeHtml = (text: string) =>
+    text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const areaIds = new WeakMap<object, number>();
+let nextAreaId = 0;
+
+const signatureOf = (overlay: Overlay) => {
+    if (overlay.type === "point") {
+        const { kind, label, color, number, from, onMove } = overlay;
+        return JSON.stringify([kind, label, color, number, from, !!onMove]);
+    }
+    if (!areaIds.has(overlay.area)) areaIds.set(overlay.area, ++nextAreaId);
+    const { fill, fillOpacity, stroke, dashed, pattern, label, short } =
+        overlay;
+    return JSON.stringify([
+        areaIds.get(overlay.area),
+        fill,
+        fillOpacity,
+        stroke,
+        dashed,
+        pattern,
+        label,
+        short,
+        !!(overlay.onTap || overlay.popup),
+    ]);
+};
+
+const GLYPHS = {
+    station:
+        '<rect x="7" y="4" width="10" height="13" rx="2"/><path d="M7 11h10M9 20l2-3M15 20l-2-3"/>',
+    person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-5 4-7 7-7s6 2 7 7"/>',
+};
+
+const pointIcon = ({ kind, color, number }: OverlayPoint) => {
+    const fill = color ?? "#14202B";
+    const content =
+        kind === "place"
+            ? `<span style="border-color:${fill}">${number ?? ""}</span>`
+            : `<span style="border-color:${fill}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${GLYPHS[kind]}</svg></span>`;
+    return L.divIcon({
+        className: `jl-point jl-point-${kind}`,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
+        html: content,
+    });
+};
+
+const popupContent = (
+    popup: NonNullable<OverlayArea["popup"]>,
+    close: () => void,
+) => {
+    const node = document.createElement("div");
+    node.className = "jl-popup";
+    const title = document.createElement("strong");
+    title.textContent = popup.title;
+    const text = document.createElement("span");
+    text.textContent = popup.text;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = popup.action;
+    button.onclick = () => {
+        popup.run();
+        close();
+    };
+    node.append(title, text, button);
+    return node;
+};
+
+interface Drawn {
+    overlay: Overlay;
+    signature: string;
+    layers: L.Layer[];
+    popup?: L.Popup;
+    label?: L.Marker;
+}
+
+/** Draws `mapOverlays` on the map and keeps it current. */
+export const attachOverlays = (map: L.Map) => {
+    if (!map.getPane("jl-areas")) {
+        map.createPane("jl-areas").style.zIndex = "420";
+        map.createPane("jl-points").style.zIndex = "590";
+    }
+    const renderer = L.svg({ pane: "jl-areas" });
+
+    const defsRoot = document.createElementNS(SVG, "svg");
+    defsRoot.setAttribute("width", "0");
+    defsRoot.setAttribute("height", "0");
+    defsRoot.style.position = "absolute";
+    map.getContainer().appendChild(defsRoot);
+    const patterns = new Set<string>();
+    const patternUrl = (pattern: Pattern, ink: string) => {
+        const id = `jl-area-${pattern}-${ink.replace(/\W/g, "")}`;
+        if (!patterns.has(id)) {
+            const { size, body } = PATTERN_SVG[pattern](ink);
+            const element = document.createElementNS(SVG, "pattern");
+            element.setAttribute("id", id);
+            element.setAttribute("width", String(size));
+            element.setAttribute("height", String(size));
+            element.setAttribute("patternUnits", "userSpaceOnUse");
+            // Widely spaced thin lines, so that street names stay readable
+            const scale = pattern === "checks" ? 1.5 : 2.5;
+            element.setAttribute("patternTransform", `scale(${scale})`);
+            element.innerHTML = body
+                .replace(
+                    /stroke-width="([\d.]+)"/g,
+                    (_, width) => `stroke-width="${width * 0.3}"`,
+                )
+                .replace(/ r="([\d.]+)"/g, (_, r) => ` r="${r * 0.5}"`);
+            defsRoot.appendChild(element);
+            patterns.add(id);
+        }
+        return `url(#${id})`;
+    };
+
+    const drawn = new Map<string, Drawn>();
+
+    const createArea = (record: Drawn, overlay: OverlayArea) => {
+        const interactive = !!(overlay.onTap || overlay.popup || overlay.label);
+        const base = L.geoJSON(overlay.area, {
+            style: {
+                renderer,
+                color: overlay.stroke,
+                weight: overlay.dashed ? 1.5 : 2,
+                dashArray: overlay.dashed ? "5 6" : undefined,
+                fill: overlay.fillOpacity > 0,
+                fillColor: overlay.fill,
+                fillOpacity: overlay.fillOpacity,
+                interactive,
+            } as L.PathOptions,
+        });
+        record.layers.push(base);
+        if (overlay.pattern && overlay.pattern !== "solid") {
+            record.layers.push(
+                L.geoJSON(overlay.area, {
+                    style: {
+                        renderer,
+                        stroke: false,
+                        fillColor: patternUrl(overlay.pattern, overlay.stroke),
+                        fillOpacity: 0.4,
+                        interactive: false,
+                    } as L.PathOptions,
+                }),
+            );
+        }
+        if (overlay.label) {
+            base.bindTooltip(escapeHtml(overlay.label), { sticky: true });
+        }
+        base.on("click", (e: L.LeafletMouseEvent) => {
+            const current = record.overlay as OverlayArea;
+            current.onTap?.();
+            if (!current.popup) return;
+            record.popup = L.popup({ closeButton: true, minWidth: 160 })
+                .setLatLng(e.latlng)
+                .setContent(
+                    popupContent((record.overlay as OverlayArea).popup!, () =>
+                        map.closePopup(),
+                    ),
+                )
+                .openOn(map);
+        });
+    };
+
+    const createPoint = (record: Drawn, point: OverlayPoint) => {
+        const position: [number, number] = [point.lat, point.lng];
+        if (point.from) {
+            const line: [number, number][] = [
+                [point.from.lat, point.from.lng],
+                position,
+            ];
+            for (const style of [
+                { color: "#fff", weight: 4 },
+                { color: point.color ?? "#14202B", weight: 1.5 },
+            ]) {
+                record.layers.push(
+                    L.polyline(line, {
+                        ...style,
+                        renderer,
+                        interactive: false,
+                    }),
+                );
+            }
+        }
+        const marker = L.marker(position, {
+            icon: pointIcon(point),
+            pane: "jl-points",
+            draggable: !!point.onMove,
+            title: point.label,
+            alt: point.label,
+        });
+        marker.bindTooltip(escapeHtml(point.label), {
+            permanent: !!point.from,
+            direction: "right",
+            offset: [14, 0],
+        });
+        marker.on("dragend", () => {
+            const { lat, lng } = marker.getLatLng().wrap();
+            (record.overlay as OverlayPoint).onMove?.(lat, lng);
+        });
+        record.layers.push(marker);
+    };
+
+    const remove = (record: Drawn) => {
+        if (record.popup && map.hasLayer(record.popup)) map.closePopup();
+        record.label?.remove();
+        record.layers.forEach((layer) => layer.remove());
+    };
+
+    /** Pins, markers and controls which labels must not cover. */
+    const obstacles = () => {
+        const origin = map.getContainer().getBoundingClientRect();
+        const elements = map
+            .getContainer()
+            .querySelectorAll(
+                ".jl-pin svg, .jl-point span, .leaflet-control, .jl-bar",
+            );
+        return [...elements].map((element) => {
+            const box = element.getBoundingClientRect();
+            return L.bounds(
+                [box.left - origin.left, box.top - origin.top],
+                [box.right - origin.left, box.bottom - origin.top],
+            );
+        });
+    };
+
+    /** Names inside areas, at the visible spot with the most room. */
+    const placeLabels = () => {
+        const size = map.getSize();
+        const view = L.bounds(
+            [4, TOP_INSET],
+            [size.x - 4, size.y - coveredHeight(map) - 4],
+        );
+        const taken = obstacles();
+        const areas = [...drawn.values()].flatMap((record) => {
+            record.label?.remove();
+            record.label = undefined;
+            const { overlay } = record;
+            return overlay.type === "area" && overlay.label
+                ? [{ record, overlay, rings: screenRings(map, overlay.area) }]
+                : [];
+        });
+        // Small areas first, as they have the fewest places to go
+        const extent = (rings: L.Point[][]) => {
+            const box = L.bounds(rings.flat()).getSize();
+            return box.x * box.y;
+        };
+        areas.sort((a, b) => extent(a.rings) - extent(b.rings));
+
+        for (const { record, overlay, rings } of areas) {
+            for (const text of [overlay.label!, overlay.short]) {
+                if (!text) continue;
+                const width = labelWidth(text);
+                const spot = findLabelSpot(rings, width, view, taken);
+                if (!spot) continue;
+                taken.push(
+                    L.bounds(
+                        spot.subtract([width / 2, 11]),
+                        spot.add([width / 2, 11]),
+                    ),
+                );
+                record.label = L.marker(map.containerPointToLatLng(spot), {
+                    pane: "jl-points",
+                    interactive: false,
+                    keyboard: false,
+                    zIndexOffset: -1000,
+                    icon: L.divIcon({
+                        className: "jl-label",
+                        iconSize: [width, 22],
+                        html: `<span>${escapeHtml(text)}</span>`,
+                    }),
+                }).addTo(map);
+                break;
+            }
+        }
+    };
+
+    const draw = () => {
+        const wanted = new Map<string, Overlay>();
+        const all = mapOverlays.get();
+        for (const [feature, overlays] of Object.entries(all)) {
+            // Possible answers would cover the areas being compared
+            if (feature === "answers" && all.compare?.length) continue;
+            for (const overlay of overlays ?? []) {
+                wanted.set(`${feature}/${overlay.id}`, overlay);
+            }
+        }
+        for (const [id, record] of drawn) {
+            if (!wanted.has(id)) {
+                remove(record);
+                drawn.delete(id);
+            }
+        }
+        for (const [id, overlay] of wanted) {
+            const signature = signatureOf(overlay);
+            const old = drawn.get(id);
+            if (old?.signature === signature) {
+                old.overlay = overlay;
+                if (overlay.type === "point") {
+                    (old.layers[old.layers.length - 1] as L.Marker).setLatLng([
+                        overlay.lat,
+                        overlay.lng,
+                    ]);
+                    if (overlay.from) {
+                        for (const layer of old.layers.slice(0, -1)) {
+                            (layer as L.Polyline).setLatLngs([
+                                [overlay.from.lat, overlay.from.lng],
+                                [overlay.lat, overlay.lng],
+                            ]);
+                        }
+                    }
+                }
+                continue;
+            }
+            const record: Drawn = { overlay, signature, layers: [] };
+            try {
+                if (overlay.type === "area") createArea(record, overlay);
+                else createPoint(record, overlay);
+                record.layers.forEach((layer) => layer.addTo(map));
+            } catch (error) {
+                console.log(error);
+            }
+            // Only now, so that the old one stays until the new one is there
+            if (old) remove(old);
+            drawn.set(id, record);
+        }
+        relabel();
+    };
+
+    /* While picking, the next tap does nothing but pick. */
+    const container = map.getContainer();
+    let down: { x: number; y: number } | null = null;
+    const onDown = (e: PointerEvent) => {
+        down = { x: e.clientX, y: e.clientY };
+    };
+    const onClick = (e: MouseEvent) => {
+        const { pick } = mapPick.get();
+        const target = e.target as Element;
+        if (!pick || target.closest(".leaflet-control-container, .jl-bar")) {
+            return;
+        }
+        e.stopPropagation();
+        e.preventDefault();
+        // The end of a drag is not a tap
+        if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
+            return;
+        }
+        const { lat, lng } = map.mouseEventToLatLng(e).wrap();
+        mapPick.setKey("pick", undefined);
+        pick.onPick(lat, lng);
+    };
+    container.addEventListener("pointerdown", onDown, true);
+    container.addEventListener("click", onClick, true);
+
+    const stopPick = mapPick.listen(({ pick }) => {
+        container.classList.toggle("jl-picking", !!pick);
+        if (pick) map.closePopup();
+    });
+    // Once the pins and controls have moved too
+    let labelTimer: ReturnType<typeof setTimeout> | undefined;
+    const relabel = () => {
+        clearTimeout(labelTimer);
+        labelTimer = setTimeout(placeLabels, 80);
+    };
+    const stops = [
+        mapOverlays.listen(draw),
+        panel.listen(relabel),
+        panelSize.listen(relabel),
+        questions.listen(relabel),
+    ];
+    map.on("moveend resize", relabel);
+    draw();
+
+    return () => {
+        stops.forEach((stop) => stop());
+        clearTimeout(labelTimer);
+        stopPick();
+        map.off("moveend resize", relabel);
+        container.removeEventListener("pointerdown", onDown, true);
+        container.removeEventListener("click", onClick, true);
+        drawn.forEach(remove);
+        drawn.clear();
+        renderer.remove();
+        defsRoot.remove();
+    };
+};

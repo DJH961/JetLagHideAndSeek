@@ -33,7 +33,7 @@ const overpassBases = () => {
 export const fetchOverpass = async (
     query: string,
     cacheType: CacheType,
-    { signal, loadingText }: RequestOptions,
+    { signal }: RequestOptions,
     keyBase?: string,
 ): Promise<any> => {
     const encodedQuery = encodeURIComponent(query);
@@ -45,7 +45,7 @@ export const fetchOverpass = async (
             key,
             cacheType,
             (s) => requestOverpass(urls, s),
-            { signal, loadingText },
+            { signal },
         );
         try {
             const data = await response.json();

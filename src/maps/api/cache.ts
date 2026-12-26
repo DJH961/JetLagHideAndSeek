@@ -1,5 +1,4 @@
 import _ from "lodash";
-import { toast } from "react-toastify";
 
 import { abortable, throwIfAborted } from "./abort";
 import { CacheType } from "./types";
@@ -78,7 +77,7 @@ export const cachedRequest = async (
     url: string,
     cacheType: CacheType,
     load: (signal: AbortSignal) => Promise<Response>,
-    { loadingText, signal }: { loadingText?: string; signal?: AbortSignal },
+    { signal }: { signal?: AbortSignal },
 ) => {
     throwIfAborted(signal);
     const cached = await readCache(url, cacheType);
@@ -104,11 +103,6 @@ export const cachedRequest = async (
         })();
         // Every waiter may have left before it fails.
         created.promise.catch(() => {});
-        if (loadingText) {
-            toast
-                .promise(created.promise, { pending: loadingText })
-                ?.catch(() => {});
-        }
         inFlightFetches.set(key, created);
         entry = created;
     }
@@ -128,12 +122,12 @@ export const cachedRequest = async (
 
 export const cacheFetch = async (
     url: string,
-    loadingText?: string,
+    /** What is being loaded; the cards show their own progress. */
+    _loadingText?: string,
     cacheType: CacheType = CacheType.CACHE,
     signal?: AbortSignal,
 ) =>
     cachedRequest(url, cacheType, (s) => fetch(url, { signal: s }), {
-        loadingText,
         signal,
     });
 

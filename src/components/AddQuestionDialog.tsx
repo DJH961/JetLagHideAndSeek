@@ -1,4 +1,5 @@
 import * as turf from "@turf/turf";
+import { ArrowLeft, ClipboardPaste, Plus, X } from "lucide-react";
 import React from "react";
 import { toast } from "react-toastify";
 
@@ -9,12 +10,258 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@/components/ui/dialog";
-import { SidebarMenuButton } from "@/components/ui/sidebar-l";
+import { focusedQuestion } from "@/lib/appearance";
+import { addQuestion, leafletMapContext } from "@/lib/context";
 import {
-    addQuestion,
-    defaultCustomQuestions,
-    leafletMapContext,
-} from "@/lib/context";
+    type Distance,
+    EDITIONS,
+    formatDistance,
+    tentacleDistance,
+} from "@/lib/edition";
+import { QUESTION_LABELS } from "@/lib/questionStyle";
+import type { APILocations, Question } from "@/maps/schema";
+
+import { type CategoryKind, rememberCategory } from "./cards/categories";
+import { CategoryGrid } from "./cards/CategoryGrid";
+import { BUTTON, BUTTON_SELECTED, useEdition } from "./cards/shared";
+import { TypeIcon } from "./TypeIcon";
+
+const TYPES: Question["id"][] = [
+    "radius",
+    "thermometer",
+    "tentacles",
+    "matching",
+    "measuring",
+];
+
+const mapCentre = () => {
+    const map = leafletMapContext.get();
+    if (!map) {
+        toast.error("The map is not ready yet. Try again in a moment.");
+        return null;
+    }
+    const { lat, lng } = map.getCenter().wrap();
+    return { lat, lng };
+};
+
+/** Data of a new question of a category, at the map centre. */
+const categoryData = (
+    kind: CategoryKind,
+    value: string,
+    reach: Distance,
+    centre: { lat: number; lng: number },
+) => {
+    if (kind === "tentacles") {
+        return {
+            ...centre,
+            locationType: value,
+            radius: reach.value,
+            unit: reach.unit,
+            ...(value === "custom" && { places: [] }),
+        };
+    }
+    return {
+        ...centre,
+        type: value,
+        ...(value === "zone" || value === "letter-zone"
+            ? { cat: { adminLevel: 3 } }
+            : value === "admin-measure"
+              ? { cat: { adminLevel: 4 } }
+              : {}),
+        ...(value === "same-length-station" && { lengthComparison: "same" }),
+        ...(value === "custom-points" && { geo: [] }),
+        ...(value === "custom-measure" && {
+            geo: { type: "FeatureCollection", features: [] },
+        }),
+    };
+};
+
+const added = (key: number) => {
+    focusedQuestion.set(null);
+    focusedQuestion.set(key);
+};
+
+const pasteQuestion = async () => {
+    try {
+        const parsed = JSON.parse(await navigator.clipboard.readText());
+        added(
+            addQuestion(
+                parsed && typeof parsed === "object" && !Array.isArray(parsed)
+                    ? { ...parsed, key: Math.random() }
+                    : parsed,
+            ),
+        );
+        return true;
+    } catch {
+        toast.error(
+            "No question found in the clipboard. Copy a question first.",
+        );
+        return false;
+    }
+};
+
+/** Pick a type, then its category or distance. */
+export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
+    const [type, setType] = React.useState<Question["id"] | null>(null);
+    const chosen = useEdition();
+
+    const add = (id: Question["id"], data: Record<string, unknown>) => {
+        added(addQuestion({ id, data } as any));
+        onClose();
+    };
+
+    const addDistance = (distance: Distance) => {
+        const centre = mapCentre();
+        if (!centre) return;
+        if (type === "radius") {
+            add("radius", {
+                ...centre,
+                radius: distance.value,
+                unit: distance.unit,
+            });
+            return;
+        }
+        const [lngB, latB] = turf.destination(
+            [centre.lng, centre.lat],
+            distance.value,
+            90,
+            { units: distance.unit },
+        ).geometry.coordinates;
+        add("thermometer", {
+            latA: centre.lat,
+            lngA: centre.lng,
+            latB,
+            lngB,
+        });
+    };
+
+    return (
+        <div className="flex flex-col gap-2 text-foreground">
+            <div className="flex items-center gap-2">
+                {type && (
+                    <button
+                        type="button"
+                        className={BUTTON}
+                        onClick={() => setType(null)}
+                    >
+                        <ArrowLeft aria-hidden className="size-4" />
+                        Back
+                    </button>
+                )}
+                <h2 className="min-w-0 flex-1 text-[15px] font-semibold">
+                    {type ? QUESTION_LABELS[type] : "Add question"}
+                </h2>
+                <button
+                    type="button"
+                    aria-label="Close"
+                    className={BUTTON}
+                    onClick={onClose}
+                >
+                    <X aria-hidden className="size-4" />
+                </button>
+            </div>
+
+            {!type && (
+                <div className="grid grid-cols-2 gap-1">
+                    {TYPES.map((id) => (
+                        <button
+                            key={id}
+                            type="button"
+                            className={`${BUTTON} min-h-16 flex-col text-[15px] font-semibold`}
+                            onClick={() => setType(id)}
+                        >
+                            <TypeIcon type={id} />
+                            {QUESTION_LABELS[id]}
+                        </button>
+                    ))}
+                    <button
+                        type="button"
+                        className={`${BUTTON} min-h-16 flex-col`}
+                        onClick={async () => {
+                            if (await pasteQuestion()) onClose();
+                        }}
+                    >
+                        <ClipboardPaste aria-hidden className="size-7" />
+                        Paste question
+                    </button>
+                </div>
+            )}
+
+            {(type === "radius" || type === "thermometer") && (
+                <>
+                    <p className="text-[13px] text-muted-foreground">
+                        {type === "radius"
+                            ? "Radius around the map centre"
+                            : "Distance travelled east from the map centre"}
+                    </p>
+                    <div className="grid grid-cols-3 gap-1">
+                        {EDITIONS[chosen][
+                            type === "radius" ? "radar" : "thermometer"
+                        ].map((distance) => (
+                            <button
+                                key={distance.value + distance.unit}
+                                type="button"
+                                className={`${BUTTON} tabular-nums`}
+                                onClick={() => addDistance(distance)}
+                            >
+                                {formatDistance(distance)}
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
+
+            {(type === "tentacles" ||
+                type === "matching" ||
+                type === "measuring") && (
+                <CategoryGrid
+                    kind={type}
+                    onPick={(value) => {
+                        const centre = mapCentre();
+                        if (!centre) return;
+                        rememberCategory(type, value);
+                        add(
+                            type,
+                            categoryData(
+                                type,
+                                value,
+                                tentacleDistance(
+                                    chosen,
+                                    value as APILocations | "custom",
+                                ),
+                                centre,
+                            ),
+                        );
+                    }}
+                />
+            )}
+        </div>
+    );
+};
+
+/** The button at the bottom of the question list, opening the picker inline. */
+export const AddQuestion = () => {
+    const [open, setOpen] = React.useState(false);
+    return (
+        <div
+            data-tutorial-id="add-question"
+            className="sticky bottom-0 z-10 max-h-[60svh] overflow-y-auto border-t border-border bg-background p-2"
+        >
+            {open ? (
+                <AddQuestionPicker onClose={() => setOpen(false)} />
+            ) : (
+                <button
+                    type="button"
+                    className={`${BUTTON} ${BUTTON_SELECTED} w-full text-[15px]`}
+                    onClick={() => setOpen(true)}
+                >
+                    <Plus aria-hidden className="size-5" />
+                    Add question
+                </button>
+            )}
+        </div>
+    );
+};
 
 export const AddQuestionDialog = ({
     children,
@@ -23,175 +270,15 @@ export const AddQuestionDialog = ({
 }) => {
     const [open, setOpen] = React.useState(false);
 
-    const runAddRadius = () => {
-        const map = leafletMapContext.get();
-        if (!map) return false;
-        const center = map.getCenter().wrap();
-        addQuestion({
-            id: "radius",
-            data: { lat: center.lat, lng: center.lng },
-        });
-        return true;
-    };
-
-    const runAddThermometer = () => {
-        const map = leafletMapContext.get();
-        if (!map) return false;
-        const center = map.getCenter().wrap();
-        const destination = turf.destination([center.lng, center.lat], 5, 90, {
-            units: "miles",
-        });
-
-        addQuestion({
-            id: "thermometer",
-            data: {
-                latA: center.lat,
-                lngA: center.lng,
-                latB: destination.geometry.coordinates[1],
-                lngB: destination.geometry.coordinates[0],
-            },
-        });
-
-        return true;
-    };
-
-    const runAddTentacles = () => {
-        const map = leafletMapContext.get();
-        if (!map) return false;
-        const center = map.getCenter().wrap();
-        addQuestion({
-            id: "tentacles",
-            data: defaultCustomQuestions.get()
-                ? {
-                      lat: center.lat,
-                      lng: center.lng,
-                      locationType: "custom",
-                      places: [],
-                  }
-                : { lat: center.lat, lng: center.lng },
-        });
-        return true;
-    };
-
-    const runAddMatching = () => {
-        const map = leafletMapContext.get();
-        if (!map) return false;
-        const center = map.getCenter().wrap();
-        addQuestion({
-            id: "matching",
-            data: defaultCustomQuestions.get()
-                ? { lat: center.lat, lng: center.lng, type: "custom-points" }
-                : { lat: center.lat, lng: center.lng },
-        });
-        return true;
-    };
-
-    const runAddMeasuring = () => {
-        const map = leafletMapContext.get();
-        if (!map) return false;
-        const center = map.getCenter().wrap();
-        addQuestion({
-            id: "measuring",
-            data: defaultCustomQuestions.get()
-                ? { lat: center.lat, lng: center.lng, type: "custom-measure" }
-                : { lat: center.lat, lng: center.lng },
-        });
-        return true;
-    };
-
-    const runPasteQuestion = async () => {
-        if (!navigator || !navigator.clipboard) {
-            toast.error("Clipboard API not supported in your browser");
-            return false;
-        }
-
-        try {
-            await toast.promise(
-                navigator.clipboard.readText().then((text) => {
-                    const parsed = JSON.parse(text);
-                    const question =
-                        parsed &&
-                        typeof parsed === "object" &&
-                        !Array.isArray(parsed)
-                            ? { ...parsed, key: Math.random() }
-                            : parsed;
-
-                    return addQuestion(question);
-                }),
-                {
-                    pending: "Reading from clipboard",
-                    success: "Question added from clipboard!",
-                    error: "No valid question found in clipboard",
-                },
-                { autoClose: 1000 },
-            );
-
-            return true;
-        } catch {
-            return false;
-        }
-    };
-
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>{children}</DialogTrigger>
-            <DialogContent>
-                <DialogTitle>Add Question</DialogTitle>
-                <DialogDescription>
-                    Select which question type you would like to add.
+            <DialogContent className="max-h-[90svh] overflow-y-auto">
+                <DialogTitle className="sr-only">Add question</DialogTitle>
+                <DialogDescription className="sr-only">
+                    Choose the type of question to add.
                 </DialogDescription>
-
-                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <SidebarMenuButton
-                        onClick={() => {
-                            if (runAddRadius()) setOpen(false);
-                        }}
-                        className="h-10"
-                    >
-                        Add Radius
-                    </SidebarMenuButton>
-                    <SidebarMenuButton
-                        onClick={() => {
-                            if (runAddThermometer()) setOpen(false);
-                        }}
-                        className="h-10"
-                    >
-                        Add Thermometer
-                    </SidebarMenuButton>
-                    <SidebarMenuButton
-                        onClick={() => {
-                            if (runAddTentacles()) setOpen(false);
-                        }}
-                        className="h-10"
-                    >
-                        Add Tentacles
-                    </SidebarMenuButton>
-                    <SidebarMenuButton
-                        onClick={() => {
-                            if (runAddMatching()) setOpen(false);
-                        }}
-                        className="h-10"
-                    >
-                        Add Matching
-                    </SidebarMenuButton>
-                    <SidebarMenuButton
-                        onClick={() => {
-                            if (runAddMeasuring()) setOpen(false);
-                        }}
-                        className="h-10"
-                    >
-                        Add Measuring
-                    </SidebarMenuButton>
-                    <SidebarMenuButton
-                        onClick={async () => {
-                            const ok = await runPasteQuestion();
-                            if (ok) setOpen(false);
-                        }}
-                        className="h-10"
-                    >
-                        Paste Question
-                    </SidebarMenuButton>
-                </div>
+                <AddQuestionPicker onClose={() => setOpen(false)} />
             </DialogContent>
         </Dialog>
     );

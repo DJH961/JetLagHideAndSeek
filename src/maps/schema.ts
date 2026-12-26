@@ -1,6 +1,8 @@
+import * as turf from "@turf/turf";
 import { z } from "zod";
 
 import { defaultUnit } from "@/lib/context";
+import { edition, EDITIONS, tentacleDistance } from "@/lib/edition";
 
 import { ICON_COLORS } from "./api/constants";
 
@@ -53,6 +55,62 @@ const randomColorExcluding = (excluded: IconColor[] = []) => {
     return options[Math.floor(Math.random() * options.length)];
 };
 
+const getDefaultUnit = () => {
+    try {
+        return defaultUnit.get();
+    } catch {
+        return "miles";
+    }
+};
+
+/** Null while the user hasn't chosen (or during a circular import). */
+const getEdition = () => {
+    try {
+        return edition.get();
+    } catch {
+        return null;
+    }
+};
+
+const defaultDistanceUnit = () => {
+    const chosen = getEdition();
+    return chosen ? EDITIONS[chosen].defaultUnit : getDefaultUnit();
+};
+
+const defaultTentacle = (locationType: APILocations | "custom") =>
+    tentacleDistance(
+        getEdition() ?? (getDefaultUnit() === "miles" ? "imperial" : "metric"),
+        locationType,
+    );
+
+/** JSON stores NaN as null; both mean "use the default". */
+const isBlank = (value: unknown) => value === null || Number.isNaN(value);
+
+const radiusNumber = (fallback: () => number) =>
+    z.preprocess(
+        (value) => (isBlank(value) ? undefined : value),
+        z
+            .number()
+            .min(0, "You cannot have a negative radius")
+            .default(fallback),
+    );
+
+/** A blank tentacle radius gets the default, in the question's own unit. */
+const fillTentacleRadius = (data: unknown) => {
+    const { radius, unit, locationType } = (data ?? {}) as any;
+    if (!isBlank(radius) || !unitsSchema.safeParse(unit).success) return data;
+
+    const fallback = defaultTentacle(locationType ?? "theme_park");
+    return {
+        ...(data as object),
+        radius: turf.convertLength(
+            fallback.value,
+            fallback.unit,
+            unit as Units,
+        ),
+    };
+};
+
 const thermometerQuestionSchema = z
     .object({
         latA: z
@@ -78,6 +136,7 @@ const thermometerQuestionSchema = z
         drag: z.boolean().default(true),
         collapsed: z.boolean().default(false),
         hidden: z.boolean().default(false),
+        answered: z.boolean().default(true),
     })
     .transform((question) => {
         if (question.colorA === question.colorB) {
@@ -101,19 +160,13 @@ const ordinaryBaseQuestionSchema = z.object({
     color: iconColorSchema.default(randomColor),
     collapsed: z.boolean().default(false),
     hidden: z.boolean().default(false),
+    /** False until the hider's answer is entered. Old data counts as true. */
+    answered: z.boolean().default(true),
 });
 
-const getDefaultUnit = () => {
-    try {
-        return defaultUnit.get();
-    } catch {
-        return "miles";
-    }
-};
-
 const radiusQuestionSchema = ordinaryBaseQuestionSchema.extend({
-    radius: z.number().min(0, "You cannot have a negative radius").default(50),
-    unit: unitsSchema.default(getDefaultUnit),
+    radius: radiusNumber(() => 50),
+    unit: unitsSchema.default(defaultDistanceUnit),
     within: z.boolean().default(true),
 });
 
@@ -130,6 +183,21 @@ const tentacleLocationsOne = z.union([
     z.literal("library").describe("Libraries"),
 ]);
 
+const pointFeatureSchema = z.object({
+    type: z.literal("Feature"),
+    geometry: z.object({
+        type: z.literal("Point"),
+        coordinates: z.array(z.number()),
+    }),
+    id: z.union([z.string(), z.number(), z.undefined()]).optional(),
+    // Keeps the OSM id and anything else known about the place
+    properties: z
+        .object({
+            name: z.any(),
+        })
+        .passthrough(),
+});
+
 const apiLocationSchema = z.union([
     z.literal("golf_course"),
     z.literal("consulate"),
@@ -140,24 +208,9 @@ const apiLocationSchema = z.union([
 ]);
 
 const baseTentacleQuestionSchema = ordinaryBaseQuestionSchema.extend({
-    radius: z.number().min(0, "You cannot have a negative radius").default(15),
-    unit: unitsSchema.default(getDefaultUnit),
-    location: z
-        .union([
-            z.object({
-                type: z.literal("Feature"),
-                geometry: z.object({
-                    type: z.literal("Point"),
-                    coordinates: z.array(z.number()),
-                }),
-                id: z.union([z.string(), z.number(), z.undefined()]).optional(),
-                properties: z.object({
-                    name: z.any(),
-                }),
-            }),
-            z.literal(false),
-        ])
-        .default(false),
+    radius: radiusNumber(() => defaultTentacle("custom").value),
+    unit: unitsSchema.default(() => defaultTentacle("custom").unit),
+    location: z.union([pointFeatureSchema, z.literal(false)]).default(false),
 });
 const tentacleQuestionSpecificSchemaFifteen = baseTentacleQuestionSchema.extend(
     {
@@ -167,6 +220,8 @@ const tentacleQuestionSpecificSchemaFifteen = baseTentacleQuestionSchema.extend(
 );
 
 const tentacleQuestionSpecificSchemaOne = baseTentacleQuestionSchema.extend({
+    radius: radiusNumber(() => defaultTentacle("museum").value),
+    unit: unitsSchema.default(() => defaultTentacle("museum").unit),
     locationType: tentacleLocationsOne,
     places: z.array(z.any()).optional(),
 });
@@ -179,19 +234,7 @@ const encompassingTentacleQuestionSchema = baseTentacleQuestionSchema.extend({
 
 const customTentacleQuestionSchema = baseTentacleQuestionSchema.extend({
     locationType: z.literal("custom").describe("Custom Locations"),
-    places: z.array(
-        z.object({
-            type: z.literal("Feature"),
-            geometry: z.object({
-                type: z.literal("Point"),
-                coordinates: z.array(z.number()),
-            }),
-            id: z.union([z.string(), z.number(), z.undefined()]).optional(),
-            properties: z.object({
-                name: z.any(),
-            }),
-        }),
-    ),
+    places: z.array(pointFeatureSchema),
 });
 
 export const tentacleQuestionSchema = z.union([
@@ -438,7 +481,7 @@ export const questionSchema = z.union([
     z.object({
         id: z.literal("tentacles"),
         key: z.number().default(Math.random),
-        data: tentacleQuestionSchema,
+        data: z.preprocess(fillTentacleRadius, tentacleQuestionSchema),
     }),
     z.object({
         id: z.literal("measuring"),

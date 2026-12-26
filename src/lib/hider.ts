@@ -27,6 +27,8 @@ export interface SentAnswer {
     at: number;
     /** Relevant question content; a changed question needs a new answer. */
     questionHash: string;
+    /** What the question said before sending, for Undo. */
+    previousAnswerId?: string | null;
 }
 
 export const INITIAL_HIDER: HiderState = {

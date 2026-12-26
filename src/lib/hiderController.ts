@@ -1,0 +1,581 @@
+/**
+ * Everything the hider mode does besides drawing React components. Positions
+ * stay in the `hider` store: never log them or put them anywhere else.
+ */
+import * as turf from "@turf/turf";
+import { atom, map } from "nanostores";
+
+import { pickAnswer } from "@/lib/answerPreviews";
+import { isDark } from "@/lib/appearance";
+import {
+    additionalMapGeoLocations,
+    customStations,
+    defaultUnit,
+    displayHidingZonesOptions,
+    hidingRadius,
+    hidingRadiusUnits,
+    includeDefaultStations,
+    mapGeoLocation,
+    mergeDuplicates,
+    polyGeoJSON,
+    questions,
+    triggerLocalRefresh,
+    useCustomStations,
+} from "@/lib/context";
+import { edition, formatDistance } from "@/lib/edition";
+import { hider, type HiderBasis, type HiderState } from "@/lib/hider";
+import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
+import { QUESTION_LABELS, questionNumber } from "@/lib/questionStyle";
+import { currentAnswerId } from "@/maps/answers";
+import { holedMask } from "@/maps/geo-utils";
+import {
+    determineBasis,
+    determineHiderAnswer,
+    type HiderAnswer,
+    isStationRuledOut,
+    questionHash,
+} from "@/maps/hiderAnswer";
+import type { Question, Questions, Units } from "@/maps/schema";
+
+type LatLng = { lat: number; lng: number };
+
+/* ---------------------------------------------------------------- settings */
+
+/** Follow the phone's position while the page is open. */
+export const followGps = atom<boolean>(false);
+export const gpsError = atom<string | null>(null);
+
+const update = (patch: Partial<HiderState>) =>
+    hider.set({ ...hider.get(), ...patch });
+
+export const setHiderEnabled = (enabled: boolean) => {
+    if (!enabled) followGps.set(false);
+    update({ enabled });
+};
+
+export const setStation = (station: HiderState["station"]) =>
+    update({ station });
+
+/** A position chosen by hand stops following GPS. */
+export const setSpot = (lat: number, lng: number) => {
+    followGps.set(false);
+    update({ spot: { lat, lng, updatedAt: Date.now() } });
+};
+
+export const setEndgame = (endgame: HiderState["endgame"]) =>
+    update({ endgame });
+
+/** The hider's choice for one question; the automatic one is not stored. */
+export const setBasis = (question: Question, basis: HiderBasis) => {
+    const state = hider.get();
+    const overrides = { ...state.basisOverrides };
+    delete overrides[question.key];
+    const automatic = determineBasis(
+        question,
+        { ...state, basisOverrides: overrides },
+        hidingRadius.get(),
+        hidingRadiusUnits.get(),
+    );
+    if (automatic !== basis) overrides[question.key] = basis;
+    update({ basisOverrides: overrides });
+};
+
+/** Takes over the position of the old hider mode once, then forgets it. */
+export const migrateHiderMode = (
+    storage: Pick<Storage, "getItem" | "removeItem">,
+) => {
+    const raw = storage.getItem("isHiderMode");
+    if (raw === null) return;
+    try {
+        const old = JSON.parse(raw);
+        if (
+            Number.isFinite(old?.latitude) &&
+            Number.isFinite(old?.longitude) &&
+            !hider.get().spot
+        ) {
+            update({
+                enabled: true,
+                spot: {
+                    lat: old.latitude,
+                    lng: old.longitude,
+                    updatedAt: Date.now(),
+                },
+            });
+        }
+    } catch {
+        // Nothing usable was stored
+    }
+    storage.removeItem("isHiderMode");
+};
+
+/* ----------------------------------------------------------------- answers */
+
+export type HiderAnswerState =
+    /** `previous` is the answer before a small change such as a GPS update. */
+    | { state: "loading"; previous?: HiderAnswer }
+    | { state: "ready"; answer: HiderAnswer };
+
+/** By question key, for every question without an unchanged sent answer. */
+export const hiderAnswers = map<Record<number, HiderAnswerState>>({});
+
+interface Run {
+    input: string;
+    similar: string;
+    controller: AbortController;
+}
+
+const runs = new Map<number, Run>();
+const cache = new Map<string, HiderAnswer>();
+/** Bumped when data outside the question and positions changes. */
+let revision = 0;
+
+const inputsOf = (question: Question, state: HiderState) => {
+    const radius = hidingRadius.get();
+    const unit = hidingRadiusUnits.get();
+    const basis = determineBasis(question, state, radius, unit);
+    const point = basis === "spot" ? state.spot : state.station;
+    const similar = JSON.stringify([
+        questionHash(question),
+        basis,
+        state.station?.id,
+        state.station?.name,
+        radius,
+        unit,
+        edition.get(),
+        defaultUnit.get(),
+        revision,
+    ]);
+    // Rounded to about a metre, so that GPS noise doesn't start over
+    const input =
+        similar +
+        (point ? `${point.lat.toFixed(5)},${point.lng.toFixed(5)}` : "");
+    return { input, similar, basis, radius, unit };
+};
+
+const forget = (key: number) => {
+    runs.get(key)?.controller.abort();
+    runs.delete(key);
+    if (key in hiderAnswers.get()) hiderAnswers.setKey(key, undefined as never);
+};
+
+/** True while the sent answer still belongs to the question as it is now. */
+export const isSentCurrent = (question: Question, state: HiderState) =>
+    state.sent[question.key]?.questionHash === questionHash(question);
+
+const computeOne = (question: Question, state: HiderState) => {
+    const { key } = question;
+    const { input, similar, basis, radius, unit } = inputsOf(question, state);
+    const running = runs.get(key);
+    if (running?.input === input) return;
+    running?.controller.abort();
+
+    const controller = new AbortController();
+    runs.set(key, { input, similar, controller });
+
+    const done = (answer: HiderAnswer) =>
+        hiderAnswers.setKey(key, { state: "ready", answer });
+
+    // Without a radius, "inside the zone" can't be told
+    if (!(radius > 0) && state.endgame === "auto" && state.station) {
+        done({
+            status: "unknown",
+            basis,
+            message: "Set a hiding zone radius above 0 under Stations.",
+        });
+        return;
+    }
+
+    const cached = cache.get(input);
+    if (cached) {
+        done(cached);
+        return;
+    }
+
+    const current = hiderAnswers.get()[key];
+    const previous =
+        running?.similar !== similar
+            ? undefined
+            : current?.state === "ready"
+              ? current.answer
+              : current?.previous;
+    hiderAnswers.setKey(key, { state: "loading", previous });
+
+    determineHiderAnswer(question, state, radius, unit, controller.signal)
+        .then((answer) => {
+            if (controller.signal.aborted) return;
+            if (answer.status === "ok") {
+                if (cache.size >= 200) cache.clear();
+                cache.set(input, answer);
+            }
+            done(answer);
+        })
+        .catch(() => {
+            if (controller.signal.aborted) return;
+            done({
+                status: "unknown",
+                basis,
+                message: "Could not work out this answer. Try again.",
+            });
+        });
+};
+
+/** Brings `hiderAnswers` up to date. Newer inputs replace running work. */
+export const recompute = () => {
+    const state = hider.get();
+    const list: Questions = state.enabled ? questions.get() : [];
+    const wanted = new Set<number>();
+
+    for (const question of list) {
+        if (isSentCurrent(question, state)) continue;
+        wanted.add(question.key);
+        computeOne(question, state);
+    }
+
+    const known = [...runs.keys(), ...Object.keys(hiderAnswers.get())];
+    for (const key of known.map(Number)) {
+        if (!wanted.has(key)) forget(key);
+    }
+};
+
+export const retryAnswer = (key: number) => {
+    forget(key);
+    recompute();
+};
+
+/**
+ * Saves the computed answer on the question and freezes it. False when there is
+ * no up to date answer to send.
+ */
+export const sendAnswer = (key: number) => {
+    const state = hider.get();
+    const question = questions.get().find((q) => q.key === key);
+    const entry = hiderAnswers.get()[key];
+    if (!question || entry?.state !== "ready") return false;
+    const { answer } = entry;
+    if (answer.status !== "ok") return false;
+    if (runs.get(key)?.input !== inputsOf(question, state).input) return false;
+
+    const previousAnswerId = currentAnswerId(question);
+    const hash = questionHash(question);
+    pickAnswer(key, answer.answerId);
+    update({
+        sent: {
+            ...hider.get().sent,
+            [key]: {
+                answerId: answer.answerId,
+                label: answer.label,
+                basis: answer.basis,
+                at: Date.now(),
+                questionHash: hash,
+                previousAnswerId,
+            },
+        },
+    });
+    return true;
+};
+
+/** Unlocks a sent answer and puts back what the question said before. */
+export const undoSent = (key: number) => {
+    const sent = { ...hider.get().sent };
+    const old = sent[key];
+    if (!old) return;
+    const question = questions.get().find((q) => q.key === key);
+    const saved = question ? currentAnswerId(question) : undefined;
+    // Null also while the sent answer is still being saved; this cancels that
+    if (saved === old.answerId || saved === null) {
+        pickAnswer(key, old.previousAnswerId ?? null);
+    }
+    delete sent[key];
+    update({ sent });
+};
+
+/** What to paste into the chat, such as "Radar 2 km: Inside". */
+export const answerText = (question: Question, label: string) => {
+    const data = question.data as any;
+    const detail =
+        question.id === "radius"
+            ? formatDistance({ value: data.radius, unit: data.unit })
+            : question.id === "thermometer"
+              ? ""
+              : String(data.type ?? data.locationType ?? "")
+                    .replace(/-full$/, "")
+                    .replace(/[_-]/g, " ");
+    return `${[QUESTION_LABELS[question.id], detail].filter(Boolean).join(" ")}: ${label}`;
+};
+
+/* -------------------------------------------------------- status, warnings */
+
+export const metres = (from: LatLng, to: LatLng) =>
+    turf.distance([from.lng, from.lat], [to.lng, to.lat], { units: "meters" });
+
+/** How many metres the spot is outside the hiding zone; 0 when inside. */
+export const metresOutsideZone = (
+    state: HiderState,
+    radius: number,
+    unit: Units,
+) => {
+    if (!state.station || !state.spot || !(radius > 0)) return 0;
+    const over =
+        metres(state.spot, state.station) -
+        turf.convertLength(radius, unit, "meters");
+    return over > 0 ? Math.ceil(over) : 0;
+};
+
+/** Which questions not yet sent are answered from the spot. */
+export const spotQuestions = (
+    list: Questions,
+    state: HiderState,
+    radius: number,
+    unit: Units,
+) =>
+    list
+        .filter(
+            (q) =>
+                !isSentCurrent(q, state) &&
+                determineBasis(q, state, radius, unit) === "spot",
+        )
+        .map((q) => questionNumber(list, q.key));
+
+export const basisSentence = (
+    list: Questions,
+    state: HiderState,
+    radius: number,
+    unit: Units,
+) => {
+    if (state.endgame === "on") {
+        return "Answers use your exact spot, because endgame is on.";
+    }
+    if (!state.station) return "Choose your station to get answers.";
+
+    const fromSpot = spotQuestions(list, state, radius, unit);
+    const which = `question${fromSpot.length === 1 ? "" : "s"} ${fromSpot.join(", ")}`;
+    if (state.endgame === "off") {
+        return fromSpot.length === 0
+            ? "Answers use your station, because endgame is off."
+            : `Answers use your station, except ${which} where you chose your spot.`;
+    }
+    return fromSpot.length === 0
+        ? "Answers use your station. Your spot counts only when the seekers ask from inside your zone."
+        : `Your exact spot answers ${which} (asked inside your zone, or your choice). Everything else uses your station.`;
+};
+
+/**
+ * Whether the answers on the map leave nothing of the hiding zone. `mask` is
+ * the eliminated area as in `questionFinishedMapData`.
+ */
+export const isZoneEliminated = (
+    station: LatLng,
+    mask: any,
+    radius: number,
+    unit: Units,
+) => {
+    if (!mask?.features?.length || !(radius > 0)) return false;
+    try {
+        return isStationRuledOut(station, holedMask(mask), radius, unit);
+    } catch {
+        return false;
+    }
+};
+
+/** Radar and thermometer answers which alone rule out the whole zone. */
+export const rulingOutQuestions = (
+    station: LatLng,
+    list: Questions,
+    radius: number,
+    unit: Units,
+) => {
+    const zone = turf.convertLength(radius, unit, "meters");
+    return list.flatMap((q, index) => {
+        if (q.data.answered === false) return [];
+        let out = false;
+        if (q.id === "radius") {
+            const { lat, lng, within } = q.data;
+            const reach = turf.convertLength(
+                q.data.radius,
+                q.data.unit,
+                "meters",
+            );
+            const distance = metres(station, { lat: lat!, lng: lng! });
+            out = within ? distance - zone > reach : distance + zone < reach;
+        } else if (q.id === "thermometer") {
+            const { latA, lngA, latB, lngB, warmer } = q.data;
+            // Positive when the station is closer to the end
+            const gain =
+                metres(station, { lat: latA!, lng: lngA! }) -
+                metres(station, { lat: latB!, lng: lngB! });
+            out = (warmer ? -gain : gain) > 2 * zone;
+        }
+        return out ? [`question ${index + 1} (${QUESTION_LABELS[q.id]})`] : [];
+    });
+};
+
+/* ---------------------------------------------------------------- overlays */
+
+/** A theme colour in a form Leaflet accepts. */
+export const tokenColor = (name: string) => {
+    if (typeof document === "undefined") return "#1F6FB2";
+    const value = getComputedStyle(document.documentElement)
+        .getPropertyValue(name)
+        .trim();
+    return value ? `hsl(${value})` : "#1F6FB2";
+};
+
+export const hiderOverlays = (
+    state: HiderState,
+    radius: number,
+    unit: Units,
+): Overlay[] => {
+    if (!state.enabled) return [];
+    const overlays: Overlay[] = [];
+    const { station, spot } = state;
+
+    if (station) {
+        if (radius > 0) {
+            const color = tokenColor("--ring");
+            overlays.push({
+                type: "area",
+                id: "hider-zone",
+                area: turf.circle([station.lng, station.lat], radius, {
+                    units: unit,
+                    steps: 64,
+                }),
+                fill: color,
+                fillOpacity: 0.08,
+                stroke: color,
+            });
+        }
+        overlays.push({
+            type: "point",
+            id: "hider-station",
+            kind: "station",
+            lat: station.lat,
+            lng: station.lng,
+            label: station.name || "Your station",
+        });
+    }
+    if (spot) {
+        overlays.push({
+            type: "point",
+            id: "hider-spot",
+            kind: "person",
+            lat: spot.lat,
+            lng: spot.lng,
+            label: "You",
+            onMove: setSpot,
+        });
+    }
+    return overlays;
+};
+
+const draw = () => {
+    const overlays = hiderOverlays(
+        hider.get(),
+        hidingRadius.get(),
+        hidingRadiusUnits.get(),
+    );
+    mapOverlays.setKey("hider", overlays.length > 0 ? overlays : undefined);
+};
+
+/* ----------------------------------------------------------------- running */
+
+const watchGps = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+        gpsError.set("This device has no GPS. Tap the map or paste instead.");
+        followGps.set(false);
+        return undefined;
+    }
+    const id = navigator.geolocation.watchPosition(
+        ({ coords }) => {
+            gpsError.set(null);
+            const here = { lat: coords.latitude, lng: coords.longitude };
+            const { spot } = hider.get();
+            const now = Date.now();
+            // Ignore jitter, but keep the "updated" time honest
+            if (spot && metres(spot, here) < 5) {
+                if (now - spot.updatedAt > 10_000) {
+                    update({ spot: { ...spot, updatedAt: now } });
+                }
+                return;
+            }
+            update({ spot: { ...here, updatedAt: now } });
+        },
+        (error) => {
+            gpsError.set(
+                error.code === 1
+                    ? "Location access is blocked. Allow it in your browser settings."
+                    : "No GPS signal right now. Your last spot is kept.",
+            );
+            if (error.code === 1) followGps.set(false);
+        },
+        { enableHighAccuracy: true, maximumAge: 5000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+};
+
+/** Keeps answers, the map overlay and GPS following up to date. */
+export const startHiderController = ({ debounceMs = 250 } = {}) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(recompute, debounceMs);
+    };
+    const reload = () => {
+        revision++;
+        cache.clear();
+        schedule();
+    };
+
+    let stopGps: (() => void) | undefined;
+
+    const stops = [
+        hider.listen(() => {
+            draw();
+            schedule();
+        }),
+        ...[questions, triggerLocalRefresh, edition, defaultUnit].map((store) =>
+            store.listen(schedule),
+        ),
+        ...[hidingRadius, hidingRadiusUnits].map((store) =>
+            store.listen(() => {
+                draw();
+                schedule();
+            }),
+        ),
+        ...[
+            polyGeoJSON,
+            mapGeoLocation,
+            additionalMapGeoLocations,
+            customStations,
+            useCustomStations,
+            includeDefaultStations,
+            mergeDuplicates,
+            displayHidingZonesOptions,
+        ].map((store) => store.listen(reload)),
+        isDark.listen(draw),
+        followGps.listen((follow) => {
+            stopGps?.();
+            stopGps = follow ? watchGps() : undefined;
+        }),
+    ];
+
+    draw();
+    schedule();
+
+    return () => {
+        clearTimeout(timer);
+        stops.forEach((stop) => stop());
+        stopGps?.();
+        for (const key of [...runs.keys()]) forget(key);
+        cache.clear();
+        mapOverlays.setKey("hider", undefined);
+    };
+};
+
+let running: (() => void) | undefined;
+
+/** Starts the controller once in the browser; safe to call repeatedly. */
+export const ensureHiderController = () => {
+    if (running || typeof window === "undefined") return;
+    migrateHiderMode(window.localStorage);
+    running = startHiderController();
+};
