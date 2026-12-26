@@ -10,7 +10,7 @@ export type CategoryGroup =
     | "Natural"
     | "Places of interest"
     | "Public utilities"
-    | "Only narrows stations"
+    | "Old"
     | "Custom";
 
 export interface Category {
@@ -60,9 +60,10 @@ const inZone = PLACES.map(([group, value, name]) =>
 );
 
 /** Large game: only rules out hiding zones. */
+/** Doubles of the places above; kept only for questions saved with them. */
 const perStation = PLACES.map(([, value, name]) =>
     category(
-        "Only narrows stations",
+        "Old",
         value,
         name,
         `Nearest ${name.toLowerCase()} (stations only)`,
@@ -126,12 +127,7 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             "Station name's length",
             "Station name's length",
         ),
-        category(
-            "Only narrows stations",
-            "same-train-line",
-            "Train line",
-            "Same train line",
-        ),
+        category("Old", "same-train-line", "Train line", "Same train line"),
         ...perStation,
         category("Custom", "custom-zone", "Custom zones", "Custom zones"),
         category(
@@ -176,13 +172,13 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
         ...perStation,
         category(
-            "Only narrows stations",
+            "Places of interest",
             "mcdonalds",
             "McDonald's",
             "Nearest McDonald's",
         ),
         category(
-            "Only narrows stations",
+            "Places of interest",
             "seven11",
             "7-Eleven",
             "Nearest 7-Eleven",
@@ -202,9 +198,6 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         category("Custom", "custom", "Custom places", "Custom places"),
     ],
 };
-
-/** Replaced by "Transit line"; still shown on older questions. */
-export const OLD_CATEGORIES = ["same-train-line"];
 
 export const findCategory = (kind: CategoryKind, value: string) =>
     CATEGORIES[kind].find((x) => x.value === value)!;

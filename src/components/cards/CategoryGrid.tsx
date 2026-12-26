@@ -9,7 +9,6 @@ import {
     type Category,
     type CategoryGroup,
     type CategoryKind,
-    OLD_CATEGORIES,
     recentCategories,
 } from "./categories";
 
@@ -19,7 +18,6 @@ const GROUPS: CategoryGroup[] = [
     "Natural",
     "Places of interest",
     "Public utilities",
-    "Only narrows stations",
     "Custom",
 ];
 
@@ -34,9 +32,7 @@ export const CategoryGrid = ({
 }) => {
     const recent = useStore(recentCategories)[kind] ?? [];
     const custom = useStore(defaultCustomQuestions);
-    const all = CATEGORIES[kind].filter(
-        (x) => !OLD_CATEGORIES.includes(x.value),
-    );
+    const all = CATEGORIES[kind].filter((x) => x.group !== "Old");
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
         : GROUPS;
@@ -81,10 +77,6 @@ export const CategoryGrid = ({
                                     <PlaceIcon value={item.value} />
                                     <span className="max-w-full break-words">
                                         {item.name}
-                                        {title === "Recently used" &&
-                                            item.group ===
-                                                "Only narrows stations" &&
-                                            " (stations)"}
                                     </span>
                                 </button>
                             ))}
