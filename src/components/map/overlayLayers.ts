@@ -294,7 +294,10 @@ export const attachOverlays = (map: L.Map) => {
 
     const draw = () => {
         const wanted = new Map<string, Overlay>();
-        for (const [feature, overlays] of Object.entries(mapOverlays.get())) {
+        const all = mapOverlays.get();
+        for (const [feature, overlays] of Object.entries(all)) {
+            // Possible answers would cover the areas being compared
+            if (feature === "answers" && all.compare?.length) continue;
             for (const overlay of overlays ?? []) {
                 wanted.set(`${feature}/${overlay.id}`, overlay);
             }
