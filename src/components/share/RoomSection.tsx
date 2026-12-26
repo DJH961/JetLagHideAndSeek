@@ -38,7 +38,7 @@ import {
 import { turnOnLocation } from "@/lib/share/seekerLocation";
 
 import { inputClass, Note, Problem, Rows, Section } from "./parts";
-import { ROOM_STATES } from "./RoomBadge";
+import { ROOM_STATES } from "./roomStates";
 import { LinkResult } from "./ShareMyMap";
 
 const ago = (time: number, now: number) => {

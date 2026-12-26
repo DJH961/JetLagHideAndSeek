@@ -22,8 +22,6 @@ import { Note, Section } from "./share/parts";
 import { RoomSection } from "./share/RoomSection";
 import { ShareMyMap } from "./share/ShareMyMap";
 
-export { RoomBadge } from "./share/RoomBadge";
-
 export const SharePanel = () => {
     const $compared = useStore(comparedMap);
     const $comparing = useStore(comparing);

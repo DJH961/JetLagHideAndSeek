@@ -103,8 +103,8 @@ const STEPS: TutorialStep[] = [
         content:
             "Tap Room to play together live, as seeker or hider; your spot stays on your phone. You can also send your map there.",
         panel: "map",
-        target: byId("share-button"),
-        place: "bottom",
+        target: byId("nav-share"),
+        place: "top",
     },
     {
         title: "Settings",

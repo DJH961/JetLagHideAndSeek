@@ -11,8 +11,6 @@ import {
 import { type Panel, panel, panelSize } from "@/lib/appearance";
 import { cn } from "@/lib/utils";
 
-import { ShareButton } from "./ShareButton";
-
 export type SheetPanel = Exclude<Panel, "map">;
 
 const TITLES: Record<SheetPanel, string> = {
@@ -156,11 +154,6 @@ export const PanelSheet = ({
                     >
                         {title}
                     </h2>
-                    {$panel === "questions" && (
-                        <span data-no-drag>
-                            <ShareButton />
-                        </span>
-                    )}
                     <button
                         data-no-drag
                         type="button"

@@ -1,18 +1,28 @@
 import { useStore } from "@nanostores/react";
-import { CircleHelp, EyeOff, Map, Settings, TrainFront } from "lucide-react";
+import {
+    CircleHelp,
+    EyeOff,
+    Map,
+    Settings,
+    TrainFront,
+    Users,
+} from "lucide-react";
 
 import { type Panel, panel } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { hider } from "@/lib/hider";
-import { stageOf } from "@/lib/share/gameRoom";
-import { room } from "@/lib/share/roomSession";
+import { players, stageOf } from "@/lib/share/gameRoom";
+import { room, roomStatus } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
+
+import { ROOM_STATES } from "./share/roomStates";
 
 const TABS = [
     { id: "map", label: "Map", icon: Map },
     { id: "questions", label: "Questions", icon: CircleHelp },
     { id: "stations", label: "Stations", icon: TrainFront },
     { id: "hider", label: "Hider", icon: EyeOff },
+    { id: "share", label: "Room", icon: Users },
     { id: "settings", label: "Settings", icon: Settings },
 ] as const satisfies { id: Panel; label: string; icon: unknown }[];
 
@@ -20,12 +30,27 @@ export const BottomBar = () => {
     const $panel = useStore(panel);
     const list = useStore(questions);
     const { enabled } = useStore(hider);
-    // Hiders in a room are told how many are waiting for them
-    const count =
-        useStore(room) && enabled
-            ? list.filter((q) => stageOf(q) === "submitted").length
-            : list.length;
-    const tabs = TABS.filter(({ id }) => id !== "hider" || enabled);
+    const inRoom = !!useStore(room);
+    const { state } = useStore(roomStatus);
+    const online = useStore(players).length;
+    // The tab says what the room does, instead of its name
+    const live = inRoom
+        ? ROOM_STATES[state === "gone" || state === "offline" ? state : "live"]
+        : null;
+    const counts: Partial<Record<Panel, number>> = {
+        // Hiders in a room are told how many are waiting for them
+        questions:
+            inRoom && enabled
+                ? list.filter((q) => stageOf(q) === "submitted").length
+                : list.length,
+        share: live && state !== "gone" ? online : 0,
+    };
+    const tabs = TABS.filter(({ id }) => id !== "hider" || enabled).map(
+        (tab) =>
+            tab.id === "share" && live
+                ? { ...tab, label: live.short, icon: live.icon }
+                : tab,
+    );
 
     return (
         <nav
@@ -38,6 +63,11 @@ export const BottomBar = () => {
                         <button
                             type="button"
                             aria-current={$panel === id ? "page" : undefined}
+                            aria-label={
+                                id === "share" && live
+                                    ? `Room, ${live.short.toLowerCase()}, ${online} ${online === 1 ? "player" : "players"}`
+                                    : undefined
+                            }
                             data-tutorial-id={`nav-${id}`}
                             onClick={() => panel.set(id)}
                             className={cn(
@@ -55,9 +85,9 @@ export const BottomBar = () => {
                                 )}
                             >
                                 <Icon className="size-5" aria-hidden />
-                                {id === "questions" && count > 0 && (
+                                {!!counts[id] && (
                                     <span className="absolute -right-1 -top-1 min-w-4 rounded-full border border-card bg-foreground px-1 text-center text-xs font-semibold leading-4 tabular-nums text-card">
-                                        {count}
+                                        {counts[id]}
                                     </span>
                                 )}
                             </span>

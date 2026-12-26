@@ -6,7 +6,7 @@ import { ToastContainer } from "react-toastify";
 import { HiderPanel } from "@/components/HiderPanel";
 import { Map } from "@/components/Map";
 import { QuestionList } from "@/components/QuestionList";
-import { LinkOpener, RoomBadge, SharePanel } from "@/components/SharePanel";
+import { LinkOpener, SharePanel } from "@/components/SharePanel";
 import { StationsPanel } from "@/components/ZoneSidebar";
 import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
@@ -23,7 +23,6 @@ import { EndgameBanner, EventNotices, LocationStrip } from "./GameNotices";
 import { PanelSheet } from "./PanelSheet";
 import { PlacePicker } from "./PlacePicker";
 import { SettingsPanel } from "./SettingsPanel";
-import { ShareButton } from "./ShareButton";
 import { ThemeController } from "./ThemeController";
 import { TutorialDialog } from "./TutorialDialog";
 import {
@@ -106,9 +105,6 @@ const TopBar = () => {
                     />
                 </div>
             </div>
-            <div className="pointer-events-auto empty:hidden">
-                <RoomBadge />
-            </div>
             <LocationStrip />
             <AlertDialog open={confirming} onOpenChange={setConfirming}>
                 <AlertDialogContent className="pointer-events-auto">
@@ -175,16 +171,6 @@ export const AppShell = () => {
             >
                 <main className="group relative h-full w-full min-w-0 md:flex-1">
                     <TopBar />
-                    {/* Under the zoom buttons; beside them on short phones */}
-                    <div
-                        data-tutorial-id="share-button"
-                        className={cn(
-                            "absolute right-2.5 top-[calc(env(safe-area-inset-top)+208px)] z-[1020] rounded-md shadow-md group-[.fullscreen]:hidden md:top-[calc(env(safe-area-inset-top)+258px)] [@media(max-width:767px)_and_(max-height:620px)]:right-[58px] [@media(max-width:767px)_and_(max-height:620px)]:top-[calc(env(safe-area-inset-top)+114px)]",
-                            $panel !== "map" && "max-md:hidden",
-                        )}
-                    >
-                        <ShareButton />
-                    </div>
                     <div
                         ref={mapArea}
                         id="map-modal-dialog-container-leaflet"
