@@ -3,6 +3,7 @@ import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import type { Map } from "leaflet";
 import { atom, computed, onSet } from "nanostores";
 
+import { nextColors } from "@/lib/questionStyle";
 import type {
     AdditionalMapGeoLocations,
     CustomStation,
@@ -76,8 +77,20 @@ export const questions = persistentAtom<Questions>("questions", [], {
     encode: JSON.stringify,
     decode: (x) => questionsSchema.parse(JSON.parse(x)),
 });
-export const addQuestion = (question: DeepPartial<Question>) =>
-    questionModified(questions.get().push(questionSchema.parse(question)));
+/** Adds a question, not answered yet unless the data says otherwise. */
+export const addQuestion = (question: DeepPartial<Question>) => {
+    const [first, second] = nextColors(questions.get(), 2);
+    const colors =
+        question.id === "thermometer"
+            ? { colorA: first, colorB: second }
+            : { color: first };
+    const parsed = questionSchema.parse({
+        ...question,
+        data: { answered: false, ...colors, ...question.data },
+    });
+    questionModified(questions.get().push(parsed));
+    return parsed.key;
+};
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const questionModified = (..._: any[]) => {
     if (autoSave.get()) {
