@@ -19,6 +19,8 @@ import {
 } from "@/maps/api";
 import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
+import { inLuxembourg, noZoneReason } from "@/maps/luxembourg";
+import { luxembourgZonesByLetter } from "@/maps/luxembourgZones";
 import type { APILocations, MatchingQuestion } from "@/maps/schema";
 
 import { createMemo } from "./memo";
@@ -135,6 +137,22 @@ export const determineMatchingBoundary = async (
     return boundaries(key, () => computeMatchingBoundary(question, options));
 };
 
+const gameInLuxembourg = () => {
+    const drawn = polyGeoJSON.get();
+    if (drawn) {
+        return turf
+            .coordAll(drawn)
+            .every(([lng, lat]) => inLuxembourg(lat, lng));
+    }
+    return [
+        mapGeoLocation.get(),
+        ...additionalMapGeoLocations
+            .get()
+            .filter((x) => x.added)
+            .map((x) => x.location),
+    ].every((x) => x.properties.countrycode === "LU");
+};
+
 const computeMatchingBoundary = async (
     question: MatchingQuestion,
     options: RequestOptions,
@@ -178,7 +196,13 @@ const computeMatchingBoundary = async (
             );
 
             if (!boundary) {
-                toast.error("No boundary found for this zone");
+                toast.error(
+                    noZoneReason(
+                        question.lat,
+                        question.lng,
+                        question.cat.adminLevel,
+                    ) ?? "No boundary found for this zone",
+                );
                 throw new Error("No boundary found");
             }
             break;
@@ -192,7 +216,13 @@ const computeMatchingBoundary = async (
             );
 
             if (!zone) {
-                toast.error("No boundary found for this zone");
+                toast.error(
+                    noZoneReason(
+                        question.lat,
+                        question.lng,
+                        question.cat.adminLevel,
+                    ) ?? "No boundary found for this zone",
+                );
                 throw new Error("No boundary found");
             }
 
@@ -211,16 +241,15 @@ const computeMatchingBoundary = async (
 
             const letter = englishName[0].toUpperCase();
 
-            boundary = turf.featureCollection(
+            const level = question.cat.adminLevel;
+            const search = async () =>
                 osmtogeojson(
                     await findPlacesInZone(
-                        `[admin_level=${question.cat.adminLevel}]["name:en"~"^${letter}.+"]`, // Regex is faster than filtering afterward
+                        `[admin_level=${level}]["name:en"~"^${letter}.+"]`, // Regex is faster than filtering afterward
                         `Finding zones that start with the same letter (${letter})...`,
                         "relation",
                         "geom",
-                        [
-                            `[admin_level=${question.cat.adminLevel}]["name"~"^${letter}.+"]`,
-                        ], // Regex is faster than filtering afterward
+                        [`[admin_level=${level}]["name"~"^${letter}.+"]`], // Regex is faster than filtering afterward
                         0,
                         options,
                     ),
@@ -229,8 +258,25 @@ const computeMatchingBoundary = async (
                         x.geometry &&
                         (x.geometry.type === "Polygon" ||
                             x.geometry.type === "MultiPolygon"),
-                ),
-            );
+                );
+
+            if (
+                inLuxembourg(question.lat, question.lng) &&
+                (level === 2 || level === 6 || level === 8 || level === 9)
+            ) {
+                const own = await luxembourgZonesByLetter(level, letter);
+                // A game may reach communes across the border
+                const abroad =
+                    level === 8 && !gameInLuxembourg() ? await search() : [];
+                boundary = safeUnion(
+                    turf.featureCollection(
+                        _.uniqBy([...own, ...abroad], "id"),
+                    ) as any,
+                );
+                break;
+            }
+
+            boundary = turf.featureCollection(await search());
 
             // It's either simplify or crash. Technically this could be bad if someone's hiding zone was inside multiple zones, but that's unlikely.
             boundary = safeUnion(

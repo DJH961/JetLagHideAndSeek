@@ -4,6 +4,7 @@ import PresetsDialog from "@/components/PresetsDialog";
 import { panel } from "@/lib/appearance";
 import { drawingQuestionKey } from "@/lib/context";
 import { cn } from "@/lib/utils";
+import { inLuxembourg, LUXEMBOURG_LEVELS } from "@/maps/luxembourg";
 
 import { BUTTON } from "./shared";
 
@@ -47,34 +48,52 @@ export const CustomControls = ({
 };
 
 export const ZoneLevel = ({
+    at,
     level,
     onChange,
     disabled,
 }: {
+    /** The question's pin, which decides the levels offered. */
+    at: { lat: number; lng: number };
     level: number;
     onChange: (level: number) => void;
     disabled?: boolean;
-}) => (
-    <label className="flex flex-col gap-1 text-[13px]">
-        OSM zone level
-        <select
-            className="min-h-11 rounded-md border border-input bg-card px-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            value={level}
-            disabled={disabled}
-            onChange={(e) => onChange(Number(e.target.value))}
-        >
-            {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => (
-                <option key={x} value={x}>
-                    Level {x}
-                    {x === 2
-                        ? " (country)"
-                        : x === 3
-                          ? " (region in Japan)"
-                          : x === 4
-                            ? " (prefecture in Japan)"
-                            : ""}
-                </option>
-            ))}
-        </select>
-    </label>
-);
+}) => {
+    const local = inLuxembourg(at.lat, at.lng) ? LUXEMBOURG_LEVELS : null;
+    return (
+        <label className="flex flex-col gap-1 text-[13px]">
+            {local ? "Zone type" : "OSM zone level"}
+            <select
+                className="min-h-11 rounded-md border border-input bg-card px-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                value={level}
+                disabled={disabled}
+                onChange={(e) => onChange(Number(e.target.value))}
+            >
+                {local && !local.some((x) => x.level === level) && (
+                    <option value={level}>
+                        Level {level} (not in Luxembourg)
+                    </option>
+                )}
+                {local?.map((x) => (
+                    <option key={x.level} value={x.level}>
+                        {x.label}
+                        {x.level === 9 ? " (Luxembourg City only)" : ""}
+                    </option>
+                ))}
+                {!local &&
+                    [2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => (
+                        <option key={x} value={x}>
+                            Level {x}
+                            {x === 2
+                                ? " (country)"
+                                : x === 3
+                                  ? " (region in Japan)"
+                                  : x === 4
+                                    ? " (prefecture in Japan)"
+                                    : ""}
+                        </option>
+                    ))}
+            </select>
+        </label>
+    );
+};

@@ -20,6 +20,7 @@ export interface OpenStreetMapProperties {
     extent?: number[];
     country?: string;
     state?: string;
+    county?: string;
     osm_key: string;
     countrycode: string;
     osm_value: string;

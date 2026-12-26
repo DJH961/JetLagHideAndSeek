@@ -12,6 +12,7 @@ import {
     updateQuestionData,
 } from "@/lib/context";
 import { isLineQuestion, lineFor, lineText } from "@/maps/lines";
+import { defaultZoneLevel, zoneNoun } from "@/maps/luxembourg";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -77,7 +78,9 @@ export const MatchingQuestionComponent = ({
     ) => {
         const source: any = data;
         // The category should be defined such that no error is thrown if this is a zone question.
-        const cat = source.cat ?? { adminLevel: 3 };
+        const cat = source.cat ?? {
+            adminLevel: defaultZoneLevel(data.lat, data.lng, 3),
+        };
         const blank = () => {
             toast.info(
                 type === "custom-zone"
@@ -125,7 +128,9 @@ export const MatchingQuestionComponent = ({
         update({
             type: value,
             // The category should be defined such that no error is thrown if this is a zone question.
-            cat: (data as any).cat ?? { adminLevel: 3 },
+            cat: (data as any).cat ?? {
+                adminLevel: defaultZoneLevel(data.lat, data.lng, 3),
+            },
             line: lineFor(value, line),
             ...(value === "same-length-station" && {
                 lengthComparison: "same",
@@ -144,7 +149,7 @@ export const MatchingQuestionComponent = ({
                     icon: <PlaceIcon value={data.type} />,
                     label:
                         data.type === "zone"
-                            ? `Same zone, level ${data.cat.adminLevel}`
+                            ? `Same ${zoneNoun(data.lat, data.lng, data.cat.adminLevel)}`
                             : category.line,
                     content: (close) => (
                         <CategoryGrid
@@ -218,6 +223,7 @@ export const MatchingQuestionComponent = ({
             <PrefillStatus questionKey={questionKey} />
             {(data.type === "zone" || data.type === "letter-zone") && (
                 <ZoneLevel
+                    at={data}
                     level={data.cat.adminLevel}
                     onChange={(adminLevel) =>
                         update({ cat: { ...data.cat, adminLevel } })

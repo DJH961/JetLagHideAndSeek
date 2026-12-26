@@ -20,6 +20,7 @@ import { useTutorialStep } from "@/hooks/use-tutorial-step";
 import { useDebounce } from "@/hooks/useDebounce";
 import {
     additionalMapGeoLocations,
+    defaultUnit,
     mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
@@ -33,6 +34,8 @@ import {
     determineName,
     geocode,
     type OpenStreetMap,
+    placeDetail,
+    placeKind,
 } from "@/maps/api";
 
 import { Button } from "./ui/button";
@@ -80,7 +83,10 @@ export const PlacePicker = ({
         };
     }, [debouncedValue]);
 
-    const _placeLabels = results.map((r) => determineName(r));
+    const unit = useStore(defaultUnit) === "miles" ? "miles" : "kilometers";
+    const fullLabel = (r: OpenStreetMap) =>
+        `${r.properties.name}, ${placeKind(r)}, ${placeDetail(r, unit)}`;
+    const _placeLabels = results.map(fullLabel);
     const _placeLabelCounts: Record<string, number> = {};
     _placeLabels.forEach((l) => {
         _placeLabelCounts[l] = (_placeLabelCounts[l] || 0) + 1;
@@ -94,7 +100,10 @@ export const PlacePicker = ({
                 $mapGeoLocation,
                 ...$additionalMapGeoLocations.map((x) => x.location),
             ]
-                .map((location) => determineName(location))
+                .map(
+                    (location) =>
+                        `${location.properties.name} (${placeKind(location).toLowerCase()})`,
+                )
                 .join("; ")
           : "Game area";
 
@@ -173,7 +182,11 @@ export const PlacePicker = ({
                                     !location.added && "line-through",
                                 )}
                             >
-                                {determineName(location.location)}
+                                {location.location.properties.name}
+                                <span className="text-muted-foreground">
+                                    {" · "}
+                                    {placeKind(location.location)}
+                                </span>
                             </span>
                             {!$polyGeoJSON && !location.base && (
                                 <button
@@ -199,7 +212,7 @@ export const PlacePicker = ({
                             {!$polyGeoJSON && (
                                 <button
                                     type="button"
-                                    aria-label={`Remove ${determineName(location.location)}`}
+                                    aria-label={`Remove ${location.location.properties.name}, ${placeKind(location.location)}`}
                                     className="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     onClick={() => {
                                         if (location.base) {
@@ -288,12 +301,31 @@ export const PlacePicker = ({
                                     className="min-h-10 cursor-pointer"
                                 >
                                     {(() => {
-                                        const _label = determineName(result);
+                                        const _label = fullLabel(result);
                                         const _num = (_placeSeen[_label] =
                                             (_placeSeen[_label] || 0) + 1);
-                                        return _placeLabelCounts[_label] > 1
-                                            ? `${_label} (${_num})`
-                                            : _label;
+                                        const detail = placeDetail(
+                                            result,
+                                            unit,
+                                        );
+                                        return (
+                                            <span className="flex min-w-0 flex-col">
+                                                <span>
+                                                    <span className="font-semibold">
+                                                        {result.properties.name}
+                                                    </span>
+                                                    {" · "}
+                                                    {placeKind(result)}
+                                                    {_placeLabelCounts[_label] >
+                                                        1 && ` (${_num})`}
+                                                </span>
+                                                {detail && (
+                                                    <span className="text-[13px] opacity-70">
+                                                        {detail}
+                                                    </span>
+                                                )}
+                                            </span>
+                                        );
                                     })()}
                                 </CommandItem>
                             ))}

@@ -9,6 +9,7 @@ import { answerChoices } from "./answers";
 import { throwIfAborted } from "./api/abort";
 import {
     fetchCoastline,
+    findAdminBoundary,
     findPlacesSpecificInZone,
     trainLineNodeFinder,
 } from "./api/overpass";
@@ -16,6 +17,7 @@ import { findTentacleLocations, nearestToQuestion } from "./api/places";
 import { QuestionSpecificLocation } from "./api/types";
 import { allStops, arcDistance, extractStationName } from "./geo-utils";
 import { askedAbout, isLineQuestion, linesAt, lineText } from "./lines";
+import { noZoneReason } from "./luxembourg";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -140,6 +142,20 @@ export const questionHash = (question: Question) =>
 
 /** A reason to give no answer, worded for the hider. */
 class Unanswerable extends Error {}
+
+/** A hider in no zone of a Luxembourg level has no truthful answer. */
+const requireZone = async (
+    point: { lat: number; lng: number },
+    level: any,
+    signal?: AbortSignal,
+) => {
+    const reason = noZoneReason(point.lat, point.lng, level);
+    if (!reason) return;
+    const zone = await findAdminBoundary(point.lat, point.lng, level, {
+        signal,
+    });
+    if (!zone) throw new Unanswerable(reason);
+};
 
 interface Result {
     answerId: string;
@@ -473,6 +489,9 @@ const determineMatching = async (
 
     const { point, basis, signal } = context;
     const unit = displayUnit();
+    if (data.type === "zone" || data.type === "letter-zone") {
+        await requireZone(point, data.cat.adminLevel, signal);
+    }
     const boundary = await determineMatchingBoundary(data, { signal });
     throwIfAborted(signal);
     if (!boundary) {
@@ -589,6 +608,9 @@ const determineMeasuring = async (
 
     let features: Feature<any>[];
     let name = typeName(data.type);
+    if (data.type === "admin-measure") {
+        await requireZone(point, (data as any).cat?.adminLevel ?? 4, signal);
+    }
     if (data.type === "rail-measure") {
         features = await stationList(signal);
         name = "train station";

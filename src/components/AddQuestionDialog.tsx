@@ -24,6 +24,7 @@ import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { currentFix } from "@/lib/share/seekerLocation";
+import { defaultZoneLevel } from "@/maps/luxembourg";
 import type { APILocations, Question } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
@@ -87,9 +88,17 @@ const categoryData = (
         ...centre,
         type: value,
         ...(value === "zone" || value === "letter-zone"
-            ? { cat: { adminLevel: 3 } }
+            ? {
+                  cat: {
+                      adminLevel: defaultZoneLevel(centre.lat, centre.lng, 3),
+                  },
+              }
             : value === "admin-measure"
-              ? { cat: { adminLevel: 4 } }
+              ? {
+                    cat: {
+                        adminLevel: defaultZoneLevel(centre.lat, centre.lng, 4),
+                    },
+                }
               : {}),
         ...(value === "same-length-station" && { lengthComparison: "same" }),
         ...(value === "custom-points" && { geo: [] }),

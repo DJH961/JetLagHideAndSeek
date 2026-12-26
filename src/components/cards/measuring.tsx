@@ -10,6 +10,7 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { defaultZoneLevel } from "@/maps/luxembourg";
 import {
     determineMeasuringBoundary,
     findAdminZoneInfo,
@@ -126,7 +127,11 @@ export const MeasuringQuestionComponent = ({
         update({
             type: value,
             ...(value === "admin-measure" &&
-                !(data as any).cat && { cat: { adminLevel: 4 } }),
+                !(data as any).cat && {
+                    cat: {
+                        adminLevel: defaultZoneLevel(data.lat, data.lng, 4),
+                    },
+                }),
         });
     };
 
@@ -188,6 +193,7 @@ export const MeasuringQuestionComponent = ({
             <PrefillStatus questionKey={questionKey} />
             {data.type === "admin-measure" && (
                 <ZoneLevel
+                    at={data}
                     level={(data as any).cat?.adminLevel ?? 4}
                     onChange={(adminLevel) =>
                         update({
