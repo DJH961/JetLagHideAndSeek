@@ -231,6 +231,21 @@ main:has(.jl-endgame) .Toastify .Toastify__toast-container {
     border-radius: 6px;
 }
 
+.leaflet-container .leaflet-tooltip.jl-tag {
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 3px;
+    background: hsl(var(--popover) / 0.6);
+    box-shadow: none;
+    font-size: 11px;
+    line-height: 16px;
+    opacity: 0.85 !important;
+    pointer-events: none;
+}
+
 .leaflet-container .leaflet-tooltip::before {
     display: none;
 }
