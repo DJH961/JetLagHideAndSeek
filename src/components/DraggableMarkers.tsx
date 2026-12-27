@@ -1,19 +1,26 @@
 import { useStore } from "@nanostores/react";
+import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { Fragment, useMemo, useRef } from "react";
-import { Marker, Polyline, useMap } from "react-leaflet";
+import { Fragment, useEffect, useMemo, useRef } from "react";
+import { Circle, Marker, Polyline, useMap } from "react-leaflet";
 
 import {
     colorblindMode,
     focusedQuestion,
     showQuestion,
 } from "@/lib/appearance";
-import {
-    questions,
-    triggerLocalRefresh,
-    updateQuestionData,
-} from "@/lib/context";
+import { questions, triggerLocalRefresh } from "@/lib/context";
 import { mapPick } from "@/lib/mapOverlays";
+import {
+    dragPin,
+    endPinMove,
+    heldPins,
+    holdPinMove,
+    movingPin,
+    pendingPosition,
+    releasePinMove,
+    startPinMove,
+} from "@/lib/pinMove";
 import {
     type PinColor,
     pinStyle,
@@ -29,24 +36,20 @@ const QuestionPin = ({
     latitude,
     longitude,
     color,
-    suffix = "",
-    latField = "lat",
-    lngField = "lng",
+    pin,
 }: {
     question: Question;
     latitude: number;
     longitude: number;
     color: PinColor;
-    suffix?: string;
-    latField?: string;
-    lngField?: string;
+    pin?: "A" | "B";
 }) => {
     const $colorblind = useStore(colorblindMode);
     const focused = useStore(focusedQuestion) === question.key;
     const number = questionNumber(questions.get(), question.key);
     const locked = !question.data.drag;
     const style = pinStyle(color, $colorblind);
-    const label = `${number}${suffix}`;
+    const label = `${number}${pin ?? ""}`;
     // Stable identities, so an unrelated render never interrupts a drag.
     const position = useMemo<[number, number]>(
         () => [latitude, longitude],
@@ -74,12 +77,32 @@ const QuestionPin = ({
         ],
     );
     const dragging = useRef(false);
+    const marker = useRef<L.Marker>(null);
+    // A finger on a waiting pin must not see it written under its hands
+    useEffect(() => {
+        const element = marker.current?.getElement();
+        if (!element) return;
+        const release = () => {
+            window.removeEventListener("pointerup", release);
+            window.removeEventListener("pointercancel", release);
+            releasePinMove();
+        };
+        const hold = () => {
+            if (!holdPinMove(question.key, pin)) return;
+            window.addEventListener("pointerup", release);
+            window.addEventListener("pointercancel", release);
+        };
+        element.addEventListener("pointerdown", hold);
+        return () => element.removeEventListener("pointerdown", hold);
+    }, [locked, question.key, pin]);
+    const spot = (target: L.Marker) => target.getLatLng().wrap();
     const name = `Question ${label}, ${QUESTION_LABELS[question.id]}${locked ? ", locked" : ""}`;
 
     return (
         <Marker
             // Leaflet reads `draggable` reliably only when the marker is made
             key={String(locked)}
+            ref={marker}
             position={position}
             icon={icon}
             draggable={!locked}
@@ -87,15 +110,21 @@ const QuestionPin = ({
             alt={name}
             zIndexOffset={focused ? 2000 : 1000}
             eventHandlers={{
-                dragstart: () => {
+                dragstart: (e) => {
                     dragging.current = true;
+                    const { lat, lng } = spot(e.target);
+                    startPinMove(
+                        { key: question.key, pin, lat, lng },
+                        e.target.getElement(),
+                    );
+                },
+                drag: (e) => {
+                    const { lat, lng } = spot(e.target as L.Marker);
+                    dragPin(lat, lng);
                 },
                 dragend: (e) => {
-                    const { lat, lng } = e.target.getLatLng().wrap();
-                    updateQuestionData(question.key, {
-                        [latField]: lat,
-                        [lngField]: lng,
-                    });
+                    const { lat, lng } = spot(e.target);
+                    endPinMove(lat, lng);
                     setTimeout(() => (dragging.current = false), 100);
                 },
                 click: () => {
@@ -143,9 +172,58 @@ const ThermometerLink = ({
     );
 };
 
+/** How far the question of the moving pin reaches, following the finger. */
+const Reach = ({
+    question,
+    center,
+}: {
+    question: Question;
+    center: [number, number];
+}) => {
+    if (question.id !== "radius" && question.id !== "tentacles") return null;
+    const metres = turf.convertLength(
+        question.data.radius,
+        question.data.unit,
+        "meters",
+    );
+    return (
+        <Fragment>
+            <Circle
+                center={center}
+                radius={metres}
+                pathOptions={{ color: "#fff", weight: 5, fill: false }}
+                interactive={false}
+            />
+            <Circle
+                center={center}
+                radius={metres}
+                pathOptions={{
+                    color: DARK_INK,
+                    weight: 2,
+                    dashArray: "6 6",
+                    fill: false,
+                }}
+                interactive={false}
+            />
+        </Fragment>
+    );
+};
+
 export const DraggableMarkers = () => {
     useStore(triggerLocalRefresh);
     const $questions = useStore(questions);
+    const moving = useStore(movingPin);
+    const held = useStore(heldPins);
+    /** Where a pin is shown: where it was dropped, even before it is saved. */
+    const shown = (
+        key: number,
+        pin: "A" | "B" | undefined,
+        lat: number,
+        lng: number,
+    ): [number, number] => {
+        const pending = pendingPosition(key, pin, moving, held);
+        return pending ? [pending.lat, pending.lng] : [lat, lng];
+    };
 
     return (
         <Fragment>
@@ -158,40 +236,48 @@ export const DraggableMarkers = () => {
                     return null;
 
                 if (question.id !== "thermometer") {
+                    const at = shown(
+                        question.key,
+                        undefined,
+                        question.data.lat,
+                        question.data.lng,
+                    );
                     return (
-                        <QuestionPin
-                            key={question.key}
-                            question={question}
-                            color={question.data.color}
-                            latitude={question.data.lat}
-                            longitude={question.data.lng}
-                        />
+                        <Fragment key={question.key}>
+                            {pendingPosition(
+                                question.key,
+                                undefined,
+                                moving,
+                                held,
+                            ) && <Reach question={question} center={at} />}
+                            <QuestionPin
+                                question={question}
+                                color={question.data.color}
+                                latitude={at[0]}
+                                longitude={at[1]}
+                            />
+                        </Fragment>
                     );
                 }
-                const { data } = question;
+                const { data, key } = question;
+                const from = shown(key, "A", data.latA, data.lngA);
+                const to = shown(key, "B", data.latB, data.lngB);
                 return (
-                    <Fragment key={question.key}>
-                        <ThermometerLink
-                            from={[data.latA, data.lngA]}
-                            to={[data.latB, data.lngB]}
-                        />
+                    <Fragment key={key}>
+                        <ThermometerLink from={from} to={to} />
                         <QuestionPin
                             question={question}
                             color={data.colorA}
-                            suffix="A"
-                            latField="latA"
-                            lngField="lngA"
-                            latitude={data.latA}
-                            longitude={data.lngA}
+                            pin="A"
+                            latitude={from[0]}
+                            longitude={from[1]}
                         />
                         <QuestionPin
                             question={question}
                             color={data.colorB}
-                            suffix="B"
-                            latField="latB"
-                            lngField="lngB"
-                            latitude={data.latB}
-                            longitude={data.lngB}
+                            pin="B"
+                            latitude={to[0]}
+                            longitude={to[1]}
                         />
                     </Fragment>
                 );

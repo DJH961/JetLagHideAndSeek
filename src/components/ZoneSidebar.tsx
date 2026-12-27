@@ -1,7 +1,7 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
-import { ChevronDown, TriangleAlert } from "lucide-react";
+import { ChevronDown, Flag, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
@@ -48,8 +48,9 @@ import {
 import { useLines } from "./hider/useLines";
 import { kindOf } from "./hider/useStationList";
 import { LineBadge } from "./LineBadge";
+import { LineView } from "./stations/LineView";
 import { SearchView } from "./stations/SearchView";
-import { SeekerShared, ShowMyZone } from "./stations/ShowMyZone";
+import { ShowMyZone } from "./stations/ShowMyZone";
 import { StationSetup } from "./stations/StationSetup";
 
 // Imported with the app, so zones are found while the panel is closed
@@ -388,7 +389,7 @@ function StationRow({
                 aria-pressed={selected === id}
                 onClick={() => selectedStation.set(selected === id ? "" : id)}
                 className={cn(
-                    "min-h-11 min-w-0 flex-1 break-words rounded-md px-1 py-1.5 text-left text-[17px] font-semibold leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "min-h-11 min-w-0 flex-1 basis-32 break-words rounded-md px-1 py-1.5 text-left text-[17px] font-semibold leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isOff && "text-muted-foreground",
                     selected === id && "underline underline-offset-4",
                 )}
@@ -410,31 +411,35 @@ function StationRow({
                     </span>
                 )}
             </button>
-            {controls && (
-                <button
-                    type="button"
-                    aria-label={`${isOff ? "Bring back" : "Disregard"} ${name}`}
-                    className="min-h-11 shrink-0 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() =>
-                        disregardedStations.set(
-                            isOff
-                                ? disregarded.filter((x) => x !== id)
-                                : [...disregarded, id],
-                        )
-                    }
-                >
-                    {isOff ? "Bring back" : "Disregard"}
-                </button>
-            )}
-            {selected === id && !hiding && (
-                <button
-                    type="button"
-                    className={cn(primaryClass, "mb-2 w-full")}
-                    onClick={() => startSearch(id)}
-                >
-                    Search this station
-                </button>
-            )}
+            <span className="ml-auto flex shrink-0 items-center gap-1">
+                {!hiding && !isOff && (
+                    <button
+                        type="button"
+                        aria-label={`Endgame here: ${name}`}
+                        className={cn(actionClass, "gap-1 px-2 text-[13px]")}
+                        onClick={() => startSearch(id)}
+                    >
+                        <Flag aria-hidden className="size-4" />
+                        Endgame here
+                    </button>
+                )}
+                {controls && (
+                    <button
+                        type="button"
+                        aria-label={`${isOff ? "Bring back" : "Disregard"} ${name}`}
+                        className="min-h-11 shrink-0 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() =>
+                            disregardedStations.set(
+                                isOff
+                                    ? disregarded.filter((x) => x !== id)
+                                    : [...disregarded, id],
+                            )
+                        }
+                    >
+                        {isOff ? "Bring back" : "Disregard"}
+                    </button>
+                )}
+            </span>
         </li>
     );
 }
@@ -631,7 +636,8 @@ function StationRows() {
                     className={primaryClass}
                     onClick={() => startSearch(selected)}
                 >
-                    Search this station
+                    <Flag aria-hidden className="size-4" />
+                    Endgame here
                 </button>
             )}
             <div
@@ -701,6 +707,14 @@ function StationRows() {
     );
 }
 
+type Tab = "possible" | "lines" | "setup";
+
+const TABS: [Tab, string][] = [
+    ["possible", "Still possible"],
+    ["lines", "Lines"],
+    ["setup", "Setup"],
+];
+
 let answeredSetupRequest = 0;
 
 export function StationsPanel() {
@@ -713,7 +727,7 @@ export function StationsPanel() {
     const checking = useStore(selectionStatus);
     const found = useStore(zoneNotices);
     const checked = useStore(selectionNotices);
-    const [setup, setSetup] = useState(!show);
+    const [tab, setTab] = useState<Tab>(show ? "possible" : "setup");
     const search = useStore(stationSearch);
     const asked = useStore(stationSetupRequest);
 
@@ -721,13 +735,13 @@ export function StationsPanel() {
     useEffect(() => {
         if (asked === answeredSetupRequest) return;
         answeredSetupRequest = asked;
-        setSetup(true);
+        setTab("setup");
     }, [asked]);
 
     // Whoever enters a room comes to play, not to set up
     const roomId = useStore(room)?.id;
     useEffect(() => {
-        if (roomId) setSetup(false);
+        if (roomId) setTab("possible");
     }, [roomId]);
 
     // One station's map takes the whole panel
@@ -742,28 +756,30 @@ export function StationsPanel() {
     return (
         <div className="flex flex-col gap-4 p-3 text-foreground">
             <ShowMyZone />
-            <SeekerShared />
             <div
-                className="grid grid-cols-2 gap-1"
+                className="grid grid-cols-3 gap-1"
                 role="group"
                 aria-label="Stations"
             >
-                {[false, true].map((value) => (
+                {TABS.map(([value, name]) => (
                     <button
-                        key={String(value)}
+                        key={value}
                         type="button"
-                        aria-pressed={setup === value}
+                        aria-pressed={tab === value}
                         className={cn(
                             actionClass,
-                            setup === value &&
+                            "px-1 text-[13px]",
+                            tab === value &&
                                 "border-primary bg-primary text-primary-foreground hover:bg-primary",
                         )}
                         onClick={() => {
-                            setSetup(value);
-                            if (!value) displayHidingZones.set(true);
+                            setTab(value);
+                            if (value === "possible") {
+                                displayHidingZones.set(true);
+                            }
                         }}
                     >
-                        {value ? "Setup" : "Still possible"}
+                        {name}
                     </button>
                 ))}
             </div>
@@ -795,7 +811,9 @@ export function StationsPanel() {
                 </p>
             ))}
 
-            {setup ? (
+            {tab === "lines" ? (
+                <LineView />
+            ) : tab === "setup" ? (
                 <>
                     <label className={cn(checkClass, "font-semibold")}>
                         <input
@@ -842,7 +860,7 @@ export function StationsPanel() {
                         </div>
                     )}
 
-                    <details>
+                    <details open={asked > 0}>
                         <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">
                             Station types and sources
                         </summary>

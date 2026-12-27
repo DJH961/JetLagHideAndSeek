@@ -3,6 +3,7 @@ import * as turf from "@turf/turf";
 import type { MultiPolygon, Polygon } from "geojson";
 
 import { questions } from "@/lib/context";
+import type { HiderState } from "@/lib/hider";
 import { determineGeoJSON } from "@/maps/api";
 import { throwIfAborted } from "@/maps/api/abort";
 import {
@@ -268,6 +269,26 @@ export function copyQuestion(theirs: Question, key = theirs.key) {
             : current.map((q, i) => (i === index ? copy : q)),
     );
 }
+
+/**
+ * What a hider's phone may put into a map link. A question the hider only
+ * placed, never asked nor answered, starts at their own location, and saved
+ * presets may hold places of theirs; both stay on the phone.
+ */
+export const mapForSharing = (state: MapState, hider: HiderState): MapState =>
+    !hider.enabled
+        ? state
+        : {
+              ...state,
+              presets: [],
+              questions: state.questions.filter(
+                  ({ key, data }) =>
+                      data.answered !== false ||
+                      (data as { submittedAt?: number }).submittedAt !==
+                          undefined ||
+                      hider.sent[key] !== undefined,
+              ),
+          };
 
 const areaId = (area: GameArea) =>
     canonical(

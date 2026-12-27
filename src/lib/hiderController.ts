@@ -4,6 +4,7 @@
  */
 import * as turf from "@turf/turf";
 import { atom, map } from "nanostores";
+import { toast } from "react-toastify";
 
 import { pickAnswer } from "@/lib/answerPreviews";
 import { isDark } from "@/lib/appearance";
@@ -24,11 +25,24 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { edition, formatDistance } from "@/lib/edition";
+import {
+    amendReply,
+    askOf,
+    confirmDrawn,
+    gameClock,
+    gameNow,
+    records,
+    reply,
+    replyOf,
+    withdrawReply,
+} from "@/lib/game/ledger";
+import { type Ask, deadlineOf, type GameClock } from "@/lib/game/model";
 import { hider, type HiderBasis, type HiderState } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { QUESTION_LABELS, questionNumber } from "@/lib/questionStyle";
+import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
-import { currentAnswerId } from "@/maps/answers";
+import { answerChoices, currentAnswerId } from "@/maps/answers";
 import { holedMask } from "@/maps/geo-utils";
 import {
     determineBasis,
@@ -166,11 +180,18 @@ export const isSentCurrent = (question: Question, state: HiderState) =>
 
 /**
  * Whether nothing is left to work out. In a room a sent answer which the
- * question no longer holds has to be sent again.
+ * question no longer holds has to be sent again, unless the reply carries it
+ * and is still to be put on the question.
  */
-const isDone = (question: Question, state: HiderState) =>
-    isSentCurrent(question, state) &&
-    !(room.get() && currentAnswerId(question) === null);
+const isDone = (question: Question, state: HiderState) => {
+    const told = replyOf(question.key);
+    // Vetoed, randomized or unanswerable
+    if (told && told.outcome !== "answered") return true;
+    return (
+        isSentCurrent(question, state) &&
+        !(room.get() && currentAnswerId(question) === null && !told?.patch)
+    );
+};
 
 const computeOne = (question: Question, state: HiderState) => {
     const { key } = question;
@@ -229,6 +250,24 @@ const computeOne = (question: Question, state: HiderState) => {
         });
 };
 
+/**
+ * A held back answer must not land on a question which was asked again or has
+ * changed since.
+ */
+const withdrawStale = (question: Question, state: HiderState) => {
+    const told = replyOf(question.key);
+    if (told?.outcome !== "answered" || stageOf(question) !== "submitted") {
+        return;
+    }
+    const askedAt = (question.data as { submittedAt?: number }).submittedAt ?? 0;
+    const changed =
+        told.revealAt > gameNow() &&
+        !!state.sent[question.key] &&
+        !isSentCurrent(question, state);
+    // Some slack, as the two phones' clocks differ a little
+    if (changed || told.at < askedAt - 30_000) withdrawReply(question.key);
+};
+
 /** Brings `hiderAnswers` up to date. Newer inputs replace running work. */
 export const recompute = () => {
     const state = hider.get();
@@ -236,6 +275,7 @@ export const recompute = () => {
     const wanted = new Set<number>();
 
     for (const question of list) {
+        withdrawStale(question, state);
         if (isDone(question, state)) continue;
         wanted.add(question.key);
         computeOne(question, state);
@@ -252,36 +292,125 @@ export const retryAnswer = (key: number) => {
     recompute();
 };
 
+/* ----------------------------------------------------------------- sending */
+
+/** Without a room and without a clock nobody keeps replies. */
+const keepsReplies = () => !!room.get() || !!gameClock.get();
+
+/** The deadline an answer can be held back to; null when there is none. */
+export const holdUntil = (
+    ask: Ask | undefined,
+    clock: GameClock | null,
+    now: number,
+) => {
+    if (!ask) return null;
+    const deadline = deadlineOf(ask, clock);
+    return Number.isFinite(deadline) && deadline > now ? deadline : null;
+};
+
+const canHold = (key: number) =>
+    keepsReplies() &&
+    holdUntil(askOf(key), gameClock.get(), gameNow()) !== null;
+
+/** Questions whose cards were drawn for a reply which was then changed. */
+const drawn = new Set<number>();
+
+const tell = (
+    key: number,
+    label: string | undefined,
+    patch?: Record<string, unknown>,
+    atDeadline = false,
+) => {
+    const before = replyOf(key);
+    reply(key, "answered", { label, patch, atDeadline });
+    if (before?.drawnAt || drawn.has(key)) confirmDrawn(key);
+};
+
+/** A correction of what the seekers already saw must not count as late. */
+const tellNow = (key: number, label: string) => {
+    const told = replyOf(key);
+    if (!keepsReplies()) return;
+    if (told && told.revealAt <= gameNow()) {
+        amendReply(key, { label, patch: undefined, reopened: undefined });
+        return;
+    }
+    tell(key, label);
+};
+
+/** A veto and the like stand instead of an answer. */
+const isOtherwiseReplied = (key: number) => {
+    const told = replyOf(key);
+    return !!told && told.outcome !== "answered";
+};
+
+/** Questions for which tapped answers wait until the deadline. */
+export const holdPicks = map<Record<number, boolean>>({});
+
+const remember = (key: number, sent: HiderState["sent"][number]) =>
+    update({ sent: { ...hider.get().sent, [key]: sent } });
+
 /**
- * Saves the computed answer on the question and freezes it. False when there is
- * no up to date answer to send.
+ * Sends the computed answer and freezes it. With `atDeadline` the question
+ * stays as it is and the seekers see the answer when the time is up. False when
+ * there is no up to date answer to send.
  */
-export const sendAnswer = (key: number) => {
+export const sendAnswer = (
+    key: number,
+    { atDeadline = false }: { atDeadline?: boolean } = {},
+) => {
     const state = hider.get();
     const question = questions.get().find((q) => q.key === key);
     const entry = hiderAnswers.get()[key];
     if (!question || entry?.state !== "ready") return false;
     const { answer } = entry;
-    if (answer.status !== "ok") return false;
+    if (answer.status !== "ok" || isOtherwiseReplied(key)) return false;
     if (runs.get(key)?.input !== inputsOf(question, state).input) return false;
 
-    const previousAnswerId = currentAnswerId(question);
-    const hash = questionHash(question);
-    pickAnswer(key, answer.answerId);
-    update({
-        sent: {
-            ...hider.get().sent,
-            [key]: {
-                answerId: answer.answerId,
-                label: answer.label,
-                basis: answer.basis,
-                at: Date.now(),
-                questionHash: hash,
-                previousAnswerId,
-            },
-        },
-    });
+    const held = atDeadline && canHold(key);
+    const sent = {
+        answerId: answer.answerId,
+        label: answer.label,
+        basis: answer.basis,
+        at: Date.now(),
+        questionHash: questionHash(question),
+        previousAnswerId: currentAnswerId(question),
+    };
+    picking.delete(key);
+    if (held) {
+        tell(key, answer.label, answer.patch, true);
+    } else {
+        pickAnswer(key, answer.answerId);
+    }
+    remember(key, sent);
+    if (!held) tellNow(key, answer.label);
     return true;
+};
+
+/** Hand-picked answers whose patch is still being worked out. */
+const picking = new Map<number, HiderState["sent"][number]>();
+
+const holdChosen = async (
+    question: Question,
+    sent: HiderState["sent"][number],
+) => {
+    const { key } = question;
+    picking.set(key, sent);
+    try {
+        const choice = (await answerChoices(question)).find(
+            (x) => x.id === sent.answerId,
+        );
+        // Undone or replaced while working
+        if (picking.get(key) !== sent) return;
+        if (!choice) throw new Error("No such answer.");
+        picking.delete(key);
+        tell(key, sent.label, choice.patch, true);
+    } catch {
+        if (picking.get(key) !== sent) return;
+        undoSent(key);
+        toast.error("Could not send the answer. Try again.", {
+            toastId: "hider-save",
+        });
+    }
 };
 
 /** In a room: sends an answer the hider picked by hand. */
@@ -292,11 +421,19 @@ export const sendChosen = (
         label,
         radius,
         unit,
-    }: { answerId: string; label: string; radius: number; unit: Units },
+        atDeadline,
+    }: {
+        answerId: string;
+        label: string;
+        radius: number;
+        unit: Units;
+        /** As chosen for this question, if not given. */
+        atDeadline?: boolean;
+    },
 ) => {
     const state = hider.get();
     const question = questions.get().find((q) => q.key === key);
-    if (!question) return;
+    if (!question || isOtherwiseReplied(key)) return;
     const sent = {
         answerId,
         label,
@@ -306,12 +443,40 @@ export const sendChosen = (
         // Undo makes the question wait for an answer again
         previousAnswerId: null,
     };
+    const waiting = (replyOf(key)?.revealAt ?? 0) > gameNow();
+    const held =
+        (atDeadline ?? (holdPicks.get()[key] || waiting)) && canHold(key);
+    picking.delete(key);
+    if (held) {
+        remember(key, sent);
+        void holdChosen(question, sent);
+        return;
+    }
     pickAnswer(key, answerId);
-    update({ sent: { ...hider.get().sent, [key]: sent } });
+    remember(key, sent);
+    tellNow(key, label);
 };
 
-/** Unlocks a sent answer and puts back what the question said before. */
+/** Lets the seekers see a held back answer at once. */
+export const showNow = (key: number) => {
+    const told = replyOf(key);
+    if (told?.outcome === "answered") tell(key, told.label, told.patch);
+};
+
+/**
+ * Unlocks a sent answer and puts back what the question said before. Also takes
+ * back a reply, such as one held back by another hider.
+ */
 export const undoSent = (key: number) => {
+    picking.delete(key);
+    const told = replyOf(key);
+    if (told) {
+        if (told.drawnAt) drawn.add(key);
+        // First, or the held back answer would be put on the question again
+        if (told.outcome === "answered" && told.revealAt <= gameNow()) {
+            amendReply(key, { patch: undefined, reopened: true });
+        } else withdrawReply(key);
+    }
     const sent = { ...hider.get().sent };
     const old = sent[key];
     if (!old) return;
@@ -571,6 +736,8 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
         ...[questions, triggerLocalRefresh, edition, defaultUnit].map((store) =>
             store.listen(schedule),
         ),
+        // Replies of other hiders
+        records.listen(schedule),
         ...[hidingRadius, hidingRadiusUnits].map((store) =>
             store.listen(() => {
                 draw();

@@ -11,7 +11,6 @@ import {
 } from "@/lib/mapOverlays";
 import { PATTERN_SVG } from "@/lib/patterns";
 import type { Pattern } from "@/lib/questionStyle";
-import { stationSearch } from "@/lib/searchStation";
 import type { SeekerPoint } from "@/lib/seekersOnMap";
 
 import { findLabelSpot, labelWidth, screenRings } from "./labels";
@@ -29,11 +28,19 @@ const signatureOf = (overlay: Overlay) => {
     // Seekers move and age all the time and are updated in place
     if (overlay.type === "point" && overlay.kind === "seeker") return "seeker";
     if (overlay.type === "point") {
-        const { kind, label, color, number, from, onMove } = overlay;
-        return JSON.stringify([kind, label, color, number, from, !!onMove]);
+        const { kind, label, color, number, from, onMove, permanent } = overlay;
+        return JSON.stringify([
+            kind,
+            label,
+            color,
+            number,
+            from,
+            !!onMove,
+            permanent,
+        ]);
     }
     if (!areaIds.has(overlay.area)) areaIds.set(overlay.area, ++nextAreaId);
-    const { fill, fillOpacity, stroke, dashed, pattern, label, short } =
+    const { fill, fillOpacity, stroke, dashed, strong, pattern, label, short } =
         overlay;
     return JSON.stringify([
         areaIds.get(overlay.area),
@@ -41,6 +48,7 @@ const signatureOf = (overlay: Overlay) => {
         fillOpacity,
         stroke,
         dashed,
+        strong,
         pattern,
         label,
         short,
@@ -149,11 +157,25 @@ export const attachOverlays = (map: L.Map) => {
 
     const createArea = (record: Drawn, overlay: OverlayArea) => {
         const interactive = !!(overlay.onTap || overlay.popup || overlay.label);
+        if (overlay.strong) {
+            // Seen on light and dark tiles alike
+            record.layers.push(
+                L.geoJSON(overlay.area, {
+                    style: {
+                        renderer,
+                        color: "#fff",
+                        weight: 8,
+                        fill: false,
+                        interactive: false,
+                    } as L.PathOptions,
+                }),
+            );
+        }
         const base = L.geoJSON(overlay.area, {
             style: {
                 renderer,
                 color: overlay.stroke,
-                weight: overlay.dashed ? 1.5 : 2,
+                weight: overlay.strong ? 4.5 : overlay.dashed ? 1.5 : 2,
                 dashArray: overlay.dashed ? "5 6" : undefined,
                 fill: overlay.fillOpacity > 0,
                 fillColor: overlay.fill,
@@ -222,7 +244,8 @@ export const attachOverlays = (map: L.Map) => {
             zIndexOffset: point.kind === "seeker" ? 500 : 0,
         });
         marker.bindTooltip(escapeHtml(point.label), {
-            permanent: !!point.from || point.kind === "seeker",
+            permanent:
+                !!point.permanent || !!point.from || point.kind === "seeker",
             direction: "right",
             offset: [14, 0],
         });
@@ -331,13 +354,6 @@ export const attachOverlays = (map: L.Map) => {
         for (const [feature, overlays] of Object.entries(all)) {
             // Possible answers would cover the areas being compared
             if (feature === "answers" && all.compare?.length) continue;
-            // While one station is searched, only its zone matters
-            if (
-                stationSearch.get() &&
-                (feature === "answers" || feature === "references")
-            ) {
-                continue;
-            }
             for (const overlay of overlays ?? []) {
                 wanted.set(`${feature}/${overlay.id}`, overlay);
             }
@@ -429,7 +445,6 @@ export const attachOverlays = (map: L.Map) => {
     };
     const stops = [
         mapOverlays.listen(draw),
-        stationSearch.listen(draw),
         panel.listen(relabel),
         panelSize.listen(relabel),
         questions.listen(relabel),

@@ -13,6 +13,8 @@ export interface OverlayArea {
     fillOpacity: number;
     stroke: string;
     dashed?: boolean;
+    /** A thick outline with a light edge: the true answer. */
+    strong?: boolean;
     /** Drawn over the fill; always set in colourblind mode. */
     pattern?: Pattern;
     /** Shown inside the area where it fits, always as tooltip. */
@@ -34,6 +36,8 @@ export interface OverlayPoint {
     kind: "station" | "person" | "place" | "seeker";
     label: string;
     color?: string;
+    /** Keeps the label visible. */
+    permanent?: boolean;
     /** Number of the question a place belongs to. */
     number?: number;
     /** Called with the new position; the marker is draggable if set. */

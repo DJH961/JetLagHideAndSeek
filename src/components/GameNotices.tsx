@@ -7,13 +7,40 @@ import { toast } from "react-toastify";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
+import {
+    askOf,
+    asks,
+    gameClock,
+    gameNow,
+    isPhotoKey,
+    queue,
+    replies,
+    replyOf,
+} from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
+import { notifyRoom } from "@/lib/share/api";
 import { endgame } from "@/lib/share/endgame";
-import { gameEvent } from "@/lib/share/gameEvents";
-import { locationState } from "@/lib/share/gameRoom";
-import { room } from "@/lib/share/roomSession";
+import { type GameEvent, gameEvent } from "@/lib/share/gameEvents";
+import { locationState, stageOf } from "@/lib/share/gameRoom";
+import {
+    clearNotices,
+    eventId,
+    isStale,
+    minuteWarnings,
+    noticeFor,
+    notifyOn,
+    notifyState,
+    ownSends,
+    pushState,
+    refreshNotifyState,
+    revealedNews,
+    showSystemNotice,
+    syncPush,
+} from "@/lib/share/notify";
+import { room, syncNow } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
 import { answerText, questionTitle } from "@/lib/share/send";
+import type { NotifyRequest } from "@/lib/share/types";
 
 const ring =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -148,40 +175,223 @@ export function LocationStrip() {
     );
 }
 
+const notice = (event: GameEvent, told: Set<string>) => {
+    const hiding = hider.get().enabled;
+    const ask = askOf(event.key);
+    const reply = replyOf(event.key);
+    const now = gameNow();
+    if (isStale(event.type, ask, reply, now)) return;
+    const list = questions.get();
+    const index = isPhotoKey(event.key)
+        ? -1
+        : list.findIndex((q) => q.key === event.key);
+    const question = index < 0 ? null : list[index];
+    if (!question && !ask) return;
+    const found = noticeFor(event.type, {
+        hiding,
+        number: question ? index + 1 : null,
+        label: question ? questionTitle(question) : ask!.label,
+        answer:
+            question && stageOf(question) === "answered"
+                ? answerText(question)
+                : null,
+        reply,
+    });
+    const id = eventId(event, ask, reply);
+    if (!found || told.has(id)) return;
+    told.add(id);
+    void showSystemNotice(found, event.key);
+    navigator.vibrate?.(200);
+    toast(
+        <button
+            type="button"
+            className={`min-h-11 w-full text-left text-[15px] font-semibold ${ring}`}
+            onClick={() => openQuestion(event.key)}
+        >
+            {found.toast}
+        </button>,
+        { toastId: `game-${id}`, autoClose: 8000 },
+    );
+};
+
+const openQuestion = (key: number) => {
+    panelSize.set("half");
+    showQuestion(key, "questions");
+};
+
+/** Replies which change no question, and photos held back until the deadline. */
+const watchReplies = () => {
+    const seen = new Set<string>();
+    revealedNews(replies.get(), seen, gameNow());
+    return () => {
+        for (const { key, outcome } of revealedNews(
+            replies.get(),
+            seen,
+            gameNow(),
+        )) {
+            if (outcome === "answered" && !isPhotoKey(key)) continue;
+            if (!hider.get().enabled) gameEvent.set({ type: "answered", key });
+        }
+    };
+};
+
+const watchMinute = () => {
+    const warned = new Set<string>();
+    return () => {
+        if (!room.get() || !hider.get().enabled) return;
+        const due = minuteWarnings(
+            asks.get(),
+            replies.get(),
+            gameClock.get(),
+            gameNow(),
+            warned,
+        );
+        for (const { key } of due) gameEvent.set({ type: "minute", key });
+    };
+};
+
+/** The waiting question left the list because it was asked. */
+const watchQueue = () =>
+    queue.listen((next, old) => {
+        if (!old || next?.key === old.key || hider.get().enabled) return;
+        const { key } = old;
+        // The question is put right after the list is cleared
+        setTimeout(() => {
+            if (askOf(key)) gameEvent.set({ type: "queued", key });
+        });
+    });
+
+/** Tells the server to notify the others once it has what this phone did. */
+const watchOwnActs = () => {
+    const told = new Set<string>();
+    const send = (id: string, body: NotifyRequest, retry: boolean) =>
+        notifyRoom(id, body).catch((error) => {
+            if (retry && (error as { status?: number }).status === 429) {
+                setTimeout(() => void send(id, body, false), 3500);
+            }
+        });
+    return room.listen((session, old) => {
+        if (!session || !old || session.id !== old.id) return;
+        // An old server or one without keys
+        if (pushState.get() === "none") return;
+        const due = ownSends(
+            old.state.records,
+            session.state.records,
+            {
+                clientId: session.clientId,
+                role: session.role ?? "seeker",
+                now: gameNow(),
+            },
+            told,
+        );
+        for (const body of due) void send(session.id, body, true);
+    });
+};
+
+const member = () => {
+    const session = room.get();
+    return (
+        session && {
+            room: session.id,
+            clientId: session.clientId,
+            role: hider.get().enabled
+                ? ("hider" as const)
+                : ("seeker" as const),
+        }
+    );
+};
+
+/** Keeps the server's list of who to push to. */
+const watchMembership = () => {
+    let last: string | null = null;
+    const update = (force = false) => {
+        const next = member();
+        const text = JSON.stringify([next, notifyOn.get()]);
+        if (text === last && !force) return;
+        last = text;
+        void syncPush(next);
+    };
+    const retry = () => {
+        if (document.visibilityState === "visible") update(true);
+    };
+    const stops = [
+        room.listen(() => update()),
+        hider.listen(() => update()),
+        notifyOn.listen(() => update()),
+    ];
+    // Also after being offline
+    window.addEventListener("online", retry);
+    update();
+    return () => {
+        stops.forEach((stop) => stop());
+        window.removeEventListener("online", retry);
+    };
+};
+
+/** How often the room is looked at while the app is in the background. */
+const HIDDEN_POLL_MS = 10_000;
+
+/** A tapped notification: from the service worker, or in the address. */
+const watchTaps = () => {
+    const match = /^#notice=(-?[\d.e+-]+)$/.exec(window.location.hash);
+    if (match) {
+        window.history.replaceState(
+            window.history.state,
+            "",
+            window.location.pathname + window.location.search,
+        );
+        openQuestion(Number(match[1]));
+    }
+    const onMessage = ({ data }: MessageEvent) => {
+        if (data?.type === "jetlag-notice" && typeof data.key === "number") {
+            openQuestion(data.key);
+        }
+    };
+    navigator.serviceWorker?.addEventListener("message", onMessage);
+    navigator.serviceWorker?.startMessages?.();
+    return () =>
+        navigator.serviceWorker?.removeEventListener("message", onMessage);
+};
+
+const startNotices = () => {
+    const told = new Set<string>();
+    refreshNotifyState();
+    const announce = watchReplies();
+    const warn = watchMinute();
+    const stops = [
+        gameEvent.listen((event) => event && notice(event, told)),
+        replies.listen(announce),
+        watchQueue(),
+        watchOwnActs(),
+        watchMembership(),
+        watchTaps(),
+    ];
+    const tick = setInterval(() => {
+        announce();
+        warn();
+    }, 1000);
+    // The room stops looking when hidden, so there would be nothing to tell
+    const poll = setInterval(() => {
+        const hidden = document.visibilityState !== "visible";
+        if (hidden && room.get() && notifyState.get() === "on") {
+            void syncNow();
+        }
+    }, HIDDEN_POLL_MS);
+    const wake = () => {
+        refreshNotifyState();
+        if (document.visibilityState === "visible") void clearNotices();
+    };
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+        stops.forEach((stop) => stop());
+        clearInterval(tick);
+        clearInterval(poll);
+        document.removeEventListener("visibilitychange", wake);
+    };
+};
+
 /** A toast for what just happened in the room; tapping opens the question. */
 export function EventNotices() {
-    useEffect(
-        () =>
-            gameEvent.listen((event) => {
-                if (!event) return;
-                const hiding = hider.get().enabled;
-                if (hiding !== (event.type === "submitted")) return;
-                const list = questions.get();
-                const index = list.findIndex((q) => q.key === event.key);
-                if (index < 0) return;
-                const question = list[index];
-                const text = hiding
-                    ? `New question ${index + 1}: ${questionTitle(question)}`
-                    : `Question ${index + 1} answered: ${answerText(question)}`;
-                navigator.vibrate?.(200);
-                toast(
-                    <button
-                        type="button"
-                        className={`min-h-11 w-full text-left text-[15px] font-semibold ${ring}`}
-                        onClick={() => {
-                            panelSize.set("half");
-                            showQuestion(event.key, "questions");
-                        }}
-                    >
-                        {text}
-                    </button>,
-                    {
-                        toastId: `game-${event.type}-${event.key}`,
-                        autoClose: 8000,
-                    },
-                );
-            }),
-        [],
-    );
+    useEffect(startNotices, []);
     return null;
 }

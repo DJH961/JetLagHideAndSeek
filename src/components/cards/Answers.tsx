@@ -7,6 +7,7 @@ import {
     pickAnswer,
 } from "@/lib/answerPreviews";
 import { colorblindMode } from "@/lib/appearance";
+import { areaText, shareText } from "@/lib/searchStation";
 import { enterAnswer } from "@/lib/share/manualAnswers";
 import { cn } from "@/lib/utils";
 import { affectsArea, currentAnswerId } from "@/maps/answers";
@@ -29,6 +30,13 @@ export const answerLetter = (index: number): string =>
     String.fromCharCode(65 + (index % 26));
 
 export const leftText = (preview: AnswerPreview, affects = true) => {
+    // The endgame: one station, so only the ground of its zone counts
+    if (preview.fits !== undefined) {
+        return preview.fits ? "Station stays in" : "Rules station out";
+    }
+    if (preview.squareMetres !== undefined) {
+        return `${shareText(preview.share)}, ${areaText(preview.squareMetres)}`;
+    }
     const stations =
         preview.stations === null
             ? null
@@ -161,6 +169,13 @@ export const Answers = ({
                     Enter the answer yourself
                 </button>
             )}
+            {previews?.state === "ready" &&
+                previews.answers.some((x) => x.fits !== undefined) && (
+                    <p className="text-[13px] text-muted-foreground">
+                        This question cuts no ground here. It only rules the
+                        station in or out.
+                    </p>
+                )}
             {previews?.state === "error" && (
                 <p className="text-xs text-destructive">
                     No shares shown: {previews.message}

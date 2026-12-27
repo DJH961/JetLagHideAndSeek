@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react";
 import {
+    BookOpen,
     Check,
     ChevronDown,
     ClipboardCopy,
@@ -33,6 +34,9 @@ import {
     tutorialStep,
 } from "@/lib/context";
 import { edition, gameSize } from "@/lib/edition";
+import { hider } from "@/lib/hider";
+import { followGps, gpsError } from "@/lib/hiderController";
+import { locationState, shareLocation } from "@/lib/share/gameRoom";
 import {
     parseMapState,
     readMapState,
@@ -40,12 +44,16 @@ import {
     serializeMapState,
     undoReplace,
 } from "@/lib/share/mapState";
+import { room } from "@/lib/share/roomSession";
+import { turnOnLocation } from "@/lib/share/seekerLocation";
 import { cn } from "@/lib/utils";
 import { CARTO_API_KEY, OVERPASS_HOSTS } from "@/maps/api/constants";
 
-import { NewRoundButton } from "./NewRound";
+import { HouseRules } from "./game/HouseRules";
+import { NotificationSettings } from "./game/NotificationSettings";
 import { PrepareAreaButton } from "./PrepareAreaButton";
 import PresetsDialog from "./PresetsDialog";
+import { openRulebook } from "./rulebook/Rulebook";
 import { Button } from "./ui/button";
 import { Input, RawInput } from "./ui/input";
 import { Segmented } from "./ui/segmented";
@@ -236,6 +244,98 @@ const copyMap = async () => {
 const quietRow =
     "flex min-h-12 w-full items-center gap-2 text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
+const BLOCKED =
+    "Location is blocked. Tap the icon beside the address, allow Location, then turn it on again.";
+
+/** Whether the browser refuses this site the location. */
+const useLocationBlocked = () => {
+    const [blocked, setBlocked] = useState(false);
+    useEffect(() => {
+        let status: PermissionStatus | undefined;
+        let gone = false;
+        const read = () => setBlocked(status?.state === "denied");
+        navigator.permissions
+            ?.query({ name: "geolocation" })
+            .then((result) => {
+                if (gone) return;
+                status = result;
+                status.addEventListener("change", read);
+                read();
+            })
+            .catch(() => {});
+        return () => {
+            gone = true;
+            status?.removeEventListener("change", read);
+        };
+    }, []);
+    return blocked;
+};
+
+/** Everything about where this phone is, for both roles. */
+const LiveLocation = () => {
+    const $room = useStore(room);
+    const isHider = useStore(hider).enabled;
+    const $followMe = useStore(followMe);
+    const $share = useStore(shareLocation);
+    const { state } = useStore(locationState);
+    const follow = useStore(followGps);
+    const problem = useStore(gpsError);
+    const blocked = useLocationBlocked();
+    const sharing = $share && state !== "off";
+    const shareHint = !sharing
+        ? "Off. Teammates cannot see you, and hiders get no endgame warning."
+        : {
+              waiting: "Finding your location",
+              sharing:
+                  "Teammates see you on their map. Hiders need it for the endgame warning.",
+              blocked: "Blocked by the browser",
+              failed: "No GPS signal",
+          }[state as "waiting" | "sharing" | "blocked" | "failed"];
+
+    return (
+        <Section title="Live location">
+            <Switch
+                label="Show me on the map"
+                hint="Your own position, on this phone"
+                checked={$followMe}
+                onChange={followMe.set}
+            />
+            {isHider ? (
+                <>
+                    <Switch
+                        label="Keep my spot up to date"
+                        hint="With GPS while this page is open"
+                        checked={follow}
+                        onChange={(on) => {
+                            gpsError.set(null);
+                            followGps.set(on);
+                        }}
+                    />
+                    <p className="py-2 text-[13px]">
+                        You are hiding: your location is never sent to anyone.
+                    </p>
+                </>
+            ) : (
+                $room && (
+                    <Switch
+                        label="Share with the room"
+                        hint={shareHint}
+                        checked={sharing}
+                        onChange={(on) =>
+                            on ? turnOnLocation() : shareLocation.set(false)
+                        }
+                    />
+                )
+            )}
+            {(blocked || state === "blocked" || (isHider && problem)) && (
+                <p role="status" className="py-2 text-[13px] text-destructive">
+                    {blocked || state === "blocked" ? BLOCKED : problem}
+                </p>
+            )}
+        </Section>
+    );
+};
+
 export const SettingsPanel = () => {
     const $edition = useStore(edition);
     const $size = useStore(gameSize);
@@ -244,7 +344,6 @@ export const SettingsPanel = () => {
     const $tiles = useStore(baseTileLayer);
     const $animate = useStore(animateMapMovements);
     const $autoZoom = useStore(autoZoom);
-    const $followMe = useStore(followMe);
     const $host = useStore(overpassHost);
     const $customHost = useStore(overpassCustomHost);
     const $thunderforestKey = useStore(thunderforestApiKey);
@@ -257,6 +356,8 @@ export const SettingsPanel = () => {
 
     return (
         <div className="pb-6">
+            <LiveLocation />
+            <NotificationSettings />
             <Section title="Game">
                 <Row label="Edition">
                     <Segmented
@@ -296,10 +397,19 @@ export const SettingsPanel = () => {
                     </Button>
                 </Row>
                 <PrepareAreaButton />
-                <Row label="Next game">
-                    <NewRoundButton />
-                </Row>
             </Section>
+
+            <HouseRules />
+            <div className="border-b px-4">
+                <button
+                    type="button"
+                    className={quietRow}
+                    onClick={() => openRulebook()}
+                >
+                    <BookOpen className="size-4" aria-hidden />
+                    Rules
+                </button>
+            </div>
 
             <Section title="Appearance">
                 <Row label="Theme">
@@ -349,11 +459,6 @@ export const SettingsPanel = () => {
                     label="Auto zoom"
                     checked={$autoZoom}
                     onChange={autoZoom.set}
-                />
-                <Switch
-                    label="Follow me"
-                    checked={$followMe}
-                    onChange={followMe.set}
                 />
             </Section>
 

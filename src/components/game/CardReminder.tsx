@@ -1,0 +1,255 @@
+import { useStore } from "@nanostores/react";
+import { atom } from "nanostores";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "react-toastify";
+
+import { actionClass, primaryClass } from "@/components/hider/styles";
+import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
+import { Sheet } from "@/components/share/parts";
+import { asks, confirmDrawn, gameClock, records } from "@/lib/game/ledger";
+import {
+    type Ask,
+    cardsFor,
+    type GameClock,
+    isLate,
+    type Reply,
+} from "@/lib/game/model";
+import { hider } from "@/lib/hider";
+import { setSpot } from "@/lib/hiderController";
+import { endgame } from "@/lib/share/endgame";
+import { roundCount } from "@/lib/share/gameEvents";
+import { room } from "@/lib/share/roomSession";
+
+type Cards = NonNullable<ReturnType<typeof cardsFor>>;
+
+/** Replies whose cards nobody has confirmed yet, oldest question first. */
+export const cardsDue = (
+    list: Ask[],
+    sent: Reply[],
+    clock: GameClock | null,
+) =>
+    list.flatMap((ask) => {
+        const reply = sent.find((r) => r.key === ask.key);
+        if (!reply || reply.drawnAt) return [];
+        const cards = cardsFor(ask, reply, clock, reply.at);
+        return cards ? [{ key: ask.key, label: ask.label, cards }] : [];
+    });
+
+/** Why a reply gives no cards; null when it does. */
+export const noCardsReason = (
+    ask: Ask,
+    reply: Reply,
+    clock: GameClock | null,
+) => {
+    if (reply.outcome === "veto") return "you vetoed it";
+    if (reply.outcome === "randomize") return "you randomized it";
+    return isLate(ask, reply, clock, reply.at) ? "the answer was late" : null;
+};
+
+export const drawText = ({ draw, keep }: Cards) =>
+    `Draw ${draw} ${draw === 1 ? "card" : "cards"}, keep ${keep}`;
+
+/** For a question asked again; empty the first time. */
+export const repeatText = ({ times }: Cards) =>
+    times < 2
+        ? ""
+        : `Do that ${times === 2 ? "twice" : `${times} times`}, one after the other.`;
+
+const sentIn = (all: Record<string, unknown>) =>
+    Object.keys(all)
+        .filter((key) => key.startsWith("q:reply-"))
+        .map((key) => all[key] as Reply);
+
+/** Empty unless this phone is a hider's in a room. */
+const useHiderReplies = () => {
+    const hiding = useStore(hider).enabled;
+    const inRoom = !!useStore(room);
+    const all = useStore(records);
+    return useMemo(
+        () => (hiding && inRoom ? sentIn(all) : []),
+        [hiding, inRoom, all],
+    );
+};
+
+const useCardsDue = () => {
+    const sent = useHiderReplies();
+    const list = useStore(asks);
+    const clock = useStore(gameClock);
+    return cardsDue(list, sent, clock);
+};
+
+/** Put off with "Later": no sheet, only the line. */
+const postponed = atom<number[]>([]);
+
+/** What is left of a postponed reminder, for one question or for all. */
+export const CardsLine = ({ askKey }: { askKey?: number }) => {
+    const due = useCardsDue().filter(
+        (d) => askKey === undefined || d.key === askKey,
+    );
+    return due.map(({ key, label, cards }) => (
+        <div
+            key={key}
+            className="flex items-center justify-between gap-2 rounded-md border border-primary p-2"
+        >
+            <p className="min-w-0 break-words text-[13px]">
+                <b className="block text-[15px]">{drawText(cards)}</b>
+                {label}. {repeatText(cards)}
+            </p>
+            <button
+                type="button"
+                className={actionClass}
+                onClick={() => confirmDrawn(key)}
+            >
+                Drawn
+            </button>
+        </div>
+    ));
+};
+
+/** Says once, when a reply arrives, that it gives no cards. */
+const useNoCardsNotice = () => {
+    const all = useStore(records);
+    const hiding = useStore(hider).enabled;
+    const inRoom = !!useStore(room);
+    const list = useStore(asks);
+    const clock = useStore(gameClock);
+    /** Replies from before the page was opened stay quiet. */
+    const seen = useRef<Set<number> | null>(null);
+
+    useEffect(() => {
+        const sent = sentIn(all);
+        const before = seen.current;
+        seen.current = new Set(sent.map((r) => r.key));
+        if (!before || !hiding || !inRoom) return;
+        for (const reply of sent) {
+            const ask = list.find((a) => a.key === reply.key);
+            if (before.has(reply.key) || !ask) continue;
+            const reason = noCardsReason(ask, reply, clock);
+            if (reason) {
+                toast.info(`No cards for this one: ${reason}.`, {
+                    toastId: `no-cards-${reply.key}`,
+                });
+            }
+        }
+    }, [all]);
+};
+
+function DrawSheet() {
+    const due = useCardsDue();
+    const later = useStore(postponed);
+    const next = due.find((d) => !later.includes(d.key));
+    useNoCardsNotice();
+    if (!next) return null;
+    const putOff = () => postponed.set([...postponed.get(), next.key]);
+
+    return (
+        <Sheet key={next.key} label="Draw your cards" onDismiss={putOff}>
+            <p className="text-[13px] text-muted-foreground">{next.label}</p>
+            <h2 className="text-2xl font-bold">{drawText(next.cards)}</h2>
+            {next.cards.times > 1 && (
+                <p className="text-[15px]">{repeatText(next.cards)}</p>
+            )}
+            <button
+                type="button"
+                className={primaryClass}
+                onClick={() => confirmDrawn(next.key)}
+            >
+                I have drawn them
+            </button>
+            <button type="button" className={actionClass} onClick={putOff}>
+                Later
+            </button>
+        </Sheet>
+    );
+}
+
+/** A spot older than this is asked about when the endgame starts. */
+const SPOT_FRESH_MS = 10 * 60_000;
+
+/** The round and station for which the question was already put. */
+let spotAsked = "";
+
+function EndgameSpotPrompt() {
+    const near = useStore(endgame).length > 0;
+    const { enabled, station, spot, endgame: mode } = useStore(hider);
+    const [open, setOpen] = useState(false);
+    const [problem, setProblem] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!near || !enabled || !station || mode === "off") return;
+        const key = `${roundCount.get()}:${station.id}`;
+        if (spotAsked === key) return;
+        spotAsked = key;
+        if (!spot || Date.now() - spot.updatedAt > SPOT_FRESH_MS) {
+            setOpen(true);
+        }
+    }, [near, enabled, station?.id, mode]);
+
+    if (!open) return null;
+    const close = () => setOpen(false);
+    const useGps = async () => {
+        setProblem(null);
+        try {
+            const here = await currentPosition();
+            setSpot(here.lat, here.lng);
+            close();
+        } catch (e) {
+            setProblem((e as Error).message);
+        }
+    };
+
+    return (
+        <Sheet label="Where exactly are you?" onDismiss={close}>
+            <h2 className="text-[17px] font-semibold">
+                The endgame started. Where exactly are you?
+            </h2>
+            <p className="text-[15px]">
+                {spot
+                    ? `Your spot was set ${Math.floor((Date.now() - spot.updatedAt) / 60_000)} min ago.`
+                    : "Your spot is not set."}{" "}
+                Answers now count from it. It stays on this phone.
+            </p>
+            {problem && (
+                <p role="alert" className="text-[15px] font-semibold">
+                    {problem}
+                </p>
+            )}
+            <button type="button" className={primaryClass} onClick={useGps}>
+                Use GPS
+            </button>
+            <button
+                type="button"
+                className={actionClass}
+                onClick={() => {
+                    close();
+                    pickOnMap("Tap where you are", setSpot);
+                }}
+            >
+                Tap on the map
+            </button>
+            {spot && (
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => {
+                        setSpot(spot.lat, spot.lng);
+                        close();
+                    }}
+                >
+                    My spot is still right
+                </button>
+            )}
+            <button type="button" className={actionClass} onClick={close}>
+                Later
+            </button>
+        </Sheet>
+    );
+}
+
+/** Reminds hiders to draw their cards after an answer. */
+export const CardReminder = () => (
+    <>
+        <DrawSheet />
+        <EndgameSpotPrompt />
+    </>
+);

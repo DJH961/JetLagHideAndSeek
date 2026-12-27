@@ -1,8 +1,30 @@
 import { useStore } from "@nanostores/react";
+import { useState } from "react";
 
 import { PlaceIcon } from "@/components/PlaceIcon";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { defaultCustomQuestions } from "@/lib/context";
+import {
+    bestOf,
+    catalog,
+    openFirst,
+    type QuestionState,
+    stateOf,
+    stateText,
+    useAsked,
+} from "@/lib/game/catalog";
+import { sizeNow } from "@/lib/game/ledger";
 import { cn } from "@/lib/utils";
+import { defaultZoneLevel } from "@/maps/luxembourg";
 
 import {
     CATEGORIES,
@@ -11,6 +33,7 @@ import {
     type CategoryKind,
     recentCategories,
 } from "./categories";
+import { useEdition } from "./shared";
 
 const GROUPS: CategoryGroup[] = [
     "Transit",
@@ -21,15 +44,62 @@ const GROUPS: CategoryGroup[] = [
     "Custom",
 ];
 
+/** A short "are you sure" before a question which costs more. */
+export const ConfirmAgain = ({
+    state,
+    onConfirm,
+    onClose,
+}: {
+    /** Null while closed. */
+    state: QuestionState | null;
+    onConfirm: () => void;
+    onClose: () => void;
+}) => (
+    <AlertDialog
+        open={state !== null}
+        onOpenChange={(open) => !open && onClose()}
+    >
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Ask again?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    This question was{" "}
+                    {state?.status === "vetoed" ? "vetoed" : "asked"}. The
+                    hiders draw {state?.cost} times for it.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction className="mb-2 sm:mb-0" onClick={onConfirm}>
+                    Ask again
+                </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+    </AlertDialog>
+);
+
 export const CategoryGrid = ({
     kind,
     value,
+    at,
     onPick,
 }: {
     kind: CategoryKind;
     value?: string;
-    onPick: (value: string) => void;
+    /** Where it is asked, which decides the admin divisions. */
+    at?: { lat: number; lng: number };
+    /** With a level for divisions: one which is still open. */
+    onPick: (value: string, level?: number) => void;
 }) => {
+    const game = useAsked();
+    const entries = catalog(useEdition(), useStore(sizeNow), at).filter(
+        (x) => x.type === kind,
+    );
+    const [again, setAgain] = useState<{
+        value: string;
+        level?: number;
+        state: QuestionState;
+    } | null>(null);
     const recent = useStore(recentCategories)[kind] ?? [];
     const custom = useStore(defaultCustomQuestions);
     const all = CATEGORIES[kind].filter((x) => x.group !== "Old");
@@ -37,17 +107,48 @@ export const CategoryGrid = ({
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
         : GROUPS;
 
+    /** A tile's state, and the level it stands for. */
+    const tile = (item: Category) => {
+        const own = entries
+            .filter((x) => x.value === item.value)
+            .map((x) => ({
+                level: x.level,
+                state: stateOf(x.subject, game),
+            }));
+        if (own.length === 0) {
+            const type = item.value.replace(/-full$/, "");
+            return {
+                level: undefined,
+                state: stateOf(`${kind}:${type}`, game),
+            };
+        }
+        const state = bestOf(own.map((x) => x.state));
+        const usual = at && defaultZoneLevel(at.lat, at.lng, 4);
+        const best =
+            own.find(
+                (x) => x.level === usual && x.state.status === state.status,
+            ) ?? own.find((x) => x.state === state)!;
+        return { level: best.level, state };
+    };
+    const tiles = new Map(all.map((item) => [item.value, tile(item)]));
+    const stateFor = (item: Category) => tiles.get(item.value)!.state;
+
     const sections: [string, Category[]][] = [
         [
             "Recently used",
-            recent.flatMap((x) => all.filter((c) => c.value === x)),
+            recent
+                .flatMap((x) => all.filter((c) => c.value === x))
+                .filter((c) => stateFor(c).status === "open"),
         ],
         ...groups.map(
             (group) =>
-                [group, all.filter((c) => c.group === group)] as [
-                    string,
-                    Category[],
-                ],
+                [
+                    group,
+                    openFirst(
+                        all.filter((c) => c.group === group),
+                        stateFor,
+                    ),
+                ] as [string, Category[]],
         ),
     ];
 
@@ -61,29 +162,55 @@ export const CategoryGrid = ({
                             {title}
                         </h3>
                         <div className="grid grid-cols-3 gap-1">
-                            {items.map((item) => (
-                                <button
-                                    key={item.value}
-                                    type="button"
-                                    aria-pressed={item.value === value}
-                                    onClick={() => onPick(item.value)}
-                                    className={cn(
-                                        "flex min-h-14 flex-col items-center justify-center gap-1 rounded-md border border-input p-1 text-center text-xs leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                        item.value === value
-                                            ? "border-primary bg-primary text-primary-foreground"
-                                            : "bg-card hover:bg-accent",
-                                    )}
-                                >
-                                    <PlaceIcon value={item.value} />
-                                    <span className="max-w-full break-words">
-                                        {item.name}
-                                    </span>
-                                </button>
-                            ))}
+                            {items.map((item) => {
+                                const { level, state } = tiles.get(item.value)!;
+                                const selected = item.value === value;
+                                const note = stateText(state);
+                                return (
+                                    <button
+                                        key={item.value}
+                                        type="button"
+                                        aria-pressed={selected}
+                                        disabled={state.blocked}
+                                        onClick={() =>
+                                            note && !selected
+                                                ? setAgain({
+                                                      value: item.value,
+                                                      level,
+                                                      state,
+                                                  })
+                                                : onPick(item.value, level)
+                                        }
+                                        className={cn(
+                                            "flex min-h-14 flex-col items-center justify-center gap-1 rounded-md border border-input p-1 text-center text-xs leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed",
+                                            selected
+                                                ? "border-primary bg-primary text-primary-foreground"
+                                                : note
+                                                  ? "border-dashed bg-muted text-muted-foreground"
+                                                  : "bg-card hover:bg-accent",
+                                        )}
+                                    >
+                                        <PlaceIcon value={item.value} />
+                                        <span className="max-w-full break-words">
+                                            {item.name}
+                                        </span>
+                                        {note && (
+                                            <span className="max-w-full break-words text-[13px] font-semibold">
+                                                {note}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
                 );
             })}
+            <ConfirmAgain
+                state={again?.state ?? null}
+                onClose={() => setAgain(null)}
+                onConfirm={() => onPick(again!.value, again!.level)}
+            />
         </div>
     );
 };

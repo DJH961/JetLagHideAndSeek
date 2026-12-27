@@ -223,23 +223,66 @@ export const prepareLines = async (
     }
 };
 
+const orderOf = ({ route }: Line, relation: any): string[] =>
+    _.uniq(
+        ((relation?.members ?? []) as any[]).flatMap((x) =>
+            x.type === "node" ? (route.stops.get(x.ref) ?? []) : [],
+        ),
+    );
+
+/**
+ * As `loadStopOrder`, for many lines with a single download for those not yet
+ * on this phone. By line id.
+ */
+export const loadStopOrders = async (
+    lines: Line[],
+    signal?: AbortSignal,
+): Promise<Map<string, string[]>> => {
+    const orders = new Map<string, string[]>();
+    const missing: Line[] = [];
+    for (const line of lines) {
+        const kept = await getOverpassData(
+            stopOrderQuery(line.route.id),
+            undefined,
+            undefined,
+            { signal, cachedOnly: true },
+        );
+        if (kept) orders.set(line.id, orderOf(line, kept.elements[0]));
+        else missing.push(line);
+    }
+    for (const some of _.chunk(missing, RELATIONS_PER_QUERY)) {
+        const ids = _.sortBy(_.uniq(some.map((x) => x.route.id)));
+        const query = stopOrderQuery(`id:${ids.join(",")}`);
+        const { elements } = await getOverpassData(
+            query,
+            undefined,
+            undefined,
+            { signal },
+        );
+        await storeStopOrders(query, elements);
+        for (const line of some) {
+            const relation = (elements as any[]).find(
+                (x) => x.id === line.route.id,
+            );
+            orders.set(line.id, orderOf(line, relation));
+        }
+    }
+    return orders;
+};
+
 /** Ids of the stop locations of a line, in the order it serves them. */
 export const loadStopOrder = async (
-    { route }: Line,
+    line: Line,
     signal?: AbortSignal,
 ): Promise<string[]> => {
+    const { route } = line;
     const { elements } = await getOverpassData(
         stopOrderQuery(route.id),
         undefined,
         undefined,
         { signal },
     );
-    const members: any[] = (elements as any[])[0]?.members ?? [];
-    return _.uniq(
-        members.flatMap((x) =>
-            x.type === "node" ? (route.stops.get(x.ref) ?? []) : [],
-        ),
-    );
+    return orderOf(line, (elements as any[])[0]);
 };
 
 const parts = (id: string) => {

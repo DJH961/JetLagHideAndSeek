@@ -10,6 +10,9 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { CheckAnswers } from "@/components/game/CheckAnswers";
+import { GamePanel } from "@/components/game/GamePanel";
+import { NotificationSettings } from "@/components/game/NotificationSettings";
 import { boxClass } from "@/components/hider/styles";
 import { KeepScreenOn } from "@/components/KeepScreenOn";
 import { NewRoundButton } from "@/components/NewRound";
@@ -18,6 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { panel, panelSize } from "@/lib/appearance";
 import { followMe, questions } from "@/lib/context";
+import { savedResult } from "@/lib/game/clock";
+import { gameClock, results } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import {
@@ -311,6 +316,52 @@ const PlayerList = ({
         <Note>No {title.toLowerCase()} yet.</Note>
     );
 
+/** What is rarely needed, out of the way. */
+const More = ({ gone }: { gone: boolean }) => {
+    const saved = savedResult(useStore(gameClock), useStore(results));
+    const [chosen, setChosen] = useState(false);
+    // A room that is gone leaves only this to do
+    const open = chosen || gone;
+    return (
+        <div className="flex flex-col gap-3">
+            <button
+                type="button"
+                aria-expanded={open}
+                className="flex min-h-11 items-center justify-between gap-2 text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => setChosen(!chosen)}
+            >
+                More
+                <ChevronDown
+                    aria-hidden
+                    className={`size-4 shrink-0 ${open ? "rotate-180" : ""}`}
+                />
+            </button>
+            {open && (
+                <>
+                    {/* After a saved result the game panel offers it */}
+                    {!gone && !saved && <NewRoundButton />}
+                    <PrepareAreaButton />
+                    <KeepScreenOn />
+                    <Note>
+                        Keep the app open, or location and updates stop. Change
+                        role at the top of the map.
+                    </Note>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11"
+                        onClick={leaveRoom}
+                    >
+                        <LogOut aria-hidden />
+                        Leave room
+                    </Button>
+                    <Note>Leaving keeps the map as it is now.</Note>
+                </>
+            )}
+        </div>
+    );
+};
+
 const InRoom = () => {
     const $room = useStore(room)!;
     const $status = useStore(roomStatus);
@@ -354,8 +405,6 @@ const InRoom = () => {
                     Sync
                 </Button>
             </div>
-            {!gone && <Invite />}
-            {!gone && <NewRoundButton />}
             <div>
                 <h3 className="text-[15px] font-semibold">Seekers</h3>
                 {seekers.length > 0 && (
@@ -370,28 +419,17 @@ const InRoom = () => {
                 <PlayerList title="Hiders" list={hiders} now={serverNow} />
                 <Note>Hiders never share their location.</Note>
             </div>
-            <PrepareAreaButton />
-            <KeepScreenOn />
-            <Note>
-                Keep the app open, or location and updates stop. Change role at
-                the top of the map.
-            </Note>
-            <Button
-                type="button"
-                variant="outline"
-                className="h-11"
-                onClick={leaveRoom}
-            >
-                <LogOut aria-hidden />
-                Leave room
-            </Button>
-            <Note>Leaving keeps the map as it is now.</Note>
+            <NotificationSettings />
+            {!gone && <Invite />}
+            <CheckAnswers />
+            <More gone={gone} />
         </>
     );
 };
 
 export const RoomSection = () => {
     const $room = useStore(room);
+    const clock = useStore(gameClock);
     const $questions = useStore(questions);
     const choice = useRoomChoice();
     const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
@@ -420,7 +458,14 @@ export const RoomSection = () => {
     };
 
     return (
-        <div ref={top}>
+        <div ref={top} className="flex flex-col gap-4">
+            {/* Joining or starting a room comes first */}
+            <div className={!$room && !clock ? "order-1" : undefined}>
+                <Section title="Game">
+                    <GamePanel />
+                    {!$room && <CheckAnswers />}
+                </Section>
+            </div>
             <Section title="Live room">
                 {$room ? (
                     <InRoom />

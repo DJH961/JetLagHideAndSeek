@@ -3,19 +3,25 @@ import { EyeOff, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ToastContainer } from "react-toastify";
 
+import { CardReminder } from "@/components/game/CardReminder";
+import { GameStrip } from "@/components/game/GameStrip";
 import { HiderPanel } from "@/components/HiderPanel";
 import { Map } from "@/components/Map";
 import { QuestionList } from "@/components/QuestionList";
+import { Rulebook } from "@/components/rulebook/Rulebook";
 import { LinkOpener, SharePanel } from "@/components/SharePanel";
 import { StationsPanel } from "@/components/ZoneSidebar";
 import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
+import { gameClock, startLedger } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
+import { endgame } from "@/lib/share/endgame";
 import { startRoomPrepare } from "@/lib/share/roomPrepare";
 import { room } from "@/lib/share/roomSession";
+import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
 
 import { BottomBar } from "./BottomBar";
@@ -23,6 +29,7 @@ import { EndgameBanner, EventNotices, LocationStrip } from "./GameNotices";
 import { NewRoundNews } from "./NewRound";
 import { PanelSheet } from "./PanelSheet";
 import { PlacePicker } from "./PlacePicker";
+import { Safe } from "./Safe";
 import { SettingsPanel } from "./SettingsPanel";
 import { SetupCard } from "./SetupCard";
 import { ThemeController } from "./ThemeController";
@@ -71,6 +78,10 @@ const useKeyboardViewport = () => {
 const TopBar = () => {
     const { enabled } = useStore(hider);
     const inRoom = !!useStore(room);
+    // A strip above the map already keeps clear of the notch
+    const clock = useStore(gameClock);
+    const banner = useStore(endgame).length > 0;
+    const strip = !!clock || banner;
     const [confirming, setConfirming] = useState(false);
     const Icon = enabled ? EyeOff : Search;
     const role = enabled ? "hider" : "seeker";
@@ -84,7 +95,12 @@ const TopBar = () => {
     };
 
     return (
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-[1020] flex flex-col items-center gap-2 p-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] group-[.fullscreen]:hidden md:max-w-xl">
+        <div
+            className={cn(
+                "pointer-events-none absolute inset-x-0 top-0 z-[1020] flex flex-col items-center gap-2 p-2 group-[.fullscreen]:hidden md:max-w-xl",
+                !strip && "pt-[calc(env(safe-area-inset-top)+0.5rem)]",
+            )}
+        >
             <div className="flex w-full gap-2">
                 <PlacePicker className="pointer-events-auto min-w-0 flex-1" />
                 <div
@@ -152,6 +168,7 @@ export const AppShell = () => {
     useEffect(startSeekersOnMap, []);
     useEffect(startWakeLock, []);
     useEffect(startRoomPrepare, []);
+    useEffect(startLedger, []);
 
     // Leaflet only notices window resizes by itself
     useEffect(() => {
@@ -168,22 +185,33 @@ export const AppShell = () => {
             style={keyboard ?? undefined}
         >
             <ThemeController />
-            <EndgameBanner />
+            <Safe>
+                <EndgameBanner />
+            </Safe>
+            <Safe>
+                <GameStrip />
+            </Safe>
             <div
                 className="relative min-h-0 flex-1 md:flex"
                 data-sheet={$panel === "map" ? "closed" : $size}
             >
                 <main className="group relative h-full w-full min-w-0 md:flex-1">
-                    <TopBar />
+                    <Safe name="the top bar">
+                        <TopBar />
+                    </Safe>
                     <div
                         ref={mapArea}
                         id="map-modal-dialog-container-leaflet"
                         className="h-full w-full"
                     >
-                        <Map className="h-full w-full" />
+                        <Safe name="the map">
+                            <Map className="h-full w-full" />
+                        </Safe>
                     </div>
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1010] flex justify-center p-2 pb-7 group-[.fullscreen]:hidden [&>*]:pointer-events-auto">
-                        <SetupCard />
+                        <Safe>
+                            <SetupCard />
+                        </Safe>
                     </div>
                     <ToastContainer
                         position="top-center"
@@ -198,19 +226,57 @@ export const AppShell = () => {
                     typing={typing && $panel !== "map"}
                     onTypingChange={setTyping}
                     panels={{
-                        questions: <QuestionList />,
-                        stations: <StationsPanel />,
-                        hider: <HiderPanel />,
-                        share: <SharePanel />,
-                        settings: <SettingsPanel />,
+                        questions: (
+                            <Safe name="the questions">
+                                <QuestionList />
+                            </Safe>
+                        ),
+                        stations: (
+                            <Safe name="the stations">
+                                <StationsPanel />
+                            </Safe>
+                        ),
+                        hider: (
+                            <Safe name="the hider panel">
+                                <HiderPanel />
+                            </Safe>
+                        ),
+                        share: (
+                            <Safe name="the room panel">
+                                <SharePanel />
+                            </Safe>
+                        ),
+                        settings: (
+                            <Safe name="the settings">
+                                <SettingsPanel />
+                            </Safe>
+                        ),
                     }}
                 />
             </div>
-            {!typing && <BottomBar />}
-            <LinkOpener />
-            <TutorialDialog />
-            <EventNotices />
-            <NewRoundNews />
+            {!typing && (
+                <Safe name="the menu">
+                    <BottomBar />
+                </Safe>
+            )}
+            <Safe>
+                <LinkOpener />
+            </Safe>
+            <Safe>
+                <TutorialDialog />
+            </Safe>
+            <Safe>
+                <EventNotices />
+            </Safe>
+            <Safe>
+                <NewRoundNews />
+            </Safe>
+            <Safe>
+                <CardReminder />
+            </Safe>
+            <Safe name="the rules">
+                <Rulebook />
+            </Safe>
         </div>
     );
 };

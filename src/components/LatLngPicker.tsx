@@ -15,7 +15,9 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { colorblindMode } from "@/lib/appearance";
 import { allowGooglePlusCodes } from "@/lib/context";
 import { parseCoordinates } from "@/lib/parseCoordinates";
+import { deferCommit, flushDeferred } from "@/lib/pinMove";
 import { pinStyle } from "@/lib/questionStyle";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import {
     determineName,
@@ -74,6 +76,20 @@ const LatLngEditForm = ({
     const $allowGooglePlusCodes = useStore(allowGooglePlusCodes);
     const googlePlusCodesRef = useRef<HTMLInputElement>(null);
 
+    // Typed numbers wait like a dropped pin, rather than count at every key
+    const typed = useRef<{ lat?: number; lng?: number }>({});
+    const latest = useRef(onChange);
+    latest.current = onChange;
+    const type = (part: { lat?: number; lng?: number }) => {
+        Object.assign(typed.current, part);
+        deferCommit(typed, () => {
+            const { lat, lng } = typed.current;
+            typed.current = {};
+            latest.current(lat ?? null, lng ?? null);
+        });
+    };
+    useEffect(() => () => flushDeferred(typed), []);
+
     useEffect(() => {
         let outdated = false;
         setError(false);
@@ -118,11 +134,11 @@ const LatLngEditForm = ({
             <Command shouldFilter={false}>
                 <CommandInput
                     placeholder="Search place..."
-                    onKeyUp={(x) => setInputValue(x.currentTarget.value)}
+                    onValueChange={setInputValue}
                     disabled={disabled}
                 />
                 <CommandList>
-                    <CommandEmpty>
+                    <CommandEmpty className={inputValue ? undefined : "hidden"}>
                         {loading
                             ? "Loading..."
                             : error
@@ -150,17 +166,21 @@ const LatLngEditForm = ({
                     </CommandGroup>
                 </CommandList>
             </Command>
-            <div className="flex gap-2 items-center">
+            <div
+                className="flex gap-2 items-center"
+                onBlur={() => flushDeferred(typed)}
+            >
                 <Label className="min-w-16">Latitude</Label>
                 <NumberInput
                     value={Math.abs(latitude)}
                     min={0}
                     max={90}
                     onChange={(value) =>
-                        onChange(
-                            value * (latitude !== 0 ? Math.sign(latitude) : -1),
-                            null,
-                        )
+                        type({
+                            lat:
+                                value *
+                                (latitude !== 0 ? Math.sign(latitude) : -1),
+                        })
                     }
                     disabled={disabled}
                 />
@@ -172,18 +192,21 @@ const LatLngEditForm = ({
                     {latitude > 0 ? "N" : "S"}
                 </Button>
             </div>
-            <div className="flex gap-2 items-center">
+            <div
+                className="flex gap-2 items-center"
+                onBlur={() => flushDeferred(typed)}
+            >
                 <Label className="min-w-16">Longitude</Label>
                 <NumberInput
                     value={Math.abs(longitude)}
                     min={0}
                     max={180}
                     onChange={(value) =>
-                        onChange(
-                            null,
-                            value *
+                        type({
+                            lng:
+                                value *
                                 (longitude !== 0 ? Math.sign(longitude) : -1),
-                        )
+                        })
                     }
                     disabled={disabled}
                 />
@@ -305,6 +328,8 @@ export const LatitudeLongitude = ({
     banded?: boolean;
 }) => {
     const colorblind = useStore(colorblindMode);
+    /** In a room copying and pasting is rare, so it moves behind "Edit". */
+    const compact = !!useStore(room) && !inlineEdit;
     const style = colorName ? pinStyle(colorName, colorblind) : null;
 
     // Only this picker waits; `onChange` targets the question it was made for,
@@ -412,12 +437,70 @@ export const LatitudeLongitude = ({
         </button>
     );
 
+    const pasteBox = pasteText !== null && (
+        <div className="relative flex flex-col gap-2 pt-2">
+            <textarea
+                autoFocus
+                rows={2}
+                className="w-full rounded-md border border-input bg-card p-2 text-base text-foreground"
+                aria-label="Coordinates, map link or plus code"
+                placeholder="Paste coordinates or a map link here"
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+            />
+            <div className="grid grid-cols-2 gap-1">
+                <button
+                    type="button"
+                    className={BUTTON}
+                    onClick={() => setPasteText(null)}
+                >
+                    Cancel
+                </button>
+                <button
+                    type="button"
+                    className={cn(BUTTON, BUTTON_SELECTED)}
+                    onClick={() => applyText(pasteText)}
+                >
+                    Use coordinates
+                </button>
+            </div>
+        </div>
+    );
+
+    const copyPaste = (
+        <>
+            {action(
+                "Copy",
+                <ClipboardCopyIcon aria-hidden className="size-4" />,
+                {
+                    onClick: copy,
+                },
+            )}
+            {action(
+                "Paste",
+                pasting ? (
+                    spinner
+                ) : (
+                    <ClipboardPasteIcon aria-hidden className="size-4" />
+                ),
+                { onClick: paste, disabled },
+            )}
+        </>
+    );
+
     const Root = inlineEdit ? SidebarMenuItem : "div";
 
     return (
         <>
             <Root
-                className={cn("relative", inlineEdit ? "p-2" : "px-2 pb-1")}
+                className={cn(
+                    "relative",
+                    inlineEdit
+                        ? "p-2"
+                        : compact
+                          ? "flex items-center justify-between gap-2 px-2 py-0.5"
+                          : "px-2 pb-1",
+                )}
                 style={
                     banded && style
                         ? { backgroundColor: style.fill, color: style.ink }
@@ -428,7 +511,7 @@ export const LatitudeLongitude = ({
                     <PatternFill pattern={style.pattern} ink={style.ink} />
                 )}
                 {banded && (
-                    <div className="relative flex flex-wrap items-baseline justify-between gap-x-2 leading-tight">
+                    <div className="relative flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 leading-tight">
                         <span className="text-[13px] font-semibold">
                             {label}
                             {colorblind && style && ` (${style.name} pin)`}
@@ -454,7 +537,11 @@ export const LatitudeLongitude = ({
                     aria-label={label}
                     className={cn(
                         "relative grid divide-x divide-border overflow-hidden rounded-md bg-card text-foreground",
-                        inlineEdit ? "grid-cols-3" : "grid-cols-4",
+                        inlineEdit
+                            ? "grid-cols-3"
+                            : compact
+                              ? "shrink-0 grid-cols-2"
+                              : "grid-cols-4",
                     )}
                 >
                     {!inlineEdit && (
@@ -478,6 +565,14 @@ export const LatitudeLongitude = ({
                                     onChange={change}
                                     disabled={disabled}
                                 />
+                                {compact && (
+                                    <div>
+                                        <div className="grid grid-cols-2 divide-x divide-border overflow-hidden rounded-md border border-border">
+                                            {copyPaste}
+                                        </div>
+                                        {pasteBox}
+                                    </div>
+                                )}
                                 <DialogFooter>
                                     <DialogClose asChild>
                                         <Button>Done</Button>
@@ -495,55 +590,9 @@ export const LatitudeLongitude = ({
                         ),
                         { onClick: locate, disabled },
                     )}
-                    {action(
-                        "Copy",
-                        <ClipboardCopyIcon aria-hidden className="size-4" />,
-                        {
-                            onClick: copy,
-                        },
-                    )}
-                    {action(
-                        "Paste",
-                        pasting ? (
-                            spinner
-                        ) : (
-                            <ClipboardPasteIcon
-                                aria-hidden
-                                className="size-4"
-                            />
-                        ),
-                        { onClick: paste, disabled },
-                    )}
+                    {!compact && copyPaste}
                 </div>
-                {pasteText !== null && (
-                    <div className="relative flex flex-col gap-2 pt-2">
-                        <textarea
-                            autoFocus
-                            rows={2}
-                            className="w-full rounded-md border border-input bg-card p-2 text-base text-foreground"
-                            aria-label="Coordinates, map link or plus code"
-                            placeholder="Paste coordinates or a map link here"
-                            value={pasteText}
-                            onChange={(e) => setPasteText(e.target.value)}
-                        />
-                        <div className="grid grid-cols-2 gap-1">
-                            <button
-                                type="button"
-                                className={BUTTON}
-                                onClick={() => setPasteText(null)}
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                className={cn(BUTTON, BUTTON_SELECTED)}
-                                onClick={() => applyText(pasteText)}
-                            >
-                                Use coordinates
-                            </button>
-                        </div>
-                    </div>
-                )}
+                {!compact && pasteBox}
             </Root>
             {children}
         </>

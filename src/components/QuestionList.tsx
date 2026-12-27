@@ -1,6 +1,11 @@
 import { useStore } from "@nanostores/react";
+import { computed } from "nanostores";
 
+import { QueueNotice } from "@/components/game/QueueNotice";
+import { PhotoCard } from "@/components/photo/PhotoCard";
+import { PhotoGalleryButton } from "@/components/photo/PhotoGallery";
 import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
+import { asks, gameNow, replies, second } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { type Stage, stageOf, visibleTo } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -8,7 +13,6 @@ import type { Question } from "@/maps/schema";
 
 import { adding, AddQuestion, AddQuestionButton } from "./AddQuestionDialog";
 import { BUTTON } from "./cards/shared";
-import { NewRoundButton } from "./NewRound";
 import {
     MatchingQuestionComponent,
     MeasuringQuestionComponent,
@@ -65,8 +69,24 @@ const card = (question: Question) => {
 const submittedAt = (question: Question) =>
     (question.data as { submittedAt?: number }).submittedAt ?? 0;
 
+/** Keys of the replies the seekers may see, as text to compare. */
+const revealed = computed([replies, second], (all, now) =>
+    all
+        .filter((r) => r.revealAt <= (now || gameNow()))
+        .map((r) => r.key)
+        .join(" "),
+);
+
+interface Item {
+    key: number;
+    /** When it was asked. */
+    at: number;
+    stage: Stage;
+    node: React.ReactNode;
+}
+
 /** By stage, with headings when there is more than one. */
-const grouped = (list: Question[], isHider: boolean) => {
+const grouped = (list: Item[], isHider: boolean) => {
     const headings: [Stage, string][] = isHider
         ? [
               ["submitted", "To answer"],
@@ -81,7 +101,7 @@ const grouped = (list: Question[], isHider: boolean) => {
         .map(([stage, heading]) => ({
             stage,
             heading,
-            list: list.filter((q) => stageOf(q) === stage),
+            list: list.filter((x) => x.stage === stage),
         }))
         .filter((group) => group.list.length > 0);
 
@@ -95,10 +115,15 @@ const grouped = (list: Question[], isHider: boolean) => {
                 {heading}
             </h3>
         ),
-        ...(stage === "submitted"
-            ? [...list].sort((a, b) => submittedAt(b) - submittedAt(a))
-            : list
-        ).map(card),
+        ...[...list]
+            .sort((a, b) =>
+                stage === "submitted"
+                    ? b.at - a.at
+                    : stage === "answered"
+                      ? a.at - b.at
+                      : 0,
+            )
+            .map((x) => x.node),
     ]);
 };
 
@@ -114,6 +139,30 @@ export const QuestionList = () => {
     const list = hiding
         ? $questions.filter((q) => visibleTo("hider", q))
         : $questions;
+    const photos = useStore(asks).filter((a) => a.type === "photo");
+    const shown = new Set(useStore(revealed).split(" ").map(Number));
+    // A veto or a randomized question is closed although it has no answer
+    const closed = new Set(
+        useStore(replies)
+            .filter((r) => r.outcome !== "answered" && shown.has(r.key))
+            .map((r) => r.key),
+    );
+    const items: Item[] = [
+        ...list.map((q) => ({
+            key: q.key,
+            at: submittedAt(q),
+            stage: closed.has(q.key) ? ("answered" as const) : stageOf(q),
+            node: card(q),
+        })),
+        ...photos.map((a) => ({
+            key: a.key,
+            at: a.at,
+            stage: shown.has(a.key)
+                ? ("answered" as const)
+                : ("submitted" as const),
+            node: <PhotoCard key={`photo-${a.key}`} askKey={a.key} />,
+        })),
+    ];
 
     return (
         <div className="flex min-h-full flex-col bg-background text-foreground">
@@ -122,22 +171,21 @@ export const QuestionList = () => {
                 hidden={picking}
                 className="flex-1"
             >
-                {list.length === 0 && (
-                    <>
-                        <p className="p-4 text-[15px]">
-                            {hiding
-                                ? "No questions yet. Questions appear here once the seekers submit them."
-                                : "No questions yet. Add the first one, or press and hold on the map."}
-                        </p>
-                        <AddQuestionButton />
-                    </>
+                {!isHider && <QueueNotice />}
+                <AddQuestionButton />
+                {inRoom && !isHider && <PhotoGalleryButton />}
+                {items.length === 0 && (
+                    <p className="p-4 text-[15px]">
+                        {hiding
+                            ? "No questions yet. Questions appear here once the seekers submit them."
+                            : "No questions yet. Add the first one, or press and hold on the map."}
+                    </p>
                 )}
-                {inRoom ? grouped(list, isHider) : list.map(card)}
-                {$questions.length > 0 && (
-                    <div className="px-2 py-2">
-                        <NewRoundButton className="w-full" />
-                    </div>
-                )}
+                {inRoom
+                    ? grouped(items, isHider)
+                    : [...items]
+                          .sort((a, b) => (a.at && b.at ? a.at - b.at : 0))
+                          .map((x) => x.node)}
                 {!$autoSave && (
                     <div className="px-2 py-1">
                         <button

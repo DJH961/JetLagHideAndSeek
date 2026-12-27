@@ -9,8 +9,9 @@ import {
 
 import { type Panel, panel } from "@/lib/appearance";
 import { questions } from "@/lib/context";
+import { asks, replies } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
-import { players, stageOf } from "@/lib/share/gameRoom";
+import { players } from "@/lib/share/gameRoom";
 import { room, roomStatus } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +30,8 @@ export const BottomBar = () => {
     const $panel = useStore(panel);
     const list = useStore(questions);
     const { enabled } = useStore(hider);
+    const $asks = useStore(asks);
+    const $replies = useStore(replies);
     const inRoom = !!useStore(room);
     const { state } = useStore(roomStatus);
     const online = useStore(players).length;
@@ -40,8 +43,9 @@ export const BottomBar = () => {
         // Hiders in a room are told how many are waiting for them
         questions:
             inRoom && enabled
-                ? list.filter((q) => stageOf(q) === "submitted").length
-                : list.length,
+                ? $asks.filter((a) => !$replies.some((r) => r.key === a.key && !r.reopened))
+                      .length
+                : list.length + $asks.filter((a) => a.type === "photo").length,
         share: live && state !== "gone" ? online : 0,
     };
     const tabs = TABS.filter(({ id }) => id !== "hider" || enabled).map(

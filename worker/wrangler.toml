@@ -9,3 +9,9 @@ class_name = "ShareObject"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ShareObject"]
+
+# Notifications on closed phones; see README.md. Empty: switched off.
+# The private key is a secret and must never be written here.
+[vars]
+VAPID_PUBLIC_KEY = ""
+VAPID_SUBJECT = "https://djh961.github.io/JetLagHideAndSeek/"

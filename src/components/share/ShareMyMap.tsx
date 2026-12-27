@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { hider } from "@/lib/hider";
+import { mapForSharing } from "@/lib/share/compare";
 import { SHARE_API_URL } from "@/lib/share/config";
 import { createMapLink, LinkTooLongError } from "@/lib/share/links";
 import { readMapState, serializeMapState } from "@/lib/share/mapState";
@@ -98,7 +99,7 @@ export const ShareMyMap = ({ label = "Share my map" }: { label?: string }) => {
         setResult({ kind: "busy" });
         let text = "";
         try {
-            const state = readMapState();
+            const state = mapForSharing(readMapState(), hider.get());
             text = serializeMapState(state);
             const url = await createMapLink(state);
             const short = url.includes("#s=");
@@ -135,7 +136,10 @@ export const ShareMyMap = ({ label = "Share my map" }: { label?: string }) => {
                 {result?.kind === "busy" ? "Making the link…" : label}
             </Button>
             {$hider.enabled && (
-                <Note>Your hiding station and spot are never shared.</Note>
+                <Note>
+                    Your station and spot are not added, nor are questions
+                    nobody has asked.
+                </Note>
             )}
             {result?.kind === "link" && (
                 <LinkResult url={result.url} status={result.status} />

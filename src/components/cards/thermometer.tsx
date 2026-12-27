@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
-import { type Distance, EDITIONS, formatDistance } from "@/lib/edition";
+import { type Distance, formatDistance } from "@/lib/edition";
+import { catalog, stateOf, useAsked } from "@/lib/game/catalog";
+import { sizeNow } from "@/lib/game/ledger";
+import { thermometerDistances } from "@/lib/game/rules";
 import { arcDistance } from "@/maps/geo-utils";
 import type { ThermometerQuestion, Units } from "@/maps/schema";
 
@@ -44,6 +47,11 @@ export const ThermometerQuestionComponent = ({
 }) => {
     useStore(triggerLocalRefresh);
     const chosen = useEdition();
+    const game = useAsked();
+    const size = useStore(sizeNow);
+    const cards = catalog(chosen, "large").filter(
+        (x) => x.type === "thermometer",
+    );
     const displayUnit = useDisplayUnit();
     const [pickedUnit, setUnit] = useState<Units | null>(null);
     const unit = pickedUnit ?? displayUnit;
@@ -99,8 +107,18 @@ export const ThermometerQuestionComponent = ({
                             </p>
                             <DistancePicker
                                 label="Thermometer distance"
-                                presets={EDITIONS[chosen].thermometer}
+                                presets={thermometerDistances(chosen, size)}
                                 current={distance}
+                                stateFor={(preset) =>
+                                    stateOf(
+                                        cards.find(
+                                            (x) =>
+                                                x.distance?.value ===
+                                                preset.value,
+                                        )!.subject,
+                                        game,
+                                    )
+                                }
                                 onUnit={setUnit}
                                 onPreset={close}
                                 onPick={async (next) => {

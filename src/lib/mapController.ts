@@ -15,6 +15,15 @@ export interface MapControllerDeps {
     combine: (mapData: MapArea, areas: (Area | null)[]) => Area | null;
     setStatus?: (key: number, status: QuestionStatus | null) => void;
     commands?: Pick<typeof questionCommand, "listen">;
+    /**
+     * Awaited between heavy steps so that the page stays usable; resolves
+     * only while no pin is being placed. Without it everything runs at once.
+     */
+    breathe?: () => Promise<void>;
+    /** The pin being placed: what its question computes is outdated. */
+    moving?: {
+        listen: (run: (move: { key: number } | null) => void) => () => void;
+    };
 }
 
 export interface MapSnapshot {
@@ -37,6 +46,8 @@ interface Entry {
     signature: string;
     controller: AbortController;
     state: "loading" | "done" | "error" | "cancelled";
+    /** Aborted because its pin is being moved; restarted afterwards. */
+    paused?: boolean;
     /** Set once computed; `resultId` identifies the computation. */
     area?: Area | null;
     resultId?: number;
@@ -80,8 +91,44 @@ export const createMapController = (
     const signatureOf = (question: Question) =>
         stringify({ id: question.id, data: question.data });
 
+    let queued = false;
+    let destroyed = false;
+
     const emit = () => {
-        if (!mapData) return;
+        if (!deps.breathe) {
+            const snapshot = snapshotNow();
+            if (snapshot) report(snapshot);
+            return;
+        }
+        // Results arriving together are combined and drawn once
+        if (queued) return;
+        queued = true;
+        void deliver();
+    };
+
+    const deliver = async () => {
+        await deps.breathe!();
+        queued = false;
+        if (destroyed) return;
+        const snapshot = snapshotNow();
+        if (!snapshot) return;
+        // Combining and drawing are each long: not in one go
+        const id = ++delivery;
+        await deps.breathe!();
+        if (!destroyed && id === delivery) report(snapshot);
+    };
+    let delivery = 0;
+
+    const report = (snapshot: MapSnapshot) => {
+        try {
+            callbacks.onChange(snapshot);
+        } catch (error) {
+            callbacks.onError?.(error);
+        }
+    };
+
+    const snapshotNow = (): MapSnapshot | null => {
+        if (!mapData) return null;
 
         const list = order.map((key) => [key, entries.get(key)!] as const);
         const applied = list.filter(([, e]) => e.area !== undefined);
@@ -98,14 +145,15 @@ export const createMapController = (
                 };
             }
 
-            callbacks.onChange({
+            return {
                 mapData,
                 area: combined.area,
                 revision,
                 pending: list.filter(([, e]) => e.state === "loading").length,
-            });
+            };
         } catch (error) {
             callbacks.onError?.(error);
+            return null;
         }
     };
 
@@ -123,6 +171,9 @@ export const createMapController = (
             entry.controller !== controller;
 
         try {
+            // Also lets a newer change replace this one before it starts
+            if (deps.breathe) await deps.breathe();
+            if (outdated()) return;
             const area = await deps.computeArea(entry.question, data, signal);
             if (outdated()) return;
             entry.area = area;
@@ -186,6 +237,24 @@ export const createMapController = (
         },
     );
 
+    const stopMoving = deps.moving?.listen((move) => {
+        if (move) {
+            const entry = entries.get(move.key);
+            if (entry?.state !== "loading" || entry.paused) return;
+            entry.paused = true;
+            entry.controller.abort();
+            return;
+        }
+        // After the new position has come in, which replaces the entry
+        void Promise.resolve(deps.breathe?.()).then(() => {
+            for (const [key, entry] of entries) {
+                if (entry.paused && entry.state === "loading") {
+                    start(key, entry.question);
+                }
+            }
+        });
+    });
+
     return {
         update(questions: Question[], nextMapData: MapArea | null) {
             const newMap = nextMapData !== mapData;
@@ -218,7 +287,9 @@ export const createMapController = (
             emit();
         },
         destroy() {
+            destroyed = true;
             stopListening();
+            stopMoving?.();
             for (const key of [...entries.keys()]) remove(key);
             mapData = null;
         },

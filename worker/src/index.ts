@@ -1,10 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
 
-import type { SyncRequest, SyncResponse } from "../../src/lib/share/types";
+import type {
+    NotifyRequest,
+    PushSubscribeRequest,
+    SyncRequest,
+    SyncResponse,
+} from "../../src/lib/share/types";
+
 import {
     applyChanges,
     type Client,
-    EXPIRY_MS,
     isAllowedOrigin,
     isId,
     MAX_BODY_BYTES,
@@ -14,10 +19,31 @@ import {
     type StoredEntry,
     visibleClients,
 } from "./logic";
+import {
+    MAX_PUSH_BODY,
+    parseNotify,
+    parseSubscribe,
+    parseUnsubscribe,
+    PushRoom,
+    type Vapid,
+} from "./push";
 
 interface Env {
     SHARE: DurableObjectNamespace<ShareObject>;
+    /** Without these there is no push; everything else works. */
+    VAPID_PUBLIC_KEY?: string;
+    VAPID_PRIVATE_KEY?: string;
+    VAPID_SUBJECT?: string;
 }
+
+const vapidOf = (env: Env): Vapid | null =>
+    env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
+        ? {
+              publicKey: env.VAPID_PUBLIC_KEY,
+              privateKey: env.VAPID_PRIVATE_KEY,
+              subject: env.VAPID_SUBJECT,
+          }
+        : null;
 
 /**
  * One snapshot (`s:<id>`) or one room (`r:<id>`). Tables are only created by
@@ -39,8 +65,27 @@ export class ShareObject extends DurableObject<Env> {
         );
     }
 
+    private get push() {
+        return new PushRoom(this.ctx.storage, vapidOf(this.env));
+    }
+
     private touch() {
-        return this.ctx.storage.setAlarm(Date.now() + EXPIRY_MS);
+        return this.push.touch();
+    }
+
+    /** Null for an unknown room. */
+    async subscribe(request: PushSubscribeRequest) {
+        return this.hasTable("room") ? this.push.subscribe(request) : null;
+    }
+
+    async unsubscribe(clientId: string) {
+        if (!this.hasTable("room")) return null;
+        await this.push.unsubscribe(clientId);
+        return "ok" as const;
+    }
+
+    async notify(request: NotifyRequest) {
+        return this.hasTable("room") ? this.push.notify(request) : null;
     }
 
     async createSnapshot(data: ArrayBuffer): Promise<void> {
@@ -130,7 +175,7 @@ export class ShareObject extends DurableObject<Env> {
     }
 
     async alarm(): Promise<void> {
-        await this.ctx.storage.deleteAll();
+        await this.push.alarm();
     }
 }
 
@@ -164,12 +209,52 @@ async function readBody(request: Request): Promise<Uint8Array | null> {
 
 const fail = (status: number) => new Response(null, { status });
 
+const PUSH_ACTIONS = ["subscribe", "unsubscribe", "notify"];
+
+async function pushRoute(
+    request: Request,
+    room: DurableObjectStub<ShareObject>,
+    action: string,
+): Promise<Response> {
+    const bytes = await readBody(request);
+    if (!bytes || bytes.byteLength > MAX_PUSH_BODY) return fail(413);
+    let body: unknown;
+    try {
+        body = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+        return fail(400);
+    }
+    let result: "ok" | "full" | "limit" | null;
+    if (action === "subscribe") {
+        const parsed = parseSubscribe(body);
+        if (!parsed) return fail(400);
+        result = await room.subscribe(parsed);
+    } else if (action === "unsubscribe") {
+        const parsed = parseUnsubscribe(body);
+        if (!parsed) return fail(400);
+        result = await room.unsubscribe(parsed.clientId);
+    } else {
+        const parsed = parseNotify(body, Date.now());
+        if (!parsed) return fail(400);
+        result = await room.notify(parsed);
+    }
+    if (result === null) return fail(404);
+    if (result === "full") return fail(400);
+    if (result === "limit") return fail(429);
+    return fail(204);
+}
+
 async function route(request: Request, env: Env): Promise<Response> {
     const [kind, id, action, extra] = new URL(request.url).pathname
         .slice(1)
         .split("/");
     const object = (name: string) => env.SHARE.get(env.SHARE.idFromName(name));
     const { method } = request;
+    if (kind === "push" && id === "key" && action === undefined) {
+        if (method !== "GET") return fail(404);
+        const vapid = vapidOf(env);
+        return vapid ? Response.json({ key: vapid.publicKey }) : fail(501);
+    }
     if ((kind !== "s" && kind !== "r") || extra !== undefined) return fail(404);
 
     if (id === undefined) {
@@ -196,6 +281,11 @@ async function route(request: Request, env: Env): Promise<Response> {
         return new Response(data, {
             headers: { "Content-Type": "application/octet-stream" },
         });
+    }
+
+    if (kind === "r" && PUSH_ACTIONS.includes(action) && method === "POST") {
+        if (!vapidOf(env)) return fail(501);
+        return pushRoute(request, object(`r:${id}`), action);
     }
 
     if (kind === "r" && action === "sync" && method === "POST") {

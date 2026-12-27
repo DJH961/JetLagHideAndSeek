@@ -19,7 +19,11 @@ import {
     startAnswerPreviews,
 } from "@/lib/answerPreviews";
 import { mapGeoJSON, questions } from "@/lib/context";
+import { hider, INITIAL_HIDER } from "@/lib/hider";
+import { hiderAnswers } from "@/lib/hiderController";
 import { mapOverlays } from "@/lib/mapOverlays";
+import { movingPin } from "@/lib/pinMove";
+import { searchState, stationSearch } from "@/lib/searchStation";
 
 const square = (w: number, e: number) =>
     turf.polygon([
@@ -158,6 +162,71 @@ describe("answer previews", () => {
         await settle();
         expect(state()).toEqual({ state: "error", message: "Overpass down" });
         expect(answerPreviews.get()[2].state).toBe("ready");
+    });
+
+    test("waits while a pin is moving", async () => {
+        movingPin.set({ key: 1, lat: 0, lng: 0 });
+        await settle();
+        expect(possibleAnswers).not.toHaveBeenCalled();
+        movingPin.set(null);
+        await settle();
+        expect(state().state).toBe("ready");
+    });
+
+    test("in the endgame the zone is cut, not the map", async () => {
+        const remaining = square(0.25, 0.75);
+        const place = turf.point([0.5, 0.5], { id: "a" });
+        stationSearch.set({
+            stationId: "a",
+            stopId: null,
+            basis: { 1: "spot" },
+            hider: false,
+        });
+        searchState.set({ state: "ready", remaining, place } as any);
+        await settle();
+        const [yes, no] = state().answers;
+        expect(yes.stations).toBeNull();
+        expect(yes.share + no.share).toBeCloseTo(1, 3);
+        expect(yes.squareMetres + no.squareMetres).toBeCloseTo(
+            turf.area(remaining),
+            -4,
+        );
+        const [drawn] = mapOverlays.get().answers as any[];
+        expect(turf.area(drawn.area)).toBeLessThan(turf.area(remaining));
+        stationSearch.set(null);
+        searchState.set(null);
+    });
+
+    test("a hider sees the true answer stand out", async () => {
+        await settle();
+        hider.set({
+            ...INITIAL_HIDER,
+            enabled: true,
+            station: { id: "a", name: "A", lat: 0.5, lng: 0.2 },
+        });
+        hiderAnswers.setKey(1, {
+            state: "ready",
+            answer: {
+                status: "ok",
+                answerId: "yes",
+                label: "Inside",
+                patch: {},
+                basis: "station",
+                reason: "",
+                closeCall: false,
+            },
+        });
+        const [yes, no, here] = mapOverlays.get().answers as any[];
+        expect(yes).toMatchObject({ strong: true, dashed: false });
+        expect(no).toMatchObject({ strong: false, dashed: true });
+        expect(yes.fillOpacity).toBeGreaterThan(0.3);
+        expect(here).toMatchObject({
+            label: "Your station: Inside",
+            lat: 0.5,
+            permanent: true,
+        });
+        hiderAnswers.set({});
+        hider.set(INITIAL_HIDER);
     });
 
     test("unchanged questions are not recomputed", async () => {

@@ -76,6 +76,7 @@ async function newPhone(disk = new Map<string, string>()) {
     const location = await import("@/lib/share/seekerLocation");
     const crypto = await import("@/lib/share/crypto");
     const { hider } = await import("@/lib/hider");
+    const ledger = await import("@/lib/game/ledger");
     const { questionSchema } = await import("@/maps/schema");
 
     const net = { online: true };
@@ -134,6 +135,7 @@ async function newPhone(disk = new Map<string, string>()) {
         ...game,
         ...location,
         roundNews: events.roundNews,
+        ledger,
         hider,
         gps,
         net,
@@ -444,31 +446,40 @@ describe("prepared area", () => {
     });
 });
 
-describe("shared endgame maps", () => {
-    it("hold only what is meant to be shown, and can be taken back", async () => {
+describe("the seekers' endgame station", () => {
+    const record = (phone: Phone) =>
+        phone.room.get()!.state.records["q:endgame"]?.value ?? null;
+
+    it("is shared, ended, and holds nothing but the choice", async () => {
+        const { ann, hal, id, key } = await game();
+        const cal = await newPhone();
+        const search = await import("@/lib/searchStation");
+        cal.startRoomLoop();
+        await cal.joinRoom(id, key, "Cal");
+
+        search.startSearch("node/1");
+        await all(cal, ann);
+        expect(record(ann)).toEqual({
+            id: "node/1",
+            stopId: null,
+            by: "Cal",
+            at: expect.any(Number),
+        });
+        search.endSearch();
+        await all(cal, ann);
+        expect(record(ann)).toBeNull();
+        expect(search.stationSearch.get()).toBeNull();
+        expect(hal.keys()).toEqual([]);
+    });
+
+    it("ignores a shared map of an older version", async () => {
         const { ann, bob, hal } = await game();
-        const station = { id: "node/1", name: "Hamilius" };
-        ann.shareZone({ station, stop: null, basis: { 1: "spot" } });
-        hal.shareZone({
-            station: { ...station, lat: 49.6, lng: 6.1 } as any,
-            stop: { id: "node/1", lat: 49.6, lng: 6.1 },
-            basis: { 1: "station" },
+        ann.publishRecords({
+            "q:zone-hider": { station: { id: "node/1", name: "H" } },
         });
-        await all(ann, hal, bob);
-        expect(bob.sharedZones.get().seeker).toMatchObject({
-            station,
-            basis: { 1: "spot" },
-            by: "Ann",
-        });
-        expect(bob.sharedZones.get().hider).toMatchObject({
-            station,
-            stop: { id: "node/1", lat: 49.6, lng: 6.1 },
-            by: "Hal",
-        });
-        hal.shareZone(null);
-        await all(hal, ann);
-        expect(ann.sharedZones.get().hider).toBeNull();
-        expect(ann.sharedZones.get().seeker).not.toBeNull();
+        await all(ann, bob, hal);
+        expect(bob.keys()).toEqual([1, 2]);
+        expect(hal.keys()).toEqual([]);
     });
 });
 
@@ -482,11 +493,8 @@ describe("a new round", () => {
         expect(hal.keys()).toEqual([1]);
         const spot = { lat: 49.6, lng: 6.1, updatedAt: 1 };
         hal.hider.set({ ...hal.hider.get(), spot });
-        hal.shareZone({
-            station: { id: "node/1", name: "Hamilius" },
-            stop: null,
-            basis: {},
-        });
+        ann.publishRecords({ "q:endgame": { id: "node/1" } });
+        await all(ann, hal);
 
         // The hider can't see draft 2, which goes as well
         hal.startNewRound();
@@ -495,7 +503,9 @@ describe("a new round", () => {
         for (const phone of [ann, bob, hal]) {
             expect(phone.keys()).toEqual([]);
             expect(phone.disregardedStations.get()).toEqual([]);
-            expect(phone.sharedZones.get().hider).toBeNull();
+            expect(
+                phone.room.get()!.state.records["q:endgame"]?.value ?? null,
+            ).toBeNull();
             expect(phone.sharedPrepared()).toEqual({ parts: ["abc"] });
         }
         expect(ann.roundNews.get()).toEqual({ by: "Hal" });
@@ -609,5 +619,100 @@ describe("seeker locations", () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
         await bob.sync();
         expect(annAt(bob)).toBeUndefined();
+    });
+});
+
+describe("the game records", () => {
+    const listeners: (() => void)[] = [];
+    const wake = () => listeners.forEach((run) => run());
+    beforeEach(() => {
+        listeners.length = 0;
+        vi.spyOn(Date, "now").mockImplementation(() => serverTime);
+        vi.stubGlobal("document", {
+            visibilityState: "visible",
+            addEventListener: (_: string, run: () => void) =>
+                listeners.push(run),
+            removeEventListener: () => {},
+        });
+    });
+
+    it("shows an answer held back until the deadline on time", async () => {
+        const { ann, hal } = await game();
+        ann.ledger.startLedger();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        hal.ledger.reply(1, "answered", {
+            atDeadline: true,
+            patch: { within: false },
+        });
+        await all(hal, ann);
+        expect(ann.data(1).answered).toBe(false);
+        expect(ann.ledger.blockedNow()).toMatchObject({ why: "waiting" });
+        serverTime += 5 * 60_000;
+        await all(ann);
+        expect(ann.data(1)).toMatchObject({ answered: true, within: false });
+    });
+
+    it("does not use an old answer when a question is asked again", async () => {
+        const { ann, hal } = await game();
+        ann.ledger.startLedger();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        hal.ledger.reply(1, "answered", {
+            atDeadline: true,
+            patch: { within: false },
+        });
+        await all(hal, ann);
+        ann.takeBackQuestion(1);
+        serverTime += 6 * 60_000;
+        await all(ann);
+        ann.submitQuestion(1);
+        await all(ann, ann);
+        expect(ann.data(1).answered).toBe(false);
+        expect(ann.ledger.blockedNow()).toMatchObject({ why: "waiting" });
+    });
+
+    it("asks a waiting question once, also when a phone wakes up late", async () => {
+        const { ann, bob, hal } = await game();
+        await all(ann, bob);
+        ann.ledger.startLedger();
+        ann.ledger.writeRecords({
+            "q:hold": { from: 0, until: null, label: "Curse" },
+        });
+        expect(ann.ledger.ask({ key: 1 })).toBe("queued");
+        await all(ann, bob, hal);
+        bob.ledger.startLedger();
+        // Bob's phone sleeps while the question is asked and answered
+        hal.ledger.writeRecords({ "q:hold": null });
+        await all(hal, ann, ann);
+        expect(ann.stageOf(ann.questions.get()[0])).toBe("submitted");
+        await all(hal);
+        hal.updateQuestionData(1, { answered: true, within: false });
+        await all(hal);
+        serverTime += 60_000;
+        wake();
+        expect(bob.stageOf(bob.questions.get()[0])).toBe("draft");
+        await all(bob, ann);
+        expect(ann.data(1)).toMatchObject({ answered: true, within: false });
+        expect(bob.data(1)).toMatchObject({ answered: true, within: false });
+    });
+
+    it("keeps the time of an answer that is corrected later", async () => {
+        const { ann, hal } = await game();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        hal.ledger.reply(1, "answered", {});
+        const { at } = hal.ledger.replyOf(1)!;
+        serverTime += 20 * 60_000;
+        hal.ledger.amendReply(1, { label: "Outside" });
+        expect(hal.ledger.replyOf(1)).toMatchObject({ at, label: "Outside" });
+    });
+
+    it("takes the clock along into a new room", async () => {
+        const ann = await newPhone();
+        ann.ledger.startLedger();
+        ann.ledger.writeRecords({ "q:game": { hidingFrom: 5, pauses: [] } });
+        await ann.startRoom("Ann");
+        expect(ann.ledger.gameClock.get()).toMatchObject({ hidingFrom: 5 });
     });
 });
