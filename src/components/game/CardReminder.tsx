@@ -12,6 +12,7 @@ import {
     confirmDrawn,
     gameClock,
     houseRules,
+    replies,
     sentReplies,
 } from "@/lib/game/ledger";
 import {
@@ -149,7 +150,12 @@ function DrawSheet() {
     const later = useStore(postponed);
     const next = due.find((d) => !later.includes(d.key));
     useNoCardsNotice();
-    if (!next) return null;
+    const list = useStore(asks);
+    const answered = useStore(replies);
+    // Not over an answer being picked or a photo being chosen; the line on
+    // the card says it meanwhile
+    const answering = list.some((a) => !answered.some((r) => r.key === a.key));
+    if (!next || answering) return null;
     const putOff = () => postponed.set([...postponed.get(), next.key]);
 
     return (

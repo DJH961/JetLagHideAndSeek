@@ -240,13 +240,14 @@ const drawOn = (phone: Phone) => phone.draw.draws.get().get(1)!;
 /** A seed with which the wanted option is drawn. */
 const seedFor = async (index: number, count: number) => {
     const { pickIndex } = await import("@/lib/game/drawPick");
+    if (index < 0) throw new Error("Not among the options");
     let seed = 0;
     while (pickIndex(seed, count) !== index) seed++;
     return seed;
 };
 
 const setSeed = async (hal: Phone, subject: string) => {
-    hal.draw.makeDraw(1, "metric");
+    hal.draw.makeDraw(1, "imperial");
     const options = drawOn(hal).options.map((x) => x.subject);
     const seed = await seedFor(options.indexOf(subject), options.length);
     const [name] = Object.keys(hal.ledger.records.get()).filter((x) =>
@@ -309,12 +310,12 @@ describe("the shared draw", () => {
 
     it("can draw the same question, asked at the end of the reel", async () => {
         const { ann, bob, hal } = await randomized();
-        await setSeed(hal, "radius:4.828032kilometers");
+        await setSeed(hal, "radius:3miles");
         await all(hal, ann, bob);
         ann.draw.makeDraw(1, "imperial");
         const draw = drawOn(ann);
         expect(draw.options[draw.index].subject).toBe(
-            "radius:4.828032kilometers",
+            "radius:3miles",
         );
         await all(ann, hal);
         // Nothing of it yet, and nothing else may go first
@@ -414,5 +415,105 @@ describe("the shared draw", () => {
         ann.draw.makeDraw(1, "metric");
         await all(ann, hal);
         expect(hal.undo.replyUndoLeft(1)).toBe(0);
+    });
+});
+
+describe("the house rules for Randomize", () => {
+    const radius = "radius:3miles";
+
+    it.each([undefined, true])(
+        "may draw the same question (%s)",
+        async (randomizeSame) => {
+            const { ann } = await randomized();
+            ann.changeHouseRules({ randomizeSame });
+            const listed = ann.draw.poolFor(1, "imperial");
+            expect(listed.map((x) => x.subject)).toContain(radius);
+        },
+    );
+
+    it("can be told to draw another one", async () => {
+        const { ann } = await randomized();
+        ann.changeHouseRules({ randomizeSame: false });
+        const listed = ann.draw.poolFor(1, "imperial");
+        expect(listed.length).toBeGreaterThan(0);
+        expect(listed.map((x) => x.subject)).not.toContain(radius);
+        // The rest of the rules stay
+        expect(ann.ledger.houseRules.get().veto).toBe("block");
+    });
+
+    it("lets the old question stand if no other is left", async () => {
+        const { ann, hal } = await randomized();
+        ann.changeHouseRules({ randomizeSame: false });
+        const { catalog } = await import("@/lib/game/catalog");
+        // Every other radius has been asked
+        ann.ledger.writeRecords(
+            Object.fromEntries(
+                catalog("imperial", ann.ledger.sizeNow.get())
+                    .filter((x) => x.type === "radius" && x.subject !== radius)
+                    .map((x, i) => [
+                        `q:ask-${i + 10}`,
+                        {
+                            key: i + 10,
+                            type: "radius",
+                            subject: x.subject,
+                            label: x.label,
+                            at: serverTime,
+                            minutes: 5,
+                            cost: 1,
+                        },
+                    ]),
+            ),
+        );
+        expect(ann.draw.makeDraw(1, "imperial")).toBe("kept");
+        await all(ann, hal);
+        expect(hal.ledger.replyOf(1)).toBeUndefined();
+    });
+
+    it.each(["new", "rest"] as const)("gives the %s time", async (mode) => {
+        const { ann, hal } = await game();
+        ann.changeHouseRules({ randomizeTime: mode });
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        const [first] = hal.ledger.asks.get();
+        serverTime += 2 * 60_000;
+        hal.ledger.reply(1, "randomize");
+        await all(hal, ann);
+        ann.draw.makeDraw(1, "imperial");
+        const { key, at } = drawOn(ann);
+        // A rule changed later leaves the draw as it was made
+        ann.changeHouseRules({
+            randomizeTime: mode === "new" ? "rest" : "new",
+        });
+        serverTime += 3000;
+        ann.draw.askDue();
+        await all(ann, hal);
+        const next = hal.ledger.asks.get().find((a) => a.key === key)!;
+        expect(next.at).toBe(at + 2500);
+        const used = hal.ledger.replyOf(1)!.at - first.at;
+        expect(next.minutes).toBeCloseTo(
+            mode === "new" ? first.minutes : first.minutes - used / 60_000,
+            3,
+        );
+    });
+});
+
+describe("a drawn question which cannot be made", () => {
+    it("does not stop what else is due", async () => {
+        const { ann } = await randomized();
+        ann.draw.makeDraw(1, "metric");
+        const draw = drawOn(ann);
+        ann.ledger.writeRecords({
+            [`q:draw-1_${draw.by}`]: {
+                ...draw,
+                options: draw.options.map((x) => ({
+                    ...x,
+                    subject: "radius:999miles",
+                })),
+            },
+        });
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        serverTime += 3000;
+        expect(() => ann.draw.askDue()).not.toThrow();
+        expect(ann.ledger.blockedNow()).toBeNull();
     });
 });

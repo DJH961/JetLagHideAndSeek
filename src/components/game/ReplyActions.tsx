@@ -2,8 +2,10 @@ import { useStore } from "@nanostores/react";
 import { Ban, Shuffle } from "lucide-react";
 import { useState } from "react";
 
+import { useEdition } from "@/components/cards/shared";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Sheet } from "@/components/share/parts";
+import { poolFor } from "@/lib/game/draw";
 import {
     asks,
     gameClock,
@@ -43,14 +45,22 @@ const ACTIONS: Record<
     },
 };
 
-const explain = (action: Action, veto: HouseRules["veto"]) => {
+const explain = (action: Action, rules: HouseRules) => {
     if (action === "cannot") {
         return "Only if the subject is not in your zone, or a photo is impossible in the endgame. It counts as an answer, so you draw your cards.";
     }
     if (action === "randomize") {
-        return "A random one of this kind replaces it. No cards.";
+        const what =
+            rules.randomizeSame === false
+                ? "A different one replaces it."
+                : "A random one replaces it, maybe the same.";
+        const time =
+            rules.randomizeTime === "rest"
+                ? "Only your time left"
+                : "New answer time";
+        return `${what} ${time}, no cards.`;
     }
-    return veto === "block"
+    return rules.veto === "block"
         ? "No answer, no cards. Out for the rest of the round."
         : "No answer, no cards. They may ask again at double cost.";
 };
@@ -80,7 +90,14 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
     const replied = useStore(replies).some((r) => r.key === askKey);
     const ask = useStore(asks).find((a) => a.key === askKey);
     const [wanted, setWanted] = useState<Action | null>(null);
+    const edition = useEdition();
     if (!enabled || !(inRoom || clock) || !ask || replied) return null;
+
+    // Under the printed rule there must be another one to draw
+    const kept =
+        wanted === "randomize" &&
+        rules.randomizeSame === false &&
+        poolFor(askKey, edition).length === 0;
 
     const offered: Action[] = [
         "veto",
@@ -124,7 +141,9 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
                             wanted !== "cannot" && "text-center",
                         )}
                     >
-                        {explain(wanted, rules.veto)}
+                        {kept
+                            ? "No other one is left. Answer this one."
+                            : explain(wanted, rules)}
                     </p>
                     <div className="flex gap-2">
                         <button
@@ -137,6 +156,7 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
                         <button
                             type="button"
                             className={cn(primaryClass, "min-w-0 flex-[2]")}
+                            disabled={kept}
                             onClick={() => play(wanted)}
                         >
                             {ACTIONS[wanted].confirm}

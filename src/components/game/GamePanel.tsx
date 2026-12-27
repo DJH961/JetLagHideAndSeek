@@ -58,6 +58,7 @@ import { roomName } from "@/lib/share/incoming";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
+import { BonusFix } from "./BonusFix";
 import { useClockText } from "./GameStrip";
 import { Minutes, PenaltyAnswer } from "./ProposePenalty";
 
@@ -458,6 +459,7 @@ const Saved = ({
             <NewRoundButton className="shrink-0" />
         </div>
         <Note>Plan the next hiding place for up to 10 minutes.</Note>
+        <BonusFix result={result} />
         <Folds items={[best]} />
     </div>
 );
@@ -508,7 +510,9 @@ const useResults = (): Fold | null => {
                                             `, ${joinNames(r.names)}`}
                                     </p>
                                     <Note>{times(r)}</Note>
-                                    <DeleteButton id={r.id} />
+                                    <BonusFix result={r}>
+                                        <DeleteButton id={r.id} />
+                                    </BonusFix>
                                 </div>
                             ))}
                     </Disclosure>

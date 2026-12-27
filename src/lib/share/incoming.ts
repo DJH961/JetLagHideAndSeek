@@ -20,8 +20,25 @@ export const roomName = persistentAtom<string>("roomName", "");
 /** Changes with every link, so that a slow one can't replace a newer one. */
 let latest = 0;
 
+/**
+ * An opened link, until it is joined or dismissed, so that a reload does not
+ * lose it. This tab only, as it holds the room's key.
+ */
+const PENDING = "pendingLink";
+const pending = (value?: string | null): string | null => {
+    try {
+        if (value === null) sessionStorage.removeItem(PENDING);
+        else if (value) sessionStorage.setItem(PENDING, value);
+        return sessionStorage.getItem(PENDING);
+    } catch {
+        // No storage, such as in some private windows
+        return null;
+    }
+};
+
 export const dismissIncoming = () => {
     latest++;
+    pending(null);
     incoming.set(null);
 };
 
@@ -37,6 +54,7 @@ async function load(link: ParsedLink) {
             opened.kind === "room" &&
             room.get()?.id === opened.id &&
             roomStatus.get().state !== "gone";
+        if (known) pending(null);
         // Many come back to the game through the invitation
         incoming.set(known ? null : { status: "ready", opened });
     } catch (error) {
@@ -88,7 +106,13 @@ export function openFileText(text: string) {
 /** Opens a link in the address bar and removes it, so a reload doesn't. */
 export function openAddress() {
     const link = parseLink(window.location.href);
-    if (!link) return;
+    if (!link) {
+        const kept = incoming.get() === null ? pending() : null;
+        const again = kept ? parseLink(kept) : null;
+        if (again) void load(again);
+        return;
+    }
+    pending(window.location.href);
     const url = new URL(window.location.href);
     url.hash = "";
     for (const name of ["hz", "hzc", "pb", "url"]) {

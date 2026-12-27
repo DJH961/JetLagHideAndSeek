@@ -323,7 +323,8 @@ describe("live room", () => {
         expect(a.delays()).toEqual([1000]);
 
         a.net.online = false;
-        for (const delay of [10_000, 20_000, 40_000, 60_000, 60_000]) {
+        // Something is unsent, so it never waits long
+        for (const delay of [10_000, 15_000, 15_000]) {
             await a.sync();
             expect(a.delays()).toEqual([delay]);
         }
@@ -339,5 +340,33 @@ describe("live room", () => {
         expect(a.delays()).toEqual([0]);
         a.stopRoomLoop();
         expect(a.timers.size).toBe(0);
+    });
+});
+
+describe("what is not sent yet", () => {
+    it("is told apart, and retried after 15 s at the latest", async () => {
+        const { a } = await pair();
+        const { deliveryOf } = await import("@/lib/share/delivery");
+        const sent = () =>
+            deliveryOf(
+                !!a.room.get()!.state.records["q:reply-1"]?.pending,
+                a.roomStatus.get().state,
+            );
+        await a.sync();
+        a.net.online = false;
+        await a.sync();
+        await a.sync();
+        await a.sync();
+        expect(a.delays()).toEqual([40_000]);
+
+        a.publishRecords({ "q:reply-1": { key: 1 } });
+        expect(a.delays()).toEqual([15_000]);
+        expect(sent()).toBe("unsent");
+        await a.sync();
+        expect(a.delays()).toEqual([15_000]);
+
+        a.net.online = true;
+        await a.sync();
+        expect(sent()).toBe("sent");
     });
 });

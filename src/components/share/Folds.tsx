@@ -26,14 +26,14 @@ export const Folds = ({
     if (shown.length === 0) return null;
     return (
         <div className="flex flex-col gap-2">
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
                 {shown.map((item) => (
                     <button
                         key={item.id}
                         type="button"
                         aria-expanded={item === open}
                         className={cn(
-                            "flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-md border border-input px-2 text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "flex min-h-11 max-w-full flex-auto items-center justify-center gap-1 rounded-md border border-input px-2 text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             item === open && "bg-accent font-semibold",
                         )}
                         onClick={() =>

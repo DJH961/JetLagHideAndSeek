@@ -45,7 +45,7 @@ import {
     type Unasked,
     type Undone,
 } from "./model";
-import { answerMinutes, subjectOf } from "./rules";
+import { answerMinutes, MINUTE, subjectOf } from "./rules";
 
 type Records = Record<string, unknown>;
 
@@ -176,10 +176,26 @@ export const replies = computed([questions, sentReplies], (all, sent) => {
     return [...entered, ...sent];
 });
 
+/** Minutes for drawn questions which only get what was left, by key. */
+const restTimes = computed(records, (all) =>
+    Object.entries(all)
+        .filter(([name]) => name.startsWith("q:draw-"))
+        .map(
+            ([, value]) =>
+                value as {
+                    from: number;
+                    reply: number;
+                    key: number;
+                    rest?: number;
+                },
+        )
+        .filter((draw) => draw.rest !== undefined),
+);
+
 /** Everything asked in this round, oldest first. Drafts are not. */
 export const asks = computed(
-    [questions, photoAsks, replies, sizeNow, shorter, houseRules],
-    (all, photos, answers, size, less, rules): Ask[] => {
+    [questions, photoAsks, replies, sizeNow, shorter, houseRules, restTimes],
+    (all, photos, answers, size, less, rules, rests): Ask[] => {
         const found = [
             ...all
                 .filter((q) => stageOf(q) !== "draft")
@@ -202,7 +218,15 @@ export const asks = computed(
         const before: Ask[] = [];
         for (const ask of found) {
             const cost = timesAsked(ask.subject, before, answers) + 1;
-            const minutes = Math.max(1, ask.minutes - (less[ask.key] ?? 0));
+            const rest = rests.find(
+                (draw) =>
+                    draw.key === ask.key &&
+                    answers.some(
+                        (r) => r.key === draw.from && r.at === draw.reply,
+                    ),
+            )?.rest;
+            const full = rest === undefined ? ask.minutes : rest / MINUTE;
+            const minutes = Math.max(1, full - (less[ask.key] ?? 0));
             before.push({ ...ask, minutes, cost });
         }
         return before;
@@ -515,7 +539,7 @@ const settle = () => {
             dueHooks.forEach((hook) => hook(now));
         }
         const next = queue.get();
-        if (next && seeking && !blockedNow(now) && isUpToDate()) {
+        if (next && seeking && !blockedNow(now, next.key) && isUpToDate()) {
             writeRecords({ "q:queue": null });
             const subject = subjectOfQueue(next);
             const vetoed =
@@ -533,7 +557,7 @@ const settle = () => {
 const plan = () => {
     clearTimeout(timer);
     const now = gameNow();
-    const blocked = queue.get() ? blockedNow(now) : null;
+    const blocked = queue.get() ? blockedNow(now, queue.get()!.key) : null;
     const due = [
         ...sentReplies.get().map((r) => r.revealAt),
         ...Object.entries(records.get())

@@ -170,6 +170,10 @@ export interface HouseRules {
     /** Late answers; both count unless switched off. */
     clockStops?: boolean;
     noCards?: boolean;
+    /** Randomize may draw the same question again; only `false` forbids it. */
+    randomizeSame?: boolean;
+    /** Time for the drawn question; absent: "new", the full time. */
+    randomizeTime?: "new" | "rest";
 }
 
 /** The minutes which held for a map question asked at `at`. */

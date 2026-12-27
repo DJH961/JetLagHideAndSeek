@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { askOrExplain, objectToBlock } from "@/components/game/AskSheet";
 import { Countdown } from "@/components/game/Countdown";
 import { DeleteQuestion } from "@/components/game/DeleteQuestion";
+import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
 import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
 import {
@@ -281,6 +282,7 @@ export const QuestionCard = ({
     /** Only the pin; an ignored question does not count on the map at all. */
     const pinHidden = !!question?.data.pinHidden;
     const stage = inRoom && question ? stageOf(question) : null;
+    const delivery = useDelivery(`q:${questionKey}`);
     const hiding = inRoom && $hider.enabled;
     const lineMissing =
         !!question && isLineQuestion(question) && !(question.data as any).line;
@@ -488,7 +490,9 @@ export const QuestionCard = ({
                                         : stage === "draft"
                                           ? "Draft"
                                           : stage === "submitted"
-                                            ? "Waiting for answer"
+                                            ? delivery === "unsent"
+                                                ? "Not sent yet, no connection"
+                                                : "Waiting for answer"
                                             : (answer ?? "Not answered"),
                                     colorblind && style && `${style.name} pin`,
                                     ...flags,
@@ -695,7 +699,9 @@ export const QuestionCard = ({
                 {!$hider.enabled && stage === "submitted" && !closed && (
                     <div className="flex items-center justify-between gap-2">
                         <p className="min-w-0 text-[15px] font-semibold">
-                            Waiting for the hiders{sentAt(question)}
+                            <NotSent keys={[`q:${questionKey}`]}>
+                                Waiting for the hiders{sentAt(question)}
+                            </NotSent>
                         </p>
                         <DeleteQuestion
                             questionKey={questionKey}

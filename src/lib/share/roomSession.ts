@@ -162,6 +162,8 @@ const PRESENCE_MS = 5000;
 const MOVED_M = 15;
 const MAX_BACKOFF_MS = 60_000;
 const DEBOUNCE_MS = 1000;
+/** The longest wait while something is unsent and someone is looking. */
+const UNSENT_BACKOFF_MS = 15_000;
 const QUESTION = "q:";
 /*
  * Besides questions. Their keys start like those of questions because the
@@ -694,6 +696,7 @@ export function publishRecords(
     room.set({ ...session, state });
     dirty = running !== null;
     if (!failures) schedule(soon ? 0 : DEBOUNCE_MS);
+    else retrySoon();
 }
 
 async function exchange(
@@ -772,6 +775,13 @@ function schedule(delay: number, { replace = false } = {}) {
         timer = null;
         void syncNow();
     }, delay);
+}
+
+/** While failing: what is new does not wait out a long back-off. */
+function retrySoon() {
+    const session = room.get();
+    if (!failures || !session || !deps.isVisible()) return;
+    if (outgoingChanges(session.state).length) schedule(UNSENT_BACKOFF_MS);
 }
 
 /** How long to wait after a sync. Hiders follow the seekers most closely. */
@@ -855,7 +865,10 @@ async function syncOnce() {
         showPlayers();
         failures++;
         if (deps.isVisible()) {
-            schedule(Math.min(POLL_MS * 2 ** (failures - 1), MAX_BACKOFF_MS), {
+            const latest = room.get();
+            const unsent = latest && outgoingChanges(latest.state).length;
+            const most = unsent ? UNSENT_BACKOFF_MS : MAX_BACKOFF_MS;
+            schedule(Math.min(POLL_MS * 2 ** (failures - 1), most), {
                 replace: true,
             });
         }
@@ -897,6 +910,7 @@ function onLocalChange() {
     dirty = true;
     // While failing, the backoff decides when to try again.
     if (!failures) schedule(DEBOUNCE_MS, { replace: true });
+    else retrySoon();
 }
 
 export function startRoomLoop() {

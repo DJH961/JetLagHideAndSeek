@@ -14,6 +14,7 @@ import { useState } from "react";
 import { toast } from "react-toastify";
 
 import { noticeToast } from "@/components/game/NoticeToast";
+import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel } from "@/lib/appearance";
 import { hidingRadius, hidingRadiusUnits, questions } from "@/lib/context";
@@ -379,6 +380,8 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const holdTaps = !!useStore(holdPicks)[questionKey];
     const knowsHeld = !!useStore(heldSendKnown);
     const undo = useReplyUndo(questionKey);
+    const records = [`q:reply-${questionKey}`, `q:${questionKey}`];
+    const delivery = useDelivery(...records);
 
     const question = list.find((q) => q.key === questionKey);
     if (!state.enabled || !question) return null;
@@ -403,6 +406,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         return (
             <div className={box}>
                 <Replied told={told} mine={!!sent} now={now} />
+                <NotSent keys={records} />
                 <CardsLine askKey={questionKey} />
             </div>
         );
@@ -418,11 +422,15 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             <div className={box}>
                 <div className={top}>
                     <Verdict
-                        done
-                        heading={`Sent ${new Date(sent.at).toLocaleTimeString(
-                            [],
-                            { hour: "2-digit", minute: "2-digit" },
-                        )}`}
+                        done={delivery === "sent"}
+                        heading={
+                            delivery === "sent"
+                                ? `Sent ${new Date(sent.at).toLocaleTimeString(
+                                      [],
+                                      { hour: "2-digit", minute: "2-digit" },
+                                  )}`
+                                : "Your answer"
+                        }
                         label={sent.label}
                     />
                     <div className={buttons}>
@@ -451,6 +459,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                         )}
                     </div>
                 </div>
+                <NotSent keys={records} />
                 <Mismatch
                     question={question}
                     answerId={sent.answerId}
