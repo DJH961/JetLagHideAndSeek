@@ -37,7 +37,7 @@ const windows = () =>
 const showPush = async (data) => {
     const role = await pushRole();
     const said = kindOf(data);
-    const icon = new URL("android-chrome-192x192.png", self.registration.scope)
+    const icon = new URL("icon-192.png", self.registration.scope)
         .href;
     const visible = (await windows()).some(
         (c) => c.visibilityState === "visible",
@@ -70,6 +70,7 @@ const showPush = async (data) => {
             body: told ? old.body : body,
             tag,
             icon,
+            badge: new URL("badge-96.png", self.registration.scope).href,
             renotify: !told && !visible,
             silent: visible,
             data: told ? old.data : { at: Date.now(), push: true },

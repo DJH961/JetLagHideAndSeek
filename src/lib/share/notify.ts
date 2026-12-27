@@ -321,7 +321,8 @@ const show = async (
         tag,
         // Not twice when push was here first
         renotify: !old.some((n) => n.data?.push),
-        icon: `${worker.scope}android-chrome-192x192.png`,
+        icon: `${worker.scope}icon-192.png`,
+        badge: `${worker.scope}badge-96.png`,
         data: { key, at: Date.now() },
     } as NotificationOptions);
     return true;
