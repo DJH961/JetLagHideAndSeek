@@ -568,6 +568,7 @@ const holdChosen = async (
     before: HiderState["sent"][number] | undefined,
 ) => {
     const { key } = question;
+    const told = replyOf(key);
     picking.set(key, sent);
     try {
         const choice = (await answerChoices(question)).find(
@@ -583,7 +584,10 @@ const holdChosen = async (
         picking.delete(key);
         // A correction which failed leaves the answer sent before
         if (before && replyOf(key)) remember(key, before);
-        else undoSent(key);
+        // Also the one another hider has sent
+        else if (told && replyOf(key)) {
+            update({ sent: _.omit(hider.get().sent, key) });
+        } else undoSent(key);
         toast.error("Could not send the answer. Try again.", {
             toastId: "hider-save",
         });

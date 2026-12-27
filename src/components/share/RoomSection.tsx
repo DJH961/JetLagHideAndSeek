@@ -30,6 +30,7 @@ import {
     syncNow,
 } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
+import { forgetOtherAreas, tidyUp } from "@/lib/tidy";
 import { cn } from "@/lib/utils";
 
 import { Folds } from "./Folds";
@@ -373,6 +374,8 @@ export const RoomSection = () => {
         const undo = choice.apply();
         try {
             await startRoom(choice.name.trim());
+            // Questions taken along keep their photos
+            void (questions.get().length ? forgetOtherAreas() : tidyUp());
             setState("idle");
             if (choice.role === "hider") {
                 panelSize.set("half");

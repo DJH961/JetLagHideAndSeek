@@ -108,6 +108,38 @@ describe("getOverpassData", () => {
         expect(hostOf(3)).toBe(hosts[0]);
     });
 
+    it("leaves a host alone which is sending already", async () => {
+        vi.useFakeTimers();
+        let finish!: (text: string) => void;
+        fetchMock
+            .mockImplementationOnce(
+                async () =>
+                    ({
+                        ok: true,
+                        text: () => new Promise<string>((r) => (finish = r)),
+                    }) as Response,
+            )
+            .mockImplementation(async () => json([2]));
+        const result = getOverpassData("long");
+        await vi.advanceTimersByTimeAsync(19_000);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        finish(JSON.stringify({ elements: [1] }));
+        expect((await result).elements).toEqual([1]);
+        expect(vi.getTimerCount()).toBe(0);
+
+        // One which stops halfway is given up
+        fetchMock.mockReset();
+        fetchMock
+            .mockImplementationOnce(
+                async () =>
+                    ({ ok: true, text: () => new Promise(() => {}) }) as any,
+            )
+            .mockImplementation(async () => json([3]));
+        const stuck = getOverpassData("stuck");
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect((await stuck).elements).toEqual([3]);
+    });
+
     it("lets the game area go before all that waits or runs", async () => {
         fetchMock.mockImplementation(hang);
         const stop = new AbortController();

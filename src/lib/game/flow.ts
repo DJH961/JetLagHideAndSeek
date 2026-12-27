@@ -609,7 +609,8 @@ const keepHidingTime = () => {
     if (!clock) return;
     const planned = clock.plannedMinutes ?? clock.hidingMinutes;
     const minutes = planned === HIDING_MINUTES[clock.size] ? 0 : planned;
-    if (minutes) writePlan({ minutes });
+    // Also back to the usual time, over one planned before
+    if (minutes || roundPlan.get()?.minutes) writePlan({ minutes });
 };
 
 export const newRound = () => {
@@ -753,6 +754,7 @@ export const STORED_KEYS = [
     "additionalMapGeoLocations",
     "allowGooglePlusCodes",
     "animateMapMovements",
+    "answersSeen",
     "autoSave",
     "autoZoom",
     "checkSeen",

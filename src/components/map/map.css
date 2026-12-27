@@ -1,3 +1,17 @@
+/* The dots of the stations; taps are matched by position */
+.leaflet-jl-stations-pane canvas {
+    pointer-events: none;
+}
+
+/* Kept in graphics memory only while zooming, which phones have little of */
+.leaflet-container svg.leaflet-zoom-animated {
+    will-change: auto;
+}
+
+.leaflet-container .leaflet-zoom-anim svg.leaflet-zoom-animated {
+    will-change: transform;
+}
+
 .jl-pin,
 .jl-dot,
 .jl-point,

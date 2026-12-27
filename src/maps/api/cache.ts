@@ -155,11 +155,8 @@ export const cacheFetch = async (
 export const clearCache = async (cacheType: CacheType = CacheType.CACHE) => {
     try {
         const cache = await determineCache(cacheType);
-        await cache.keys().then((keys) => {
-            keys.forEach((key) => {
-                cache.delete(key);
-            });
-        });
+        const keys = await cache.keys();
+        await Promise.all(keys.map((key) => cache.delete(key)));
     } catch (e) {
         console.log(e); // Probably a caches not supported error
     }
