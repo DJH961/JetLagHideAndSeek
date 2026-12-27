@@ -121,13 +121,16 @@ type Attempt =
 const attemptHost = async (
     url: string,
     signal: AbortSignal,
+    /** The host has the answer; what is left is the way here. */
+    onSending: () => void,
 ): Promise<Attempt> => {
     const controller = new AbortController();
     let timedOut = false;
-    const timer = setTimeout(() => {
+    const giveUp = () => {
         timedOut = true;
         controller.abort();
-    }, HOST_TIMEOUT_MS);
+    };
+    let timer = setTimeout(giveUp, HOST_TIMEOUT_MS);
     const onAbort = () => controller.abort();
     signal.addEventListener("abort", onAbort);
 
@@ -143,6 +146,10 @@ const attemptHost = async (
                 down: response.status >= 500,
             };
         }
+        // A slow phone gets its own time for a long answer
+        clearTimeout(timer);
+        timer = setTimeout(giveUp, HOST_TIMEOUT_MS);
+        onSending();
         const text = await response.text();
         const data = JSON.parse(text);
         if (hasRuntimeError(data)) return { reason: data.remark };
@@ -173,12 +180,16 @@ const attemptHost = async (
 };
 
 /** One host, once more after the time it asks for. */
-const askHost = async (url: string, signal: AbortSignal) => {
-    const first = await attemptHost(url, signal);
+const askHost = async (
+    url: string,
+    signal: AbortSignal,
+    onSending: () => void,
+) => {
+    const first = await attemptHost(url, signal, onSending);
     if ("response" in first || first.retryAfter === undefined) return first;
     // Waits in its place: the next one would be refused as well
     await sleep(first.retryAfter, signal);
-    return attemptHost(url, signal);
+    return attemptHost(url, signal, onSending);
 };
 
 /**
@@ -189,6 +200,7 @@ const firstAnswer = (urls: string[], signal: AbortSignal) =>
     new Promise<Response>((resolve, reject) => {
         const waiting = _.sortBy(urls, inTrouble);
         const running = new Map<string, AbortController>();
+        const sending = new Set<string>();
         let timer: ReturnType<typeof setTimeout> | undefined;
         let over = false;
 
@@ -209,12 +221,19 @@ const firstAnswer = (urls: string[], signal: AbortSignal) =>
             const controller = new AbortController();
             running.set(url, controller);
             timer = setTimeout(next, NEXT_HOST_MS);
-            askHost(url, controller.signal).then(
+            const onSending = () => {
+                sending.add(url);
+                // Another download would only slow this one down
+                clearTimeout(timer);
+            };
+            askHost(url, controller.signal, onSending).then(
                 (result) => {
                     if (over) return;
                     // Those asked before it and still running are slow
                     const asked = [...running.keys()];
-                    const slower = asked.slice(0, asked.indexOf(url));
+                    const slower = asked
+                        .slice(0, asked.indexOf(url))
+                        .filter((other) => !sending.has(other));
                     running.delete(url);
                     if ("response" in result) {
                         trouble.delete(hostOf(url));

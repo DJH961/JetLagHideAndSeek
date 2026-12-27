@@ -6,6 +6,7 @@ import { Sheet } from "@/components/share/parts";
 import { resetEverything, resetGames } from "@/lib/game/flow";
 import { turnOffNotifications } from "@/lib/share/notify";
 import { room } from "@/lib/share/roomSession";
+import { forgetAll, tidyUp } from "@/lib/tidy";
 import { cn } from "@/lib/utils";
 
 type Kind = "games" | "all";
@@ -23,7 +24,7 @@ const Confirm = ({ kind, onClose }: { kind: Kind; onClose: () => void }) => {
             <p className="text-[15px]">
                 <strong>Goes: </strong>
                 {games
-                    ? "questions, clock, results, curses and agreements."
+                    ? "questions, clock, results, curses, agreements, and on this phone the photos and map data of other areas."
                     : "games and results, game area, stations, house rules, settings and everything saved on this phone."}
             </p>
             <p className="text-[15px]">
@@ -43,11 +44,21 @@ const Confirm = ({ kind, onClose }: { kind: Kind; onClose: () => void }) => {
                     className={primaryClass}
                     onClick={() => {
                         onClose();
-                        if (games) return resetGames();
+                        if (games) {
+                            resetGames();
+                            void tidyUp();
+                            return;
+                        }
                         turnOffNotifications();
-                        resetEverything(() =>
-                            window.location.replace(window.location.pathname),
-                        );
+                        resetEverything(() => {
+                            const again = () =>
+                                window.location.replace(
+                                    window.location.pathname,
+                                );
+                            // Not held up by a phone which cannot delete
+                            setTimeout(again, 3000);
+                            void forgetAll().finally(again);
+                        });
                     }}
                 >
                     {title}

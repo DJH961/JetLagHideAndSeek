@@ -288,6 +288,13 @@ export const drafts = atom<Record<number, Draft[]>>({});
 /** How many pictures of a question are being made smaller. */
 export const preparing = atom<Record<number, number>>({});
 
+/** All pictures on this phone. Those of a running game load again. */
+export const forgetPhotos = async () => {
+    loaded.clear();
+    drafts.set({});
+    await stored("readwrite", (s) => s.clear());
+};
+
 const draftsOf = (askKey: number) => drafts.get()[askKey] ?? [];
 
 const setDrafts = (askKey: number, list: Draft[]) => {

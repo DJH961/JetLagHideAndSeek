@@ -176,66 +176,101 @@ const dotRadius = (zoom: number) => Math.min(4, Math.max(1.5, zoom - 10.5));
 /** Hiders in a room never learn what the seekers ruled out. */
 export const hidesDisregard = () => hider.get().enabled && !!room.get();
 
-/** A dot which selects the station's zone when tapped. */
-const zoneDot = (
-    color: string,
-    circle: StationCircle,
-    at = pointOf(circle.properties),
-    faint = false,
-) => {
-    const dot = L.circleMarker(at, {
-        pane: STATION_PANE,
-        radius: 4,
-        color,
-        fillColor: color,
-        // Hollow as well as grey, so it doesn't rely on the colour
-        fillOpacity: faint ? 0 : 1,
-        opacity: faint ? 0.6 : 1,
-        weight: faint ? 1.5 : 1,
-    }).on("click", () => selectedStation.set(circle.properties.properties.id));
-
-    let map: L.Map | undefined;
-    const resize = () => map && dot.setRadius(dotRadius(map.getZoom()));
-    dot.on("add", () => {
-        map = (dot as any)._map;
-        resize();
-        map?.on("zoomend", resize);
-    });
-    dot.on("remove", () => map?.off("zoomend", resize));
-    return dot;
+/**
+ * All dots are one picture: as hundreds of elements they used up the graphics
+ * memory of phones, which then left out whole parts of the screen.
+ */
+const canvases = new WeakMap<L.Map, L.Canvas>();
+const dotCanvas = (map: L.Map) => {
+    let canvas = canvases.get(map);
+    if (!canvas) {
+        canvas = L.canvas({ pane: stationPane(map) });
+        canvases.set(map, canvas);
+    }
+    return canvas;
 };
+
+/** How far from a dot a finger still counts, in pixels. */
+const DOT_REACH = 14;
 
 const pointOf = ({ geometry }: StationPlace) =>
     [geometry.coordinates[1], geometry.coordinates[0]] as [number, number];
 
-/** A station's locations: one dot each, tied together by a line. */
-const stationMarks = (color: string, circle: StationCircle, faint: boolean) => {
-    const { stops } = circle.properties;
-    const dot = (at?: [number, number]) => zoneDot(color, circle, at, faint);
-    if (!stops) return [dot()];
-    const hub = pointOf(circle.properties);
-    return [
-        ...stops.map((stop) =>
-            L.polyline([hub, pointOf(stop)], {
-                pane: STATION_PANE,
-                color,
-                weight: 3,
-                opacity: faint ? 0.35 : 0.7,
-                interactive: false,
-            }),
-        ),
-        ...stops.map((stop) => dot(pointOf(stop))),
-    ];
-};
+const locationsOf = ({ properties }: StationCircle) =>
+    (properties.stops ?? [properties]).map(pointOf);
 
+/** Per station a dot at each of its locations, tied together by lines. */
 const drawMarks = (map: L.Map, circles: StationCircle[], faint = false) => {
-    stationPane(map);
     const color = tokenColor(faint ? "--muted-foreground" : "--ring");
-    const marks = L.layerGroup(
-        circles.flatMap((c) => stationMarks(color, c, faint)),
-    );
+    const base = {
+        renderer: dotCanvas(map),
+        pane: STATION_PANE,
+        color,
+        interactive: false,
+    };
+    const dots: L.CircleMarker[] = [];
+    const ties: L.Polyline[] = [];
+    const places: { id: string; at: [number, number] }[] = [];
+    const radius = dotRadius(map.getZoom());
+    for (const circle of circles) {
+        const { id } = circle.properties.properties;
+        const hub = pointOf(circle.properties);
+        for (const at of locationsOf(circle)) {
+            places.push({ id, at });
+            if (circle.properties.stops) {
+                ties.push(
+                    L.polyline([hub, at], {
+                        ...base,
+                        weight: 3,
+                        opacity: faint ? 0.35 : 0.7,
+                    }),
+                );
+            }
+            dots.push(
+                L.circleMarker(at, {
+                    ...base,
+                    radius,
+                    fillColor: color,
+                    // Hollow as well as grey, so it doesn't rely on the colour
+                    fillOpacity: faint ? 0 : 1,
+                    opacity: faint ? 0.6 : 1,
+                    weight: faint ? 1.5 : 1,
+                }),
+            );
+        }
+    }
+    const resize = () => {
+        const next = dotRadius(map.getZoom());
+        dots.forEach((dot) => dot.setRadius(next));
+    };
+    /** Selects the station whose dot is tapped. */
+    const onClick = (event: L.LeafletMouseEvent) => {
+        const target = event.originalEvent?.target as Element | null;
+        if (mapPick.get().pick) return;
+        // The lines lie above the dots
+        if (target?.closest?.(".leaflet-jl-shown-lines-pane")) return;
+        const near = _.minBy(
+            places.map(({ id, at }) => ({
+                id,
+                far: map
+                    .latLngToContainerPoint(at)
+                    .distanceTo(event.containerPoint),
+            })),
+            "far",
+        );
+        if (near && near.far <= DOT_REACH) selectedStation.set(near.id);
+    };
+    const marks = L.layerGroup([...ties, ...dots]);
     // @ts-expect-error This is intentionally added as a check
     marks.hidingZones = true;
+    marks.on("add", () => {
+        map.on("zoomend", resize);
+        map.on("click", onClick);
+    });
+    marks.on("remove", () => {
+        map.off("zoomend", resize);
+        map.off("click", onClick);
+    });
     marks.addTo(map);
 };
 
