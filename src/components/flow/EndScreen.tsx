@@ -40,11 +40,11 @@ import {
     writeRecords,
 } from "@/lib/game/ledger";
 import {
+    askedInRound,
     formatClock,
     gainMs,
     type GameClock,
     hidingTime,
-    isBeforeRound,
     type Result,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
@@ -93,7 +93,7 @@ const Big = ({ children }: { children: ReactNode }) => (
 const useRound = (clock: GameClock) => {
     const inRoom = !!useStore(room);
     const enabled = useStore(hider).enabled;
-    const count = useStore(asks).filter((a) => !isBeforeRound(a, clock)).length;
+    const count = askedInRound(useStore(asks), useStore(replies), clock);
     const iHid = inRoom && isMyRound(clock.hiders.map((h) => h.clientId));
     return {
         inRoom,
@@ -189,7 +189,7 @@ const Count = ({ clock }: { clock: GameClock }) => {
         >
             <Sparks />
             <div className="flex flex-col gap-3">
-                <h2 className="flow-pop flex items-center justify-center gap-2 pt-2 text-[40px] font-black leading-tight">
+                <h2 className="flow-pop flex items-center justify-center gap-2 pt-2 text-[40px] font-black leading-tight max-[359px]:text-[28px]">
                     <Flag aria-hidden className="size-9 shrink-0" />
                     {headline}
                     <RulesIcon section="results" />
@@ -415,6 +415,7 @@ const PickNext = ({
         >
             <div className="flex flex-col gap-3">
                 <h2 className="text-[22px] font-bold">Who hides next?</h2>
+                <Note>Tap everyone who hides</Note>
                 <div className="grid grid-cols-2 gap-2">
                     {list.map((p) => {
                         const on = chosen.includes(p.clientId);

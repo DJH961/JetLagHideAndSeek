@@ -30,7 +30,16 @@ describe("the cards of Luxembourg", () => {
         expect(shown().map((c) => c.number)).toEqual(
             Array.from({ length: 10 }, (_, i) => String(i + 1)),
         );
+        const countrywide = ["1", "2", "3", "4", "5", "6"];
         mapGeoJSON.set(square(6.1, 49.95)); // the north
+        expect(shown().map((c) => c.number)).toEqual(countrywide);
+        const box = (...b: [number, number, number, number]) =>
+            turf.featureCollection([turf.bboxPolygon(b)]) as any;
+        mapGeoJSON.set(box(5.73, 49.44, 6.53, 50.18)); // the whole country
+        expect(shown().map((c) => c.number)).toEqual(countrywide);
+        mapGeoJSON.set(box(5.98, 49.5, 6.3, 49.7)); // around the city
+        expect(shown().map((c) => c.number)).toEqual(countrywide);
+        mapGeoJSON.set(box(6.069, 49.561, 6.204, 49.655)); // the commune
         expect(shown()).toHaveLength(10);
         mapGeoJSON.set(square(6.64, 49.75)); // Trier
         expect(shown()).toHaveLength(0);
@@ -41,6 +50,10 @@ describe("the cards of Luxembourg", () => {
     it("show by the place before its border is loaded", () => {
         mapGeoLocation.set({
             ...start,
+            properties: {
+                ...start.properties,
+                extent: [49.655, 6.069, 49.561, 6.204],
+            },
             geometry: { type: "Point", coordinates: [49.61, 6.13] },
         } as any);
         expect(shown()).toHaveLength(10);

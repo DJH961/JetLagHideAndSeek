@@ -11,7 +11,8 @@ import {
     showQuestion,
 } from "@/lib/appearance";
 import { questions, triggerLocalRefresh } from "@/lib/context";
-import { sentReplies, travels } from "@/lib/game/ledger";
+import { travels } from "@/lib/game/ledger";
+import { replaced } from "@/lib/game/replaced";
 import { mapPick } from "@/lib/mapOverlays";
 import { numbers } from "@/lib/numbering";
 import {
@@ -219,13 +220,8 @@ export const DraggableMarkers = () => {
     const held = useStore(heldPins);
     const previews = useStore(answerPreviews);
     const started = useStore(travels);
-    const sent = useStore(sentReplies);
     /** Randomized and replaced: the drawn one carries the number now. */
-    const replaced = ({ key }: Question) =>
-        sent.some((r) => r.key === key && r.outcome === "randomize") &&
-        $questions.some(
-            (q) => q.key !== key && $numbers.get(q.key) === $numbers.get(key),
-        );
+    const gone = useStore(replaced);
     /** The circle stays until the real areas take its place. */
     const isComing = ({ key, data }: Question) => {
         const preview = previews[key];
@@ -253,7 +249,7 @@ export const DraggableMarkers = () => {
                     !question.data ||
                     question.data.hidden ||
                     question.data.pinHidden ||
-                    replaced(question)
+                    gone.has(question.key)
                 )
                     return null;
                 if (

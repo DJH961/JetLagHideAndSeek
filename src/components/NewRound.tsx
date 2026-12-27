@@ -7,13 +7,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { panel, panelSize } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { savedResult } from "@/lib/game/clock";
-import { planRole } from "@/lib/game/flow";
+import { newRound, planRole } from "@/lib/game/flow";
 import { gameClock, results, roundPlan } from "@/lib/game/ledger";
+import { replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { roundNews } from "@/lib/share/gameEvents";
 import { type Role, shareLocation } from "@/lib/share/gameRoom";
-import { room, startNewRound } from "@/lib/share/roomSession";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
 import { Note, Sheet } from "./share/parts";
@@ -59,7 +60,8 @@ const RoleForRound = ({
 );
 
 const ConfirmSheet = ({ onClose }: { onClose: () => void }) => {
-    const count = useStore(questions).length;
+    const gone = useStore(replaced);
+    const count = useStore(questions).filter((q) => !gone.has(q.key)).length;
     const inRoom = !!useStore(room);
     const [role, setRole] = useState(currentRole);
     const clock = useStore(gameClock);
@@ -91,7 +93,7 @@ const ConfirmSheet = ({ onClose }: { onClose: () => void }) => {
                 <Button
                     type="button"
                     onClick={() => {
-                        startNewRound();
+                        newRound();
                         begin(role);
                         onClose();
                     }}

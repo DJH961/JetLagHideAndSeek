@@ -117,14 +117,24 @@ const GROUPS: { group: Group; icon: typeof Clock }[] = [
     { group: "few", icon: Clock },
 ];
 
+/** At a switch whose change the other side has to agree to. */
+export const WaitingNote = () => (
+    <span role="status" className="block text-[13px] font-semibold">
+        Asked, waiting for the other side
+    </span>
+);
+
 export function ServiceFilter({
     service: { here, data, matches, infos, day, failed, retry },
     stations,
+    waiting,
     ask,
     row,
 }: {
     service: ReturnType<typeof useService>;
     stations: StationPlace[];
+    /** Labels of the changes which wait for the other side. */
+    waiting: string[];
     ask: (wanted: { on?: string[]; off?: string[] }, label: string) => void;
     row: (station: StationPlace) => ReactNode;
 }) {
@@ -320,6 +330,11 @@ export function ServiceFilter({
                                                 <b className="tabular-nums">
                                                     {list.length}
                                                 </b>
+                                                {waiting.some((label) =>
+                                                    label.endsWith(
+                                                        `: ${labels[group]}`,
+                                                    ),
+                                                ) && <WaitingNote />}
                                                 {more > 0 && (
                                                     <span className="block text-[12px] text-muted-foreground">
                                                         {group === "school"

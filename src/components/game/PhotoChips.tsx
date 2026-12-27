@@ -17,6 +17,7 @@ import {
 } from "@/lib/game/model";
 import { nameOfAsk } from "@/lib/game/photoRules";
 import { loadPhoto } from "@/lib/game/photos";
+import { replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { cn } from "@/lib/utils";
@@ -173,19 +174,18 @@ export const PhotoChips = () => {
     const all = useStore(replies);
     const hiding = useStore(hider).enabled;
     const $numbers = useStore(numbers);
+    const gone = useStore(replaced);
     useStore(second);
     const [shown, setShown] = useState<Shown | null>(null);
     const [gallery, setGallery] = useState(false);
     const now = gameNow();
     const photos = list
-        .filter((a) => a.type === "photo")
+        // The drawn one carries the number of a randomized one now
+        .filter((a) => a.type === "photo" && !gone.has(a.key))
         .map((ask) => {
             const reply = all.find((r) => r.key === ask.key);
             // Seekers learn nothing of a held back reply
-            const known =
-                (hiding || isRevealed(reply, now)) && !reply?.reopened
-                    ? reply
-                    : undefined;
+            const known = hiding || isRevealed(reply, now) ? reply : undefined;
             return { ask, reply: known };
         });
     if (photos.length === 0) return null;

@@ -15,6 +15,7 @@ import {
     questionsLeft,
     secrets,
     setSecret,
+    zoneText,
 } from "@/lib/game/curseEffects";
 import {
     addProof,
@@ -196,7 +197,7 @@ export const CurseBanner = () => {
                         className={cn(actionClass, small, "min-w-11")}
                         onClick={() => openedCurse.set(CURSE_LIST)}
                     >
-                        +{list.length - 1}
+                        {list.length - 1} more
                     </button>
                 )}
             </div>
@@ -237,18 +238,25 @@ const Head = ({
 );
 
 /** What a curse such as Tiny Home changes for the seekers. */
-const ZoneChange = ({ factor }: { factor?: number }) => {
+const ZoneChange = ({ curse }: { curse: Curse }) => {
+    const { list } = useActive();
+    const factor = curse.zoneFactor;
+    const others = list.filter(
+        (c) => c.id !== curse.id && (c.zoneFactor ?? 1) !== 1,
+    ).length;
     const radius = useStore(zoneRadius);
     const unit = useStore(hidingRadiusUnits);
     if (!factor || factor === 1) return null;
     return (
         <p className="rounded-md border-2 border-primary px-2 py-1 text-[17px] font-semibold">
-            Hiding zones are now {factor === 0.5 ? "half" : `${factor} times`}{" "}
-            as wide: radius{" "}
-            {formatDistance({
-                value: +radius.toFixed(3),
-                unit: unit as Distance["unit"],
-            })}
+            {zoneText(
+                factor,
+                others,
+                formatDistance({
+                    value: +radius.toFixed(3),
+                    unit: unit as Distance["unit"],
+                }),
+            )}
         </p>
     );
 };
@@ -272,7 +280,7 @@ const Details = ({
         <Sheet label={`Curse: ${curse.name}`} onDismiss={onClose}>
             <Head curse={curse} title={curse.name} onClose={onClose} />
             {curse.task && <p className="text-[17px]">{curse.task}</p>}
-            {!hiding && <ZoneChange factor={curse.zoneFactor} />}
+            {!hiding && <ZoneChange curse={curse} />}
             {hiding && SECRET[curse.card ?? ""] && !curse.prophecy && (
                 <QuestionSelect
                     label={SECRET[curse.card!]}

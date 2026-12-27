@@ -18,6 +18,7 @@ import {
     deleteResult,
     found,
     hidersNow,
+    hidesText,
     isAgreed,
     joinNames,
     mySide,
@@ -33,6 +34,7 @@ import {
 import {
     agreementState,
     endScreen,
+    hidingMinutesOf,
     nextRound,
     openSetup,
     setupNow,
@@ -61,7 +63,6 @@ import {
     type Penalty,
     type Result,
 } from "@/lib/game/model";
-import { HIDING_MINUTES } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
@@ -115,9 +116,10 @@ const StartClock = ({ results: best }: { results: Fold | null }) => {
     useStore(roomName);
     const $results = useStore(results);
     const size = useStore(sizeNow);
+    const plan = useStore(roundPlan);
     const [team, setTeam] = useState<string | null>(null);
     const [chosen, setMinutes] = useState<number | null>(null);
-    const minutes = chosen ?? HIDING_MINUTES[size];
+    const minutes = chosen ?? hidingMinutesOf(plan, size);
     const hiders = hidersNow();
     const name = team ?? defaultTeam(hiders, $results);
     const before = [...new Set($results.map((r) => r.team))];
@@ -287,7 +289,10 @@ const FoundButton = () => {
         <>
             <button
                 type="button"
-                className={cn(primaryClass, "shrink-0 px-6")}
+                className={cn(
+                    primaryClass,
+                    "shrink-0 px-6 max-[359px]:px-2 max-[359px]:text-[13px]",
+                )}
                 onClick={() => setAt(Math.round(gameNow()))}
             >
                 <Flag aria-hidden className="size-4" />
@@ -388,8 +393,8 @@ const Running = ({
             <div className="flex min-h-11 items-center gap-2">
                 <Icon aria-hidden className="size-5 shrink-0" />
                 <p className="min-w-0 flex-1 break-words">
-                    <span className="block text-[15px] font-semibold">
-                        {clock.team} hides
+                    <span className="block text-[15px] font-semibold max-[359px]:text-[13px]">
+                        {hidesText(clock.team, clock.hiders)}
                     </span>
                     {state && (
                         <span className="block text-[13px] text-muted-foreground">

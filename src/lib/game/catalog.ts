@@ -321,7 +321,7 @@ export const askWhen = (blocked: Blocked, number = 0) => {
         case "hiding":
             return "Ask when the hiding time ends";
         case "hold":
-            return "Ask after the curse";
+            return `Ask after the curse${blocked.count ? "s" : ""}`;
         case "paused":
             return "Ask when the game resumes";
         case "waiting":
@@ -337,7 +337,7 @@ export const reasonText = (blocked: Blocked, now: number, number: number) => {
         case "hiding":
             return `Hiding time, ${formatClock(blocked.until - now)} left`;
         case "hold":
-            return `${blocked.label === "Curse" ? "Curse" : `Curse: ${blocked.label}`}, ${
+            return `${blocked.count ? `${blocked.count} curses block questions` : blocked.label === "Curse" ? "Curse" : `Curse: ${blocked.label}`}, ${
                 blocked.until === null
                     ? "until lifted"
                     : `${formatClock(blocked.until - now)} left`
@@ -365,7 +365,7 @@ export const queuedText = (
             : blocked.why === "paused"
               ? "when the game resumes"
               : blocked.until === null
-                ? "as soon as the curse is lifted"
+                ? `as soon as the ${"count" in blocked && blocked.count ? "curses are" : "curse is"} lifted`
                 : `in ${formatClock(blocked.until - now)}`;
     return `Asked automatically ${when}`;
 };

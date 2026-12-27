@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { Ask, Reply } from "@/lib/game/model";
 import {
+    correctedAnswers,
+    correctionNotice,
     curseNotice,
     eventId,
     isStale,
@@ -204,5 +206,50 @@ describe("curses and thermometers", () => {
             "seeker",
         ]);
         expect(to("q:travel-1", { at: 1000 }, "seeker")).toEqual(["hider"]);
+    });
+});
+
+describe("a corrected answer", () => {
+    const inside = reply({ label: "Inside" });
+    const outside = { ...inside, label: "Outside" };
+
+    it("is news once, and not when it is only seen first", () => {
+        const first = correctedAnswers([inside], {}, 5000);
+        expect(first.news).toEqual([]);
+        const second = correctedAnswers([outside], first.next, 5000);
+        expect(second.news).toEqual([outside]);
+        expect(correctedAnswers([outside], second.next, 5000).news).toEqual([]);
+        // Cards drawn: the same answer
+        const drawn = { ...inside, drawnAt: 1 };
+        expect(correctedAnswers([drawn], first.next, 5000).news).toEqual([]);
+    });
+
+    it("stays unknown while it is held back", () => {
+        const held = { ...inside, revealAt: 9000 };
+        const { next, news } = correctedAnswers([held], {}, 5000);
+        expect([next, news]).toEqual([{}, []]);
+        const changed = { ...held, label: "Outside" };
+        expect(correctedAnswers([changed], next, 9500).news).toEqual([]);
+    });
+
+    it("keeps the answer off the lock screen", () => {
+        const { toast, body } = correctionNotice(4, "Outside");
+        expect(toast).toContain("question 4: Outside");
+        expect(body).not.toContain("Outside");
+    });
+
+    it("tells phones with the app closed, too", () => {
+        const told = new Set<string>();
+        const send = (value: Reply) =>
+            ownSends(
+                { "q:reply-1": { value, clientId: "me", pending: true } },
+                { "q:reply-1": { value, clientId: "me" } },
+                { clientId: "me", role: "hider", now: 5000 },
+                told,
+            ).length;
+        expect(send(inside)).toBe(1);
+        expect(send({ ...inside, drawnAt: 1 })).toBe(0);
+        expect(send(outside)).toBe(1);
+        expect(send(outside)).toBe(0);
     });
 });

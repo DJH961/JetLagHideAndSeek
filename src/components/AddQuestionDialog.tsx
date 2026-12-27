@@ -47,7 +47,15 @@ import {
     useAsked,
     withAsked,
 } from "@/lib/game/catalog";
-import { houseRules, sizeNow } from "@/lib/game/ledger";
+import {
+    blockedNow,
+    gameClock,
+    gameNow,
+    hold,
+    houseRules,
+    second,
+    sizeNow,
+} from "@/lib/game/ledger";
 import { CARDS } from "@/lib/game/rules";
 import { freeDistance, measure } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
@@ -539,6 +547,10 @@ export const AddQuestionButton = () => {
     const open = useStore(adding);
     const inRoom = !!useStore(room);
     const isHider = useStore(hider).enabled;
+    const now = useStore(second) || gameNow();
+    useStore(gameClock);
+    useStore(hold);
+    const cursed = blockedNow(now)?.why === "hold";
     if (open || (inRoom && isHider)) return null;
     const show = (view: View) => {
         startView.set(view);
@@ -551,8 +563,15 @@ export const AddQuestionButton = () => {
                 className={`${BUTTON} ${BUTTON_SELECTED} min-h-[52px] flex-1 text-base`}
                 onClick={() => show(null)}
             >
-                <Plus aria-hidden className="size-5" />
-                New question
+                <Plus aria-hidden className="size-5 shrink-0" />
+                <span className="flex flex-col text-left leading-tight">
+                    New question
+                    {cursed && (
+                        <span className="text-[13px] font-normal">
+                            Asking is blocked, you can prepare one
+                        </span>
+                    )}
+                </span>
             </button>
             <button
                 type="button"

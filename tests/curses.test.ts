@@ -333,11 +333,16 @@ describe("a curse", () => {
         await all(hal, ann);
         expect(ann.curses.activeCurses(serverTime)).toHaveLength(2);
         expect(ann.curses.popups.get()).toHaveLength(2);
+        const { reasonText } = await import("@/lib/game/catalog");
+        const reason = () =>
+            reasonText(ann.ledger.blockedNow(serverTime)!, serverTime, 0);
+        expect(reason()).toBe("2 curses block questions, until lifted");
         hal.curses.lift(first);
         await all(hal, ann);
         expect(ann.ledger.blockedNow(serverTime)).toMatchObject({
             label: "Short",
         });
+        expect(reason()).toMatch(/^Curse: Short, /);
     });
 
     it("unblocks first what still has to be carried, then fails", async () => {
@@ -671,6 +676,13 @@ describe("the two home curses", () => {
             found: 1.5,
             shown: [first, second],
         });
+        const { zoneText } = await import("@/lib/game/curseEffects");
+        expect(zoneText(0.5, 1, "375 m")).toBe(
+            "Halves the hiding zones. With the other curse: radius 375 m",
+        );
+        expect(zoneText(0.5, 0, "250 m")).toBe(
+            "Hiding zones are now half as wide: radius 250 m",
+        );
         hal.curses.lift(newer);
         await all(hal, ann);
         expect(now()).toEqual({ ...alone, shown: [first] });

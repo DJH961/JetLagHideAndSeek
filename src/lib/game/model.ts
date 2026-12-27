@@ -19,6 +19,8 @@ export interface GameClock {
     size: GameSize;
     hidingFrom: number;
     hidingMinutes: number;
+    /** As agreed, without what was added later; the next round takes it. */
+    plannedMinutes?: number;
     /** Set when the seekers start before or after the planned time. */
     seekFrom: number | null;
     foundAt: number | null;
@@ -73,8 +75,6 @@ export interface Reply {
     drawnAt?: number;
     /** Cards given all the same, as by a Gilded Inquiry. */
     reward?: { draw: number; keep: number };
-    /** A hider is correcting what the seekers already saw. */
-    reopened?: boolean;
     /** For a randomize: what decides the draw. */
     seed?: number;
 }
@@ -85,6 +85,8 @@ export interface Hold {
     /** Null until a hider lifts it. */
     until: number | null;
     label: string;
+    /** When each one ends, if several curses block at once. */
+    ends?: (number | null)[];
 }
 
 /**
@@ -551,6 +553,18 @@ export const hidingTime = (
     };
 };
 
+/** How many questions were asked in a round. A randomized one never was. */
+export const askedInRound = (
+    asks: Ask[],
+    replies: Reply[],
+    clock: GameClock | null,
+) =>
+    asks.filter(
+        (a) =>
+            !isBeforeRound(a, clock) &&
+            !replies.some((r) => r.key === a.key && r.outcome === "randomize"),
+    ).length;
+
 /** How often a question was asked. Randomize takes the first one back. */
 export const timesAsked = (subject: string, asks: Ask[], replies: Reply[]) => {
     const randomized = new Set(
@@ -578,7 +592,13 @@ export type Blocked =
     | { why: "paused" }
     | { why: "hiding"; until: number }
     | { why: "found" }
-    | { why: "hold"; until: number | null; label: string }
+    | {
+          why: "hold";
+          until: number | null;
+          label: string;
+          /** How many curses block, if more than one. */
+          count?: number;
+      }
     | { why: "waiting"; key: number };
 
 export const isHeld = (hold: Hold | null, now: number) =>
@@ -606,7 +626,9 @@ export const blockedBy = (
         return { why: "hiding", until: seekingFrom(clock!) };
     }
     if (isHeld(hold, now)) {
-        return { why: "hold", until: hold!.until, label: hold!.label };
+        const { until, label, ends = [] } = hold!;
+        const count = ends.filter((end) => end === null || now < end).length;
+        return { why: "hold", until, label, ...(count > 1 && { count }) };
     }
     const byKey = new Map(replies.map((r) => [r.key, r]));
     const open = asks.find(

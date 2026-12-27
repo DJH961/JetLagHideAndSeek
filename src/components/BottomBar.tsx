@@ -46,10 +46,8 @@ export const BottomBar = () => {
         // Hiders in a room are told how many are waiting for them
         questions:
             inRoom && enabled
-                ? $asks.filter(
-                      (a) =>
-                          !$replies.some((r) => r.key === a.key && !r.reopened),
-                  ).length
+                ? $asks.filter((a) => !$replies.some((r) => r.key === a.key))
+                      .length
                 : list.length +
                   $asks.filter((a) => a.type === "photo").length -
                   gone,

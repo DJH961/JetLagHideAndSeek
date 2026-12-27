@@ -632,6 +632,33 @@ describe("one entry for a randomized question", () => {
         expect(ann.replaced.originals.get()(key)[0].again).toBe(true);
     });
 
+    it("has one marker on the map for a photo question", async () => {
+        const { ann, hal, bob, ida } = await game();
+        // The modules imported now are those of the phone made last
+        const { createElement } = await import("react");
+        const { renderToString } = await import("react-dom/server");
+        const { PhotoChips } = await import("@/components/game/PhotoChips");
+        const chips = () =>
+            renderToString(createElement(PhotoChips)).match(
+                /aria-label="Question \d+, photo/g,
+            );
+        ann.ledger.sendPhotoAsk(
+            7,
+            { subject: "photo:tree", label: "Photo: a tree" },
+            serverTime,
+        );
+        await all(ann, hal, bob, ida);
+        hal.ledger.reply(7, "randomize");
+        await all(hal, ann, bob, ida);
+        expect(chips()).toHaveLength(1);
+        const key = await drawNew([ann, hal, bob, ida], 7);
+        for (const phone of [ann, hal, bob, ida]) {
+            expect(phone.ledger.askOf(7)).toBeDefined();
+            expect(phone.ledger.askOf(key)).toBeDefined();
+        }
+        expect(chips()).toHaveLength(1);
+    });
+
     it("works for photo questions", async () => {
         const { ann, hal, bob } = await game();
         ann.ledger.sendPhotoAsk(
@@ -648,6 +675,7 @@ describe("one entry for a randomized question", () => {
             expect(phone.replaced.originals.get()(key)[0].label).toBe(
                 "Photo: a tree",
             );
+            expect(phone.replaced.replaced.get().has(7)).toBe(true);
         }
     });
 });

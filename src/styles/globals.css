@@ -101,6 +101,8 @@ main.fullscreen div.leaflet-control-easyPrint {
 }
 
 .Toastify .Toastify__toast {
+    /* Squeezed, the text of one would lie over the next */
+    flex: none;
     margin: 0 8px 6px;
     padding: 8px 32px 8px 12px;
     border: 1px solid hsl(var(--border));

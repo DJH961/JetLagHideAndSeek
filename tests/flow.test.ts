@@ -293,6 +293,67 @@ describe("set-up", () => {
         expect(bob.ledger.roundPlan.get()).toBeNull();
     }, 30_000);
 
+    it("keeps the agreed hiding time and drops old agreements", async () => {
+        const { ann, bob, hal, idOf } = await game();
+        ann.flow.toggleHider(idOf(hal));
+        ann.flow.agree();
+        ann.flow.writePlan({ minutes: 25 });
+        await all(ann, bob, hal);
+        hal.flow.agree();
+        bob.flow.agree();
+        await all(hal, bob, ann);
+        expect(ann.flow.startRound()).toBe(true);
+        ann.rules.addHidingTime(10);
+        await all(ann, bob, hal);
+        hal.rules.startSeekingNow();
+        hal.rules.found();
+        hal.rules.saveResult({ bonusMinutes: 0 });
+        await all(hal, ann, bob);
+        bob.flow.nextRound([idOf(bob)]);
+        await all(bob, ann, hal);
+        for (const phone of [ann, bob, hal]) {
+            const plan = phone.ledger.roundPlan.get();
+            expect(plan).toMatchObject({ minutes: 25, hiders: [idOf(bob)] });
+            // Ann had agreed to 60 minutes only
+            expect(
+                phone.ledger.agreements
+                    .get()
+                    .map((a) => a.name)
+                    .sort(),
+            ).toEqual(["Bob", "Hal"]);
+            for (const a of phone.ledger.agreements.get()) {
+                expect(a.what).toBe(phone.flow.setupNow.get());
+            }
+        }
+    }, 30_000);
+
+    it("keeps the hiding time without hiders chosen", async () => {
+        const { flow, ledger, rules } = await newPhone();
+        rules.startHiding({ minutes: 25, team: "x" });
+        flow.newRound();
+        expect(ledger.roundPlan.get()).toMatchObject({
+            hiders: [],
+            minutes: 25,
+        });
+    });
+
+    it("says stations and hiders in words", async () => {
+        const { flow, rules } = await newPhone();
+        expect(
+            flow.stationKinds([
+                "[railway=station]",
+                "[railway=halt]",
+                "[railway=tram_stop]",
+                "[highway=bus_stop]",
+            ]),
+        ).toBe("Train, tram and bus stops");
+        expect(flow.stationKinds(["[railway=station]"])).toBe("Train stations");
+        expect(flow.stationKinds([])).toBe("");
+        const one = [{ clientId: "a", name: "" }];
+        expect(rules.hidesText("Hiders", one)).toBe("Hiders hide");
+        expect(rules.hidesText("Ann", one)).toBe("Ann hides");
+    });
+
     it("suggests the next hider in turn", async () => {
         const { flow } = await newPhone();
         const list = ["Ann", "Bob", "Hal"].map((name) => ({
@@ -472,9 +533,9 @@ describe("what changed, in words", () => {
     it("names the rule and the new value", async () => {
         const { ruleChangeText } = await import("@/lib/game/flow");
         const { DEFAULT_RULES } = await import("@/lib/game/model");
-        expect(
-            ruleChangeText(DEFAULT_RULES, { minutes: 10 }, "medium"),
-        ).toBe("time to answer 5 > 10 min");
+        expect(ruleChangeText(DEFAULT_RULES, { minutes: 10 }, "medium")).toBe(
+            "time to answer 5 > 10 min",
+        );
         expect(
             ruleChangeText(DEFAULT_RULES, { undoSeconds: 15 }, "medium"),
         ).toBe("undo time 30 > 15 s");

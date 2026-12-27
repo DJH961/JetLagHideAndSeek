@@ -117,6 +117,19 @@ export function undoNotice(by: Role, number: number | undefined): Notice {
     return { toast: text, body: text, tag };
 }
 
+/** For seekers: a hider corrected an answer they already had. */
+export function correctionNotice(
+    number: number | undefined,
+    label: string,
+): Notice {
+    const name = number ? `question ${number}` : "a question";
+    return {
+        toast: `The hiders corrected the answer to ${name}: ${label}`,
+        body: `The hiders corrected the answer to ${name}`,
+        tag: "jetlag-answer",
+    };
+}
+
 /** Whether an event is too old to be news, as after joining a room. */
 export const isStale = (
     type: GameEvent["type"],
@@ -154,6 +167,29 @@ export function revealedNews(
         seen.add(id);
         return true;
     });
+}
+
+/**
+ * Answers which are not what the seekers saw before. `known` holds the label
+ * last seen of each reply; a corrected one keeps its time.
+ */
+export function correctedAnswers(
+    replies: Reply[],
+    known: Record<string, string>,
+    now: number,
+) {
+    const next: Record<string, string> = {};
+    const news: Reply[] = [];
+    for (const reply of replies) {
+        const { key, at, outcome, label } = reply;
+        if (outcome !== "answered" || !label || !isRevealed(reply, now)) {
+            continue;
+        }
+        const id = `${key}-${at}`;
+        next[id] = label;
+        if (known[id] !== undefined && known[id] !== label) news.push(reply);
+    }
+    return { next, news };
 }
 
 /** Open questions with less than a minute left, each once. */
@@ -215,7 +251,14 @@ export function ownSends(
             // Confirming the cards changes the record, but not the reply
             const id = `reply-${reply[1]}-${value.at}`;
             const later = value.revealAt > now ? value.revealAt : undefined;
-            once(id, "seeker", later);
+            // A corrected answer is news of its own
+            const said = `${id}-${value.label ?? ""}`;
+            if (told.has(id) && later === undefined) {
+                once(said, "seeker");
+            } else {
+                told.add(said);
+                once(id, "seeker", later);
+            }
         } else if (value === null) {
             continue;
         } else if (key.startsWith("q:travel-")) {

@@ -12,6 +12,7 @@ import { formatDistance } from "@/lib/edition";
 import { type EndgameSpan, hider, runningEndgame } from "@/lib/hider";
 import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { roundCount } from "@/lib/share/gameEvents";
+import { cn } from "@/lib/utils";
 
 /** When the banner was last hidden, in server milliseconds. */
 const hiddenAt = atom(0);
@@ -95,17 +96,35 @@ export function EndgameBanner() {
             )}
             {news && !hidden && (
                 <div className="relative z-[1040] shrink-0 border-b-4 border-destructive bg-card pt-[env(safe-area-inset-top)] text-card-foreground">
-                    <div className="mx-auto flex w-full max-w-2xl items-center gap-2 py-1 pl-4 pr-1">
-                        <Flag aria-hidden className="size-6 shrink-0" />
+                    <div className="mx-auto flex w-full max-w-2xl items-center gap-2 py-1 pl-4 pr-1 max-[359px]:pl-2">
+                        <Flag
+                            aria-hidden
+                            className="size-6 shrink-0 max-[359px]:hidden"
+                        />
                         <p className="min-w-0 flex-1 break-words leading-tight">
-                            <span className="block text-[17px] font-bold">
+                            <span className="block text-[17px] font-bold max-[359px]:truncate max-[359px]:text-[13px]">
                                 {title}
                             </span>
-                            <span className="block text-[13px]">{detail}</span>
-                            {inside.map((s) => (
+                            <span
+                                className={cn(
+                                    "block text-[13px] max-[359px]:truncate max-[359px]:text-[11px]",
+                                    // The seeker below says the same
+                                    span &&
+                                        inside.length > 0 &&
+                                        "max-[359px]:hidden",
+                                )}
+                            >
+                                {detail}
+                            </span>
+                            {inside.map((s, i) => (
                                 <span
                                     key={s.clientId}
-                                    className="block text-[13px] tabular-nums"
+                                    className={cn(
+                                        "block text-[13px] tabular-nums max-[359px]:truncate max-[359px]:text-[11px]",
+                                        // Two lines are all there is room for
+                                        (!span || i > 0) &&
+                                            "max-[359px]:hidden",
+                                    )}
                                 >
                                     {s.name}, {distanceText(s.metres)} from your
                                     station
@@ -115,7 +134,7 @@ export function EndgameBanner() {
                         {span && !state.spot && (
                             <button
                                 type="button"
-                                className="min-h-11 shrink-0 rounded-md border border-input px-3 text-[13px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="min-h-11 shrink-0 rounded-md border border-input px-3 text-[13px] font-semibold max-[359px]:px-2 max-[359px]:text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 onClick={() => {
                                     panelSize.set("half");
                                     panel.set("hider");

@@ -16,6 +16,15 @@ import {
 import type { Ask, CardEffect, Curse, DrawMark, Reply } from "./model";
 import type { AskType } from "./rules";
 
+/**
+ * What a curse such as Tiny Home does to the zones. `others`: how many more
+ * change them now; they apply one after the other, `radius` is with all.
+ */
+export const zoneText = (factor: number, others: number, radius: string) =>
+    others > 0
+        ? `${factor === 0.5 ? "Halves the hiding zones" : `Makes the hiding zones ${factor} times as wide`}. With the other curse${others > 1 ? "s" : ""}: radius ${radius}`
+        : `Hiding zones are now ${factor === 0.5 ? "half" : `${factor} times`} as wide: radius ${radius}`;
+
 /** For a randomized question, the key of the drawn one by that of the old. */
 const drawn = () => {
     const all = new Map<number | undefined, number>();

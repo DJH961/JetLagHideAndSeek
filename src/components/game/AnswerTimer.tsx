@@ -55,7 +55,7 @@ export const AnswerTimer = () => {
     const shown = list.flatMap((ask) => {
         if (!ask.at || isBeforeRound(ask, clock)) return [];
         const reply = all.find((r) => r.key === ask.key);
-        if (reply && !reply.reopened) {
+        if (reply) {
             const left = reply.revealAt - now;
             return left > 0
                 ? [

@@ -2,7 +2,7 @@ import { EyeOff, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { panel, panelSize } from "@/lib/appearance";
-import { joinNames } from "@/lib/game/clock";
+import { hidesText, joinNames } from "@/lib/game/clock";
 import { see, takeRole } from "@/lib/game/flow";
 import { results } from "@/lib/game/ledger";
 import type { GameClock } from "@/lib/game/model";
@@ -57,7 +57,7 @@ export const Kickoff = ({
             <div className="flex min-h-full flex-col items-center justify-center gap-4 text-center">
                 <Icon aria-hidden className="flow-pop size-20" />
                 <h2 className="flow-rise text-[32px] font-bold leading-tight">
-                    {hiders} {clock.hiders.length === 1 ? "hides" : "hide"}
+                    {hidesText(hiders, clock.hiders)}
                     {results.get().length === 0 && " first"}
                 </h2>
                 {seekers && (

@@ -37,7 +37,7 @@ import {
     startNewRound,
 } from "@/lib/share/roomSession";
 
-import { defaultTeam, savedResult, startHiding } from "./clock";
+import { defaultTeam, joinNames, savedResult, startHiding } from "./clock";
 import {
     agreements,
     curseDeck,
@@ -113,6 +113,38 @@ export const distancesChange = (
 
 export const distanceText = ({ value, unit }: Distance) =>
     `${value} ${{ meters: "m", kilometers: "km", miles: "mi" }[unit]}`;
+
+/** OpenStreetMap filters of stations, in words; the first which fits counts. */
+const STATION_KINDS: [RegExp, string][] = [
+    [/subway=yes/, "metro"],
+    [/light_rail=yes/, "light rail"],
+    [/railway=(station|halt|stop)\b/, "train"],
+    [/tram_stop/, "tram"],
+    [/bus_stop/, "bus"],
+    [/ferry/, "ferry"],
+    [/funicular/, "funicular"],
+    [/aerialway/, "cable car"],
+];
+
+/** "Train, tram and bus stops", "Train stations"; empty for none. */
+export const stationKinds = (filters: string[]) => {
+    const kinds = [
+        ...new Set(
+            filters.map(
+                (f) =>
+                    STATION_KINDS.find(([known]) => known.test(f))?.[1] ??
+                    f
+                        .replace(/[[\]"]/g, "")
+                        .split("=")
+                        .at(-1)!
+                        .replaceAll("_", " "),
+            ),
+        ),
+    ];
+    if (!kinds.length) return "";
+    const text = joinNames(kinds);
+    return `${text[0].toUpperCase()}${text.slice(1)} ${text === "train" ? "stations" : "stops"}`;
+};
 
 /* The set-up and agreeing to it */
 
@@ -477,12 +509,13 @@ export const agree = () => {
 export const startRound = () => {
     const plan = roundPlan.get();
     const list = players.get();
+    const what = setupNow.get();
     if (!plan) return false;
     const { ready } = agreementState(
         list,
         plan.hiders,
         agreements.get(),
-        setupNow.get(),
+        what,
     );
     if (!ready) return false;
     const hiders = list
@@ -493,7 +526,19 @@ export const startRound = () => {
         team: plan.team ?? defaultTeam(hiders, results.get()),
         hiders,
     });
-    if (started) writeRecords({ "q:plan": null }, soon);
+    if (started) {
+        // Who did not agree to this round has nothing which could change
+        const old = agreements.get().filter((a) => a.what !== what);
+        writeRecords(
+            {
+                "q:plan": null,
+                ...Object.fromEntries(
+                    old.map((a) => [`q:agree-${a.clientId}`, null]),
+                ),
+            },
+            soon,
+        );
+    }
     return started;
 };
 
@@ -558,12 +603,26 @@ export const revealHiding = () => {
 
 export const isMyRound = (ids: string[]) => ids.includes(myId());
 
+/** The next round hides as long as this one; 0 follows the game size. */
+const keepHidingTime = () => {
+    const clock = gameClock.get();
+    if (!clock) return;
+    const planned = clock.plannedMinutes ?? clock.hidingMinutes;
+    const minutes = planned === HIDING_MINUTES[clock.size] ? 0 : planned;
+    if (minutes) writePlan({ minutes });
+};
+
+export const newRound = () => {
+    keepHidingTime();
+    startNewRound();
+};
+
 export const nextRound = (hiderIds: string[] | null) => {
     if (hiderIds) {
         writePlan({ hiders: hiderIds, team: undefined });
         takeRole(null);
     }
-    startNewRound();
+    newRound();
     if (hiderIds) takeRole(planRole(roundPlan.get(), myId()));
 };
 
@@ -592,8 +651,8 @@ export const setupScreen = atom<"off" | "open" | "closed">("off");
 export const endScreen = atom<"off" | "open" | "next">("off");
 
 export const openSetup = () => {
-    const plan = roundPlan.get();
-    if (!plan) {
+    // One without hiders only keeps the hiding time
+    if (!roundPlan.get()?.hiders.length) {
         writePlan({
             hiders: players
                 .get()

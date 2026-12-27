@@ -330,6 +330,22 @@ export const isSentCurrent = (question: Question, state: HiderState) =>
     state.sent[question.key]?.questionHash === questionHash(question);
 
 /**
+ * Sent answers a hider is correcting, by key, with the time of the reply. The
+ * sent one counts for everybody until the new one takes its place.
+ */
+export const changing = map<Record<number, number | undefined>>({});
+
+export const isChanging = (key: number) => {
+    const at = changing.get()[key];
+    return at !== undefined && replyOf(key)?.at === at;
+};
+
+export const cancelChange = (key: number) => {
+    changing.setKey(key, undefined);
+    recompute();
+};
+
+/**
  * Whether nothing is left to work out. In a room a sent answer which the
  * question no longer holds has to be sent again, unless the reply carries it
  * and is still to be put on the question.
@@ -338,6 +354,7 @@ const isDone = (question: Question, state: HiderState) => {
     const told = replyOf(question.key);
     // Vetoed, randomized or unanswerable
     if (told && told.outcome !== "answered") return true;
+    if (isChanging(question.key)) return false;
     return (
         isSentCurrent(question, state) &&
         !(room.get() && currentAnswerId(question) === null && !told?.patch)
@@ -461,8 +478,10 @@ export const holdUntil = (
     return Number.isFinite(deadline) && deadline > now ? deadline : null;
 };
 
+/** What the seekers have seen already can't wait for the deadline. */
 const canHold = (key: number) =>
     keepsReplies() &&
+    !((replyOf(key)?.revealAt ?? Infinity) <= gameNow()) &&
     holdUntil(askOf(key), gameClock.get(), gameNow()) !== null;
 
 /** Questions whose cards were drawn for a reply which was then changed. */
@@ -484,7 +503,7 @@ const tellNow = (key: number, label: string) => {
     const told = replyOf(key);
     if (!keepsReplies()) return;
     if (told && told.revealAt <= gameNow()) {
-        amendReply(key, { label, patch: undefined, reopened: undefined });
+        amendReply(key, { label, patch: undefined });
         return;
     }
     tell(key, label);
@@ -529,6 +548,7 @@ export const sendAnswer = (
         previousAnswerId: currentAnswerId(question),
     };
     picking.delete(key);
+    changing.setKey(key, undefined);
     if (held) {
         tell(key, answer.label, answer.patch, true);
     } else {
@@ -545,6 +565,7 @@ const picking = new Map<number, HiderState["sent"][number]>();
 const holdChosen = async (
     question: Question,
     sent: HiderState["sent"][number],
+    before: HiderState["sent"][number] | undefined,
 ) => {
     const { key } = question;
     picking.set(key, sent);
@@ -559,7 +580,10 @@ const holdChosen = async (
         tell(key, sent.label, choice.patch, true);
     } catch {
         if (picking.get(key) !== sent) return;
-        undoSent(key);
+        picking.delete(key);
+        // A correction which failed leaves the answer sent before
+        if (before && replyOf(key)) remember(key, before);
+        else undoSent(key);
         toast.error("Could not send the answer. Try again.", {
             toastId: "hider-save",
         });
@@ -600,9 +624,11 @@ export const sendChosen = (
     const held =
         (atDeadline ?? (holdPicks.get()[key] || waiting)) && canHold(key);
     picking.delete(key);
+    changing.setKey(key, undefined);
     if (held) {
+        const before = state.sent[key];
         remember(key, sent);
-        void holdChosen(question, sent);
+        void holdChosen(question, sent, before);
         return;
     }
     pickAnswer(key, answerId);
@@ -626,9 +652,7 @@ export const undoSent = (key: number) => {
     if (told) {
         if (told.drawnAt) drawn.add(key);
         // First, or the held back answer would be put on the question again
-        if (told.outcome === "answered" && told.revealAt <= gameNow()) {
-            amendReply(key, { patch: undefined, reopened: true });
-        } else withdrawReply(key);
+        withdrawReply(key);
     }
     const sent = { ...hider.get().sent };
     const old = sent[key];
@@ -641,6 +665,17 @@ export const undoSent = (key: number) => {
     }
     delete sent[key];
     update({ sent });
+};
+
+/**
+ * To correct a sent answer, which stays in force meanwhile. Where nobody keeps
+ * replies, it is simply taken back.
+ */
+export const changeSent = (key: number) => {
+    const told = replyOf(key);
+    if (told?.outcome !== "answered") return undoSent(key);
+    changing.setKey(key, told.at);
+    recompute();
 };
 
 /** A misclick: the question waits for an answer again, on every phone. */
@@ -706,13 +741,15 @@ export const basisSentence = (
 ) => {
     if (!state.station) return "Choose your station to get answers.";
     if (state.endgame === "on" || runningEndgame(state)) {
-        return "Questions asked now are answered from your spot.";
+        return state.spot
+            ? "Questions asked now are answered from your spot."
+            : "Questions asked now need your exact spot.";
     }
     const fromSpot = spotQuestions(list, state, radius, unit);
     const which = `question${fromSpot.length === 1 ? "" : "s"} ${fromSpot.join(", ")}`;
     return fromSpot.length === 0
         ? "Questions asked now are answered from your station."
-        : `From your station, except ${which} answered from your spot.`;
+        : `From your station, except ${which}${state.spot ? " answered from your spot" : ", which need your exact spot"}.`;
 };
 
 /** Whether the spot lies off the map, where only "zone" allows hiding. */

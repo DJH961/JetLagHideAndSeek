@@ -1,11 +1,19 @@
+import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
-import { MapPinOff, Sparkles, Thermometer, Undo2, X } from "lucide-react";
+import {
+    MapPinOff,
+    PencilLine,
+    Sparkles,
+    Thermometer,
+    Undo2,
+    X,
+} from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
 
 import { Die } from "@/components/curses/Die";
-import { showGameToast } from "@/components/game/GameToast";
+import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
 import { noticeToast, showNotice } from "@/components/game/NoticeToast";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
@@ -33,6 +41,8 @@ import { type GameEvent, gameEvent } from "@/lib/share/gameEvents";
 import { locationState, stageOf } from "@/lib/share/gameRoom";
 import {
     clearNotices,
+    correctedAnswers,
+    correctionNotice,
     curseNotice,
     eventId,
     isStale,
@@ -135,7 +145,7 @@ const curseNews = (
         sentence: news.toast,
         onOpen: what === "done" ? () => openedCurse.set(id) : undefined,
         toastId,
-        autoClose: 8000,
+        autoClose: what === "lifted" ? BRIEF_MS : 8000,
     });
     if (what === "done") keepWhile(toastId, () => !!curse()?.doneAt);
 };
@@ -286,6 +296,40 @@ const watchReplies = () => {
     };
 };
 
+/** What this phone last saw as the answers, also over a reload. */
+const answersSeen = persistentAtom<Record<string, string>>(
+    "answersSeen",
+    {},
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+
+/** An answer the seekers have already used is another one now. */
+const watchCorrections = () => {
+    const { next, news } = correctedAnswers(
+        replies.get(),
+        answersSeen.get(),
+        gameNow(),
+    );
+    if (JSON.stringify(next) !== JSON.stringify(answersSeen.get())) {
+        answersSeen.set(next);
+    }
+    if (hider.get().enabled) return;
+    for (const { key, at, label } of news) {
+        const number = questionNumber(questions.get(), key);
+        const found = correctionNotice(number, label!);
+        toast.dismiss(`game-answered-${key}-${at}`);
+        void showSystemNotice(found, key);
+        navigator.vibrate?.(200);
+        noticeToast(PencilLine, "Answer corrected", {
+            detail: number ? `Question ${number}: ${label}` : label,
+            sentence: found.toast,
+            onOpen: () => openQuestion(key),
+            toastId: `corrected-${key}-${at}-${label}`,
+            autoClose: 12_000,
+        });
+    }
+};
+
 const watchMinute = () => {
     const warned = new Set<string>();
     return () => {
@@ -419,7 +463,10 @@ const rollNews = (roll: NonNullable<ReturnType<typeof dieRoll.get>>) => {
             sentence: `${roll.curse.name}: the die shows ${roll.value}. ${result}.`,
             onOpen: () => openQuestion(roll.key),
         },
-        { toastId: `roll-${roll.curse.id}-${roll.key}`, autoClose: 8000 },
+        {
+            toastId: `roll-${roll.curse.id}-${roll.key}`,
+            autoClose: roll.outcome === "randomize" ? BRIEF_MS : 8000,
+        },
     );
 };
 
@@ -442,6 +489,7 @@ const startNotices = () => {
     ];
     const tick = setInterval(() => {
         announce();
+        watchCorrections();
         warn();
     }, 1000);
     // The room stops looking when hidden, so there would be nothing to tell

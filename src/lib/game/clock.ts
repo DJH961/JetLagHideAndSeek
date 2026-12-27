@@ -60,6 +60,13 @@ export const joinNames = (names: string[]) => {
         : `${known.slice(0, -1).join(", ")} and ${known[known.length - 1]}`;
 };
 
+/** The team of hiders without names. */
+const NO_NAME = "Hiders";
+
+/** "Ann hides", "Ann and Ben hide", "Hiders hide" for one without a name. */
+export const hidesText = (who: string, hiders: Hider[]) =>
+    `${who} ${hiders.length === 1 && who !== NO_NAME ? "hides" : "hide"}`;
+
 /** The name these hiders had before, so that their runs stay together. */
 export const defaultTeam = (hiders: Hider[], before: Result[]) => {
     const names = hiders.map((h) => h.name).filter(Boolean);
@@ -69,7 +76,7 @@ export const defaultTeam = (hiders: Hider[], before: Result[]) => {
             r.names.length === names.length &&
             names.every((n) => r.names.includes(n)),
     );
-    return same?.team ?? (joinNames(names) || "Hiders");
+    return same?.team ?? (joinNames(names) || NO_NAME);
 };
 
 /* Clock */
@@ -95,6 +102,7 @@ export const startHiding = ({
         size: sizeNow.get(),
         hidingFrom: stamp(),
         hidingMinutes: minutes,
+        plannedMinutes: minutes,
         seekFrom: null,
         foundAt: null,
         pauses: [],

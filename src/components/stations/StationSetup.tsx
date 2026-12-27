@@ -7,7 +7,11 @@ import { shownStation } from "@/components/hider/stationsController";
 import { actionClass, inputClass } from "@/components/hider/styles";
 import { useLines } from "@/components/hider/useLines";
 import { useAllStations } from "@/components/hider/useStationList";
-import { ServiceFilter, useService } from "@/components/stations/ServiceFilter";
+import {
+    ServiceFilter,
+    useService,
+    WaitingNote,
+} from "@/components/stations/ServiceFilter";
 import { LineBadges, useStopLines } from "@/components/stations/StopLines";
 import { panelSize } from "@/lib/appearance";
 import {
@@ -16,8 +20,11 @@ import {
     includeDefaultStations,
     useCustomStations,
 } from "@/lib/context";
-import { isLocked } from "@/lib/game/ledger";
+import { mySide } from "@/lib/game/clock";
+import { isLocked, requests } from "@/lib/game/ledger";
+import type { Request } from "@/lib/game/model";
 import { requestStations } from "@/lib/game/requests";
+import { hider } from "@/lib/hider";
 import { mapPick } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
@@ -94,9 +101,13 @@ export function StationSetup() {
     const [shown, setShown] = useState(PAGE);
     const locked = useStore(isLocked);
     const marked = useStore(shownStation);
-    const [asked, setAsked] = useState(false);
-    const ask = (wanted: { on?: string[]; off?: string[] }, label: string) =>
-        setAsked(requestStations(wanted, label) === "asked");
+    const side = mySide(useStore(hider).enabled);
+    /** What my side asked for and the other has not answered yet. */
+    const waiting = useStore(requests).filter(
+        (r) => r.type === "stations" && r.state === "open" && r.by === side,
+    ) as Extract<Request, { type: "stations" }>[];
+    const waits = new Set(waiting.flatMap((r) => [...r.on, ...r.off]));
+    const ask = requestStations;
     const change = (
         wanted: { on?: string[]; off?: string[] },
         label: string,
@@ -202,6 +213,7 @@ export function StationSetup() {
                         all={marked?.id === id}
                         className="pt-0.5"
                     />
+                    {waits.has(id) && <WaitingNote />}
                     {notes[id] && (
                         <span className="block text-[12px] text-muted-foreground">
                             {notes[id]}
@@ -228,7 +240,7 @@ export function StationSetup() {
             <AddStation />
             {locked && (
                 <p role="status" className="text-[13px]">
-                    {asked
+                    {waiting.length > 0
                         ? "Asked. The other side has to agree."
                         : "A game is running: the other side has to agree to a change."}
                 </p>
@@ -286,6 +298,7 @@ export function StationSetup() {
                     </div>
                     <ServiceFilter
                         service={service}
+                        waiting={waiting.map((r) => r.label)}
                         stations={sorted}
                         ask={ask}
                         row={row}

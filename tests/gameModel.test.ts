@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     type Ask,
+    askedInRound,
     bestResults,
     blockedBy,
     cardsFor,
@@ -193,6 +194,16 @@ describe("asking", () => {
         expect(timesAsked("radius:1kilometers", asked, [])).toBe(2);
         const randomized = [reply(1, 2, { outcome: "randomize" })];
         expect(timesAsked("radius:1kilometers", asked, randomized)).toBe(1);
+    });
+
+    it("counts for the end screen what was asked, not what was replaced", () => {
+        const asked = [ask(1, 1), ask(2, 61), ask(3, 62), ask(4, 63)];
+        const sent = [
+            reply(2, 62, { outcome: "randomize" }),
+            reply(3, 62, { outcome: "veto" }),
+        ];
+        const round = clock({ hidingFrom: 5 * MINUTE });
+        expect(askedInRound(asked, sent, round)).toBe(2);
     });
 
     it("blocks a vetoed question only under the harder rule", () => {

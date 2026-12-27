@@ -5,8 +5,9 @@ import {
     hidingRadiusUnits,
 } from "@/lib/context";
 import { type Edition, edition, EDITIONS } from "@/lib/edition";
+import { replyOf } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
-import { sendChosen, undoSent } from "@/lib/hiderController";
+import { sendChosen } from "@/lib/hiderController";
 import { mapOverlays } from "@/lib/mapOverlays";
 import { stageOf } from "@/lib/share/gameRoom";
 import { manualAnswers } from "@/lib/share/manualAnswers";
@@ -68,9 +69,8 @@ export const chooseAnswer = (
             radius: zoneRadius.get(),
             unit: hidingRadiusUnits.get(),
         });
-    } else if (hider.get().sent[questionKey]) {
-        undoSent(questionKey);
-    } else {
+    } else if (!replyOf(questionKey)) {
+        // What was sent stays until another answer takes its place
         pick(questionKey, null);
     }
 };

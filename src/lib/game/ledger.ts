@@ -127,7 +127,7 @@ export const hold = computed(
         /** Later by the pauses; Infinity during one. */
         const held = (from: number, until: number | null) =>
             until === null ? null : endOf({ at: from, until }, clock?.pauses);
-        return all
+        const found = all
             .filter((c) => c.blocks && c.liftedAt === undefined)
             .map(
                 (c): Hold => ({
@@ -136,11 +136,14 @@ export const hold = computed(
                     label: c.name,
                 }),
             )
-            .concat(old ? [{ ...old, until: held(old.from, old.until) }] : [])
-            .reduce<Hold | null>(
-                (a, b) => (a && end(a) >= end(b) ? a : b),
-                null,
-            );
+            .concat(old ? [{ ...old, until: held(old.from, old.until) }] : []);
+        const longest = found.reduce<Hold | null>(
+            (a, b) => (a && end(a) >= end(b) ? a : b),
+            null,
+        );
+        return found.length > 1
+            ? { ...longest!, ends: found.map((h) => h.until) }
+            : longest;
     },
 );
 /** Numbered curse cards of this group. */
@@ -465,7 +468,7 @@ export const withdrawReply = (key: number) => {
  */
 export const amendReply = (
     key: number,
-    changes: Pick<Reply, "patch" | "label" | "reopened">,
+    changes: Pick<Reply, "patch" | "label">,
 ) => {
     const old = replyOf(key);
     if (!old) return;

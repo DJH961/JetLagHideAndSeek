@@ -33,6 +33,7 @@ import {
     setupScreen,
     setupSentences,
     startRound,
+    stationKinds,
     takeRole,
     toggleHider,
     writePlan,
@@ -145,10 +146,6 @@ const Details = () => {
     const size = useStore(gameSize);
     const chosen = useStore(edition) ?? "metric";
     const rules = useStore(houseRules);
-    const kinds = types
-        .map((t) => (t.replace(/[[\]"]/g, "").split("=")[1] ?? t).trim())
-        .map((t) => t.replaceAll("_", " "))
-        .join(", ");
     return (
         <>
             <ul className="divide-y divide-border">
@@ -159,7 +156,7 @@ const Details = () => {
                 />
                 <Row
                     label="Stations"
-                    value={`${kinds || "None chosen"}${left ? `, ${left} left out` : ""}`}
+                    value={`${stationKinds(types) || "None chosen"}${left ? `, ${left} left out` : ""}`}
                     to="stations"
                 />
                 <Row
@@ -302,6 +299,9 @@ export const SetupScreen = () => {
             <h3 className="pb-1 text-[15px] font-semibold">
                 Who hides {done.length ? "next" : "first"}
             </h3>
+            <div className="pb-1">
+                <Note>Tap everyone who hides</Note>
+            </div>
             <div className="grid grid-cols-2 gap-2">
                 {list.map((p) => {
                     const hides = hiderIds.includes(p.clientId);

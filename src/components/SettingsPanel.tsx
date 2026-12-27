@@ -67,7 +67,9 @@ const RadiusInput = () => {
     const $unit = useStore(hidingRadiusUnits);
     const [draft, setDraft] = useState(String($radius));
 
-    useEffect(() => setDraft(String($radius)), [$radius]);
+    useEffect(() => {
+        setDraft(String($radius));
+    }, [$radius]);
 
     const commit = () => {
         const value = Number(draft.replace(",", "."));

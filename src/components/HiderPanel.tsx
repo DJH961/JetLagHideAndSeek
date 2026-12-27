@@ -114,8 +114,9 @@ const chooseStop = (stop: Station) => {
 interface Choice {
     name: string;
     stops: Station[];
-    /** The stop closest to where the hider looked. */
+    /** The stop closest to the hider, or to where they tapped. */
     nearest?: string;
+    tapped?: boolean;
 }
 
 function StationSection({
@@ -130,7 +131,11 @@ function StationSection({
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     /** A position waiting for the station list to arrive. */
-    const [near, setNear] = useState<{ lat: number; lng: number } | null>(null);
+    const [near, setNear] = useState<{
+        lat: number;
+        lng: number;
+        tapped?: boolean;
+    } | null>(null);
 
     /** A station with several stops, waiting for the exact one. */
     const [choice, setChoice] = useState<Choice | null>(null);
@@ -149,7 +154,12 @@ function StationSection({
         );
         if (found && place) {
             const { name } = stationOf(place);
-            choose({ name, stops: stopsOf(place), nearest: found.id });
+            choose({
+                name,
+                stops: stopsOf(place),
+                nearest: found.id,
+                tapped: near.tapped,
+            });
         } else {
             setProblem("No stations found. Check the types under Stations.");
         }
@@ -196,6 +206,11 @@ function StationSection({
                 <h3 className="break-words text-[15px] font-semibold">
                     Which stop at {choice.name || "this station"} exactly?
                 </h3>
+                {choice.stops.some((s) => / \d+ m /.test(s.detail ?? "")) && (
+                    <p className="text-[13px] text-muted-foreground">
+                        Metres are from the middle of the station.
+                    </p>
+                )}
                 <div className="flex flex-wrap gap-2">
                     {choice.stops.map((stop) => (
                         <button
@@ -209,7 +224,10 @@ function StationSection({
                             }}
                         >
                             {stop.detail}
-                            {stop.id === choice.nearest && " (nearest)"}
+                            {stop.id === choice.nearest &&
+                                (choice.tapped
+                                    ? " (nearest to your tap)"
+                                    : " (nearest to you)")}
                         </button>
                     ))}
                 </div>
@@ -284,7 +302,7 @@ function StationSection({
                     onClick={() =>
                         pickOnMap(
                             "Tap the stop where you arrived",
-                            (lat, lng) => setNear({ lat, lng }),
+                            (lat, lng) => setNear({ lat, lng, tapped: true }),
                         )
                     }
                 >
@@ -712,7 +730,9 @@ export function HiderPanel() {
     // An endgame which comes and goes must not move the hider around
     const due: View = settingUp ? "place" : "play";
     const [view, setView] = useState<View>(due);
-    useEffect(() => setView(due), [due]);
+    useEffect(() => {
+        setView(due);
+    }, [due]);
 
     const warnings = (
         <>

@@ -22,6 +22,9 @@ import type { Question } from "@/maps/schema";
 
 import { showNotice } from "./NoticeToast";
 
+/** For news which needs nothing done. */
+export const BRIEF_MS = 4000;
+
 const OUTCOMES = {
     veto: { Icon: Ban, title: "Vetoed" },
     randomize: { Icon: Shuffle, title: "Randomized" },
@@ -136,5 +139,9 @@ export const showGameToast = (
             detail: label,
         };
     };
-    showNotice({ ...look(), sentence, onOpen }, { toastId, autoClose: 8000 });
+    const brief = type === "answered" && reply?.outcome === "randomize";
+    showNotice(
+        { ...look(), sentence, onOpen },
+        { toastId, autoClose: brief ? BRIEF_MS : 8000 },
+    );
 };
