@@ -44,6 +44,14 @@ const Question = ({ request, now }: { request: Request; now: number }) =>
                 ? "It is no longer asked, and the seekers may change it."
                 : "It goes for everyone, with its answer."}
         </p>
+    ) : request.type !== "block" ? (
+        <p className="text-[15px]">
+            <strong>
+                Change the{" "}
+                {request.type === "rules" ? "house rules" : "stations"}?
+            </strong>{" "}
+            {request.label}
+        </p>
     ) : (
         <p className="text-[15px]">
             <strong>
@@ -69,7 +77,12 @@ export const RequestPrompt = () => {
         if (!before) return;
         for (const { id, state, by, type, label } of all) {
             if (by !== side || before.get(id) !== "open") continue;
-            const what = type === "delete" ? `Delete ${label}` : "Your report";
+            const what =
+                type === "delete"
+                    ? `Delete ${label}`
+                    : type === "block"
+                      ? "Your report"
+                      : label;
             if (state === "open") continue;
             const agreed = state === "agreed";
             noticeToast(agreed ? Check : X, agreed ? "Agreed" : "Declined", {

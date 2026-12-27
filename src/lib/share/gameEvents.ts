@@ -8,6 +8,10 @@ export type GameEvent =
     | { type: "answered"; key: number }
     /** For seekers: the waiting question was asked by itself. */
     | { type: "queued"; key: number }
+    /** For hiders: a thermometer began. */
+    | { type: "travel"; key: number }
+    /** For seekers: a curse arrived or was lifted. For hiders: one is done. */
+    | { type: "curse"; id: string; what: "played" | "done" | "lifted" }
     /** For hiders: one minute is left to answer. */
     | { type: "minute"; key: number };
 

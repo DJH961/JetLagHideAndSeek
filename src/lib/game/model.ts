@@ -4,7 +4,7 @@
  *
  * All times are server milliseconds, so that every phone counts alike.
  */
-import type { GameSize } from "@/lib/edition";
+import type { Distance, GameSize } from "@/lib/edition";
 
 import { type AskType, CARDS, MINUTE } from "./rules";
 
@@ -83,6 +83,78 @@ export interface Hold {
     label: string;
 }
 
+/**
+ * Record `q:curse-<id>`: a curse the hiders played, blocking or not. The texts
+ * go along, so that custom ones and other app versions work alike.
+ */
+export interface Curse {
+    id: string;
+    /** Id in `curses.ts`; absent for a custom one. */
+    card?: string;
+    name: string;
+    /** What the seekers must do or may not do. */
+    task: string;
+    at: number;
+    /** When it ends by itself; null: until the hiders lift it. */
+    until: number | null;
+    /** Whether the seekers may not ask while it lasts. */
+    blocks: boolean;
+    /** What it costs them to fail, in minutes for the hiders. */
+    failMinutes?: number;
+    /** The seekers say they are done and ask to have it lifted. */
+    doneAt?: number;
+    /** Lifted by the hiders. */
+    liftedAt?: number;
+}
+
+/** Whether a curse still has to be followed. */
+export const isActive = (curse: Curse, now: number) =>
+    curse.liftedAt === undefined && (curse.until === null || now < curse.until);
+
+/** Record `q:plan`: who hides next and for how long; kept until the start. */
+export interface RoundPlan {
+    /** Client ids; empty while nobody is chosen. */
+    hiders: string[];
+    team?: string;
+    minutes: number;
+    by: string;
+    at: number;
+}
+
+/**
+ * Record `q:agree-<clientId>`: this player read the set-up and agrees. It only
+ * counts while `what` is still the set-up of now, see `setupText`.
+ */
+export interface Agreement {
+    clientId: string;
+    name: string;
+    what: string;
+    at: number;
+}
+
+/**
+ * Record `q:travel-<key>`: the seekers sent the start of a thermometer, whose
+ * question stays a draft until they send the end.
+ */
+export interface Travel {
+    key: number;
+    from: { lat: number; lng: number };
+    /** The distance they chose to travel at least. */
+    distance: Distance;
+    at: number;
+}
+
+/**
+ * Record `q:reveal-<clientId>`: where a hider hid. Written only by that hider,
+ * by hand, and only after the round is over.
+ */
+export interface Reveal {
+    name: string;
+    station: { name: string; lat: number; lng: number };
+    spot?: { lat: number; lng: number };
+    at: number;
+}
+
 /** Record `q:penalty-<id>`. Counts once both sides agreed. */
 export interface Penalty {
     id: string;
@@ -111,6 +183,17 @@ export type Request = {
           key: number;
           /** Only makes it a draft again, to be changed or dropped. */
           back?: boolean;
+      }
+    | {
+          /** A house rule to be changed during a game. */
+          type: "rules";
+          change: Partial<HouseRules>;
+      }
+    | {
+          /** Stations to be used or left out during a game. */
+          type: "stations";
+          on: string[];
+          off: string[];
       }
     | {
           type: "block";
@@ -174,6 +257,15 @@ export interface HouseRules {
     randomizeSame?: boolean;
     /** Time for the drawn question; absent: "new", the full time. */
     randomizeTime?: "new" | "rest";
+    /**
+     * Where hiding is allowed at the edge of the map. Absent: "inside", so only
+     * the part of a zone within the map; "zone": the full zone, also outside.
+     */
+    edge?: "inside" | "zone";
+    /** Distances to choose from, instead of those of the edition and size. */
+    distances?: Partial<Record<"radius" | "thermometer", Distance[]>>;
+    /** Radars longer than the game area is wide; blocked unless true. */
+    longRadars?: boolean;
 }
 
 /** The minutes which held for a map question asked at `at`. */

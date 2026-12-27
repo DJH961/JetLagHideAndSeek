@@ -24,8 +24,10 @@ import { questionTitle } from "@/lib/share/send";
 
 import { DRAW_MS, randomSeed } from "./drawPick";
 import {
+    type Agreement,
     type Ask,
     blockedBy,
+    type Curse,
     deadlineOf,
     DEFAULT_RULES,
     type DrawMark,
@@ -41,7 +43,10 @@ import {
     type Reply,
     type Request,
     type Result,
+    type Reveal,
+    type RoundPlan,
     timesAsked,
+    type Travel,
     type Unasked,
     type Undone,
 } from "./model";
@@ -50,7 +55,7 @@ import { answerMinutes, MINUTE, subjectOf } from "./rules";
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|rules|ask-|reply-|penalty-|result-|request-|short-|undo-|unask-|draw|check|bonus)/;
+    /^q:(game|hold|queue|rules|ask-|reply-|penalty-|result-|request-|short-|undo-|unask-|draw|check|bonus|curse-|plan|agree-|travel-|reveal-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -106,11 +111,32 @@ const list = <T extends { at: number }>(prefix: string) =>
     );
 
 export const gameClock = single<GameClock | null>("q:game", null);
-export const hold = single<Hold | null>("q:hold", null);
+/** Every curse of the round, oldest first; also those which are over. */
+export const curses = list<Curse>("q:curse-");
+const oldHold = single<Hold | null>("q:hold", null);
+/** The curse which keeps the seekers from asking for longest. */
+export const hold = computed([curses, oldHold], (all, old): Hold | null => {
+    const end = (h: Hold) => h.until ?? Infinity;
+    return all
+        .filter((c) => c.blocks && c.liftedAt === undefined)
+        .map((c): Hold => ({ from: c.at, until: c.until, label: c.name }))
+        .concat(old ?? [])
+        .reduce<Hold | null>((a, b) => (a && end(a) >= end(b) ? a : b), null);
+});
+export const roundPlan = single<RoundPlan | null>("q:plan", null);
+export const agreements = list<Agreement>("q:agree-");
+/** Thermometers under way, by the key of their question. */
+export const travels = list<Travel>("q:travel-");
+export const reveals = list<Reveal>("q:reveal-");
 /** For seekers only. Hiders must not be shown what is planned. */
 export const queue = single<Queue | null>("q:queue", null);
 export const houseRules = single<HouseRules>("q:rules", DEFAULT_RULES);
 export const penalties = list<Penalty>("q:penalty-");
+/** In a room, house rules and stations only change by agreement in a game. */
+export const isLocked = computed(
+    [room, gameClock],
+    (session, clock) => !!session && !!clock && clock.foundAt === null,
+);
 /** Bonus minutes typed after Found, for the round which began at `round`. */
 export const bonusEntry = single<{ round: number; minutes: number } | null>(
     "q:bonus",

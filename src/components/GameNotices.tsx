@@ -107,6 +107,7 @@ export function LocationStrip() {
 }
 
 const notice = (event: GameEvent, told: Set<string>) => {
+    if (event.type === "curse") return;
     const hiding = hider.get().enabled;
     const ask = askOf(event.key);
     const reply = replyOf(event.key);
@@ -145,7 +146,9 @@ const notice = (event: GameEvent, told: Set<string>) => {
 };
 
 /** Whether the toast about `event` still says something true. */
-const stillNews = ({ type, key }: GameEvent) => {
+const stillNews = (event: GameEvent) => {
+    if (event.type === "curse") return false;
+    const { type, key } = event;
     const ask = askOf(key);
     const reply = replyOf(key);
     const now = gameNow();

@@ -113,7 +113,9 @@ export const eventId = (
     ask: Ask | undefined,
     reply: Reply | undefined,
 ) =>
-    `${event.type}-${event.key}-${
+    event.type === "curse"
+        ? `curse-${event.id}-${event.what}`
+        : `${event.type}-${event.key}-${
         event.type === "answered" ? (reply?.at ?? "") : (ask?.at ?? "")
     }`;
 

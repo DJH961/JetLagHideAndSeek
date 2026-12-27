@@ -27,7 +27,9 @@ import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
 
 import { BottomBar } from "./BottomBar";
+import { CurseBanner, CursePopup } from "./curses/Curses";
 import { EndgameBanner, EndgameChip } from "./EndgameBanner";
+import { FlowScreens } from "./flow/FlowScreens";
 import { AnswerTimer } from "./game/AnswerTimer";
 import { PhotoChips } from "./game/PhotoChips";
 import { DrawShow } from "./game/RandomDraw";
@@ -205,6 +207,9 @@ export const AppShell = () => {
             <Safe>
                 <RequestPrompt />
             </Safe>
+            <Safe>
+                <CurseBanner />
+            </Safe>
             <div
                 className="relative min-h-0 flex-1 md:flex"
                 data-sheet={$panel === "map" ? "closed" : $size}
@@ -290,6 +295,12 @@ export const AppShell = () => {
                 <CardReminder />
                 <AskSheet />
                 <DrawShow />
+            </Safe>
+            <Safe>
+                <CursePopup />
+            </Safe>
+            <Safe name="the game screens">
+                <FlowScreens />
             </Safe>
             <Safe name="the rules">
                 <Rulebook />

@@ -53,6 +53,7 @@ import { PrepareAreaButton } from "./PrepareAreaButton";
 import PresetsDialog from "./PresetsDialog";
 import { openRulebook } from "./rulebook/Rulebook";
 import { Row, Section, Switch } from "./settingsParts";
+import { HiderStations } from "./stations/HiderStations";
 import { Button } from "./ui/button";
 import { Input, RawInput } from "./ui/input";
 import { Segmented } from "./ui/segmented";
@@ -317,6 +318,7 @@ export const SettingsPanel = () => {
                         Choose
                     </Button>
                 </Row>
+                <HiderStations />
                 <PrepareAreaButton />
             </Section>
 
