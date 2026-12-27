@@ -1,6 +1,7 @@
 /** Choosing the stations of the game, before it starts. */
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
+import { MapPin } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 
 import { shownStation } from "@/components/hider/stationsController";
@@ -155,6 +156,12 @@ export function StationSetup() {
         const id = station.properties.id;
         const on = !off.has(id);
         const name = String(extractStationLabel(station));
+        // Again takes the map back there; the X above the map ends it
+        const showIt = () => {
+            const [lng, lat] = station.geometry.coordinates;
+            panelSize.set("half");
+            shownStation.set({ id, name, lat, lng });
+        };
         return (
             <li key={id} className="flex items-center gap-1">
                 <button
@@ -199,13 +206,7 @@ export function StationSetup() {
                         marked?.id === id &&
                             "font-semibold underline underline-offset-4",
                     )}
-                    onClick={() => {
-                        const [lng, lat] = station.geometry.coordinates;
-                        panelSize.set("half");
-                        shownStation.set(
-                            marked?.id === id ? null : { id, name, lat, lng },
-                        );
-                    }}
+                    onClick={showIt}
                 >
                     {name}
                     <LineBadges
@@ -219,6 +220,18 @@ export function StationSetup() {
                             {notes[id]}
                         </span>
                     )}
+                </button>
+                <button
+                    type="button"
+                    aria-label={`Find ${name} on the map`}
+                    className={cn(
+                        "flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        marked?.id === id &&
+                            "bg-primary text-primary-foreground hover:bg-primary",
+                    )}
+                    onClick={showIt}
+                >
+                    <MapPin aria-hidden className="size-5" />
                 </button>
                 {addedIds(station).length > 0 && !locked && (
                     <button

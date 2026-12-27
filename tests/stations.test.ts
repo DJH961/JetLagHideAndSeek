@@ -123,7 +123,10 @@ describe("loadStations", () => {
         expect(findPlacesInZone).toHaveBeenCalledTimes(2);
         expect(findPlacesInZone.mock.calls[1][0]).toBe("[railway=station]");
         expect(findPlacesInZone.mock.calls[1][4]).toEqual([]);
-        expect(findPlacesInZone.mock.calls[1][6]).toEqual({ signal });
+        expect(findPlacesInZone.mock.calls[1][6]).toEqual({
+            signal,
+            priority: "core",
+        });
     });
 
     it("filters the cached stations of all types", async () => {

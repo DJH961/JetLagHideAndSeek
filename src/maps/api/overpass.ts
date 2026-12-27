@@ -54,7 +54,7 @@ const usableData = async (response: Response): Promise<any> => {
 export const fetchOverpass = async (
     query: string,
     cacheType: CacheType,
-    { signal, cachedOnly, onData }: RequestOptions,
+    { signal, cachedOnly, onData, priority }: RequestOptions,
     keyBase?: string,
 ): Promise<any> => {
     const encodedQuery = encodeURIComponent(query);
@@ -80,12 +80,26 @@ export const fetchOverpass = async (
         return null;
     }
 
+    // Loaded while another host was chosen in the settings
+    if (!keyBase && !(await readCache(key, cacheType))) {
+        for (const url of urls.slice(1)) {
+            const kept = await readCache(url, cacheType);
+            const data = kept && (await usableData(kept));
+            throwIfAborted(signal);
+            if (data) return use(data);
+        }
+    }
+
     for (let attempt = 0; ; attempt++) {
         const response = await cachedRequest(
             key,
             cacheType,
             // Preparing collects its data and shows its failures itself
-            (s) => requestOverpass(urls, s, onData !== undefined),
+            (s) =>
+                requestOverpass(urls, s, {
+                    quiet: onData !== undefined,
+                    priority: priority ?? (onData ? "low" : "normal"),
+                }),
             { signal },
         );
         const data = await usableData(response);
@@ -103,7 +117,7 @@ export const requestQuietly = async (query: string, signal: AbortSignal) => {
         (base) => `${base}?data=${encodeURIComponent(query)}`,
     );
     try {
-        return await usableData(await requestOverpass(urls, signal, true));
+        return await usableData(await requestOverpass(urls, signal, { quiet: true }));
     } catch {
         throwIfAborted(signal);
         return null;

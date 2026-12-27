@@ -29,7 +29,7 @@ import {
 } from "@/maps/stopLines";
 
 /** Room for badges beside a switch or a button, on the narrowest phone. */
-const ROW_WIDTH = 210;
+const ROW_WIDTH = 190;
 
 const isoToday = () => new Date().toLocaleDateString("sv-SE");
 

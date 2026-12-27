@@ -82,6 +82,12 @@ export class OverpassError extends Error {
 }
 
 /** Passed through every function that loads data for a question. */
+/**
+ * "core" is the game area and its stations; "low" is what the app works
+ * without, such as the lines.
+ */
+export type Priority = "core" | "normal" | "low";
+
 export interface RequestOptions {
     signal?: AbortSignal;
     loadingText?: string;
@@ -89,6 +95,7 @@ export interface RequestOptions {
     cachedOnly?: boolean;
     /** Receives each response used, so that it can be handed to other phones. */
     onData?: (item: PreparedItem) => void;
+    priority?: Priority;
 }
 
 /** An Overpass response as cached, without the address of the host. */

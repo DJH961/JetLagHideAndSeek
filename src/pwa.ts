@@ -1,6 +1,12 @@
 /** Starts the service worker: offline use, and all notifications on Android. */
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
+// Asks the phone to keep the loaded areas; only once installed, as some
+// browsers put up a question
+if (window.matchMedia?.("(display-mode: standalone)").matches) {
+    navigator.storage?.persist?.().catch(() => {});
+}
+
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
     const started = Date.now();
     /** False on the first visit, when there is nothing older on screen. */

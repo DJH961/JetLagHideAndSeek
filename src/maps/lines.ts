@@ -71,7 +71,7 @@ export const loadLines = async (
         await linesQuery(stops, signal),
         undefined,
         undefined,
-        { signal },
+        { signal, priority: "low" },
     );
 
     const known = new Set(stops.map((x) => x.properties.id));
@@ -257,7 +257,7 @@ export const loadStopOrders = async (
             query,
             undefined,
             undefined,
-            { signal },
+            { signal, priority: "low" },
         );
         await storeStopOrders(query, elements);
         for (const line of some) {
@@ -280,7 +280,7 @@ export const loadStopOrder = async (
         stopOrderQuery(route.id),
         undefined,
         undefined,
-        { signal },
+        { signal, priority: "low" },
     );
     return orderOf(line, (elements as any[])[0]);
 };
