@@ -281,7 +281,7 @@ export const loadAllStations = async (
                   "center",
                   options.slice(1),
                   0,
-                  { signal, onData },
+                  { signal, onData, ...(!onData && { priority: "core" }) },
               );
         signal?.throwIfAborted();
         places = tidyStations(

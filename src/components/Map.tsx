@@ -268,7 +268,11 @@ export const Map = ({ className }: { className?: string }) => {
         // Usually it is there at once
         const slow = setTimeout(
             () =>
-                toast.loading("Loading game area…", { toastId: loadingToast }),
+                toast.loading("Loading game area…", {
+                    toastId: loadingToast,
+                    // What is below stays usable, such as another area
+                    style: { pointerEvents: "none" },
+                }),
             700,
         );
         const loaded = () => {
@@ -276,7 +280,7 @@ export const Map = ({ className }: { className?: string }) => {
             toast.dismiss(loadingToast);
         };
 
-        determineMapBoundaries({ signal })
+        determineMapBoundaries({ signal, priority: "core" })
             .then((boundary) => {
                 if (turf.coordAll(boundary).length === 0)
                     throw new Error("Empty boundary");

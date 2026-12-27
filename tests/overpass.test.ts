@@ -28,6 +28,7 @@ import {
     preparePlaces,
     storeOverpass,
 } from "@/maps/api";
+import { forgetTrouble } from "@/maps/api/request";
 
 const hosts = Object.values(OVERPASS_HOSTS) as string[];
 const json = (elements: unknown[] = [], extra = {}) =>
@@ -59,6 +60,7 @@ const query = (lat: number, lng: number) => ({
 beforeEach(() => {
     stores.forEach((store) => store.clear());
     fetchMock.mockReset();
+    forgetTrouble();
     vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -67,14 +69,81 @@ afterEach(() => {
 });
 
 describe("getOverpassData", () => {
-    it("switches host after 20 seconds", async () => {
+    it("asks the next host beside a slow one, and first from then on", async () => {
         vi.useFakeTimers();
-        fetchMock.mockImplementationOnce(hang).mockResolvedValue(json([1]));
-        const result = getOverpassData("timeout");
-        await vi.advanceTimersByTimeAsync(20_000);
+        fetchMock
+            .mockImplementationOnce(hang)
+            .mockImplementation(async () => json([1]));
+        const result = getOverpassData("slow");
+        await vi.advanceTimersByTimeAsync(4_999);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1);
         expect((await result).elements).toEqual([1]);
         expect(hostOf(1)).toBe(hosts[1]);
+        expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(true);
         expect(vi.getTimerCount()).toBe(0);
+
+        await getOverpassData("next");
+        expect(hostOf(2)).not.toBe(hosts[0]);
+        await vi.advanceTimersByTimeAsync(3 * 60_000);
+        await getOverpassData("later");
+        expect(hostOf(3)).toBe(hosts[0]);
+    });
+
+    it("still takes the slow host's answer when it comes first", async () => {
+        vi.useFakeTimers();
+        let resolve!: (r: Response) => void;
+        fetchMock
+            .mockImplementationOnce(
+                () => new Promise<Response>((r) => (resolve = r)),
+            )
+            .mockImplementation(hang);
+        const result = getOverpassData("patient");
+        await vi.advanceTimersByTimeAsync(12_000);
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        resolve(json([1]));
+        expect((await result).elements).toEqual([1]);
+        fetchMock.mockImplementation(async () => json([2]));
+        await getOverpassData("again");
+        expect(hostOf(3)).toBe(hosts[0]);
+    });
+
+    it("lets the game area go before all that waits or runs", async () => {
+        fetchMock.mockImplementation(hang);
+        const stop = new AbortController();
+        const load = (name: string, priority?: "core" | "low") =>
+            void getOverpassData(name, undefined, undefined, {
+                signal: stop.signal,
+                priority,
+            }).catch(() => {});
+        const asked = () =>
+            fetchMock.mock.calls.map(([url]) => url.split("data=")[1]);
+        load("lines", "low");
+        await vi.waitFor(() => expect(asked()).toEqual(["lines"]));
+        load("order", "low");
+        load("museum");
+        await vi.waitFor(() => expect(asked()).toEqual(["lines", "museum"]));
+        load("zoo");
+        load("area", "core");
+        await vi.waitFor(() =>
+            expect(asked()).toEqual(["lines", "museum", "area"]),
+        );
+        stop.abort();
+        await new Promise((r) => setTimeout(r));
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it("finds what was loaded with another host chosen", async () => {
+        const url = `${hosts[1]}?data=kept`;
+        const { overpassHost } = await import("@/lib/context");
+        const before = overpassHost.get();
+        overpassHost.set(hosts[1]);
+        fetchMock.mockImplementation(async () => json([5]));
+        await getOverpassData("kept");
+        expect(fetchMock.mock.calls[0][0]).toBe(url);
+        overpassHost.set(before);
+        expect((await getOverpassData("kept")).elements).toEqual([5]);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("switches host after a network error, 5xx or runtime error", async () => {
@@ -109,13 +178,13 @@ describe("getOverpassData", () => {
             .mockResolvedValueOnce(
                 new Response("", {
                     status: 429,
-                    headers: { "Retry-After": "60" },
+                    headers: { "Retry-After": "2" },
                 }),
             )
             .mockResolvedValueOnce(new Response("", { status: 429 }))
             .mockResolvedValue(json([1]));
         const result = getOverpassData("busy");
-        await vi.advanceTimersByTimeAsync(9_999);
+        await vi.advanceTimersByTimeAsync(1_999);
         expect(fetchMock).toHaveBeenCalledTimes(1);
         await vi.advanceTimersByTimeAsync(1);
         expect((await result).elements).toEqual([1]);
