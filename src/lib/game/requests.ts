@@ -17,8 +17,10 @@ import {
     isPhotoKey,
     queue,
     records,
+    reply,
     replyOf,
     requests,
+    solo,
     travels,
     writeRecords,
 } from "./ledger";
@@ -30,16 +32,27 @@ import {
     type Penalty,
     type Request,
     seekingFrom,
+    type SetupChange,
     type Span,
 } from "./model";
 import { MINUTE } from "./rules";
+import { applySetup } from "./setupChange";
 
 const soon = { soon: true };
 const stamp = () => Math.round(gameNow());
 type BlockRequest = Extract<Request, { type: "block" }>;
 
-const write = (request: Request, more: Record<string, unknown> = {}) =>
+const write = (request: Request, more: Record<string, unknown> = {}) => {
     writeRecords({ ...more, [`q:request-${request.id}`]: request }, soon);
+    // Nobody is there to agree
+    if (request.state === "open" && isAlone()) agreeRequest(request.id);
+};
+
+/** Whether the other side has no working phone, so that this one decides. */
+export const isAlone = () => {
+    const absent = solo.get()?.absent;
+    return !!absent && absent !== mySide();
+};
 
 const removeQuestion = (key: number) =>
     questions.set(questions.get().filter((q) => q.key !== key));
@@ -337,6 +350,51 @@ export const requestStations = (
     return "asked";
 };
 
+const base = (type: string, label: string) => {
+    const at = stamp();
+    return {
+        id: `${type}-${at}`,
+        name: room.get()?.name,
+        label,
+        by: mySide(),
+        at,
+        state: "open" as const,
+    };
+};
+
+/** Asks the seekers for another hiding zone, without a word about where. */
+export const requestZone = () =>
+    write({ ...base("zone", "Change hiding zone"), type: "zone" });
+
+/** Asks the hiders to confirm an answer the seekers entered. */
+export const requestAnswer = (
+    key: number,
+    patch: Record<string, unknown>,
+    answer: string,
+) =>
+    write({
+        ...base("answer", askOf(key)?.label ?? "Question"),
+        id: `answer-${key}`,
+        type: "answer",
+        key,
+        patch,
+        answer,
+    });
+
+/** Changes the set-up at once, or asks the other side during a game. */
+export const requestSetup = (
+    setup: SetupChange,
+    /** For people: "Game area: Luxembourg City". */
+    label: string,
+): "changed" | "asked" => {
+    if (!isLocked.get()) {
+        applySetup(setup);
+        return "changed";
+    }
+    write({ ...base("setup", label), type: "setup", setup });
+    return "asked";
+};
+
 const find = (id: string) =>
     requests.get().find((r) => r.id === id && r.state === "open");
 
@@ -348,6 +406,11 @@ export const agreeRequest = (id: string) => {
         applyRules(swap(request.change, null, undefined));
     }
     if (request.type === "stations") switchStations(request.on, request.off);
+    if (request.type === "setup") applySetup(request.setup);
+    if (request.type === "answer" && !replyOf(request.key)) {
+        const { key, patch, answer } = request;
+        reply(key, "answered", { patch, label: answer });
+    }
     if (request.type !== "delete") return write({ ...request, state: "agreed" });
     // A question on the map is the seekers' to remove, see `ledger.ts`
     write({ ...request, state: "agreed" }, photoRecords(request.key));

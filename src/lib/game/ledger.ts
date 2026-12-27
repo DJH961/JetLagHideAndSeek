@@ -30,6 +30,7 @@ import {
     blockedBy,
     type Curse,
     type CurseDeck,
+    type CurseNext,
     deadlineOf,
     DEFAULT_RULES,
     type DrawMark,
@@ -50,6 +51,7 @@ import {
     type Result,
     type Reveal,
     type RoundPlan,
+    type Solo,
     timesAsked,
     type Travel,
     type Unasked,
@@ -60,7 +62,7 @@ import { answerMinutes, MINUTE, subjectOf } from "./rules";
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|plan|agree-|travel-|reveal-)/;
+    /^q:(game|hold|queue|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|plan|agree-|travel-|reveal-|cursenext|trap-|solo|ignored)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -175,13 +177,22 @@ export const reveals = list<Reveal>("q:reveal-");
 export const queue = single<Queue | null>("q:queue", null);
 export const houseRules = single<HouseRules>("q:rules", DEFAULT_RULES);
 export const penalties = list<Penalty>("q:penalty-");
+/** The side without a working phone; the other one plays for it. */
+export const solo = single<Solo | null>("q:solo", null);
+/** The curse which waits for an answer to be shown. */
+export const curseNext = single<CurseNext | null>("q:cursenext", null);
 /** In a room, house rules and stations only change by agreement in a game. */
 export const isLocked = computed(
     [room, gameClock],
     (session, clock) => !!session && !!clock && clock.foundAt === null,
 );
 /** Bonus minutes typed after Found, for the round which began at `round`. */
-export const bonusEntry = single<{ round: number; minutes: number } | null>(
+export const bonusEntry = single<{
+    round: number;
+    minutes: number;
+    /** Of the hiding time alone, without any other bonus. */
+    percent?: number;
+} | null>(
     "q:bonus",
     null,
 );

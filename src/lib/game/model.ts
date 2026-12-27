@@ -115,6 +115,8 @@ export interface Curse {
     banned?: string[];
     /** The seekers say they are done and ask to have it lifted. */
     doneAt?: number;
+    /** Optional photo the seekers sent along with it. */
+    donePhoto?: PhotoRef;
     /** Lifted by the hiders. */
     liftedAt?: number;
     /** It stopped blocking questions, as what was asked for is done. */
@@ -146,6 +148,55 @@ export interface CurseDeck {
     }[];
     by: string;
     at: number;
+}
+
+/**
+ * Record `q:cursenext`: a curse the hiders play as soon as the seekers see the
+ * answer to question `after`. It becomes `q:curse-<curse.id>`, whichever phone
+ * does it, and goes before a question the seekers have waiting.
+ */
+export interface CurseNext {
+    after: number;
+    /** Complete but for its times, which are set when it is played. */
+    curse: Omit<Curse, "at" | "until">;
+    minutes: number | null;
+    by: string;
+    at: number;
+}
+
+/**
+ * Record `q:trap-<id>`: a time trap, a station of the game anywhere on the map
+ * which gives the hiders time once the seekers pass through it. The seekers are
+ * told which station it is.
+ */
+export interface Trap {
+    id: string;
+    station: { id: string; name: string; lat: number; lng: number };
+    at: number;
+    /** What it is worth when placed, and by how much it grows. */
+    minutes: number;
+    growMinutes: number;
+    /** Minutes per step; only full steps count. */
+    growEvery: number;
+    maxMinutes?: number;
+    /** When it went off, and what it gave. */
+    sprungAt?: number;
+    gained?: number;
+}
+
+/** Record `q:solo`: one side has no working phone; the other plays for it. */
+export interface Solo {
+    absent: "seekers" | "hiders";
+    by: string;
+    at: number;
+}
+
+/** What can be changed about a running game; see `setupChange.ts`. */
+export interface SetupChange {
+    /** As records of the room hold it: `{ area, stations }`. */
+    area?: unknown;
+    /** Edition, size and other settings which are records. */
+    records?: Record<string, unknown>;
 }
 
 /** When a curse runs out by itself; its time stands still while paused. */
@@ -250,6 +301,29 @@ export type Request = {
           off: string[];
       }
     | {
+          /**
+           * The hiders want another hiding zone after the hiding time. It must
+           * never say which one, nor where they are.
+           */
+          type: "zone";
+          name?: string;
+      }
+    | {
+          /** The seekers entered the answer to a submitted question. */
+          type: "answer";
+          name?: string;
+          key: number;
+          /** As `Reply.patch` and `Reply.label`. */
+          patch: Record<string, unknown>;
+          answer: string;
+      }
+    | {
+          /** The game area, stations or settings during a game. */
+          type: "setup";
+          name?: string;
+          setup: SetupChange;
+      }
+    | {
           type: "block";
           why: "hold" | "hiding" | "paused" | "waiting";
           /** When asking should have been possible again. */
@@ -281,6 +355,8 @@ export interface Result {
     gains?: { reason: string; minutes: number }[];
     /** By how much a curse raised the bonus; absent: not at all. */
     factor?: number;
+    /** Percentage bonus cards: this share of `hidden`, part of `bonus`. */
+    percent?: number;
     penalty: number;
     at: number;
 }
