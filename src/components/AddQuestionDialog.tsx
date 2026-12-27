@@ -1,7 +1,9 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import { ArrowLeft, ClipboardPaste, Plus, X } from "lucide-react";
+import { atom } from "nanostores";
 import React from "react";
+import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
 
 import {
@@ -11,7 +13,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@/components/ui/dialog";
-import { focusedQuestion } from "@/lib/appearance";
+import { focusedQuestion, panel } from "@/lib/appearance";
 import { addQuestion, leafletMapContext } from "@/lib/context";
 import {
     type Distance,
@@ -31,6 +33,7 @@ import { type CategoryKind, rememberCategory } from "./cards/categories";
 import { CategoryGrid } from "./cards/CategoryGrid";
 import { BUTTON, BUTTON_SELECTED, useEdition } from "./cards/shared";
 import { coveredHeight, TOP_INSET } from "./map/view";
+import { headerSlot } from "./PanelSheet";
 import { TypeIcon } from "./TypeIcon";
 
 const TYPES: Question["id"][] = [
@@ -136,6 +139,12 @@ const pasteQuestion = async () => {
 export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
     const [type, setType] = React.useState<Question["id"] | null>(null);
     const chosen = useEdition();
+    const top = React.useRef<HTMLDivElement>(null);
+
+    // Each step starts at its top, wherever the one before was scrolled to
+    React.useEffect(() => {
+        top.current?.scrollIntoView({ block: "start" });
+    }, [type]);
 
     const add = (id: Question["id"], data: Record<string, unknown>) => {
         added(addQuestion({ id, data } as any));
@@ -168,8 +177,8 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
     };
 
     return (
-        <div className="flex flex-col gap-2 text-foreground">
-            <div className="flex items-center gap-2">
+        <div ref={top} className="flex flex-col gap-2 text-foreground">
+            <div className="sticky top-0 z-10 flex items-center gap-2 bg-background py-2">
                 {type && (
                     <button
                         type="button"
@@ -271,31 +280,63 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
     );
 };
 
-/** The button at the bottom of the question list, opening the picker inline. */
+/** Whether the question list shows the picker. */
+export const adding = atom(false);
+
+/** The big button, for a list which has no question yet. */
+export const AddQuestionButton = () => {
+    const open = useStore(adding);
+    const inRoom = !!useStore(room);
+    const isHider = useStore(hider).enabled;
+    if (open || (inRoom && isHider)) return null;
+    return (
+        <div className="px-2">
+            <button
+                type="button"
+                className={`${BUTTON} ${BUTTON_SELECTED} w-full text-[15px]`}
+                onClick={() => adding.set(true)}
+            >
+                <Plus aria-hidden className="size-5" />
+                Add question
+            </button>
+        </div>
+    );
+};
+
+/** The header button of the question list, and the picker it opens instead. */
 export const AddQuestion = () => {
-    const [open, setOpen] = React.useState(false);
+    const open = useStore(adding);
+    const slot = useStore(headerSlot);
+    const shown = useStore(panel) === "questions";
     const inRoom = !!useStore(room);
     const isHider = useStore(hider).enabled;
     // Questions are the seekers' to ask
     if (inRoom && isHider) return null;
     return (
-        <div
-            data-tutorial-id="add-question"
-            className="sticky bottom-0 z-10 max-h-[60svh] overflow-y-auto border-t border-border bg-background p-2"
-        >
-            {open ? (
-                <AddQuestionPicker onClose={() => setOpen(false)} />
-            ) : (
-                <button
-                    type="button"
-                    className={`${BUTTON} ${BUTTON_SELECTED} w-full text-[15px]`}
-                    onClick={() => setOpen(true)}
-                >
-                    <Plus aria-hidden className="size-5" />
-                    Add question
-                </button>
+        <>
+            {slot &&
+                shown &&
+                !open &&
+                createPortal(
+                    <button
+                        data-no-drag
+                        data-tutorial-id="add-question"
+                        type="button"
+                        aria-label="Add question"
+                        onClick={() => adding.set(true)}
+                        className={`${BUTTON} ${BUTTON_SELECTED} min-h-10 text-[15px]`}
+                    >
+                        <Plus aria-hidden className="size-4" />
+                        Add
+                    </button>,
+                    slot,
+                )}
+            {open && (
+                <div className="px-2 pb-2">
+                    <AddQuestionPicker onClose={() => adding.set(false)} />
+                </div>
             )}
-        </div>
+        </>
     );
 };
 

@@ -1,6 +1,6 @@
 /** Keeps the map in step with a live room. No React. */
 import { persistentAtom } from "@nanostores/persistent";
-import { atom } from "nanostores";
+import { atom, computed } from "nanostores";
 
 import {
     additionalMapGeoLocations,
@@ -8,6 +8,7 @@ import {
     disabledStations,
     displayHidingZones,
     displayHidingZonesOptions,
+    disregardedStations,
     hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations,
@@ -18,7 +19,7 @@ import {
     updateQuestionData,
     useCustomStations,
 } from "@/lib/context";
-import { hider } from "@/lib/hider";
+import { hider, type HiderBasis, INITIAL_HIDER } from "@/lib/hider";
 import { questionHash } from "@/maps/hiderAnswer";
 import { type Question, questionSchema } from "@/maps/schema";
 
@@ -30,8 +31,9 @@ import {
     importKey,
     toBase64Url,
 } from "./crypto";
-import { gameEvent } from "./gameEvents";
+import { gameEvent, roundCount, roundNews } from "./gameEvents";
 import {
+    LOCATION_FRESH_MS,
     type Player,
     players,
     type Presence,
@@ -150,13 +152,30 @@ export const setRoomDeps = (overrides: Partial<RoomDeps>) => {
 
 const POLL_MS = 10_000;
 const BUSY_POLL_MS = 5000;
+/** For hiders while a seeker shares a location. */
+const FOLLOW_POLL_MS = 3000;
 const BUSY_MS = 2 * 60_000;
 /** The server stores a phone's presence at most this often. */
 const PRESENCE_MS = 5000;
-const MOVED_M = 50;
+const MOVED_M = 15;
 const MAX_BACKOFF_MS = 60_000;
 const DEBOUNCE_MS = 1000;
 const QUESTION = "q:";
+/*
+ * Besides questions. Their keys start like those of questions because the
+ * server accepts no others; older versions pass them on untouched.
+ */
+/** Where to get the prepared game area; see `roomPrepare.ts`. */
+const PREPARED = "q:prepared";
+/** The seekers' list; kept from hiders like drafts are. */
+const DISREGARDED = "q:disregarded";
+/** When the current round began, and who started it. */
+const ROUND = "q:round";
+/** One per side; only written when a player chooses to share theirs. */
+const ZONE_KEYS: Record<Role, string> = {
+    seeker: "q:zone-seeker",
+    hider: "q:zone-hider",
+};
 /** All a hider may change about a question. */
 const ANSWER_FIELDS = [
     "answered",
@@ -203,12 +222,18 @@ const parseArea = (value: any) => {
     }
 };
 
+const parseDisregarded = (value: unknown) =>
+    Array.isArray(value)
+        ? [...new Set(value.filter((x) => typeof x === "string"))].sort()
+        : null;
+
 /** The normal form of a remote record, or null when it is unusable. */
 const normalize = (key: string, value: unknown): unknown => {
     if (key === "area") {
         const parsed = parseArea(value);
         return parsed && JSON.parse(JSON.stringify(parsed));
     }
+    if (key === DISREGARDED) return parseDisregarded(value);
     const question = parseQuestion(key, value);
     return question && toRecord(question);
 };
@@ -229,6 +254,8 @@ function storeRecords(): RoomRecords {
     for (const question of questions.get()) {
         add(QUESTION + question.key, toRecord(question));
     }
+    const disregarded = disregardedStations.get();
+    if (disregarded.length) add(DISREGARDED, disregarded);
     return records;
 }
 
@@ -302,6 +329,11 @@ function showRecords(before: RoomRecords, after: RoomRecords, role: Role) {
                 applyGameArea(parsed.area);
                 applyStations(parsed.stations);
             }
+        }
+
+        const disregarded = role === "seeker" ? after[DISREGARDED] : undefined;
+        if (!sameJson(before[DISREGARDED], disregarded)) {
+            disregardedStations.set(parseDisregarded(disregarded) ?? []);
         }
 
         const visible = (key: string) => {
@@ -565,6 +597,162 @@ function announce(
     }
 }
 
+/* Rounds */
+
+/** Forgets what this phone knew about the last round. */
+function clearRound() {
+    applying = true;
+    try {
+        questions.set([]);
+        disregardedStations.set([]);
+        const { enabled } = hider.get();
+        hider.set({ ...INITIAL_HIDER, enabled });
+    } finally {
+        applying = false;
+    }
+    roundCount.set(roundCount.get() + 1);
+}
+
+/**
+ * Ends the round for everyone: no questions, answers, hiding place or shared
+ * endgame maps. The game area, the stations and the players stay.
+ */
+export function startNewRound() {
+    syncRole();
+    const session = room.get();
+    if (!session) {
+        clearRound();
+        return;
+    }
+    const now = deps.now();
+    const kept = Object.entries(
+        localRecords(session.state, session.role ?? "seeker"),
+    ).filter(([key]) => !key.startsWith(QUESTION) || key === PREPARED);
+    const at = Math.round(now + (session.state.clockOffset ?? 0));
+    const state = trackLocal(
+        session.state,
+        { ...Object.fromEntries(kept), [ROUND]: { by: session.name, at } },
+        now,
+    );
+    room.set({ ...session, state });
+    clearRound();
+    dirty = running !== null;
+    if (!failures) schedule(0);
+}
+
+/** Whether another player started a new round since the last sync. */
+function followRound(
+    session: RoomSession,
+    incoming: PlainEntry[],
+    merged: RoomRecords,
+) {
+    const next = merged[ROUND] as { by?: unknown; at?: unknown } | undefined;
+    const old = session.state.records[ROUND]?.value as typeof next | null;
+    const theirs = incoming.some(
+        (e) => e.key === ROUND && e.clientId !== session.clientId,
+    );
+    if (!theirs || !next || next.at === old?.at) return;
+    clearRound();
+    roundNews.set({ by: typeof next.by === "string" ? next.by : "" });
+}
+
+/** An endgame map one side shows the other. Never holds the hider's spot. */
+export interface SharedZone {
+    station: { id: string; name: string };
+    /** The one location meant; null for all locations of the station. */
+    stop: { id: string; lat: number; lng: number; detail?: string } | null;
+    /** What each answer is counted from, by question key. */
+    basis: Record<number, HiderBasis>;
+    /** Name of the player who shared it. */
+    by: string;
+    /** Server milliseconds. */
+    at: number;
+}
+
+const parseZone = (value: any): SharedZone | null => {
+    const { station, stop, basis, by, at } = value ?? {};
+    if (typeof station?.id !== "string" || typeof station.name !== "string") {
+        return null;
+    }
+    const placed =
+        typeof stop?.id === "string" &&
+        Number.isFinite(stop.lat) &&
+        Number.isFinite(stop.lng);
+    return {
+        station: { id: station.id, name: station.name },
+        stop: placed
+            ? {
+                  id: stop.id,
+                  lat: stop.lat,
+                  lng: stop.lng,
+                  ...(typeof stop.detail === "string" && {
+                      detail: stop.detail,
+                  }),
+              }
+            : null,
+        basis: Object.fromEntries(
+            Object.entries(basis ?? {}).filter(
+                ([, x]) => x === "station" || x === "spot",
+            ),
+        ) as SharedZone["basis"],
+        by: typeof by === "string" ? by : "",
+        at: Number.isFinite(at) ? at : 0,
+    };
+};
+
+let zones: { text: string; value: Record<Role, SharedZone | null> } = {
+    text: "",
+    value: { seeker: null, hider: null },
+};
+/** The endgame maps shared in this room, by side. */
+export const sharedZones = computed(room, (session) => {
+    const read = (role: Role) =>
+        parseZone(session?.state.records[ZONE_KEYS[role]]?.value);
+    const value = { seeker: read("seeker"), hider: read("hider") };
+    const text = JSON.stringify(value);
+    // The room changes with every sync, these hardly ever
+    if (text !== zones.text) zones = { text, value };
+    return zones.value;
+});
+
+/** Shows my side's endgame map to the room; null takes it back. */
+export function shareZone(zone: Omit<SharedZone, "by" | "at"> | null) {
+    const session = room.get();
+    if (!session) return;
+    publish(
+        ZONE_KEYS[myRole()],
+        zone && {
+            station: { id: zone.station.id, name: zone.station.name },
+            stop: zone.stop,
+            basis: zone.basis,
+            by: session.name,
+            at: Math.round(deps.now() + (session.state.clockOffset ?? 0)),
+        },
+    );
+}
+
+/** What another phone, or this one, last published with `publishPrepared`. */
+export const sharedPrepared = (): unknown =>
+    room.get()?.state.records[PREPARED]?.value ?? null;
+
+/** Tells the room where to get the prepared game area. */
+export const publishPrepared = (value: unknown) => publish(PREPARED, value);
+
+/** Changes a record which is not part of the map. */
+function publish(key: string, value: unknown) {
+    const session = room.get();
+    if (!session) return;
+    const local = localRecords(session.state, session.role ?? "seeker");
+    const state = trackLocal(
+        session.state,
+        { ...local, [key]: value },
+        deps.now(),
+    );
+    room.set({ ...session, state });
+    dirty = running !== null;
+    if (!failures) schedule(DEBOUNCE_MS);
+}
+
 async function exchange(
     session: RoomSession,
     cryptoKey: CryptoKey,
@@ -643,6 +831,19 @@ function schedule(delay: number, { replace = false } = {}) {
     }, delay);
 }
 
+/** How long to wait after a sync. Hiders follow the seekers most closely. */
+function pollDelay(role: Role) {
+    const now = deps.now() + (room.get()?.state.clockOffset ?? 0);
+    const following = players
+        .get()
+        .some(
+            ({ isMe, location }) =>
+                !isMe && location && now - location.at < LOCATION_FRESH_MS,
+        );
+    if (following) return role === "hider" ? FOLLOW_POLL_MS : BUSY_POLL_MS;
+    return deps.now() - changedAt < BUSY_MS ? BUSY_POLL_MS : POLL_MS;
+}
+
 async function syncOnce() {
     syncRole();
     const session = room.get();
@@ -680,6 +881,7 @@ async function syncOnce() {
         const merged = applyResponse(now.state, local, sent, plain, deps.now());
         carryAnswers(now, local, plain.changes, merged.records);
         room.set({ ...now, state: merged.state });
+        followRound(now, plain.changes, merged.records);
         showRecords(storeRecords(), merged.records, role);
         failures = 0;
         sentPresence = presence;
@@ -696,8 +898,7 @@ async function syncOnce() {
             current.state.clockOffset === null &&
             outgoingChanges(merged.state).length > 0;
         if (deps.isVisible()) {
-            const busy = deps.now() - changedAt < BUSY_MS;
-            schedule(unsent ? DEBOUNCE_MS : busy ? BUSY_POLL_MS : POLL_MS);
+            schedule(unsent ? DEBOUNCE_MS : pollDelay(role));
         }
     } catch (error) {
         if (mine !== generation) return;
@@ -775,6 +976,7 @@ export function startRoomLoop() {
             customStations,
             includeDefaultStations,
             disabledStations,
+            disregardedStations,
         ].map((store) =>
             (store as { listen: (run: () => void) => () => void }).listen(
                 onLocalChange,
@@ -942,6 +1144,10 @@ export async function joinRoom(id: string, key: string, name: string) {
         questions: list,
         // Presets and overlay are not part of a room.
         presets: [],
+        disregarded:
+            (role === "seeker" &&
+                parseDisregarded(merged.records[DISREGARDED])) ||
+            [],
     });
     reset();
     // The stations are what the game is about
@@ -954,5 +1160,5 @@ export async function joinRoom(id: string, key: string, name: string) {
     showPlayers(others, plain.now);
     onLocalChange();
     updateTracking();
-    schedule(POLL_MS);
+    schedule(pollDelay(role));
 }

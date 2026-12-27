@@ -276,7 +276,7 @@ const LatLngEditForm = ({
 
 /** One of the equal parts of the location strip. */
 const SEGMENT =
-    "flex min-h-11 flex-col items-center justify-center text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
+    "flex min-h-10 min-w-0 flex-wrap items-center justify-center gap-x-1 px-1 text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
 
 export const formatCoordinates = (latitude: number, longitude: number) =>
     `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
@@ -428,8 +428,8 @@ export const LatitudeLongitude = ({
                     <PatternFill pattern={style.pattern} ink={style.ink} />
                 )}
                 {banded && (
-                    <div className="relative flex flex-wrap items-baseline justify-between gap-x-2 py-1">
-                        <span className="text-[15px] font-semibold">
+                    <div className="relative flex flex-wrap items-baseline justify-between gap-x-2 leading-tight">
+                        <span className="text-[13px] font-semibold">
                             {label}
                             {colorblind && style && ` (${style.name} pin)`}
                         </span>
@@ -461,10 +461,7 @@ export const LatitudeLongitude = ({
                         <Dialog>
                             <DialogTrigger
                                 disabled={disabled}
-                                className={cn(
-                                    BUTTON,
-                                    "min-h-10 flex-col gap-0 py-0.5 text-xs",
-                                )}
+                                className={SEGMENT}
                             >
                                 <EditIcon aria-hidden className="size-4" />
                                 Edit

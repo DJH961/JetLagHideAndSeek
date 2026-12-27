@@ -2,7 +2,6 @@ import { useStore } from "@nanostores/react";
 import {
     CircleHelp,
     EyeOff,
-    Map,
     Settings,
     TrainFront,
     Users,
@@ -17,8 +16,8 @@ import { cn } from "@/lib/utils";
 
 import { ROOM_STATES } from "./share/roomStates";
 
+/** The map is always there: closing a panel goes back to it. */
 const TABS = [
-    { id: "map", label: "Map", icon: Map },
     { id: "questions", label: "Questions", icon: CircleHelp },
     { id: "stations", label: "Stations", icon: TrainFront },
     { id: "hider", label: "Hider", icon: EyeOff },
@@ -69,7 +68,7 @@ export const BottomBar = () => {
                                     : undefined
                             }
                             data-tutorial-id={`nav-${id}`}
-                            onClick={() => panel.set(id)}
+                            onClick={() => panel.set($panel === id ? "map" : id)}
                             className={cn(
                                 "flex w-full flex-col items-center justify-center gap-0.5 text-xs tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                                 $panel === id

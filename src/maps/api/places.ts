@@ -8,7 +8,7 @@ import { throwIfAborted } from "./abort";
 import { readCache, writeCache } from "./cache";
 import { LOCATION_FIRST_TAG, OVERPASS_HOSTS } from "./constants";
 import { prettifyLocation } from "./geo";
-import { fetchOverpass } from "./overpass";
+import { fetchOverpass, requestQuietly, storeOverpass } from "./overpass";
 import type {
     EncompassingTentacleQuestionSchema,
     HomeGameMatchingQuestions,
@@ -41,8 +41,11 @@ const SEARCH_MILES = [30, 60, 120, 240];
 const METERS_PER_DEGREE = 111_000;
 const TYPE_ORDER = ["relation", "way", "node"];
 
-const placesQuery = (type: APILocations, [w, s, e, n]: Bounds) =>
-    `[out:json][timeout:25];nwr["${LOCATION_FIRST_TAG[type]}"="${type}"](${s},${w},${n},${e});out center tags;`;
+const placesFilter = (type: APILocations, [w, s, e, n]: Bounds) =>
+    `nwr["${LOCATION_FIRST_TAG[type]}"="${type}"](${s},${w},${n},${e});`;
+
+const placesQuery = (type: APILocations, bounds: Bounds) =>
+    `[out:json][timeout:25];${placesFilter(type, bounds)}out center tags;`;
 
 const parsePlaces = (data: any): Places => {
     const elements = [...data.elements].sort(
@@ -203,6 +206,62 @@ const rememberPrepared = (entry: Prepared) => {
     return write;
 };
 
+const PLACES_PATTERN =
+    /^\[out:json\]\[timeout:25\];nwr\["(\w+)"="(\w+)"\]\(([-\d.e]+),([-\d.e]+),([-\d.e]+),([-\d.e]+)\);out center tags;$/;
+
+/** Makes places cached from another phone count as prepared here. */
+export const registerPreparedPlaces = async (query: string) => {
+    const match = PLACES_PATTERN.exec(query);
+    if (!match) return;
+    const [, key, type, s, w, n, e] = match;
+    const bbox = [w, s, e, n].map(Number) as Bounds;
+    if (
+        LOCATION_FIRST_TAG[type as APILocations] !== key ||
+        !bbox.every(Number.isFinite)
+    ) {
+        return;
+    }
+    await rememberPrepared({ type: type as APILocations, bbox });
+};
+
+/**
+ * Downloads the types that are not cached yet in one request, as Overpass
+ * refuses many in a row, and caches each like an answer to its own query.
+ */
+const downloadTogether = async (
+    types: APILocations[],
+    bounds: Bounds,
+    signal: AbortSignal,
+) => {
+    const cached = await Promise.all(
+        types.map((type) =>
+            readCache(
+                `${KEY_BASE}?data=${encodeURIComponent(placesQuery(type, bounds))}`,
+                CacheType.PERMANENT_CACHE,
+            ),
+        ),
+    );
+    const missing = types.filter((_, i) => !cached[i]);
+    if (missing.length < 2) return;
+
+    const data = await requestQuietly(
+        `[out:json][timeout:25];(${missing.map((type) => placesFilter(type, bounds)).join("")});out center tags;`,
+        signal,
+    );
+    if (!data) return;
+    for (const type of missing) {
+        const elements = data.elements.filter(
+            (x: any) => x.tags?.[LOCATION_FIRST_TAG[type]] === type,
+        );
+        await storeOverpass(
+            placesQuery(type, bounds),
+            CacheType.PERMANENT_CACHE,
+            JSON.stringify({ ...data, elements }),
+            true,
+        );
+    }
+};
+
 /**
  * Loads and permanently stores the places of `types` inside `bbox`, so that
  * later searches inside it need no network.
@@ -213,8 +272,10 @@ export const preparePlaces = async (
     {
         signal,
         onProgress,
+        onData,
     }: {
         signal?: AbortSignal;
+        onData?: RequestOptions["onData"];
         onProgress?: (done: number, total: number, type: APILocations) => void;
     } = {},
 ): Promise<{ failed: APILocations[] }> => {
@@ -222,11 +283,19 @@ export const preparePlaces = async (
     const failed: APILocations[] = [];
     let done = 0;
 
+    // Types it can't provide are downloaded one by one below
+    await downloadTogether(
+        types,
+        bounds,
+        signal ?? new AbortController().signal,
+    );
+
     await Promise.all(
         types.map(async (type) => {
             try {
                 await queryPlaces(type, bounds, CacheType.PERMANENT_CACHE, {
                     signal,
+                    onData,
                 });
                 await rememberPrepared({ type, bbox: bounds });
                 // Without a working Cache API nothing was actually stored.

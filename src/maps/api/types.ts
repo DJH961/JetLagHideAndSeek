@@ -85,4 +85,18 @@ export class OverpassError extends Error {
 export interface RequestOptions {
     signal?: AbortSignal;
     loadingText?: string;
+    /** Never use the network; the result is null when nothing is cached. */
+    cachedOnly?: boolean;
+    /** Receives each response used, so that it can be handed to other phones. */
+    onData?: (item: PreparedItem) => void;
+}
+
+/** An Overpass response as cached, without the address of the host. */
+export interface PreparedItem {
+    query: string;
+    cacheType: CacheType;
+    /** Cached under the fixed host instead of the chosen one. */
+    fixedHost: boolean;
+    /** JSON of the response. */
+    text: string;
 }

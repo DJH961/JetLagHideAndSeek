@@ -248,6 +248,18 @@ export const disabledStations = persistentAtom<string[]>(
         decode: JSON.parse,
     },
 );
+/**
+ * Stations the seekers ruled out by something outside the app, such as a
+ * photo. Unlike `disabledStations` they are part of the game, only greyed out.
+ */
+export const disregardedStations = persistentAtom<string[]>(
+    "disregardedStations",
+    [],
+    {
+        encode: JSON.stringify,
+        decode: JSON.parse,
+    },
+);
 export const autoSave = persistentAtom<boolean>("autoSave", true, {
     encode: JSON.stringify,
     decode: JSON.parse,

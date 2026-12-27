@@ -2,8 +2,15 @@
 import * as turf from "@turf/turf";
 import _ from "lodash";
 
-import { getOverpassData, type StationPlace } from "@/maps/api";
+import {
+    CacheType,
+    getOverpassData,
+    type RequestOptions,
+    type StationPlace,
+    storeOverpass,
+} from "@/maps/api";
 import { allStops } from "@/maps/geo-utils";
+import { supersetBox } from "@/maps/stations";
 
 export type LineMode = "train" | "tram" | "bus";
 
@@ -30,15 +37,20 @@ const modeOf = (route: string): LineMode =>
 const refOf = (tags: Record<string, string>) =>
     tags.ref?.trim() || tags.name?.split(":")[0].trim() || "";
 
-const linesQuery = (stops: StationPlace[]) => {
+const linesQuery = async (stops: StationPlace[], signal?: AbortSignal) => {
+    const own = turf.bbox(turf.featureCollection(stops));
+    // The box of all station types, so that changing them keeps the query
+    const all = await supersetBox(signal);
+    const fits =
+        all &&
+        all[0] <= own[0] &&
+        all[1] <= own[1] &&
+        all[2] >= own[2] &&
+        all[3] >= own[3];
     // Rounded outwards, so that the answer in the cache fits next time as well
-    const [w, s, e, n] = turf
-        .bbox(turf.featureCollection(stops))
-        .map((x, i) =>
-            ((i < 2 ? Math.floor(x * 100) : Math.ceil(x * 100)) / 100).toFixed(
-                2,
-            ),
-        );
+    const [w, s, e, n] = (fits ? all : own).map((x, i) =>
+        ((i < 2 ? Math.floor(x * 100) : Math.ceil(x * 100)) / 100).toFixed(2),
+    );
     const box = `(${s},${w},${n},${e})`;
     return `
 [out:json][timeout:25];
@@ -56,7 +68,7 @@ export const loadLines = async (
     const stops = allStops(places);
     if (stops.length === 0) return [];
     const { elements } = await getOverpassData(
-        linesQuery(stops),
+        await linesQuery(stops, signal),
         undefined,
         undefined,
         { signal },
@@ -132,13 +144,92 @@ export const linesAt = (lines: Line[], place: StationPlace) => {
     return lines.filter((line) => ids.some((id) => line.stops.has(id)));
 };
 
+const stopOrderQuery = (relation: number | string) =>
+    `[out:json][timeout:25];relation(${relation});out body;`;
+
+const COMBINED_ORDERS =
+    /^\[out:json\]\[timeout:25\];relation\(id:[\d,]+\);out body;$/;
+/** Keeps the URL of the combined query short enough. */
+const RELATIONS_PER_QUERY = 500;
+
+/** Only what `loadStopOrder` reads, to keep the cache small. */
+const slimRelations = (elements: any[]) =>
+    elements
+        .filter((x) => x?.type === "relation" && Number.isInteger(x.id))
+        .map((x) => ({
+            type: "relation",
+            id: x.id as number,
+            members: (Array.isArray(x.members) ? x.members : [])
+                .filter((m: any) => m?.type === "node")
+                .map((m: any) => ({ type: "node", ref: m.ref })),
+        }));
+
+/**
+ * Stores each line's part of a combined stop order response, where
+ * `loadStopOrder` looks for it. Other responses are ignored.
+ */
+export const storeStopOrders = async (query: string, elements: any[]) => {
+    if (!COMBINED_ORDERS.test(query)) return;
+    await Promise.all(
+        slimRelations(elements).map((relation) =>
+            storeOverpass(
+                stopOrderQuery(relation.id),
+                CacheType.CACHE,
+                JSON.stringify({ elements: [relation] }),
+            ),
+        ),
+    );
+};
+
+/**
+ * Downloads the lines at these stations and the stop order of every direction,
+ * whichever station types are chosen later.
+ */
+export const prepareLines = async (
+    places: StationPlace[],
+    signal?: AbortSignal,
+    onData?: RequestOptions["onData"],
+) => {
+    const stops = allStops(places);
+    if (stops.length === 0) return;
+    const { elements } = await getOverpassData(
+        await linesQuery(stops, signal),
+        undefined,
+        undefined,
+        { signal, onData },
+    );
+    const ids = _.sortBy(
+        _.uniq(
+            (elements as any[])
+                .filter((x) => x.type === "relation" && refOf(x.tags))
+                .map((x) => x.id as number),
+        ),
+    );
+    for (const chunk of _.chunk(ids, RELATIONS_PER_QUERY)) {
+        const query = stopOrderQuery(`id:${chunk.join(",")}`);
+        const data = await getOverpassData(query, undefined, undefined, {
+            signal,
+        });
+        const slim = slimRelations(data.elements);
+        const text = JSON.stringify({ elements: slim });
+        await storeOverpass(query, CacheType.CACHE, text);
+        await storeStopOrders(query, slim);
+        onData?.({
+            query,
+            cacheType: CacheType.CACHE,
+            fixedHost: false,
+            text,
+        });
+    }
+};
+
 /** Ids of the stop locations of a line, in the order it serves them. */
 export const loadStopOrder = async (
     { route }: Line,
     signal?: AbortSignal,
 ): Promise<string[]> => {
     const { elements } = await getOverpassData(
-        `[out:json][timeout:25];relation(${route.id});out body;`,
+        stopOrderQuery(route.id),
         undefined,
         undefined,
         { signal },

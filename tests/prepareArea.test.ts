@@ -1,21 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { determineMapBoundaries, preparePlaces, loadStations } = vi.hoisted(
-    () => ({
-        determineMapBoundaries: vi.fn(),
-        preparePlaces: vi.fn(),
-        loadStations: vi.fn(),
-    }),
-);
+const {
+    determineMapBoundaries,
+    preparePlaces,
+    loadAllStations,
+    loadStationSuperset,
+} = vi.hoisted(() => ({
+    determineMapBoundaries: vi.fn(),
+    preparePlaces: vi.fn(),
+    loadAllStations: vi.fn(),
+    loadStationSuperset: vi.fn(),
+}));
 
 vi.mock("@/maps/api", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/maps/api")>()),
     determineMapBoundaries,
     preparePlaces,
 }));
-vi.mock("@/maps/stations", () => ({ loadStations }));
+vi.mock("@/maps/stations", () => ({
+    loadAllStations,
+    loadStationSuperset,
+    supersetBox: async () => null,
+}));
 
-import { displayHidingZonesOptions } from "@/lib/context";
+import { displayHidingZonesOptions, polyGeoJSON } from "@/lib/context";
 import {
     cancelPrepare,
     currentAreaKey,
@@ -50,7 +58,9 @@ const boundary = {
 
 beforeEach(() => {
     determineMapBoundaries.mockReset().mockResolvedValue(boundary);
-    loadStations.mockReset().mockResolvedValue([]);
+    loadAllStations.mockReset().mockResolvedValue([]);
+    loadStationSuperset.mockReset().mockResolvedValue(undefined);
+    polyGeoJSON.set(null);
     preparePlaces.mockReset().mockResolvedValue({ failed: [] });
     preparedArea.set(null);
     prepareRun.set(null);
@@ -74,16 +84,26 @@ describe("prepareArea", () => {
         const [types, bbox] = preparePlaces.mock.calls[0];
         expect(types).toHaveLength(11);
         expect(bbox[0]).toBeLessThan(6.07);
-        expect(loadStations).toHaveBeenCalled();
+        expect(loadStationSuperset).toHaveBeenCalled();
+        expect(loadAllStations).toHaveBeenCalled();
         expect(preparedArea.get()?.key).toBe(currentAreaKey.get());
         expect(prepareRun.get()?.failures).toBeUndefined();
 
         displayHidingZonesOptions.set(["[railway=tram_stop]"]);
+        expect(preparedArea.get()?.key).toBe(currentAreaKey.get());
+        polyGeoJSON.set(boundary as any);
         expect(preparedArea.get()?.key).not.toBe(currentAreaKey.get());
     });
 
+    it("succeeds with the chosen stations when all types fail", async () => {
+        loadStationSuperset.mockRejectedValue(new Error("too much"));
+        await prepareArea();
+        expect(loadAllStations).toHaveBeenCalled();
+        expect(preparedArea.get()?.key).toBe(currentAreaKey.get());
+    });
+
     it("retries only the failed parts", async () => {
-        loadStations.mockRejectedValueOnce(new Error("offline"));
+        loadAllStations.mockRejectedValueOnce(new Error("offline"));
         preparePlaces.mockResolvedValueOnce({ failed: ["zoo"] });
         await prepareArea();
 
@@ -93,7 +113,7 @@ describe("prepareArea", () => {
 
         await prepareArea(failures);
         expect(preparePlaces.mock.calls[1][0]).toEqual(["zoo"]);
-        expect(loadStations).toHaveBeenCalledTimes(2);
+        expect(loadAllStations).toHaveBeenCalledTimes(2);
         expect(preparedArea.get()?.key).toBe(currentAreaKey.get());
     });
 
@@ -107,7 +127,7 @@ describe("prepareArea", () => {
     });
 
     it("can be cancelled", async () => {
-        loadStations.mockImplementation(async () => cancelPrepare());
+        loadAllStations.mockImplementation(async () => cancelPrepare());
         await prepareArea();
 
         expect(prepareRun.get()?.state).toBe("cancelled");

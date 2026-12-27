@@ -20,7 +20,7 @@ import type { MeasuringQuestion } from "@/maps/schema";
 import { answerText } from "./answerLabels";
 import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
-import { findCategory, rememberCategory } from "./categories";
+import { askedLine, findCategory, rememberCategory } from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls, ZoneLevel } from "./CustomControls";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
@@ -88,7 +88,6 @@ export const MeasuringQuestionComponent = ({
     const update = (patch: Record<string, unknown>) =>
         updateQuestionData(questionKey, patch);
     const question = { id: "measuring", key: questionKey, data } as const;
-    const category = findCategory("measuring", data.type);
     useZoneName(data, questionKey);
 
     const startCustom = (prefill: boolean) => {
@@ -143,7 +142,7 @@ export const MeasuringQuestionComponent = ({
             pickers={[
                 {
                     icon: <PlaceIcon value={data.type} />,
-                    label: category.line,
+                    label: askedLine("measuring", data) ?? "",
                     content: (close) => (
                         <CategoryGrid
                             kind="measuring"

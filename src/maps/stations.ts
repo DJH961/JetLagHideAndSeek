@@ -4,6 +4,7 @@ import osmtogeojson from "osmtogeojson";
 
 import {
     customStations,
+    disabledStations,
     displayHidingZonesOptions,
     hidingRadius,
     hidingRadiusUnits,
@@ -14,6 +15,7 @@ import {
 import {
     findPlacesInZone,
     normalizeToStationFeatures,
+    type RequestOptions,
     type StationPlace,
 } from "@/maps/api";
 import { mergeDuplicateStation } from "@/maps/geo-utils";
@@ -94,12 +96,105 @@ const customStationPlaces = (): StationPlace[] =>
         },
     }));
 
+/** Every type the Stations panel offers, without refinements of another one. */
+const SUPERSET_FILTERS = [
+    "[railway=station]",
+    "[railway=halt]",
+    "[railway=tram_stop]",
+    "[railway=stop]",
+    "[railway=funicular]",
+    "[highway=bus_stop]",
+    "[amenity=ferry_terminal]",
+    "[public_transport=platform][platform=ferry]",
+    "[aerialway=station]",
+];
+
+/** The `[key=value]` and `[key!=value]` parts, or null for anything else. */
+const parseFilter = (filter: string) =>
+    /^(\[[\w:]+!?=[\w:]+\])+$/.test(filter)
+        ? [...filter.matchAll(/\[([\w:]+)(!?=)([\w:]+)\]/g)].map(
+              ([, key, operator, value]) => ({
+                  key,
+                  equal: operator === "=",
+                  value,
+              }),
+          )
+        : null;
+
+/** As Overpass does it: `!=` also matches when the key is missing. */
+export const matchesFilter = (tags: Record<string, string>, filter: string) =>
+    !!parseFilter(filter)?.every(
+        ({ key, equal, value }) => (tags[key] === value) === equal,
+    );
+
+/** Whether everything `filter` finds is among the superset. */
+const isCovered = (filter: string) => {
+    const clauses = parseFilter(filter);
+    return (
+        !!clauses &&
+        SUPERSET_FILTERS.some((superset) =>
+            parseFilter(superset)!.every((part) =>
+                clauses.some(
+                    (x) =>
+                        x.equal && x.key === part.key && x.value === part.value,
+                ),
+            ),
+        )
+    );
+};
+
+const findSuperset = (options: RequestOptions) =>
+    findPlacesInZone(
+        SUPERSET_FILTERS[0],
+        "Finding stations...",
+        "nwr",
+        "center",
+        SUPERSET_FILTERS.slice(1),
+        0,
+        options,
+    );
+
+/** Downloads the stations of all types, so that changing them needs no network. */
+export const loadStationSuperset = async (
+    signal?: AbortSignal,
+    onData?: RequestOptions["onData"],
+): Promise<void> => {
+    await findSuperset({ signal, onData });
+};
+
+/** The stations of all types, only if downloaded before. */
+const cachedSuperset = async (options: RequestOptions) => {
+    try {
+        return await findSuperset({ ...options, cachedOnly: true });
+    } catch {
+        options.signal?.throwIfAborted();
+        return null;
+    }
+};
+
+/** The [west, south, east, north] box of the downloaded stations of all types. */
+export const supersetBox = async (
+    signal?: AbortSignal,
+): Promise<number[] | null> => {
+    const data = await cachedSuperset({ signal });
+    if (!data?.elements.length) return null;
+    return turf.bbox(
+        turf.featureCollection(
+            data.elements.map((x: any) =>
+                turf.point([x.center?.lon ?? x.lon, x.center?.lat ?? x.lat]),
+            ),
+        ),
+    );
+};
+
 /**
  * All stations in the game area for the current station settings (types,
  * custom stations, merged duplicates), without hiding zones around them.
+ * Includes the disabled ones, for choosing them.
  */
-export const loadStations = async (
+export const loadAllStations = async (
     signal?: AbortSignal,
+    onData?: RequestOptions["onData"],
 ): Promise<StationPlace[]> => {
     signal?.throwIfAborted();
 
@@ -121,15 +216,28 @@ export const loadStations = async (
             throw new Error("At least one place type must be selected");
         }
 
-        const data = await findPlacesInZone(
-            options[0],
-            "Finding stations...",
-            "nwr",
-            "center",
-            options.slice(1),
-            0,
-            { signal },
-        );
+        // Never downloads all types here: for a whole country that is too much
+        const superset = options.every(isCovered)
+            ? await cachedSuperset({ signal, onData })
+            : null;
+        const data = superset
+            ? {
+                  ...superset,
+                  elements: superset.elements.filter((x: any) =>
+                      options.some((filter) =>
+                          matchesFilter(x.tags ?? {}, filter),
+                      ),
+                  ),
+              }
+            : await findPlacesInZone(
+                  options[0],
+                  "Finding stations...",
+                  "nwr",
+                  "center",
+                  options.slice(1),
+                  0,
+                  { signal, onData },
+              );
         signal?.throwIfAborted();
         places = osmtogeojson(data).features as unknown as StationPlace[];
 
@@ -149,4 +257,13 @@ export const loadStations = async (
     }
 
     return places;
+};
+
+/** The stations that take part in the game: all but the disabled ones. */
+export const loadStations = async (
+    signal?: AbortSignal,
+): Promise<StationPlace[]> => {
+    const places = await loadAllStations(signal);
+    const disabled = new Set(disabledStations.get());
+    return places.filter((x) => !disabled.has(x.properties.id));
 };

@@ -87,7 +87,7 @@ export const LineChoice = ({
         );
 
     return (
-        <div className="flex max-h-72 flex-col gap-2 overflow-y-auto text-foreground">
+        <div className="flex flex-col gap-2 text-foreground">
             {section("At the stop nearest to your pin", here)}
             {section("All lines", others)}
         </div>

@@ -48,7 +48,7 @@ export const PrepareAreaButton = () => {
                             {status}
                         </span>
                         {!loading && !isPrepared && !failures
-                            ? " · downloads places for faster answers"
+                            ? " · places and stations for faster answers"
                             : ""}
                     </p>
                 </div>

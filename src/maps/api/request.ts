@@ -121,25 +121,26 @@ const attemptHost = async (
 export const requestOverpass = async (
     urls: string[],
     signal: AbortSignal,
+    quiet = false,
 ): Promise<Response> => {
     let reason = "";
     for (const url of urls) {
-        for (let attempt = 0; attempt < 2; attempt++) {
-            await acquire(signal);
-            let result: Attempt;
-            try {
-                result = await attemptHost(url, signal);
-            } finally {
-                release();
+        await acquire(signal);
+        try {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                const result = await attemptHost(url, signal);
+                if ("response" in result) return result.response;
+                reason = result.reason;
+                if (result.retryAfter === undefined || attempt > 0) break;
+                // Waits in its place: the next one would be refused as well
+                await sleep(result.retryAfter, signal);
             }
-            if ("response" in result) return result.response;
-            reason = result.reason;
-            if (result.retryAfter === undefined || attempt > 0) break;
-            await sleep(result.retryAfter, signal);
+        } finally {
+            release();
         }
     }
 
     const message = `Could not load data from Overpass (${reason}). Please try again.`;
-    toast.error(message, { toastId: "overpass-error" });
+    if (!quiet) toast.error(message, { toastId: "overpass-error" });
     throw new OverpassError(message);
 };

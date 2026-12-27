@@ -36,6 +36,7 @@ import { parseCoordinates } from "@/lib/parseCoordinates";
 import { clockTick, serverNow } from "@/lib/share/endgame";
 import { LOCATION_FRESH_MS, players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { cn } from "@/lib/utils";
 
 import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
 import {
@@ -45,6 +46,7 @@ import {
     useStationList,
 } from "./hider/useStationList";
 import { KeepScreenOn } from "./KeepScreenOn";
+import { ShowMyZone } from "./stations/ShowMyZone";
 
 ensureHiderController();
 
@@ -101,7 +103,7 @@ const distanceText = (value: number) =>
 
 function Warning({ children }: { children: React.ReactNode }) {
     return (
-        <p className="flex gap-2 rounded-md border border-destructive p-3 text-[15px]">
+        <p className="flex gap-2 rounded-md border border-destructive p-2 text-[15px]">
             <TriangleAlert
                 className="mt-0.5 size-4 shrink-0 text-destructive"
                 aria-hidden
@@ -166,38 +168,40 @@ function StationSection({
 
     if (station && !changing) {
         return (
-            <section className="flex flex-col gap-2">
-                <h3 className="text-[17px] font-semibold">Your station</h3>
-                <div className="flex items-center justify-between gap-3">
-                    <p className="min-w-0 break-words text-[15px]">
-                        <b className="block text-[17px]">
+            <section className="flex items-center justify-between gap-2">
+                <div className="min-w-0 break-words leading-tight">
+                    <h3 className="text-[13px] text-muted-foreground">
+                        Your station
+                    </h3>
+                    <p className="text-[15px]">
+                        <b className="block">
                             {station.name || "Unnamed stop"}
                         </b>
                         {station.detail && (
-                            <span className="text-muted-foreground">
+                            <span className="text-[13px] text-muted-foreground">
                                 {station.detail}
                             </span>
                         )}
                     </p>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={() => {
-                            // Its other locations are the likely choice
-                            setSearch(station.name);
-                            setChanging(true);
-                        }}
-                    >
-                        Change
-                    </button>
                 </div>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => {
+                        // Its other locations are the likely choice
+                        setSearch(station.name);
+                        setChanging(true);
+                    }}
+                >
+                    Change
+                </button>
             </section>
         );
     }
 
     return (
         <section className="flex flex-col gap-2">
-            <h3 className="text-[17px] font-semibold">Your station</h3>
+            <h3 className="text-[15px] font-semibold">Your station</h3>
             {!station && (
                 <p className="text-[15px]">
                     Choose the exact stop where you arrived. You then get the
@@ -330,12 +334,17 @@ function StationSection({
     );
 }
 
+/** Three in a row, the text wrapping where it must. */
+const spotButton = cn(actionClass, "flex-auto gap-1.5 px-2 text-[13px]");
+
 function SpotSection({ state }: { state: HiderState }) {
     const follow = useStore(followGps);
     const error = useStore(gpsError);
     const [pasted, setPasted] = useState("");
     const [problem, setProblem] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    /** The field is only needed when pasting doesn't work. */
+    const [typing, setTyping] = useState(false);
     const [, setTick] = useState(0);
 
     useEffect(() => {
@@ -358,6 +367,7 @@ function SpotSection({ state }: { state: HiderState }) {
     const applyText = (text: string) => {
         const found = parseCoordinates(text);
         if (!found) {
+            setTyping(true);
             setProblem(
                 "No coordinates found. Paste something like 49.61, 6.13 or a map link.",
             );
@@ -365,6 +375,7 @@ function SpotSection({ state }: { state: HiderState }) {
         }
         setProblem(null);
         setPasted("");
+        setTyping(false);
         setSpot(found.lat, found.lng);
     };
 
@@ -372,6 +383,7 @@ function SpotSection({ state }: { state: HiderState }) {
         try {
             applyText(await navigator.clipboard.readText());
         } catch {
+            setTyping(true);
             setProblem("Could not read the clipboard. Paste into the field.");
         }
     };
@@ -380,51 +392,57 @@ function SpotSection({ state }: { state: HiderState }) {
 
     return (
         <section className="flex flex-col gap-2">
-            <h3 className="text-[17px] font-semibold">Your spot</h3>
-            <p className="text-[15px] tabular-nums">
-                {spot
-                    ? `${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}, updated ${ago(spot.updatedAt)}`
-                    : "Not set yet."}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+                <h3 className="text-[15px] font-semibold">Your spot</h3>
+                <p className="min-w-0 text-[13px] tabular-nums">
+                    {spot
+                        ? `${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}, updated ${ago(spot.updatedAt)}`
+                        : "Not set yet."}
+                </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
                 <button
                     type="button"
-                    className={actionClass}
+                    className={spotButton}
                     onClick={useGps}
                     disabled={busy}
                 >
-                    <Crosshair className="size-4" aria-hidden />
+                    <Crosshair className="size-4 shrink-0" aria-hidden />
                     {busy ? "Finding…" : "Use GPS"}
                 </button>
                 <button
                     type="button"
-                    className={actionClass}
+                    className={spotButton}
                     onClick={() => pickOnMap("Tap where you are", setSpot)}
                 >
-                    <MapPin className="size-4" aria-hidden />
+                    <MapPin className="size-4 shrink-0" aria-hidden />
                     Tap on the map
                 </button>
-            </div>
-            <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    if (pasted.trim()) applyText(pasted);
-                    else paste();
-                }}
-            >
-                <input
-                    className={inputClass}
-                    placeholder="49.61, 6.13 or map link"
-                    aria-label="Coordinates or map link"
-                    value={pasted}
-                    onChange={(e) => setPasted(e.target.value)}
-                />
-                <button type="submit" className={actionClass}>
-                    <ClipboardPaste className="size-4" aria-hidden />
-                    {pasted.trim() ? "Set" : "Paste"}
+                <button type="button" className={spotButton} onClick={paste}>
+                    <ClipboardPaste className="size-4 shrink-0" aria-hidden />
+                    Paste
                 </button>
-            </form>
+            </div>
+            {typing && (
+                <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (pasted.trim()) applyText(pasted);
+                    }}
+                >
+                    <input
+                        className={inputClass}
+                        placeholder="49.61, 6.13 or map link"
+                        aria-label="Coordinates or map link"
+                        value={pasted}
+                        onChange={(e) => setPasted(e.target.value)}
+                    />
+                    <button type="submit" className={actionClass}>
+                        Set
+                    </button>
+                </form>
+            )}
             <label className={checkClass}>
                 <input
                     type="checkbox"
@@ -490,7 +508,7 @@ export function HiderPanel() {
     return (
         <div
             data-tutorial-id="hider-panel"
-            className="flex flex-col gap-5 p-3 text-foreground"
+            className="flex flex-col gap-3 p-3 text-foreground"
         >
             {!state.enabled ? (
                 <p className="text-[15px] text-muted-foreground">
@@ -499,6 +517,7 @@ export function HiderPanel() {
                 </p>
             ) : (
                 <>
+                    <ShowMyZone />
                     <StationSection state={state} inRoom={inRoom} />
                     {(state.station || state.endgame === "on") && (
                         <p className="text-[15px]" role="status">

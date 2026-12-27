@@ -9,3 +9,9 @@ export type GameEvent =
 
 /** Set once per event by `roomSession.ts`, never for this phone's own acts. */
 export const gameEvent = atom<GameEvent | null>(null);
+
+/** Set when another player started a new round, until this one has seen it. */
+export const roundNews = atom<{ by: string } | null>(null);
+
+/** Goes up with every new round, whoever started it. */
+export const roundCount = atom(0);

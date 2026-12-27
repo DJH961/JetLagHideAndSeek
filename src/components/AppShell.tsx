@@ -14,14 +14,17 @@ import { leafletMapContext } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
+import { startRoomPrepare } from "@/lib/share/roomPrepare";
 import { room } from "@/lib/share/roomSession";
 import { startWakeLock } from "@/lib/wakeLock";
 
 import { BottomBar } from "./BottomBar";
 import { EndgameBanner, EventNotices, LocationStrip } from "./GameNotices";
+import { NewRoundNews } from "./NewRound";
 import { PanelSheet } from "./PanelSheet";
 import { PlacePicker } from "./PlacePicker";
 import { SettingsPanel } from "./SettingsPanel";
+import { SetupCard } from "./SetupCard";
 import { ThemeController } from "./ThemeController";
 import { TutorialDialog } from "./TutorialDialog";
 import {
@@ -148,6 +151,7 @@ export const AppShell = () => {
     useEffect(applyDefaultEdition, []);
     useEffect(startSeekersOnMap, []);
     useEffect(startWakeLock, []);
+    useEffect(startRoomPrepare, []);
 
     // Leaflet only notices window resizes by itself
     useEffect(() => {
@@ -178,6 +182,17 @@ export const AppShell = () => {
                     >
                         <Map className="h-full w-full" />
                     </div>
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1010] flex justify-center p-2 pb-7 group-[.fullscreen]:hidden [&>*]:pointer-events-auto">
+                        <SetupCard />
+                    </div>
+                    <ToastContainer
+                        position="top-center"
+                        limit={3}
+                        autoClose={3000}
+                        hideProgressBar
+                        closeOnClick
+                        theme={$isDark ? "dark" : "light"}
+                    />
                 </main>
                 <PanelSheet
                     typing={typing && $panel !== "map"}
@@ -195,14 +210,7 @@ export const AppShell = () => {
             <LinkOpener />
             <TutorialDialog />
             <EventNotices />
-            <ToastContainer
-                position="bottom-center"
-                limit={3}
-                autoClose={3000}
-                hideProgressBar
-                closeOnClick
-                theme={$isDark ? "dark" : "light"}
-            />
+            <NewRoundNews />
         </div>
     );
 };

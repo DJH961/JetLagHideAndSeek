@@ -11,6 +11,7 @@ vi.mock("@/maps/api", async (importOriginal) => ({
 
 import {
     customStations,
+    disabledStations,
     displayHidingZonesOptions,
     includeDefaultStations,
     mergeDuplicates,
@@ -18,7 +19,9 @@ import {
 } from "@/lib/context";
 import {
     convertRadius,
+    loadAllStations,
     loadStations,
+    matchesFilter,
     searchNearbyLocations,
 } from "@/maps/stations";
 
@@ -95,6 +98,7 @@ describe("loadStations", () => {
         useCustomStations.set(false);
         includeDefaultStations.set(false);
         mergeDuplicates.set(false);
+        disabledStations.set([]);
         customStations.set([
             { id: "c1", name: "Kirchberg", lat: 49.63, lng: 6.16 },
         ]);
@@ -104,7 +108,62 @@ describe("loadStations", () => {
         const { signal } = new AbortController();
         const places = await loadStations(signal);
         expect(places.map((p) => p.properties.id)).toEqual(["node/1"]);
-        expect(findPlacesInZone.mock.calls[0][6]).toEqual({ signal });
+        // First a look for all types in the cache
+        expect(findPlacesInZone.mock.calls[0][6]).toMatchObject({
+            cachedOnly: true,
+        });
+    });
+
+    it("downloads only the chosen types when nothing is cached", async () => {
+        findPlacesInZone.mockImplementation(async (...args: any[]) =>
+            args[6].cachedOnly ? null : { elements: [node(1)] },
+        );
+        const { signal } = new AbortController();
+        await expect(loadStations(signal)).resolves.toHaveLength(1);
+        expect(findPlacesInZone).toHaveBeenCalledTimes(2);
+        expect(findPlacesInZone.mock.calls[1][0]).toBe("[railway=station]");
+        expect(findPlacesInZone.mock.calls[1][4]).toEqual([]);
+        expect(findPlacesInZone.mock.calls[1][6]).toEqual({ signal });
+    });
+
+    it("filters the cached stations of all types", async () => {
+        const at = (id: number, tags: Record<string, string>) => ({
+            ...node(id),
+            tags,
+        });
+        findPlacesInZone.mockResolvedValue({
+            elements: [
+                at(1, { railway: "station" }),
+                at(2, { railway: "station", subway: "yes" }),
+                at(3, { highway: "bus_stop" }),
+                at(4, { railway: "tram_stop" }),
+            ],
+        });
+        displayHidingZonesOptions.set([
+            "[railway=station][subway!=yes]",
+            "[highway=bus_stop]",
+        ]);
+        const places = await loadStations();
+        expect(places.map((p) => p.properties.id)).toEqual([
+            "node/1",
+            "node/3",
+        ]);
+        expect(findPlacesInZone).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves out disabled stations", async () => {
+        disabledStations.set(["node/1"]);
+        await expect(loadStations()).resolves.toEqual([]);
+        await expect(loadAllStations()).resolves.toHaveLength(1);
+    });
+
+    it("matches != also when the key is missing", () => {
+        const filter = "[railway=station][subway!=yes]";
+        expect(matchesFilter({ railway: "station" }, filter)).toBe(true);
+        expect(
+            matchesFilter({ railway: "station", subway: "yes" }, filter),
+        ).toBe(false);
+        expect(matchesFilter({ subway: "no" }, filter)).toBe(false);
     });
 
     it("uses only custom stations without a request", async () => {

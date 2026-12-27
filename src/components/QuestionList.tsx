@@ -6,8 +6,9 @@ import { type Stage, stageOf, visibleTo } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import type { Question } from "@/maps/schema";
 
-import { AddQuestion } from "./AddQuestionDialog";
+import { adding, AddQuestion, AddQuestionButton } from "./AddQuestionDialog";
 import { BUTTON } from "./cards/shared";
+import { NewRoundButton } from "./NewRound";
 import {
     MatchingQuestionComponent,
     MeasuringQuestionComponent,
@@ -108,21 +109,35 @@ export const QuestionList = () => {
     const inRoom = !!useStore(room);
     const isHider = useStore(hider).enabled;
     const hiding = inRoom && isHider;
+    // Hidden, not removed: the cards keep their state
+    const picking = useStore(adding) && !hiding;
     const list = hiding
         ? $questions.filter((q) => visibleTo("hider", q))
         : $questions;
 
     return (
         <div className="flex min-h-full flex-col bg-background text-foreground">
-            <div data-tutorial-id="question-list" className="flex-1">
+            <div
+                data-tutorial-id="question-list"
+                hidden={picking}
+                className="flex-1"
+            >
                 {list.length === 0 && (
-                    <p className="p-4 text-[15px]">
-                        {hiding
-                            ? "No questions yet. Questions appear here once the seekers submit them."
-                            : "No questions yet. Add the first one, or press and hold on the map."}
-                    </p>
+                    <>
+                        <p className="p-4 text-[15px]">
+                            {hiding
+                                ? "No questions yet. Questions appear here once the seekers submit them."
+                                : "No questions yet. Add the first one, or press and hold on the map."}
+                        </p>
+                        <AddQuestionButton />
+                    </>
                 )}
                 {inRoom ? grouped(list, isHider) : list.map(card)}
+                {$questions.length > 0 && (
+                    <div className="px-2 py-2">
+                        <NewRoundButton className="w-full" />
+                    </div>
+                )}
                 {!$autoSave && (
                     <div className="px-2 py-1">
                         <button

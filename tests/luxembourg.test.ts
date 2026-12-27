@@ -21,6 +21,7 @@ const stores = vi.hoisted(() => {
 import { mapGeoLocation } from "@/lib/context";
 import { placeDetail, placeKind } from "@/maps/api/geo";
 import { findAdminBoundary } from "@/maps/api/overpass";
+import { arcBufferToPoint } from "@/maps/geo-utils";
 import { determineHiderAnswer } from "@/maps/hiderAnswer";
 import {
     defaultZoneLevel,
@@ -34,7 +35,10 @@ import {
     luxembourgZonesByLetter,
 } from "@/maps/luxembourgZones";
 import { determineMatchingBoundary } from "@/maps/questions/matching";
-import { determineMeasuringBoundary } from "@/maps/questions/measuring";
+import {
+    bordersNearArea,
+    determineMeasuringBoundary,
+} from "@/maps/questions/measuring";
 import { findPinZone, findReference } from "@/maps/reference";
 import { questionSchema } from "@/maps/schema";
 
@@ -225,6 +229,33 @@ describe("zones in Luxembourg", () => {
         expect(answer.answerId).toBe("closer");
         expect(requests).toBe(0);
     });
+
+    it("measures only near the play area, with the same result there", async () => {
+        const area = turf.bboxPolygon([6.07, 49.56, 6.2, 49.655]);
+        const borders = await luxembourgBorders(6);
+        for (const pin of [hamilius]) {
+            const near = bordersNearArea(borders, area, pin.lat, pin.lng);
+            expect(turf.coordAll(near).length).toBeLessThan(
+                turf.coordAll(borders).length / 2,
+            );
+            const [some, all] = await Promise.all(
+                [near, borders].map(async (lines) => {
+                    const part = turf.intersect(
+                        turf.featureCollection<any>([
+                            area,
+                            await arcBufferToPoint(
+                                turf.featureCollection([lines]) as any,
+                                pin.lat,
+                                pin.lng,
+                            ),
+                        ]),
+                    );
+                    return part ? turf.area(part) : 0;
+                }),
+            );
+            expect(Math.abs(some - all)).toBeLessThan(turf.area(area) / 1000);
+        }
+    }, 180_000);
 
     it("says so when a level does not exist here", async () => {
         const q: any = question("zone", 3);

@@ -2,7 +2,13 @@ import * as L from "leaflet";
 import { atom } from "nanostores";
 
 import { focusedQuestion } from "@/lib/appearance";
-import { questions, trainStations } from "@/lib/context";
+import {
+    disabledStations,
+    disregardedStations,
+    questions,
+    trainStations,
+} from "@/lib/context";
+import { stationSearch } from "@/lib/searchStation";
 import type { StationPlace } from "@/maps/api";
 import { allStops } from "@/maps/geo-utils";
 import {
@@ -39,6 +45,8 @@ const chosen = (question: Question) =>
 
 /** The question in focus, else the newest one without an answer. */
 const target = () => {
+    // While one station is searched, only its dots are drawn
+    if (stationSearch.get()) return null;
     const list = questions.get().filter((q) => !q.data.hidden);
     const focus = list.find((q) => q.key === focusedQuestion.get());
     const question =
@@ -114,7 +122,10 @@ export const attachLineOverlay = (map: L.Map) => {
         if (signal.aborted) return;
 
         const possible = trainStations.get().map((x) => x.properties);
-        const stations = possible.length > 0 ? possible : places;
+        const out = new Set(disregardedStations.get());
+        const stations = (possible.length > 0 ? possible : places).filter(
+            (place) => !out.has(place.properties.id),
+        );
         const reached = stations.filter((place) =>
             asked.stops.has(place.properties.id),
         );
@@ -160,6 +171,8 @@ export const attachLineOverlay = (map: L.Map) => {
                   type,
                   line,
                   trainStations.get().map((x) => x.properties.properties.id),
+                  disabledStations.get(),
+                  disregardedStations.get(),
               ])
             : "";
         if (next === shown) return;
@@ -181,6 +194,9 @@ export const attachLineOverlay = (map: L.Map) => {
         questions.listen(update),
         focusedQuestion.listen(update),
         trainStations.listen(update),
+        disabledStations.listen(update),
+        disregardedStations.listen(update),
+        stationSearch.listen(update),
     ];
     update();
 

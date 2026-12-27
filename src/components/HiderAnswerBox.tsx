@@ -114,8 +114,8 @@ function Mismatch({
     if (saved === null || saved === answerId) return null;
 
     return (
-        <div className="flex flex-col gap-2">
-            <p className="flex gap-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2">
+            <p className="flex min-w-0 flex-[1_1_12rem] gap-2 text-[13px]">
                 <TriangleAlert
                     className="size-4 shrink-0 text-destructive"
                     aria-hidden
@@ -128,7 +128,7 @@ function Mismatch({
             </p>
             <button
                 type="button"
-                className={actionClass}
+                className={cn(actionClass, "grow")}
                 onClick={() =>
                     attempt(() => pickAnswer(question.key, answerId))
                 }
@@ -152,12 +152,13 @@ function Verdict({
     children?: React.ReactNode;
 }) {
     return (
-        <div role="status">
-            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
+        // Beside the buttons where both fit, else above them
+        <div role="status" className="min-w-0 flex-[999_1_8rem]">
+            <p className="flex items-center gap-1.5 text-[13px] font-semibold leading-tight text-muted-foreground">
                 {done && <Lock className="size-3.5" aria-hidden />}
                 {heading}
             </p>
-            <p className="break-words text-[28px] font-bold leading-tight">
+            <p className="break-words text-2xl font-bold leading-tight">
                 {label}
             </p>
             {children}
@@ -179,17 +180,17 @@ export function OtherAnswers({
     if (answer?.status === "unknown") return children;
 
     return (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
             <button
                 type="button"
                 aria-expanded={open}
                 onClick={() => setOpen(!open)}
-                className="flex min-h-11 items-center justify-between gap-2 rounded-md px-1 text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-h-10 items-center justify-between gap-2 rounded-md px-1 text-left text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
                 All answers and details
                 <ChevronDown
                     aria-hidden
-                    className={cn("size-5 shrink-0", open && "rotate-180")}
+                    className={cn("size-4 shrink-0", open && "rotate-180")}
                 />
             </button>
             {open && children}
@@ -209,7 +210,9 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     if (!state.enabled || !question) return null;
 
     const box =
-        "flex flex-col gap-3 rounded-md border-2 border-primary p-3 text-[15px]";
+        "flex flex-col gap-2 rounded-md border-2 border-primary p-2 text-[15px]";
+    const top = "flex flex-wrap items-center gap-2";
+    const buttons = "flex max-w-full flex-auto flex-wrap gap-2";
     const sent = state.sent[questionKey];
 
     const current = !!sent && isSentCurrent(question, state);
@@ -219,32 +222,36 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     if (sent && current && holds) {
         return (
             <div className={box}>
-                <Verdict
-                    done
-                    heading={`Sent ${new Date(sent.at).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                    })}`}
-                    label={sent.label}
-                />
+                <div className={top}>
+                    <Verdict
+                        done
+                        heading={`Sent ${new Date(sent.at).toLocaleTimeString(
+                            [],
+                            { hour: "2-digit", minute: "2-digit" },
+                        )}`}
+                        label={sent.label}
+                    />
+                    <div className={buttons}>
+                        {!inRoom && (
+                            <CopyButton
+                                text={answerText(question, sent.label)}
+                            />
+                        )}
+                        <button
+                            type="button"
+                            className={cn(actionClass, "flex-auto")}
+                            onClick={() => attempt(() => undoSent(questionKey))}
+                        >
+                            <Undo2 className="size-4" aria-hidden />
+                            Undo
+                        </button>
+                    </div>
+                </div>
                 <Mismatch
                     question={question}
                     answerId={sent.answerId}
                     label={sent.label}
                 />
-                <div className={inRoom ? "grid" : "grid grid-cols-2 gap-2"}>
-                    {!inRoom && (
-                        <CopyButton text={answerText(question, sent.label)} />
-                    )}
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={() => attempt(() => undoSent(questionKey))}
-                    >
-                        <Undo2 className="size-4" aria-hidden />
-                        Undo
-                    </button>
-                </div>
             </div>
         );
     }
@@ -293,7 +300,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </p>
                 <button
                     type="button"
-                    className={cn(primaryClass, "min-h-14 text-[17px]")}
+                    className={cn(primaryClass, "min-h-12")}
                     onClick={() => panel.set("hider")}
                 >
                     Choose your station
@@ -345,16 +352,51 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </>
             ) : (
                 <>
-                    <Verdict
-                        heading={
-                            loading ? "Your answer, updating…" : "Your answer"
-                        }
-                        label={answer.label}
-                    >
-                        <p className="mt-1 text-[15px] tabular-nums">
-                            {answer.reason}
-                        </p>
-                    </Verdict>
+                    <div className={top}>
+                        <Verdict
+                            heading={
+                                loading
+                                    ? "Your answer, updating…"
+                                    : "Your answer"
+                            }
+                            label={answer.label}
+                        >
+                            <p className="break-words text-[13px] tabular-nums leading-snug">
+                                {answer.reason}
+                            </p>
+                        </Verdict>
+                        <div className={buttons}>
+                            {!inRoom && (
+                                <CopyButton
+                                    text={answerText(question, answer.label)}
+                                />
+                            )}
+                            <button
+                                type="button"
+                                // Only one filled button: a picked answer already is
+                                className={cn(
+                                    currentAnswerId(question) === null
+                                        ? primaryClass
+                                        : actionClass,
+                                    "min-h-12 min-w-0 flex-auto",
+                                )}
+                                disabled={loading}
+                                onClick={() =>
+                                    attempt(() => sendAnswer(questionKey))
+                                }
+                            >
+                                <Check
+                                    className="size-4 shrink-0"
+                                    aria-hidden
+                                />
+                                <span className="min-w-0 break-words">
+                                    {inRoom
+                                        ? `Send "${answer.label}"`
+                                        : "Mark as sent"}
+                                </span>
+                            </button>
+                        </div>
+                    </div>
                     {answer.closeCall && (
                         <p className="flex gap-2 text-[13px] font-semibold">
                             <TriangleAlert
@@ -373,37 +415,14 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </>
             )}
 
-            {answer?.status === "ok" && (
-                <div className={inRoom ? "grid" : "grid grid-cols-2 gap-2"}>
-                    {!inRoom && (
-                        <CopyButton text={answerText(question, answer.label)} />
-                    )}
-                    <button
-                        type="button"
-                        // Only one filled button: a picked answer already is
-                        className={cn(
-                            currentAnswerId(question) === null
-                                ? primaryClass
-                                : actionClass,
-                            "min-h-14 text-[17px]",
-                        )}
-                        disabled={loading}
-                        onClick={() => attempt(() => sendAnswer(questionKey))}
-                    >
-                        <Check className="size-4" aria-hidden />
-                        {inRoom ? `Send "${answer.label}"` : "Mark as sent"}
-                    </button>
-                </div>
-            )}
-
-            <div className="flex items-center justify-between gap-2">
+            <div className="-my-1 flex flex-wrap items-center justify-between gap-x-2">
                 <span className="text-[13px] text-muted-foreground">
                     {basisText(basis)}
                 </span>
                 {canSwitch && (
                     <button
                         type="button"
-                        className="min-h-11 rounded-md px-1 text-[13px] font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="min-h-10 rounded-md px-1 text-[13px] font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => setBasis(question, otherBasis)}
                     >
                         Use your {otherBasis}
