@@ -7,6 +7,7 @@ import {
     pickAnswer,
 } from "@/lib/answerPreviews";
 import { colorblindMode } from "@/lib/appearance";
+import { hider } from "@/lib/hider";
 import { areaText, shareText } from "@/lib/searchStation";
 import { enterAnswer } from "@/lib/share/manualAnswers";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,7 @@ import { affectsArea, currentAnswerId } from "@/maps/answers";
 import type { Question } from "@/maps/schema";
 
 import { answerOptions } from "./answerLabels";
+import { AppAnswerMark, ByHandHint, useAppAnswer } from "./ByHand";
 import {
     ANSWER_INFO,
     BUTTON,
@@ -88,12 +90,15 @@ export const Answers = ({
     const current = currentAnswerId(question);
     const onMap = useOnMap(question.key);
     const options = answerOptions(question);
+    const worked = useAppAnswer(question);
+    const hiding = useStore(hider).enabled;
     const { inRoom, infoOnly } = useAnswerMode(question);
     // Big only while there is still a choice to make
-    const compact = infoOnly || current !== null;
+    const compact = infoOnly || current !== null || (inRoom && hiding);
 
     return (
         <div className="flex flex-col gap-1">
+            <ByHandHint question={question} />
             <div
                 role="group"
                 aria-label="Answer"
@@ -151,6 +156,9 @@ export const Answers = ({
                                     <Check aria-hidden className="size-4" />
                                 )}
                             </span>
+                            {option.id === worked && current === null && (
+                                <AppAnswerMark />
+                            )}
                             {!preview && previews?.state === "loading" && (
                                 <span className="text-xs font-normal">…</span>
                             )}

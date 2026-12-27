@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import { Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 
+import { TEXT_BUTTON } from "@/components/cards/shared";
 import {
     actionClass,
     boxClass,
@@ -15,7 +16,6 @@ import {
     cleanNumber,
     type CurseDraft,
     curseNamed,
-    CURSES,
     DECK_TEMPLATE,
     type DeckCard,
     deckCsv,
@@ -28,10 +28,11 @@ import {
     saveOwnCurse,
 } from "@/lib/game/curses";
 import { curseDeck, isLocked, sizeNow } from "@/lib/game/ledger";
+import { curseChoice } from "@/lib/game/localCurses";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
-const small = cn(actionClass, "flex-1 px-2 text-[13px]");
+const link = cn(TEXT_BUTTON, "min-h-11");
 
 const download = (name: string, cards: DeckCard[]) => {
     const url = URL.createObjectURL(
@@ -75,6 +76,7 @@ const EntryForm = ({
     onCancel: () => void;
 }) => {
     const [entry, setEntry] = useState(start);
+    const choice = useStore(curseChoice);
     const set = (changes: Partial<Entry>) =>
         setEntry((old) => ({ ...old, ...changes }));
     const number = cleanNumber(entry.number);
@@ -112,7 +114,7 @@ const EntryForm = ({
                     onChange={(e) => rename(e.target.value)}
                 />
                 <datalist id="curse-names">
-                    {CURSES.map((c) => (
+                    {choice.map((c) => (
                         <option key={c.id} value={c.name} />
                     ))}
                 </datalist>
@@ -378,7 +380,7 @@ const Numbered = () => {
                     </button>
                     <label
                         className={cn(
-                            actionClass,
+                            primaryClass,
                             "flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-ring",
                         )}
                     >
@@ -397,10 +399,10 @@ const Numbered = () => {
                     </label>
                 </div>
             )}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-center gap-x-4">
                 <button
                     type="button"
-                    className={small}
+                    className={link}
                     onClick={() => download("curses.csv", DECK_TEMPLATE)}
                 >
                     Download template
@@ -408,7 +410,7 @@ const Numbered = () => {
                 {cards.length > 0 && (
                     <button
                         type="button"
-                        className={small}
+                        className={link}
                         onClick={() => download("curse-cards.csv", cards)}
                     >
                         Download list
@@ -417,7 +419,7 @@ const Numbered = () => {
                 {cards.length > 0 && !locked && (
                     <button
                         type="button"
-                        className={small}
+                        className={link}
                         onClick={() => {
                             if (!sure) return setSure(true);
                             save([]);

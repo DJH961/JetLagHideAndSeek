@@ -5,6 +5,7 @@ import {
     type FocusEvent,
     type PointerEvent,
     type ReactNode,
+    useEffect,
     useRef,
     useState,
 } from "react";
@@ -34,6 +35,61 @@ const PULL = 24;
 const FLICK = 0.4;
 const TEXT_FIELD =
     'textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="range"]):not([type="file"])';
+
+/**
+ * Whether a text field has the keyboard. Asked of the page each time, as a
+ * field which is removed or hidden sends no blur.
+ */
+export const typingIn = (active: Element | null, sheet: Element | null) =>
+    !!active &&
+    active.matches(TEXT_FIELD) &&
+    !active.closest("[hidden]") &&
+    active.getClientRects().length > 0 &&
+    // Dialogs of a panel are elsewhere in the page
+    (!!sheet?.contains(active) ||
+        !!active.closest("[role=dialog], [role=alertdialog]"));
+
+/** Reports changes of `typingIn`; returns the way to stop. */
+export const watchTyping = (
+    page: Document,
+    sheet: () => Element | null,
+    report: (typing: boolean) => void,
+) => {
+    let typing = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const set = (value: boolean) => {
+        clearTimeout(timer);
+        timer = undefined;
+        typing = value;
+        report(value);
+    };
+    const now = () => typingIn(page.activeElement, sheet());
+    const check = () => {
+        if (now()) {
+            if (!typing || timer !== undefined) set(true);
+        } else if (typing && timer === undefined) {
+            // Delayed, so a tap on a button lands before the sheet shrinks
+            timer = setTimeout(() => set(now()), 250);
+        }
+    };
+    page.addEventListener("focusin", check);
+    page.addEventListener("focusout", check);
+    const observer = new MutationObserver(check);
+    observer.observe(page.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["hidden", "disabled", "class"],
+    });
+    report(false);
+    check();
+    return () => {
+        clearTimeout(timer);
+        observer.disconnect();
+        page.removeEventListener("focusin", check);
+        page.removeEventListener("focusout", check);
+    };
+};
 
 /** Where a drag of the header leaves the sheet; null when it stays. */
 export const snapAfter = (
@@ -87,7 +143,6 @@ export const PanelSheet = ({
     }>(null);
     const pull = useRef<{ x: number; y: number }>(null);
     const [dragHeight, setDragHeight] = useState<number | null>(null);
-    const blurTimer = useRef<number>(undefined);
     const full = $size === "full" || typing;
     const title = $panel === "map" ? undefined : TITLES[$panel];
 
@@ -135,18 +190,16 @@ export const PanelSheet = ({
         const field = e.target;
         if (!window.matchMedia("(pointer: coarse)").matches) return;
         if (!field.matches(TEXT_FIELD)) return;
-        window.clearTimeout(blurTimer.current);
-        onTypingChange(true);
         // After the keyboard has opened
         window.setTimeout(
             () => field.scrollIntoView({ block: "nearest" }),
             300,
         );
     };
-    // Delayed, so a tap on a button still lands before the sheet shrinks
-    const onBlur = () => {
-        blurTimer.current = window.setTimeout(() => onTypingChange(false), 250);
-    };
+    useEffect(() => {
+        if (!window.matchMedia("(pointer: coarse)").matches) return;
+        return watchTyping(document, () => sheet.current, onTypingChange);
+    }, [$panel, onTypingChange]);
 
     return (
         <aside
@@ -154,7 +207,6 @@ export const PanelSheet = ({
             aria-label={title}
             data-tutorial-id="panel-sheet"
             onFocus={onFocus}
-            onBlur={onBlur}
             style={
                 {
                     "--sheet-height":

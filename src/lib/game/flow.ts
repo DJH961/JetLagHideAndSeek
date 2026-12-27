@@ -155,6 +155,34 @@ export interface SetupSource {
     deck?: CurseDeck | null;
 }
 
+/** The house rules as parts of the set-up. */
+const ruleParts = (rules: HouseRules, size: GameSize) => ({
+    veto: rules.veto,
+    times: [
+        answerMinutes("radius", size, rules),
+        answerMinutes("photo", size, rules),
+    ],
+    late: [rules.clockStops !== false, rules.noCards !== false],
+    randomize: [
+        rules.randomizeSame !== false,
+        rules.randomizeTime ?? "new",
+    ],
+    undo: rules.undoSeconds ?? UNDO_SECONDS,
+    edge: rules.edge ?? "inside",
+    distances: [
+        rules.distances?.radius?.map(metres) ?? null,
+        rules.distances?.thermometer?.map(metres) ?? null,
+        rules.longRadars === true,
+        rules.freeThermometer === true,
+    ],
+    photos: print([
+        photosInPlay(size, rules.photos)
+            .map((p) => p.id)
+            .sort(),
+        ownPhotos(rules.photos).map((p) => [p.id, p.name, p.must]),
+    ]),
+});
+
 /**
  * The set-up as a text which is the same on every phone. Who hides is not part
  * of it, so that it needs no new review each round.
@@ -189,30 +217,7 @@ export const setupText = ({
         radius: `${stations.hidingRadius} ${stations.hidingRadiusUnits}`,
         size: `${size} ${chosen}`,
         hiding: hidingMinutes,
-        veto: rules.veto,
-        times: [
-            answerMinutes("radius", size, rules),
-            answerMinutes("photo", size, rules),
-        ],
-        late: [rules.clockStops !== false, rules.noCards !== false],
-        randomize: [
-            rules.randomizeSame !== false,
-            rules.randomizeTime ?? "new",
-        ],
-        undo: rules.undoSeconds ?? UNDO_SECONDS,
-        edge: rules.edge ?? "inside",
-        distances: [
-            rules.distances?.radius?.map(metres) ?? null,
-            rules.distances?.thermometer?.map(metres) ?? null,
-            rules.longRadars === true,
-            rules.freeThermometer === true,
-        ],
-        photos: print([
-            photosInPlay(size, rules.photos)
-                .map((p) => p.id)
-                .sort(),
-            ownPhotos(rules.photos).map((p) => [p.id, p.name, p.must]),
-        ]),
+        ...ruleParts(rules, size),
         // Not who uploaded it, or when
         deck: deck?.cards.length
             ? print(
@@ -241,6 +246,113 @@ export const setupChanges = (before: string, now: string): string[] => {
     } catch {
         return [];
     }
+};
+
+/* What differs, in words */
+
+const onOff = (on: boolean) => (on ? "on" : "off");
+
+const lengths = (list: number[] | null) =>
+    list
+        ?.map((m) => (m < 1000 ? `${m} m` : `${+(m / 1000).toFixed(2)} km`))
+        .join(", ") ?? "as in the rulebook";
+
+/** Name and value of each thing a part holds; the others are not shown. */
+const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
+    radius: (text: string) => {
+        const [value, unit] = text.split(" ");
+        return [
+            [
+                "Zone radius",
+                distanceText({ value: +value, unit: unit as Distance["unit"] }),
+            ],
+        ];
+    },
+    size: (text: string) => [["Game size", text.replace(" ", ", ")]],
+    hiding: (min) => [["Hiding time", `${min} min`]],
+    veto: (veto) => [
+        ["A vetoed question", veto === "block" ? "blocked" : "2x cost"],
+    ],
+    times: ([questions, photos]) => [
+        ["Time to answer", `${questions} min`],
+        ["Time for photos", `${photos} min`],
+    ],
+    late: ([stops, none]) => [
+        ["Clock stop for late answers", onOff(stops)],
+        ["No cards for late answers", onOff(none)],
+    ],
+    randomize: ([same, time]) => [
+        ["Randomize repeating", onOff(same)],
+        ["Time after Randomize", time === "rest" ? "the rest" : "new"],
+    ],
+    undo: (seconds) => [["Undo time", seconds ? `${seconds} s` : "off"]],
+    edge: (edge) => [
+        ["Hiding", edge === "zone" ? "in the full zone" : "only inside the map"],
+    ],
+    distances: ([radar, thermometer, long, free]) => [
+        ["Radar list", lengths(radar)],
+        ["Thermometer list", lengths(thermometer)],
+        ["Wide radars", onOff(long)],
+        ["Any thermometer distance", onOff(free)],
+    ],
+};
+
+interface Difference {
+    name: string;
+    /** Absent: too much to show. */
+    was?: string;
+    now?: string;
+}
+
+const differences = (
+    a: Partial<Record<SetupPart, unknown>>,
+    b: Partial<Record<SetupPart, unknown>>,
+): Difference[] =>
+    (Object.keys(SETUP_PARTS) as SetupPart[])
+        .filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
+        .flatMap((k): Difference[] => {
+            const words = WORDS[k];
+            if (!words) return [{ name: SETUP_PARTS[k] }];
+            const old = words(a[k]);
+            return words(b[k]).flatMap(([name, now], i) =>
+                now === old[i][1] ? [] : [{ name, was: old[i][1], now }],
+            );
+        });
+
+/** "Undo time is now 15 s", one for each thing which differs. */
+export const setupSentences = (before: string, now: string): string[] => {
+    try {
+        return differences(JSON.parse(before), JSON.parse(now)).map((d) =>
+            d.now === undefined
+                ? `${d.name} changed`
+                : `${d.name} is now ${d.now}`,
+        );
+    } catch {
+        return [];
+    }
+};
+
+/** "time to answer 5 > 10 min"; empty if nothing would differ. */
+export const ruleChangeText = (
+    rules: HouseRules,
+    change: Partial<HouseRules>,
+    size: GameSize,
+) => {
+    // A request travels as JSON, where null stands for "as in the rulebook"
+    const next = Object.fromEntries(
+        Object.entries({ ...rules, ...change }).filter(([, v]) => v !== null),
+    ) as unknown as HouseRules;
+    return differences(ruleParts(rules, size), ruleParts(next, size))
+        .map(({ name, was, now }) => {
+            const label = name[0].toLowerCase() + name.slice(1);
+            if (now === undefined) return `${label} changed`;
+            const unit = / (min|s)$/.exec(now)?.[0];
+            const old = unit && was!.endsWith(unit)
+                ? was!.slice(0, -unit.length)
+                : was;
+            return `${label} ${old} > ${now}`;
+        })
+        .join(", ");
 };
 
 export const hidingMinutesOf = (plan: RoundPlan | null, size: GameSize) =>

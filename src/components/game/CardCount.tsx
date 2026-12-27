@@ -1,10 +1,14 @@
-import { Check } from "lucide-react";
+import { Check, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
 import { drawText, repeatText } from "./CardReminder";
 
 type Cards = Parameters<typeof drawText>[0];
+
+/** Width of a large card, and of the widest fan of them, in pixels. */
+const LARGE = 80;
+const FAN = 250;
 
 /** A fan of card backs; the kept ones are raised and filled. Decoration. */
 export const PlayingCards = ({
@@ -18,7 +22,7 @@ export const PlayingCards = ({
         aria-hidden
         className={cn(
             "flex shrink-0 items-end",
-            large ? "gap-0 px-4 pt-4" : "px-2 pt-1.5",
+            large ? "px-4 pb-1 pt-7" : "px-2 pt-1.5",
         )}
     >
         {Array.from({ length: cards.draw }, (_, i) => {
@@ -29,11 +33,18 @@ export const PlayingCards = ({
                     key={i}
                     style={{
                         transform: `rotate(${turn}deg) translateY(${kept ? "-18%" : "0"})`,
+                        ...(large &&
+                            i > 0 && {
+                                marginLeft: Math.min(
+                                    -10,
+                                    (FAN - LARGE) / (cards.draw - 1) - LARGE,
+                                ),
+                            }),
                     }}
                     className={cn(
                         "flex origin-bottom items-center justify-center border shadow-sm",
                         large
-                            ? "-ml-3 h-20 w-14 rounded-lg p-1.5 first:ml-0"
+                            ? "h-28 w-20 shrink-0 rounded-lg p-1.5"
                             : "-ml-1.5 h-7 w-5 rounded p-0.5 first:ml-0",
                         kept
                             ? "border-primary bg-primary text-primary-foreground"
@@ -49,12 +60,36 @@ export const PlayingCards = ({
                         )}
                     >
                         {kept && (
-                            <Check className={large ? "size-6" : "size-2.5"} />
+                            <Check className={large ? "size-9" : "size-2.5"} />
                         )}
                     </span>
                 </span>
             );
         })}
+    </span>
+);
+
+/** The front of one card about to be played or lying on the table. Decoration. */
+export const CardFace = ({
+    icon: Icon,
+    name,
+    className,
+}: {
+    icon: LucideIcon;
+    name?: string;
+    className?: string;
+}) => (
+    <span
+        aria-hidden
+        className={cn(
+            "flex h-28 w-20 shrink-0 rounded-lg bg-primary p-1.5 text-primary-foreground shadow-sm",
+            className,
+        )}
+    >
+        <span className="flex size-full flex-col items-center justify-center gap-1.5 rounded-[3px] border border-primary-foreground/60">
+            <Icon className="size-1/2" />
+            {name && <span className="text-xs font-bold">{name}</span>}
+        </span>
     </span>
 );
 

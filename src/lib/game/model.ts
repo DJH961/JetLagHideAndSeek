@@ -67,8 +67,12 @@ export interface Reply {
     patch?: Record<string, unknown>;
     label?: string;
     photos?: PhotoRef[];
+    /** The Veto or Randomize card which was played; may come later. */
+    proof?: PhotoRef;
     /** When a hider confirmed that the cards were drawn. */
     drawnAt?: number;
+    /** Cards given all the same, as by a Gilded Inquiry. */
+    reward?: { draw: number; keep: number };
     /** A hider is correcting what the seekers already saw. */
     reopened?: boolean;
     /** For a randomize: what decides the draw. */
@@ -101,6 +105,12 @@ export interface Curse {
     blocks: boolean;
     /** What it costs them to fail, in minutes for the hiders. */
     failMinutes?: number;
+    /** It is about the next so many questions. */
+    questions?: number;
+    /** Whether the hiders foresaw the next question; for a Soothsayer. */
+    prophecy?: "right" | "wrong";
+    /** Subjects which may not be asked while it is on. */
+    banned?: string[];
     /** The seekers say they are done and ask to have it lifted. */
     doneAt?: number;
     /** Lifted by the hiders. */
@@ -226,11 +236,14 @@ export type Request = {
     | {
           /** A house rule to be changed during a game. */
           type: "rules";
+          /** Who asks. */
+          name?: string;
           change: Partial<HouseRules>;
       }
     | {
           /** Stations to be used or left out during a game. */
           type: "stations";
+          name?: string;
           on: string[];
           off: string[];
       }
@@ -449,6 +462,16 @@ export const isLate = (
     now: number,
 ) => (reply?.at ?? now) > deadlineOf(ask, clock);
 
+/** How curses change what a question gives. */
+export interface CardEffect {
+    /** Cards more to draw. */
+    extra?: number;
+    keepAll?: boolean;
+    triple?: boolean;
+    /** Why there are none. */
+    none?: string;
+}
+
 /** No cards for a late answer, a veto or a randomized question. */
 export const cardsFor = (
     ask: Ask,
@@ -456,12 +479,21 @@ export const cardsFor = (
     clock: GameClock | null,
     now: number,
     rules: HouseRules = DEFAULT_RULES,
+    effect: CardEffect = {},
 ): { draw: number; keep: number; times: number } | null => {
+    if (reply?.reward) return { ...reply.reward, times: 1 };
     if (reply?.outcome === "veto" || reply?.outcome === "randomize") {
         return null;
     }
     if (rules.noCards !== false && isLate(ask, reply, clock, now)) return null;
-    return { ...CARDS[ask.type], times: ask.cost };
+    if (effect.none) return null;
+    const { draw, keep } = CARDS[ask.type];
+    const drawn = draw + (effect.extra ?? 0);
+    return {
+        draw: drawn,
+        keep: effect.keepAll ? drawn : keep,
+        times: ask.cost * (effect.triple ? 3 : 1),
+    };
 };
 
 export interface HidingTime {

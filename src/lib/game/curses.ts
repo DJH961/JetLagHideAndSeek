@@ -11,11 +11,20 @@ import { edition, type GameSize } from "@/lib/edition";
 import { hider } from "@/lib/hider";
 import { gameEvent } from "@/lib/share/gameEvents";
 
-import { gameNow, records, writeRecords } from "./ledger";
+import { countedBy, isSpent, type Roll, rollsFor } from "./curseEffects";
+import {
+    asks,
+    gameNow,
+    houseRules,
+    records,
+    replies,
+    writeRecords,
+} from "./ledger";
 import {
     type Curse,
     type CurseDeck,
     type GameClock,
+    hidingTime,
     type Hold,
     isActive,
     type Penalty,
@@ -29,12 +38,18 @@ type BySize = [small: number, medium: number, large: number];
 export interface CurseCard {
     id: string;
     name: string;
-    set: "base" | "expansion";
+    set: "base" | "expansion" | "luxembourg";
+    /** As printed on the card. */
+    number?: string;
+    /** Made for the city, not for the whole country. */
+    city?: boolean;
     /** `{a/b/c|d/e/f}`: metric and miles, each for small, medium and large. */
     task: string;
     /** What the hiders pay to play it. */
     cost: string;
     blocks: boolean;
+    /** Which questions it stops when it does not stop all. */
+    stops?: string;
     /** It ends by itself after so long. */
     minutes?: BySize;
     failMinutes?: BySize;
@@ -46,11 +61,14 @@ export interface CurseCard {
     zoneFactor?: number;
     bonusFactor?: number;
     notInEndgame?: boolean;
+    /** About the next so many questions. */
+    questions?: number;
 }
 
 type More = Partial<
     Pick<
         CurseCard,
+        | "stops"
         | "minutes"
         | "failMinutes"
         | "ends"
@@ -58,6 +76,8 @@ type More = Partial<
         | "zoneFactor"
         | "bonusFactor"
         | "notInEndgame"
+        | "questions"
+        | "city"
     >
 >;
 
@@ -82,6 +102,76 @@ const card =
 
 const base = card("base");
 const extra = card("expansion");
+const printed = card("luxembourg");
+/** The group's own cards for Luxembourg, in the order of their numbers. */
+const LUXEMBOURG: CurseCard[] = [
+    printed(
+        "Moien",
+        "Discard 1 card",
+        true,
+        "Get three different strangers to teach you how to say something new in Luxembourgish. A non-Luxembourgish member of the team must repeat all three phrases from memory. You must get off your current transport if you are in transit.",
+    ),
+    printed(
+        "Echternach Hop",
+        "Discard a time bonus",
+        true,
+        "Holding a tissue or scarf between you, hop 30 metres in the style of the Echternach dancing procession. A solo seeker holds it in both hands. You cannot board transport until this curse is completed.",
+    ),
+    printed(
+        "Three Borders",
+        "Discard 2 cards",
+        true,
+        "Find something connected to each neighbour: Belgium, France and Germany. A number plate, product label or flag counts, but each must be a different kind of item.",
+    ),
+    printed(
+        "Polyglot",
+        "Discard 1 card",
+        false,
+        "For 30 minutes, speak to each other only in German or in another non-English language, with a minimum of three different languages spoken, switching language every 5 minutes.",
+        { minutes: [30, 30, 30] },
+    ),
+    printed(
+        "Gromperekichelchen",
+        "Discard 1 card",
+        true,
+        "Find a potato product, and each eat or share a bite.",
+    ),
+    printed(
+        "Red Lion",
+        "Take a picture of a lion",
+        true,
+        "Photograph 5 different lions: statues, logos, crests or signs.",
+    ),
+    printed(
+        "Gëlle Fra",
+        "Discard a power-up",
+        true,
+        "One seeker poses as the Golden Lady, arms outstretched with an improvised wreath, for 2 full minutes. No transport until this curse is cleared.",
+        { city: true },
+    ),
+    printed(
+        "Melusina",
+        "Seekers must be within 200 m of the Alzette or Pétrusse",
+        true,
+        "Get a photo with the Alzette or Pétrusse and tell an original 1-minute mermaid legend. No transport until this curse is cleared.",
+        { city: true },
+    ),
+    printed(
+        "Upper and Lower Town",
+        "Discard 2 cards",
+        true,
+        "Change altitude by using a public lift or the funicular, then return the same way. No other transport until this curse is cleared.",
+        { city: true },
+    ),
+    printed(
+        "Bridge Collector",
+        "Discard two 5-minute time bonuses",
+        true,
+        'Photograph 3 different bridges or viaducts, each with a seeker\'s hand "holding it up". No transport until this curse is cleared.',
+        { city: true },
+    ),
+].map((c, i) => ({ ...c, id: `lux-${i + 1}`, number: String(i + 1) }));
+
 const lifted = { ends: "lifted" } as const;
 const flat = (n: number): BySize => [n, n, n];
 const HALF: BySize = [30, 45, 60];
@@ -104,7 +194,7 @@ export const CURSES: CurseCard[] = [
         "Discard your hand",
         false,
         "Three questions picked by the hiders are banned for the rest of the round.",
-        lifted,
+        { ...lifted, stops: "3 questions banned" },
     ),
     base(
         "Water Weight",
@@ -138,7 +228,7 @@ export const CURSES: CurseCard[] = [
         "Discard a time bonus",
         false,
         "One random question category is off. A new one is rolled after each question.",
-        lifted,
+        { ...lifted, stops: "One category off" },
     ),
     base(
         "Bird Guide",
@@ -228,14 +318,14 @@ export const CURSES: CurseCard[] = [
         "Discard 2 cards",
         false,
         "No questions while on transit or in a station, for the rest of the round.",
-        lifted,
+        { ...lifted, stops: "Not on transit" },
     ),
     base(
         "Overflowing Chalice",
         "Discard a card",
         false,
         "The hiders draw one card more for your next 3 questions.",
-        lifted,
+        { ...lifted, questions: 3 },
     ),
     base("Labyrinth", "Draw a maze", true, "Solve the maze of the hiders."),
 
@@ -268,7 +358,7 @@ export const CURSES: CurseCard[] = [
         "Discard a Randomize",
         false,
         "For your next 3 questions a die roll of 1 to 4 randomizes it.",
-        lifted,
+        { ...lifted, questions: 3 },
     ),
     extra(
         "Clone",
@@ -328,7 +418,7 @@ export const CURSES: CurseCard[] = [
         "Seekers far enough away",
         false,
         "Ask your next 3 questions on moving transit.",
-        lifted,
+        { ...lifted, questions: 3 },
     ),
     extra(
         "Gilded Inquiry",
@@ -513,7 +603,7 @@ export const CURSES: CurseCard[] = [
         "Discard a curse",
         false,
         "The hiders guess your next question: triple reward or none.",
-        lifted,
+        { ...lifted, questions: 1 },
     ),
     extra(
         "Strider",
@@ -539,7 +629,7 @@ export const CURSES: CurseCard[] = [
         "Discard a curse",
         false,
         "The hiders may lie on one of the next 3 questions.",
-        lifted,
+        { ...lifted, questions: 3 },
     ),
     extra(
         "Untethered Spirit",
@@ -553,7 +643,7 @@ export const CURSES: CurseCard[] = [
         "Discard a Veto",
         false,
         "For your next 3 questions a die roll of 1 to 4 vetoes it.",
-        lifted,
+        { ...lifted, questions: 3 },
     ),
     extra(
         "Zipped Lip",
@@ -562,6 +652,7 @@ export const CURSES: CurseCard[] = [
         "No talking or writing to each other.",
         { minutes: [10, 20, 30] },
     ),
+    ...LUXEMBOURG,
 ];
 
 export const curseCard = (id: string | undefined) =>
@@ -788,6 +879,8 @@ export interface CurseDraft {
     minutes: number | null;
     blocks: boolean;
     failMinutes?: number;
+    /** Subjects which may not be asked while it is on. */
+    banned?: string[];
     /** As on a numbered card. */
     number?: string;
     photo?: PhotoRef;
@@ -795,6 +888,7 @@ export interface CurseDraft {
 
 export const draftOf = (found: CurseCard, size: GameSize): CurseDraft => ({
     card: found.id,
+    ...(found.number && { number: found.number }),
     name: found.name,
     task: taskText(found.task, size),
     minutes: bySize(found.minutes, size) ?? null,
@@ -846,7 +940,9 @@ export const openCurses = computed(records, unlifted);
 const pauses = () => (records.get()["q:game"] as GameClock | null)?.pauses;
 
 export const activeCurses = (now = gameNow()) =>
-    unlifted(records.get()).filter((curse) => isActive(curse, now, pauses()));
+    unlifted(records.get()).filter(
+        (curse) => isActive(curse, now, pauses()) && !isSpent(curse),
+    );
 
 const find = (id: string) =>
     records.get()[`q:curse-${id}`] as Curse | undefined;
@@ -860,6 +956,7 @@ export const play = ({ minutes, task, name, ...draft }: CurseDraft) => {
     const known = curseCard(draft.card);
     put({
         ...draft,
+        questions: known?.questions,
         zoneFactor: known?.zoneFactor,
         bonusFactor: known?.bonusFactor,
         id,
@@ -868,7 +965,35 @@ export const play = ({ minutes, task, name, ...draft }: CurseDraft) => {
         at,
         until: minutes === null ? null : at + minutes * MINUTE,
     });
+    if (draft.card === "seventh-seal") seal(id, name.trim() || "Seventh Seal");
     return id;
+};
+
+/** The time hidden so far counts twice: a gain, fixed at this moment. */
+const seal = (id: string, name: string) => {
+    const all = records.get();
+    const clock = all["q:game"] as GameClock | undefined;
+    if (!clock) return;
+    const at = Math.round(gameNow());
+    const { hidden } = hidingTime(
+        clock,
+        asks.get(),
+        replies.get(),
+        [],
+        at,
+        houseRules.get(),
+    );
+    const minutes = Math.round(hidden / MINUTE);
+    if (minutes <= 0) return;
+    const penalty: Penalty = {
+        id: `curse-${id}-seal`,
+        minutes: -minutes,
+        reason: `Curse of ${name}`,
+        at,
+        seekersAgree: true,
+        hidersAgree: true,
+    };
+    writeRecords({ [`q:penalty-${penalty.id}`]: penalty }, { soon: true });
 };
 
 /** The photo of the card, sent after the curse. */
@@ -881,8 +1006,13 @@ export const addProof = (id: string, photo: PhotoRef) => {
 export const canBeDone = (curse: Curse) => {
     if (curse.id === HOLD_ID) return false;
     const found = curseCard(curse.card);
-    if (!found) return curse.until === null;
-    return found.ends === "done" && !(found.carry && !curse.blocks);
+    // Done already, the rest is carried
+    if (found?.carry && curse.freedAt !== undefined) return false;
+    if (found?.ends === "done") return true;
+    // Of one's own, a time limit is only the latest end of a task
+    if (!found && curse.blocks) return true;
+    // Cards the hiders lift last for the round, unless they block
+    return curse.until === null && (found?.ends !== "lifted" || curse.blocks);
 };
 
 export const markDone = (id: string) => {
@@ -970,6 +1100,8 @@ export const fail = (id: string, side: "seekers" | "hiders") => {
 
 /** Arrivals the seekers have not closed yet. */
 export const popups = atom<string[]>([]);
+/** The die which has just been rolled, for a question under a curse. */
+export const dieRoll = atom<(Roll & { key: number }) | null>(null);
 /** The curse whose details are open, or the list of all. */
 export const openedCurse = atom<string | null>(null);
 export const CURSE_LIST = "list";
@@ -995,6 +1127,16 @@ export const watchCurses = () => {
             told.set([...told.get().slice(-199), id]);
             if (now - stamp <= FRESH_MS) tell();
         };
+        for (const value of Object.values(all)) {
+            const curse = value as Curse;
+            if (curse?.card !== "void" && curse?.card !== "chasm") continue;
+            for (const ask of countedBy(curse)) {
+                news(`roll-${curse.id}-${ask.key}`, ask.at, () => {
+                    const [roll] = rollsFor(ask.key);
+                    if (roll) dieRoll.set({ ...roll, key: ask.key });
+                });
+            }
+        }
         for (const [key, value] of Object.entries(all)) {
             if (hiding && key.startsWith("q:travel-")) {
                 const travel = value as Travel;
@@ -1035,6 +1177,6 @@ export const watchCurses = () => {
         }
     };
     run();
-    const stops = [records.listen(run), hider.listen(run)];
+    const stops = [records.listen(run), hider.listen(run), asks.listen(run)];
     return () => stops.forEach((stop) => stop());
 };

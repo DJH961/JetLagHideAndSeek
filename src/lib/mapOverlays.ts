@@ -38,6 +38,8 @@ export interface OverlayPoint {
     color?: string;
     /** Keeps the label visible. */
     permanent?: boolean;
+    /** Where the label goes; right of the marker unless said. */
+    side?: "top" | "bottom" | "left" | "right";
     /** Number of the question a place belongs to. */
     number?: number;
     /** Called with the new position; the marker is draggable if set. */
@@ -59,6 +61,7 @@ export const mapOverlays = map<{
     compare?: Overlay[];
     seekers?: Overlay[];
     reveals?: Overlay[];
+    curses?: Overlay[];
 }>({});
 
 /**

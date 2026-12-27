@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { Ban, Send, Timer, X } from "lucide-react";
+import { Ban, Send, Timer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { noticeToast } from "@/components/game/NoticeToast";
@@ -182,7 +182,7 @@ export const ProposePenalty = ({
 
 const decline = (penalty: Penalty) => {
     removePenalty(penalty.id);
-    noticeToast(X, "Declined", { detail: "No time off" });
+    noticeToast(Ban, "Declined", { detail: "No time off" });
 };
 
 /** Agree and Decline for a deduction the other side asked for. */

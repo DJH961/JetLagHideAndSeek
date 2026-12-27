@@ -207,36 +207,11 @@ const Count = ({ clock }: { clock: GameClock }) => {
                         Time bonus cards
                     </p>
                     {enters ? (
-                        <>
-                            <Minutes
-                                label="Minutes on the cards in hand"
-                                value={bonus}
-                                onChange={setBonus}
-                            />
-                            <div className={cn(sideBySide, "pt-2")}>
-                                {[1, 5, 10].map((n) => (
-                                    <button
-                                        key={n}
-                                        type="button"
-                                        className={cn(
-                                            actionClass,
-                                            "h-14 text-[17px] font-bold",
-                                        )}
-                                        onClick={() => setBonus(bonus + n)}
-                                    >
-                                        +{n}
-                                    </button>
-                                ))}
-                                <button
-                                    type="button"
-                                    className={actionClass}
-                                    disabled={!bonus}
-                                    onClick={() => setBonus(0)}
-                                >
-                                    Clear
-                                </button>
-                            </div>
-                        </>
+                        <Minutes
+                            label="Minutes on the cards in hand"
+                            value={bonus}
+                            onChange={setBonus}
+                        />
                     ) : (
                         <div className="flex items-center gap-2">
                             <p className="min-w-0 flex-1 text-[15px]">
@@ -305,26 +280,38 @@ const Count = ({ clock }: { clock: GameClock }) => {
                         )}
                     </div>
                 ))}
-                <div
-                    className="flow-pop border-t-4 border-double border-foreground pt-3"
-                    style={delay(lines.length + 1)}
-                >
-                    <p className="text-center text-[13px] font-semibold text-muted-foreground">
-                        Total
-                        {result.bonus > 0 &&
-                            `, with ${formatClock(result.bonus)} bonus`}
-                    </p>
-                    <Big>{formatClock(result.total)}</Big>
-                </div>
+                {result.total !== result.hidden && (
+                    <div
+                        className="flow-pop border-t-4 border-double border-foreground pt-3"
+                        style={delay(lines.length + 1)}
+                    >
+                        <p className="text-center text-[13px] font-semibold text-muted-foreground">
+                            Total
+                            {result.bonus > 0 &&
+                                `, with ${formatClock(result.bonus)} bonus`}
+                        </p>
+                        <Big>{formatClock(result.total)}</Big>
+                    </div>
+                )}
             </div>
         </Screen>
     );
 };
 
+/** Gold, silver and bronze, dark on light in both themes. */
+const MEDALS = [
+    "bg-[#f2c230] text-[#14202b]",
+    "bg-[#c9d1d8] text-[#14202b]",
+    "bg-[#d99a66] text-[#14202b]",
+];
+
 const Board = ({ result }: { result: Result }) => {
     const { rows, newBest } = leaderboard(useStore(results), result.id);
     const mine = useRef<HTMLLIElement>(null);
-    useEffect(() => mine.current?.scrollIntoView({ block: "nearest" }), []);
+    // Braces: Chrome returns a promise, which is no clean-up
+    useEffect(() => {
+        mine.current?.scrollIntoView({ block: "nearest" });
+    }, []);
     return (
         <>
             {newBest && (
@@ -353,7 +340,12 @@ const Board = ({ result }: { result: Result }) => {
                                   }
                         }
                     >
-                        <span className="w-7 shrink-0 text-[20px] font-black tabular-nums">
+                        <span
+                            className={cn(
+                                "flex size-8 shrink-0 items-center justify-center rounded-full text-[20px] font-black tabular-nums",
+                                MEDALS[rank - 1],
+                            )}
+                        >
                             {rank}
                         </span>
                         <span className="min-w-0 flex-1">

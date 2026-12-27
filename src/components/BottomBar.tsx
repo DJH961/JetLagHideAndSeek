@@ -10,6 +10,7 @@ import {
 import { type Panel, panel } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { asks, replies } from "@/lib/game/ledger";
+import { replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { room, roomStatus } from "@/lib/share/roomSession";
@@ -32,6 +33,8 @@ export const BottomBar = () => {
     const { enabled } = useStore(hider);
     const $asks = useStore(asks);
     const $replies = useStore(replies);
+    // A randomized question was never asked
+    const gone = useStore(replaced).size;
     const inRoom = !!useStore(room);
     const { state } = useStore(roomStatus);
     const online = useStore(players).length;
@@ -47,7 +50,9 @@ export const BottomBar = () => {
                       (a) =>
                           !$replies.some((r) => r.key === a.key && !r.reopened),
                   ).length
-                : list.length + $asks.filter((a) => a.type === "photo").length,
+                : list.length +
+                  $asks.filter((a) => a.type === "photo").length -
+                  gone,
         share: live && state !== "gone" ? online : 0,
     };
     // Hiders have their tab in place of the stations, which are in Settings

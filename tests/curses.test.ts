@@ -81,6 +81,9 @@ async function newPhone(disk = new Map<string, string>()) {
     const undo = await import("@/lib/game/undo");
     const rules = await import("@/lib/game/clock");
     const curses = await import("@/lib/game/curses");
+    const place = await import("@/lib/game/cursePlace");
+    const effects = await import("@/lib/game/curseEffects");
+    const catalog = await import("@/lib/game/catalog");
     const model = await import("@/lib/game/model");
     const { questionSchema } = await import("@/maps/schema");
 
@@ -142,6 +145,9 @@ async function newPhone(disk = new Map<string, string>()) {
         roundNews: events.roundNews,
         ledger,
         curses,
+        place,
+        effects,
+        catalog,
         model,
         asking,
         rules,
@@ -668,5 +674,366 @@ describe("the two home curses", () => {
         hal.curses.lift(newer);
         await all(hal, ann);
         expect(now()).toEqual({ ...alone, shown: [first] });
+    });
+});
+
+describe("curses about questions", () => {
+    const playNamed = (phone: Phone, name: string, more = {}) =>
+        phone.curses.play({
+            ...phone.curses.draftOf(phone.curses.curseNamed(name)!, "medium"),
+            ...more,
+        });
+
+    /** The seekers ask a radar and the hiders answer it. */
+    const round = async ({ ann, hal }: Pair, key: number) => {
+        serverTime += 1000;
+        ann.add(key);
+        ann.submitQuestion(key);
+        await all(ann, hal);
+        hal.updateQuestionData(key, { within: false, answered: true });
+        await all(hal, ann);
+    };
+
+    it("counts the next three questions and then ends", async () => {
+        const phones = await pair();
+        const { ann, hal } = phones;
+        playNamed(hal, "Trickster");
+        await all(hal, ann);
+        const curse = () => ann.ledger.curses.get()[0];
+        for (const key of [11, 12]) await round(phones, key);
+        expect(ann.effects.questionsLeft(curse())).toBe(1);
+        expect(ann.curses.activeCurses(serverTime)).toHaveLength(1);
+        for (const key of [13, 14]) await round(phones, key);
+        expect(ann.effects.countedBy(curse()).map((a) => a.key)).toEqual([
+            11, 12, 13,
+        ]);
+        expect(ann.curses.activeCurses(serverTime)).toEqual([]);
+    });
+
+    it("bans three picked questions, also for a numbered card", async () => {
+        const { ann, hal } = await pair();
+        const [card] = hal.curses.parseDeck("4,Drained Brain").cards;
+        hal.curses.play({
+            ...hal.curses.deckDraft(card, "medium"),
+            banned: ["radius:3miles"],
+        });
+        await all(hal, ann);
+        expect(ann.effects.bannedBy("radius:3miles")).toBe("Drained Brain");
+        expect(ann.effects.bannedBy("radius:1miles")).toBeNull();
+        expect(
+            ann.catalog.stateOf("radius:3miles", {
+                asks: [],
+                replies: [],
+                rules: { veto: "again" },
+                now: serverTime,
+            }),
+        ).toMatchObject({ blocked: true, curse: "Drained Brain" });
+        ann.add(1);
+        ann.ledger.writeRecords({ "q:queue": { key: 1 } });
+    });
+
+    it("has one category off, the same on all phones", async () => {
+        const phones = await pair();
+        const { ann, hal } = phones;
+        playNamed(hal, "Spotty Memory");
+        await all(hal, ann);
+        const seen = new Set<string>();
+        for (const key of [11, 12, 13, 14, 15, 16]) {
+            const [mine] = ann.ledger.curses.get();
+            const off = ann.effects.offType(mine, false);
+            expect(hal.effects.offType(hal.ledger.curses.get()[0], false)).toBe(
+                off,
+            );
+            expect(ann.effects.bannedBy(`${off}:x`)).toBe("Spotty Memory");
+            seen.add(off);
+            await round(phones, key);
+        }
+        expect(seen.size).toBeGreaterThan(1);
+    });
+});
+
+describe("curses with a die and a secret", () => {
+    const ask = async ({ ann, hal }: Pair, key: number) => {
+        serverTime += 1000;
+        ann.add(key);
+        ann.submitQuestion(key);
+        await all(ann, hal);
+    };
+
+    it.each(["Void", "Chasm"])("%s rolls for three questions", async (name) => {
+        const phones = await pair();
+        const { ann, hal } = phones;
+        hal.curses.play(
+            hal.curses.draftOf(hal.curses.curseNamed(name)!, "medium"),
+        );
+        await all(hal, ann);
+        const outcomes = [];
+        for (const key of [11, 12, 13, 14]) {
+            await ask(phones, key);
+            const [roll] = ann.effects.rollsFor(key);
+            expect(hal.effects.rollsFor(key)[0]?.value).toBe(roll?.value);
+            const rolled = hal.effects.rolledReplies();
+            const reply = rolled[`q:reply-${key}`];
+            expect(reply?.outcome).toBe(roll?.outcome ?? undefined);
+            // Never twice
+            expect(hal.effects.rolledReplies()).toEqual({});
+            outcomes.push(!!roll);
+            hal.ledger.writeRecords(
+                reply
+                    ? rolled
+                    : {
+                          [`q:reply-${key}`]: {
+                              key,
+                              outcome: "answered",
+                              at: serverTime,
+                              revealAt: serverTime,
+                          },
+                      },
+            );
+            await all(hal, ann);
+        }
+        expect(outcomes).toEqual([true, true, true, false]);
+    });
+
+    it("gives cards for the secret question only", async () => {
+        const phones = await pair();
+        const { ann, hal } = phones;
+        const id = hal.curses.play(
+            hal.curses.draftOf(
+                hal.curses.curseNamed("Gilded Inquiry")!,
+                "medium",
+            ),
+        );
+        hal.effects.setSecret(id, "radius:3miles");
+        await all(hal, ann);
+        expect(JSON.stringify(ann.ledger.records.get())).not.toContain(
+            "radius:3miles",
+        );
+        await ask(phones, 11);
+        expect(hal.effects.gildedFor(11)?.id).toBe(id);
+        hal.ledger.reply(11, "veto", { reward: { draw: 3, keep: 3 } });
+        const { cardsFor } = hal.model;
+        expect(
+            cardsFor(
+                hal.ledger.askOf(11)!,
+                hal.ledger.replyOf(11),
+                null,
+                serverTime,
+            ),
+        ).toEqual({ draw: 3, keep: 3, times: 1 });
+    });
+});
+
+describe("curses about cards", () => {
+    const at = async ({ ann, hal }: Pair, key: number) => {
+        serverTime += 1000;
+        ann.add(key);
+        ann.submitQuestion(key);
+        await all(ann, hal);
+        hal.updateQuestionData(key, { within: false, answered: true });
+        await all(hal, ann);
+        const ask = hal.ledger.askOf(key)!;
+        return hal.model.cardsFor(
+            ask,
+            undefined,
+            null,
+            serverTime,
+            { veto: "block" },
+            hal.effects.cardEffect(ask),
+        );
+    };
+    const playNamed = async ({ ann, hal }: Pair, name: string) => {
+        const id = hal.curses.play(
+            hal.curses.draftOf(hal.curses.curseNamed(name)!, "medium"),
+        );
+        await all(hal, ann);
+        return id;
+    };
+
+    it("draws one more for three questions, and keeps all", async () => {
+        const phones = await pair();
+        await playNamed(phones, "Overflowing Chalice");
+        expect(await at(phones, 11)).toEqual({ draw: 3, keep: 1, times: 1 });
+        await playNamed(phones, "Divine Blessing");
+        expect(await at(phones, 12)).toMatchObject({ draw: 3, keep: 3 });
+        await at(phones, 13);
+        expect(await at(phones, 14)).toMatchObject({ draw: 2, keep: 2 });
+        await playNamed(phones, "Empty Mind");
+        expect(await at(phones, 15)).toBeNull();
+    });
+
+    it.each([
+        ["radius:3miles", 3],
+        ["radius:1miles", null],
+    ])("rewards a prophecy of %s", async (foreseen, times) => {
+        const phones = await pair();
+        const id = await playNamed(phones, "Soothsayer");
+        phones.hal.effects.setSecret(id, foreseen);
+        const cards = await at(phones, 11);
+        expect(cards?.times ?? null).toBe(times);
+        const written = phones.hal.effects.toldProphecies();
+        phones.hal.ledger.writeRecords(written);
+        expect(phones.hal.ledger.curses.get()[0].prophecy).toBe(
+            times ? "right" : "wrong",
+        );
+    });
+});
+
+describe("curses about place and time", () => {
+    const playNamed = async ({ ann, hal }: Pair, name: string) => {
+        const id = hal.curses.play(
+            hal.curses.draftOf(hal.curses.curseNamed(name)!, "medium"),
+        );
+        await all(hal, ann);
+        return id;
+    };
+
+    it("opens asking once the seekers moved far enough", async () => {
+        const phones = await pair();
+        const { ann } = phones;
+        await playNamed(phones, "Blind Wanderer");
+        const { checkPlace, progressOf } = ann.place;
+        checkPlace({ lat: 49.6, lng: 6.1 });
+        checkPlace({ lat: 49.62, lng: 6.1 });
+        const [curse] = ann.curses.activeCurses(serverTime);
+        expect(progressOf(curse, { lat: 49.62, lng: 6.1 })?.done).toBe(false);
+        checkPlace({ lat: 49.66, lng: 6.1 });
+        expect(ann.curses.activeCurses(serverTime)).toEqual([]);
+        expect(JSON.stringify(ann.ledger.records.get())).not.toContain("49.66");
+    });
+
+    it("leads back to the last question", async () => {
+        const phones = await pair();
+        const { ann } = phones;
+        serverTime += 1000;
+        ann.add(11);
+        ann.submitQuestion(11);
+        await all(ann, phones.hal);
+        serverTime += 1000;
+        await playNamed(phones, "Rewind");
+        const [curse] = ann.curses.activeCurses(serverTime);
+        expect(ann.place.rewindTarget(curse)).toEqual({ lat: 49.6, lng: 6.1 });
+        ann.place.checkPlace({ lat: 49.7, lng: 6.1 });
+        expect(ann.curses.activeCurses(serverTime)).toHaveLength(1);
+        ann.place.checkPlace({ lat: 49.6001, lng: 6.1 });
+        expect(ann.curses.activeCurses(serverTime)).toEqual([]);
+    });
+
+    it("closes a circle around each question", async () => {
+        const phones = await pair();
+        const { ann } = phones;
+        await playNamed(phones, "Plagued Word");
+        expect(ann.place.closedCircles()).toEqual([]);
+        serverTime += 1000;
+        ann.add(11);
+        ann.submitQuestion(11);
+        expect(ann.place.closedCircles()).toMatchObject([{ radius: 2000 }]);
+        expect(ann.place.inClosedCircle({ key: 11 })).toBe(true);
+        serverTime += 61 * 60_000;
+        expect(ann.place.closedCircles()).toEqual([]);
+    });
+
+    it("doubles the time hidden so far", async () => {
+        const phones = await pair();
+        const { hal } = phones;
+        hal.ledger.writeRecords({
+            "q:game": {
+                size: "medium",
+                hidingFrom: serverTime - 3_600_000,
+                hidingMinutes: 30,
+                seekFrom: null,
+                foundAt: null,
+                pauses: [],
+                team: "H",
+                hiders: [],
+            },
+        });
+        await playNamed(phones, "Seventh Seal");
+        expect(hal.model.gainsOf(hal.ledger.penalties.get())).toEqual([
+            { reason: "Curse of Seventh Seal", minutes: 30 },
+        ]);
+    });
+});
+
+/** Blocks all questions, or says which; "We are done" is offered. */
+const BASE_GAME: [name: string, questions: string, done: boolean][] = [
+    ["Luxury Car", "none", true],
+    ["Bridge Troll", "none", true],
+    ["Drained Brain", "3 questions banned", false],
+    ["Water Weight", "none", true],
+    ["Zoologist", "none", true],
+    ["Egg Partner", "none", true],
+    ["Jammed Door", "all", false],
+    ["Spotty Memory", "One category off", false],
+    ["Bird Guide", "none", true],
+    ["Unguided Tourist", "none", true],
+    ["Ransom Note", "none", true],
+    ["Mediocre Travel Agent", "none", true],
+    ["Impressionable Consumer", "none", true],
+    ["U-Turn", "all", true],
+    ["Cairn", "none", true],
+    ["Distant Cuisine", "none", true],
+    ["Lemon Phylactery", "none", true],
+    ["Gambler's Feet", "all", false],
+    ["Hidden Hangman", "none", true],
+    ["Endless Tumble", "none", true],
+    ["Right Turn", "all", false],
+    ["Urban Explorer", "Not on transit", false],
+    ["Overflowing Chalice", "all", false],
+    ["Labyrinth", "none", true],
+];
+
+describe("the base game as in the rules", () => {
+    it("has every card in the table", async () => {
+        const { CURSES } = await import("@/lib/game/curses");
+        expect(
+            CURSES.filter((c) => c.set === "base").map((c) => c.name),
+        ).toEqual(BASE_GAME.map(([name]) => name));
+    });
+
+    it.each(BASE_GAME)(
+        "%s: questions %s, done %s",
+        async (name, asks, done) => {
+            const { curseNamed, draftOf, canBeDone } = await import(
+                "@/lib/game/curses"
+            );
+            const card = curseNamed(name)!;
+            expect(card.blocks ? "none" : (card.stops ?? "all")).toBe(asks);
+            for (const size of ["small", "medium", "large"] as const) {
+                const { minutes, ...draft } = draftOf(card, size);
+                const until = minutes === null ? null : minutes * 60_000;
+                expect(canBeDone({ ...draft, id: "a", at: 0, until })).toBe(
+                    done,
+                );
+            }
+        },
+    );
+});
+
+describe("saying that a curse is done", () => {
+    it("is offered unless it ends by time or with the round", async () => {
+        const { curseNamed, draftOf, canBeDone } = await import(
+            "@/lib/game/curses"
+        );
+        const of = (name: string, more: object = {}) => {
+            const { minutes, ...draft } = draftOf(curseNamed(name)!, "medium");
+            return canBeDone({
+                ...draft,
+                id: "a",
+                at: 0,
+                until: minutes === null ? null : minutes * 60_000,
+                ...more,
+            });
+        };
+        const own = { id: "b", name: "Own", task: "", at: 0, blocks: false };
+        expect(canBeDone({ ...own, until: null, number: "7" })).toBe(true);
+        expect(canBeDone({ ...own, until: 60_000 })).toBe(false);
+        expect(canBeDone({ ...own, until: 60_000, blocks: true })).toBe(true);
+        expect(of("Right Turn", { blocks: true })).toBe(false);
+        expect(of("Seabird", { number: "3" })).toBe(true);
+        expect(of("Tiny Home", { number: "4" })).toBe(false);
+        expect(of("Tiny Home", { number: "4", blocks: true })).toBe(true);
+        expect(of("Zipped Lip")).toBe(false);
+        expect(of("Strongman", { number: "5" })).toBe(true);
     });
 });

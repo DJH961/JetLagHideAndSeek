@@ -22,6 +22,8 @@ export interface Part {
     heading?: string;
     text?: string[];
     list?: string[];
+    /** Shown as a picture with the time and the cards, not as text. */
+    picture?: AskType;
 }
 
 export interface RuleSection {
@@ -168,11 +170,13 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Radar",
             parts: [
                 {
+                    picture: "radius",
+                    text: [within("radius"), cards("radius")],
+                },
+                {
                     text: [
                         "Are you within this distance of me? Yes or no.",
                         "It is about where the hider is (the station before the endgame), not about the whole zone.",
-                        within("radius"),
-                        cards("radius"),
                     ],
                 },
                 {
@@ -190,12 +194,14 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Thermometer",
             parts: [
                 {
+                    picture: "thermometer",
+                    text: [within("thermometer"), cards("thermometer")],
+                },
+                {
                     text: [
                         "First send the start: choose the distance and send your location. Travel at least that far in a straight line, then send the end.",
                         "If you have not gone far enough, the app says how much is short before you send the end.",
-                        "Hotter if you ended up closer to the hider than you started, otherwise colder.",
-                        within("thermometer"),
-                        cards("thermometer"),
+                        "Warmer if you ended up closer to the hider than you started, otherwise colder.",
                     ],
                 },
                 {
@@ -217,11 +223,13 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Tentacles",
             parts: [
                 {
+                    picture: "tentacles",
+                    text: [within("tentacles"), cards("tentacles")],
+                },
+                {
                     text: [
                         "Of all places of one kind within reach of the seekers: which one is nearest to you? The hiders name it. If the hider is not within that reach, they say so.",
                         "Not in small games.",
-                        within("tentacles"),
-                        cards("tentacles"),
                     ],
                 },
                 {
@@ -244,11 +252,13 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Matching",
             parts: [
                 {
+                    picture: "matching",
+                    text: [within("matching"), cards("matching")],
+                },
+                {
                     text: [
                         "Is your nearest one the same as mine? Yes or no.",
                         "If there is none in the game area, that is the answer, and it still gives cards.",
-                        within("matching"),
-                        cards("matching"),
                     ],
                 },
                 {
@@ -275,11 +285,13 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Measuring",
             parts: [
                 {
+                    picture: "measuring",
+                    text: [within("measuring"), cards("measuring")],
+                },
+                {
                     text: [
                         "Compared to me, are you closer to it or further from it?",
                         "If there is none in the game area, that is the answer, and it still gives cards.",
-                        within("measuring"),
-                        cards("measuring"),
                     ],
                 },
                 {
@@ -330,7 +342,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                             `${name}: draw ${CARDS[type].draw}, keep ${CARDS[type].keep}`,
                     ),
                     text: [
-                        "No cards for a late answer, a veto or the question which was randomized away. A randomized question gives cards once, for the answer to the drawn one.",
+                        "No cards for a late answer or a veto. Randomize: you draw cards once, for the answer to the new question.",
                         "Hand limit is 6 cards. Above that, play or discard at once.",
                     ],
                 },
@@ -377,7 +389,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     text: [
                         "Played instead of answering: a random open question of the same category is asked instead. It keeps the number of the original.",
                         "The printed rules draw a different one. House rules: whether the same one may be drawn again (usually yes), and whether the time to answer starts anew (usual) or only the rest runs on.",
-                        "The original question does not count as asked and gives no cards.",
+                        "The original question does not count as asked. You draw cards once, for the answer to the new question.",
                     ],
                 },
             ],

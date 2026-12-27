@@ -7,6 +7,7 @@ import {
     TriangleAlert,
 } from "lucide-react";
 
+import { CurseLine, useCurseLine } from "@/components/curses/Curses";
 import { panel, panelSize } from "@/lib/appearance";
 import { savedResult } from "@/lib/game/clock";
 import { endScreen } from "@/lib/game/flow";
@@ -93,6 +94,7 @@ const Strip = ({ clock }: { clock: GameClock }) => {
     const { phase, paused, late, text, Icon } = useClockText(clock);
     const saved = savedResult(clock, useStore(results));
     const over = phase === "found";
+    const cursed = useCurseLine();
     return (
         <div
             className={cn(
@@ -102,28 +104,36 @@ const Strip = ({ clock }: { clock: GameClock }) => {
                 over && "bg-primary text-primary-foreground",
             )}
         >
-            <button
-                type="button"
-                className="flex h-9 w-full items-center justify-center gap-2 px-3 text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                onClick={() => {
-                    if (over) return endScreen.set("open");
-                    panel.set("share");
-                    panelSize.set("half");
-                }}
-            >
-                <Icon aria-hidden className="size-4 shrink-0" />
-                <span className="truncate">
-                    {over
-                        ? saved
-                            ? `Round over, ${formatClock(saved.total)}. Leaderboard`
-                            : `Round over. ${text}`
-                        : text}
-                    {late && ", stopped: answer late"}
-                    {seeking && phase === "hiding" && !paused && (
-                        <span className="font-normal">, then ask</span>
+            <div className="flex">
+                <button
+                    type="button"
+                    className={cn(
+                        "flex h-9 min-w-0 flex-1 items-center justify-center gap-2 px-3 text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        // Joined by the curses, in one line
+                        cursed && "h-11 max-w-[55%] flex-none",
                     )}
-                </span>
-            </button>
+                    onClick={() => {
+                        if (over) return endScreen.set("open");
+                        panel.set("share");
+                        panelSize.set("half");
+                    }}
+                >
+                    <Icon aria-hidden className="size-4 shrink-0" />
+                    <span className="truncate">
+                        {over
+                            ? saved
+                                ? `Round over, ${formatClock(saved.total)}. Leaderboard`
+                                : `Round over. ${text}`
+                            : text}
+                        {late &&
+                            (cursed ? ", stopped" : ", stopped: answer late")}
+                        {seeking && phase === "hiding" && !paused && (
+                            <span className="font-normal">, then ask</span>
+                        )}
+                    </span>
+                </button>
+                {cursed && <CurseLine className="flex-1" />}
+            </div>
             <PenaltyPrompt />
         </div>
     );

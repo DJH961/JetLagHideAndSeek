@@ -12,11 +12,11 @@ import {
 } from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
 import { hidingRadiusUnits } from "@/lib/context";
+import { setSecret } from "@/lib/game/curseEffects";
 import {
     cleanNumber,
     curseCard,
     type CurseDraft,
-    CURSES,
     deckDraft,
     draftOf,
     outsideZone,
@@ -26,12 +26,14 @@ import {
     saveOwnCurse,
 } from "@/lib/game/curses";
 import { curseDeck, sizeNow } from "@/lib/game/ledger";
+import { curseChoice } from "@/lib/game/localCurses";
 import type { PhotoRef } from "@/lib/game/model";
 import { hider, runningEndgame } from "@/lib/hider";
 import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
 
 import { ProofPicker } from "./ProofPicker";
+import { QuestionSelect, SECRET } from "./QuestionSelect";
 import { RulesIcon } from "./RulesIcon";
 
 const LENGTHS = [5, 10, 15, 30, 60];
@@ -74,6 +76,30 @@ const Row = ({
     </button>
 );
 
+/** Three questions of three categories. */
+const BannedPicker = ({
+    value,
+    onChange,
+}: {
+    value: string[];
+    onChange: (value: string[]) => void;
+}) => (
+    <fieldset className="flex flex-col gap-1">
+        <legend className="text-[15px]">Ban three questions</legend>
+        {value.map((chosen, i) => (
+            <QuestionSelect
+                key={i}
+                label={`Banned question ${i + 1}`}
+                value={chosen}
+                without={value.filter((_, j) => j !== i)}
+                onChange={(subject) =>
+                    onChange(value.map((old, j) => (j === i ? subject : old)))
+                }
+            />
+        ))}
+    </fieldset>
+);
+
 const Compose = ({
     draft,
     onBack,
@@ -92,6 +118,10 @@ const Compose = ({
     const [keep, setKeep] = useState(false);
     const [photo, setPhoto] = useState<PhotoRef>();
     const [busy, setBusy] = useState(false);
+    const [banned, setBanned] = useState(["", "", ""]);
+    const drained = draft.card === "drained-brain";
+    const ahead = SECRET[draft.card ?? ""];
+    const [hidden, setHidden] = useState("");
     const me = useStore(hider);
     const radius = useStore(zoneRadius);
     const unit = useStore(hidingRadiusUnits);
@@ -112,9 +142,11 @@ const Compose = ({
             minutes: Number(minutes) > 0 ? Number(minutes) : null,
             blocks,
             failMinutes: Number(failing) > 0 ? Number(failing) : undefined,
+            ...(drained && { banned: banned.filter(Boolean) }),
         };
         if (keep) saveOwnCurse({ ...made, name: name.trim() || "Curse" });
-        play({ ...made, photo });
+        const id = play({ ...made, photo });
+        if (ahead && hidden) setSecret(id, hidden);
         onSent();
     };
 
@@ -223,6 +255,14 @@ const Compose = ({
                     Save on this phone
                 </label>
             )}
+            {drained && <BannedPicker value={banned} onChange={setBanned} />}
+            {ahead && (
+                <QuestionSelect
+                    label={ahead}
+                    value={hidden}
+                    onChange={setHidden}
+                />
+            )}
             <ProofPicker onPhoto={setPhoto} onBusy={setBusy} />
             <div className="flex gap-2 [&>button]:flex-1">
                 <button type="button" className={actionClass} onClick={onBack}>
@@ -231,7 +271,9 @@ const Compose = ({
                 <button
                     type="button"
                     className={primaryClass}
-                    disabled={busy || tooLate}
+                    disabled={
+                        busy || tooLate || (drained && !banned.every(Boolean))
+                    }
                     onClick={send}
                 >
                     {photo ? "Send" : "Send without photo"}
@@ -261,13 +303,26 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
         (c) => c.number.toLowerCase() === asNumber || matches(c.name),
     );
     const mine = own.filter((c) => matches(c.name));
-    const sets = (["base", "expansion"] as const).map((set) => ({
-        title: set === "base" ? "Base game" : "Expansion",
-        list: CURSES.filter((c) => c.set === set && matches(c.name)),
-    }));
+    const choice = useStore(curseChoice);
+    const found = choice.filter(
+        (c) => c.number === asNumber || matches(c.name),
+    );
+    const sets = [
+        {
+            title: "Luxembourg",
+            list: found.filter((c) => c.set === "luxembourg" && !c.city),
+        },
+        { title: "Luxembourg City", list: found.filter((c) => c.city) },
+        { title: "Base game", list: found.filter((c) => c.set === "base") },
+        {
+            title: "Expansion",
+            list: found.filter((c) => c.set === "expansion"),
+        },
+    ];
     const exact =
         deck.some((c) => c.number.toLowerCase() === asNumber) ||
-        [...deck, ...own, ...CURSES].some(
+        choice.some((c) => c.number === asNumber) ||
+        [...deck, ...own, ...choice].some(
             (c) => c.name.toLowerCase() === wanted,
         );
 
@@ -303,6 +358,9 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                     />
+                    <p className="flex items-center justify-end gap-1.5 text-[13px] text-muted-foreground">
+                        <Ban aria-hidden className="size-4" />= blocks questions
+                    </p>
                     <ul className="flex h-[45dvh] flex-col divide-y divide-border overflow-y-auto">
                         {!typed && (
                             <li className="flex gap-2 pb-2">
@@ -361,6 +419,7 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
                                       ...list.map((c) => (
                                           <li key={c.id} className="flex">
                                               <Row
+                                                  number={c.number}
                                                   name={c.name}
                                                   blocks={c.blocks}
                                                   onPick={() =>

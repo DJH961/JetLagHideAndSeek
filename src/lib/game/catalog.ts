@@ -19,8 +19,9 @@ import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { inLuxembourg, LUXEMBOURG_LEVELS } from "@/maps/luxembourg";
 import type { APILocations } from "@/maps/schema";
 
+import { bannedBy } from "./curseEffects";
 import { pickIndex, randomSeed } from "./drawPick";
-import { asks, gameNow, houseRules, replies, sizeNow } from "./ledger";
+import { asks, curses, gameNow, houseRules, replies, sizeNow } from "./ledger";
 import {
     type Ask,
     type Blocked,
@@ -65,6 +66,8 @@ export interface QuestionState {
     cost: number;
     /** May not be asked any more in this round. */
     blocked: boolean;
+    /** The curse which keeps it from being asked. */
+    curse?: string;
 }
 
 export type Listed = Entry & { state: QuestionState };
@@ -242,6 +245,16 @@ export const stateOf = (
     const known = replies.filter((r) => r.revealAt <= now);
     const times = timesAsked(subject, asks, known);
     const vetoed = isVetoed(subject, asks, known, { veto: "block" });
+    const curse = bannedBy(subject);
+    if (curse) {
+        return {
+            status: "vetoed",
+            times,
+            cost: times + 1,
+            blocked: true,
+            curse,
+        };
+    }
     return {
         status: vetoed ? "vetoed" : times > 0 ? "asked" : "open",
         times,
@@ -275,6 +288,7 @@ export const bestOf = (states: QuestionState[]) =>
 
 /** What to say beside a question; empty while it is open. */
 export const stateText = (state: QuestionState) => {
+    if (state.curse) return "Cursed off";
     if (state.status === "open") return "";
     if (state.blocked) return "Vetoed";
     const word = state.status === "vetoed" ? "Vetoed" : "Asked";
@@ -357,9 +371,13 @@ export const queuedText = (
 };
 
 /** What has been asked, for `stateOf`. */
-export const useAsked = (): Asked => ({
-    asks: useStore(asks),
-    replies: useStore(replies),
-    rules: useStore(houseRules),
-    now: gameNow(),
-});
+export const useAsked = (): Asked => {
+    // Some curses keep questions from being asked
+    useStore(curses);
+    return {
+        asks: useStore(asks),
+        replies: useStore(replies),
+        rules: useStore(houseRules),
+        now: gameNow(),
+    };
+};

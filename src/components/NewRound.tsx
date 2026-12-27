@@ -84,26 +84,22 @@ const ConfirmSheet = ({ onClose }: { onClose: () => void }) => {
                 </p>
             )}
             <RoleForRound role={role} onChange={setRole} />
-            <Button
-                type="button"
-                className="h-11"
-                onClick={() => {
-                    startNewRound();
-                    begin(role);
-                    onClose();
-                }}
-            >
-                <Flag aria-hidden />
-                Start new round
-            </Button>
-            <Button
-                type="button"
-                variant="ghost"
-                className="h-11"
-                onClick={onClose}
-            >
-                Cancel
-            </Button>
+            <div className="flex gap-2 [&>button]:h-11 [&>button]:min-w-0 [&>button]:flex-1">
+                <Button type="button" variant="outline" onClick={onClose}>
+                    Cancel
+                </Button>
+                <Button
+                    type="button"
+                    onClick={() => {
+                        startNewRound();
+                        begin(role);
+                        onClose();
+                    }}
+                >
+                    <Flag aria-hidden />
+                    Start new round
+                </Button>
+            </div>
         </Sheet>
     );
 };

@@ -1,9 +1,11 @@
 /** Which questions of the book are still open, type by type. */
 import { useStore } from "@nanostores/react";
+import { Camera } from "lucide-react";
 import { useState } from "react";
 
 import { ConfirmAgain } from "@/components/cards/CategoryGrid";
 import { BUTTON, useEdition } from "@/components/cards/shared";
+import { TypeIcon } from "@/components/TypeIcon";
 import {
     catalog,
     type Entry,
@@ -63,7 +65,12 @@ export const OpenQuestions = ({
                 );
                 return (
                     <section key={type} aria-label={LABELS[type]}>
-                        <h3 className="mb-1 text-[15px] font-semibold tabular-nums">
+                        <h3 className="mb-1 flex items-center gap-2 text-[15px] font-semibold tabular-nums">
+                            {type === "photo" ? (
+                                <Camera aria-hidden className="size-5" />
+                            ) : (
+                                <TypeIcon type={type} className="size-5" />
+                            )}
                             {LABELS[type]} {open.length} of {own.length} open
                         </h3>
                         <div className="grid grid-cols-2 gap-1">

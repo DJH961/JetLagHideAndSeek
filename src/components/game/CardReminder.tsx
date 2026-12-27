@@ -8,9 +8,11 @@ import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
 import { Sheet } from "@/components/share/parts";
+import { cardEffect } from "@/lib/game/curseEffects";
 import {
     asks,
     confirmDrawn,
+    curses,
     gameClock,
     houseRules,
     replies,
@@ -45,7 +47,14 @@ export const cardsDue = (
     list.flatMap((ask) => {
         const reply = sent.find((r) => r.key === ask.key);
         if (!reply || reply.drawnAt) return [];
-        const cards = cardsFor(ask, reply, clock, reply.at, rules);
+        const cards = cardsFor(
+            ask,
+            reply,
+            clock,
+            reply.at,
+            rules,
+            cardEffect(ask),
+        );
         return cards ? [{ key: ask.key, label: ask.label, cards }] : [];
     });
 
@@ -56,11 +65,13 @@ export const noCardsReason = (
     clock: GameClock | null,
     rules: HouseRules = DEFAULT_RULES,
 ) => {
+    if (reply.reward) return null;
     if (reply.outcome === "veto") return "you vetoed it";
-    if (reply.outcome === "randomize") return "they come with the new question";
+    // They come with the answer to the new question
+    if (reply.outcome === "randomize") return null;
     return rules.noCards !== false && isLate(ask, reply, clock, reply.at)
         ? "the answer was late"
-        : null;
+        : (cardEffect(ask).none ?? null);
 };
 
 export const drawText = ({ draw, keep }: Cards) =>
@@ -84,6 +95,7 @@ const useHiderReplies = () => {
 };
 
 const useCardsDue = () => {
+    useStore(curses);
     const sent = useHiderReplies();
     const list = useStore(asks);
     const clock = useStore(gameClock);
@@ -181,7 +193,9 @@ function DrawSheet() {
                 className={primaryClass}
                 onClick={() => confirmDrawn(next.key)}
             >
-                I have drawn them
+                {next.cards.draw * next.cards.times === 1
+                    ? "I have drawn it"
+                    : "I have drawn them"}
             </button>
             <button type="button" className={actionClass} onClick={putOff}>
                 Later

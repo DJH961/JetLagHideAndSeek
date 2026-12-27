@@ -4,6 +4,7 @@
  * questions. The seekers of a room share which station they chose, nothing
  * else; what a hider looks at never leaves their phone.
  */
+import { persistentAtom } from "@nanostores/persistent";
 import * as turf from "@turf/turf";
 import _ from "lodash";
 import { atom, computed } from "nanostores";
@@ -172,6 +173,21 @@ const share = (id: string, stopId: string | null) => {
     );
 };
 
+/** The seeker's own running guess, so that a reload continues it. */
+const ownGuess = persistentAtom<{
+    stationId: string;
+    stopId: string | null;
+} | null>("endgameGuess", null, { encode: JSON.stringify, decode: JSON.parse });
+
+/** In a room only while the shared choice is still this station. */
+export const resumeSearch = () => {
+    const own = ownGuess.get();
+    if (!own || stationSearch.get() || hider.get().enabled) return;
+    const shared = sharedEndgame.get();
+    if (room.get() && shared?.id !== own.stationId) return;
+    startSearch(own.stationId, shared?.stopId ?? own.stopId);
+};
+
 /** The choices made at a station, so that coming back loses nothing. */
 const keptBasis = new Map<string, Record<number, HiderBasis>>();
 roundCount.listen(() => keptBasis.clear());
@@ -184,6 +200,7 @@ export const startSearch = (
     if (hider.get().enabled) return;
     const basis = keptBasis.get(stationId) ?? {};
     stationSearch.set({ stationId, stopId, basis, hider: false });
+    ownGuess.set({ stationId, stopId });
     share(stationId, stopId);
 };
 
@@ -199,7 +216,10 @@ export const showMyZone = () => {
 };
 
 /** Leaves the view on this phone only. */
-export const stopSearch = () => stationSearch.set(null);
+export const stopSearch = () => {
+    ownGuess.set(null);
+    stationSearch.set(null);
+};
 
 /** "Stop endgame": back to all stations, for every seeker at this one. */
 export const endSearch = () => {
@@ -224,6 +244,9 @@ export const setSearchStop = (stopId: string | null) => {
     const search = stationSearch.get();
     if (!search) return;
     change({ stopId });
+    if (!search.hider) {
+        ownGuess.set({ stationId: search.stationId, stopId });
+    }
     if (!search.hider && sharedEndgame.get()?.id === search.stationId) {
         share(search.stationId, stopId);
     }
@@ -953,6 +976,7 @@ export const startStationSearch = () => {
     });
     roundCount.listen(stopSearch);
     sharedEndgame.listen(followShared);
+    sharedEndgame.subscribe(resumeSearch);
     [questions, zoneRadius, hidingRadiusUnits, houseRules].forEach((store) =>
         (store as { listen: (fn: () => void) => () => void }).listen(schedule),
     );

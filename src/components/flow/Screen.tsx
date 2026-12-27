@@ -6,12 +6,12 @@ const MOTION = `
 @media (prefers-reduced-motion: no-preference) {
     .flow-rise { animation: flow-rise 0.45s ease-out both; }
     .flow-pop { animation: flow-pop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
-    .flow-drop { animation: flow-drop 0.8s 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+    .flow-drop { animation: flow-drop 0.6s 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
     .flow-spark { display: block; position: absolute; top: -12px; width: 8px; height: 8px; animation: flow-fall 2.6s ease-in both; }
 }
 [data-skip] .flow-rise, [data-skip] .flow-pop, [data-skip] .flow-drop { animation: none; }
 [data-skip] .flow-spark { display: none; }
-@keyframes flow-rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes flow-rise { from { opacity: 0.3; transform: translateY(8px); } }
 @keyframes flow-pop { from { opacity: 0; transform: scale(0.4); } }
 @keyframes flow-drop { from { opacity: 0; transform: translateY(-140px) scale(1.08); } }
 @keyframes flow-fall { to { transform: translateY(100dvh); opacity: 0; } }
@@ -60,11 +60,14 @@ export const Screen = ({
     useEffect(() => {
         const dialog = ref.current!;
         dialog.showModal();
+        // Else the first button gets the focus, and a ring nobody asked for
+        dialog.focus();
         return () => dialog.close();
     }, []);
     return (
         <dialog
             ref={ref}
+            tabIndex={-1}
             aria-label={label}
             data-skip={skip || undefined}
             onCancel={(event) => {
@@ -72,7 +75,7 @@ export const Screen = ({
                 onDismiss();
             }}
             onClick={onTap}
-            className="m-0 h-[100dvh] max-h-none w-screen max-w-none bg-background p-0 text-foreground"
+            className="m-0 h-[100dvh] max-h-none w-screen max-w-none bg-background p-0 text-foreground outline-none"
         >
             <style>{MOTION}</style>
             <div className="mx-auto flex h-full w-full max-w-md flex-col pt-[env(safe-area-inset-top)]">

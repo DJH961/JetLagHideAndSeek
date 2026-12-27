@@ -1,18 +1,33 @@
 import { useStore } from "@nanostores/react";
-import { Ban, Shuffle } from "lucide-react";
+import {
+    Ban,
+    CircleSlash,
+    Layers,
+    Lock,
+    type LucideIcon,
+    Repeat2,
+    Shuffle,
+    Timer,
+} from "lucide-react";
 import { useState } from "react";
 
 import { RulesIcon } from "@/components/cards/RulesIcon";
 import { useEdition } from "@/components/cards/shared";
+import { ProofPicker } from "@/components/curses/ProofPicker";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Sheet } from "@/components/share/parts";
+import { gildedFor } from "@/lib/game/curseEffects";
+import { lift } from "@/lib/game/curses";
 import { poolFor } from "@/lib/game/draw";
 import { asks, gameClock, houseRules, replies, reply } from "@/lib/game/ledger";
-import type { HouseRules, Outcome } from "@/lib/game/model";
+import type { HouseRules, Outcome, PhotoRef } from "@/lib/game/model";
+import { playWithProof, type Upload } from "@/lib/game/proof";
 import { hider } from "@/lib/hider";
 import { undoSent } from "@/lib/hiderController";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
+
+import { CardFace } from "./CardCount";
 
 type Action = Exclude<Outcome, "answered">;
 
@@ -40,41 +55,40 @@ const ACTIONS: Record<
     },
 };
 
-const explain = (action: Action, rules: HouseRules) => {
-    if (action === "cannot") {
-        return "Only if the subject is not in your zone, or a photo is impossible in the endgame. It counts as an answer, so you draw your cards.";
-    }
-    if (action === "randomize") {
-        const what =
-            rules.randomizeSame === false
-                ? "A different one replaces it."
-                : "A random one replaces it, maybe the same.";
-        const time =
-            rules.randomizeTime === "rest"
-                ? "Only your time left"
-                : "New answer time";
-        return `${what} ${time}, no cards.`;
-    }
-    return rules.veto === "block"
-        ? "No answer, no cards. Out for the rest of the round."
-        : "No answer, no cards. They may ask again at double cost.";
+const CARDS = { veto: Ban, randomize: Shuffle };
+
+const Icon = ({ action }: { action: keyof typeof CARDS }) => {
+    const Shape = CARDS[action];
+    return <Shape aria-hidden className="size-4 shrink-0" />;
 };
 
-/** The card about to be played. */
-const DrawnCard = ({ action }: { action: "veto" | "randomize" }) => {
-    const Icon = action === "veto" ? Ban : Shuffle;
-    return (
-        <div
-            aria-hidden
-            className="mx-auto flex h-24 w-28 flex-col items-center justify-center gap-1 rounded-lg border-2 border-foreground bg-background shadow-md"
-        >
-            <Icon className="size-10" />
-            <span className="text-[13px] font-bold uppercase">
-                {ACTIONS[action].button}
-            </span>
-        </div>
-    );
-};
+/** What a card does, one thing for each line. */
+const effects = (
+    action: keyof typeof CARDS,
+    rules: HouseRules,
+): [LucideIcon, string][] =>
+    action === "randomize"
+        ? [
+              [
+                  Shuffle,
+                  rules.randomizeSame === false
+                      ? "A different question replaces it"
+                      : "A random question replaces it, maybe the same",
+              ],
+              [
+                  Timer,
+                  rules.randomizeTime === "rest"
+                      ? "Only your time left"
+                      : "New answer time",
+              ],
+              [Layers, "You draw cards for the new question"],
+          ]
+        : [
+              [CircleSlash, "No answer, no cards"],
+              rules.veto === "block"
+                  ? [Lock, "Out for the rest of the round"]
+                  : [Repeat2, "They may ask again at double cost"],
+          ];
 
 /** For hiders: Veto and Randomize for one open question. */
 export const ReplyActions = ({ askKey }: { askKey: number }) => {
@@ -85,6 +99,8 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
     const replied = useStore(replies).some((r) => r.key === askKey);
     const ask = useStore(asks).find((a) => a.key === askKey);
     const [wanted, setWanted] = useState<Action | null>(null);
+    const [proof, setProof] = useState<PhotoRef>();
+    const [upload, setUpload] = useState<Upload>();
     const edition = useEdition();
     if (!enabled || !(inRoom || clock) || !ask || replied) return null;
 
@@ -99,15 +115,48 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
         "randomize",
         ...(ask.type === "photo" ? ["cannot" as const] : []),
     ];
+    const open = (action: Action | null) => {
+        setProof(undefined);
+        setUpload(undefined);
+        setWanted(action);
+    };
     const play = (action: Action) => {
         setWanted(null);
         // An answer still being worked out must not follow
         if (hider.get().sent[askKey]) undoSent(askKey);
-        reply(askKey, action, { label: ACTIONS[action].label });
+        const card = action !== "cannot";
+        playWithProof(
+            askKey,
+            action,
+            { label: ACTIONS[action].label },
+            card ? proof : undefined,
+            card ? upload : undefined,
+        );
+    };
+
+    const gilded = gildedFor(askKey);
+    const playGilded = () => {
+        if (!gilded) return;
+        if (hider.get().sent[askKey]) undoSent(askKey);
+        reply(askKey, "veto", {
+            label: "Vetoed",
+            reward: { draw: 3, keep: 3 },
+        });
+        lift(gilded.id);
     };
 
     return (
-        <div className="flex gap-2">
+        // Apart from sending, so that nobody plays a card by mistake
+        <div className="flex flex-wrap gap-2 border-t border-border pt-1.5">
+            {gilded && (
+                <button
+                    type="button"
+                    className={cn(primaryClass, "w-full")}
+                    onClick={playGilded}
+                >
+                    Secret question: veto, draw 3, keep 3
+                </button>
+            )}
             {offered.map((action) => (
                 <button
                     key={action}
@@ -116,15 +165,16 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
                         actionClass,
                         "min-h-10 min-w-0 flex-auto border-border px-2 py-1 text-[13px] font-medium leading-tight",
                     )}
-                    onClick={() => setWanted(action)}
+                    onClick={() => open(action)}
                 >
+                    {action !== "cannot" && <Icon action={action} />}
                     {ACTIONS[action].button}
                 </button>
             ))}
             {wanted && (
                 <Sheet
                     label={ACTIONS[wanted].title}
-                    onDismiss={() => setWanted(null)}
+                    onDismiss={() => open(null)}
                 >
                     <div className="flex items-center gap-2">
                         <h2 className="min-w-0 flex-1 text-[17px] font-semibold">
@@ -132,22 +182,50 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
                         </h2>
                         {wanted !== "cannot" && <RulesIcon section="veto" />}
                     </div>
-                    {wanted !== "cannot" && <DrawnCard action={wanted} />}
-                    <p
-                        className={cn(
-                            "text-[15px]",
-                            wanted !== "cannot" && "text-center",
-                        )}
-                    >
-                        {kept
-                            ? "No other one is left. Answer this one."
-                            : explain(wanted, rules)}
-                    </p>
+                    {wanted === "cannot" ? (
+                        <p className="text-[15px]">
+                            Only if the subject is not in your zone, or a photo
+                            is impossible in the endgame. It counts as an
+                            answer, so you draw your cards.
+                        </p>
+                    ) : (
+                        <div className="flex items-center gap-4">
+                            <CardFace
+                                icon={CARDS[wanted]}
+                                name={ACTIONS[wanted].button}
+                            />
+                            {kept ? (
+                                <p className="min-w-0 text-[15px]">
+                                    No other one is left. Answer this one.
+                                </p>
+                            ) : (
+                                <ul className="flex min-w-0 flex-col gap-2.5 text-[15px] leading-tight">
+                                    {effects(wanted, rules).map(
+                                        ([Line, text]) => (
+                                            <li
+                                                key={text}
+                                                className="flex items-center gap-2.5"
+                                            >
+                                                <Line
+                                                    aria-hidden
+                                                    className="size-5 shrink-0 text-muted-foreground"
+                                                />
+                                                {text}
+                                            </li>
+                                        ),
+                                    )}
+                                </ul>
+                            )}
+                        </div>
+                    )}
+                    {wanted !== "cannot" && inRoom && (
+                        <ProofPicker onPhoto={setProof} onUpload={setUpload} />
+                    )}
                     <div className="flex gap-2">
                         <button
                             type="button"
                             className={cn(actionClass, "min-w-0 flex-1")}
-                            onClick={() => setWanted(null)}
+                            onClick={() => open(null)}
                         >
                             Cancel
                         </button>

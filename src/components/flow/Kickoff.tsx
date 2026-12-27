@@ -11,7 +11,7 @@ import { room } from "@/lib/share/roomSession";
 
 import { Screen } from "./Screen";
 
-const SHOWN_MS = 7000;
+const SHOWN_MS = 10_000;
 
 export const Kickoff = ({
     clock,

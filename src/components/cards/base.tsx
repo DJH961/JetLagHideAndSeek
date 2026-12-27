@@ -15,10 +15,14 @@ import {
 import { atom, computed } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { TrickMark } from "@/components/curses/TrickMark";
 import { askOrExplain, objectToBlock } from "@/components/game/AskSheet";
 import { Countdown } from "@/components/game/Countdown";
 import { DeleteQuestion, trashDraft } from "@/components/game/DeleteQuestion";
+import { EndgameFlag } from "@/components/game/EndgameFlag";
+import { DrawnTodo, Instead, RandomizedFlag } from "@/components/game/Instead";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
+import { ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
 import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
@@ -228,7 +232,9 @@ const DraftActions = ({
                 onClick={() => askOrExplain({ key: question.key })}
             >
                 {state.blocked
-                    ? CLOSED_TEXT.veto
+                    ? state.curse
+                        ? `Cursed off: ${state.curse}`
+                        : CLOSED_TEXT.veto
                     : lineMissing
                       ? "Choose your line below"
                       : (problem ??
@@ -524,6 +530,8 @@ export const QuestionCard = ({
                                 {title}: {line}
                             </span>
                             <span className="block text-xs text-muted-foreground">
+                                <EndgameFlag askKey={questionKey} />
+                                <RandomizedFlag askKey={questionKey} />
                                 {isPlayed(closed) && (
                                     <PlayedWord outcome={closed} />
                                 )}
@@ -535,7 +543,7 @@ export const QuestionCard = ({
                                             : CLOSED_TEXT[closed]
                                         : stage === "draft"
                                           ? running
-                                              ? "Running, send the end"
+                                              ? "Travelling, send the end"
                                               : "Draft"
                                           : stage === "submitted"
                                             ? delivery === "unsent"
@@ -578,7 +586,8 @@ export const QuestionCard = ({
                     <TypeIcon type={type} className="size-6" />
                     <div className="min-w-0 flex-1">
                         <h2 className="break-words text-[15px] font-semibold leading-tight">
-                            {title}
+                            {title} <EndgameFlag askKey={questionKey} />
+                            <RandomizedFlag askKey={questionKey} />
                         </h2>
                         {/* What can't be changed needs no buttons */}
                         {(fixed || running) && (
@@ -594,7 +603,8 @@ export const QuestionCard = ({
                                     formatCoordinates(pin.lat, pin.lng),
                                 colorblind && style && `${style.name} pin`,
                                 ...flags,
-                                stage === "draft" && "Draft",
+                                stage === "draft" &&
+                                    (running ? "Travelling" : "Draft"),
                                 !inRoom && answer === null && "Not answered",
                             ]
                                 .filter(Boolean)
@@ -750,6 +760,7 @@ export const QuestionCard = ({
             )}
 
             <div className="flex flex-col gap-2 p-2">
+                {stage === "draft" && <DrawnTodo askKey={questionKey} />}
                 {!$hider.enabled &&
                     stage === "draft" &&
                     question &&
@@ -768,12 +779,18 @@ export const QuestionCard = ({
                         {CLOSED_TEXT.cannot}. The map stays as it is.
                     </p>
                 )}
+                <TrickMark askKey={questionKey} />
                 {isPlayed(closed) && question && (
-                    <PlayedStamp
-                        askKey={questionKey}
-                        outcome={closed}
-                        subject={subjectOf(question)}
-                    />
+                    <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                            <PlayedStamp
+                                askKey={questionKey}
+                                outcome={closed}
+                                subject={subjectOf(question)}
+                            />
+                        </div>
+                        {!$hider.enabled && <ProofThumb askKey={questionKey} />}
+                    </div>
                 )}
                 {$hider.enabled && closed === "randomize" && (
                     <DrawnLine askKey={questionKey} />
@@ -799,12 +816,16 @@ export const QuestionCard = ({
                 {$hider.enabled && number > 0 && (
                     <HiderAnswerBox questionKey={questionKey} />
                 )}
-                {$hider.enabled && number > 0 ? (
+                {$hider.enabled && number > 0 && !closed ? (
                     <OtherAnswers questionKey={questionKey}>
                         {children}
+                        <Instead askKey={questionKey} />
                     </OtherAnswers>
                 ) : (
-                    !closed && children
+                    <>
+                        {!closed && children}
+                        <Instead askKey={questionKey} />
+                    </>
                 )}
             </div>
 

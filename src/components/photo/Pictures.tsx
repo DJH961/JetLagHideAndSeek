@@ -39,7 +39,14 @@ export const usePhoto = (photo: PhotoRef | undefined) => {
 type Loaded = { blob: Blob; url: string };
 
 /** The pictures of an answer; tap one to see it large. */
-export const Pictures = ({ photos }: { photos: PhotoRef[] }) => {
+export const Pictures = ({
+    photos,
+    small,
+}: {
+    photos: PhotoRef[];
+    /** Thumbnails. */
+    small?: boolean;
+}) => {
     const [pictures, setPictures] = useState<Loaded[]>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -76,7 +83,7 @@ export const Pictures = ({ photos }: { photos: PhotoRef[] }) => {
     if (failed) {
         return (
             <div role="alert" className="flex items-center gap-2">
-                <p className="min-w-0 flex-1 text-[15px]">
+                <p className={small ? "sr-only" : "min-w-0 flex-1 text-[15px]"}>
                     Could not load the photo. Check the connection.
                 </p>
                 <button
@@ -85,15 +92,15 @@ export const Pictures = ({ photos }: { photos: PhotoRef[] }) => {
                     onClick={() => setAttempt((n) => n + 1)}
                 >
                     <RotateCw aria-hidden className="size-4" />
-                    Retry
+                    <span className={small ? "sr-only" : undefined}>Retry</span>
                 </button>
             </div>
         );
     }
     if (!pictures) {
         return (
-            <p role="status" className="text-[15px]">
-                Loading the photo…
+            <p role="status" className={small ? "text-xs" : "text-[15px]"}>
+                {small ? "Loading…" : "Loading the photo…"}
             </p>
         );
     }
@@ -110,7 +117,11 @@ export const Pictures = ({ photos }: { photos: PhotoRef[] }) => {
                     <img
                         src={picture.url}
                         alt=""
-                        className="max-h-48 min-h-11 w-full object-contain"
+                        className={
+                            small
+                                ? "h-14 w-full object-cover"
+                                : "max-h-48 min-h-11 w-full object-contain"
+                        }
                     />
                 </button>
             ))}

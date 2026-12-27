@@ -10,6 +10,7 @@ import {
 import { atom } from "nanostores";
 import { useEffect, useMemo, useState } from "react";
 
+import { TEXT_BUTTON } from "@/components/cards/shared";
 import {
     hidingRadiusUnits,
     mapGeoJSON,
@@ -49,6 +50,7 @@ import { timeText } from "./EndgameBanner";
 import { AnswerTimer } from "./game/AnswerTimer";
 import { CardsLine } from "./game/CardReminder";
 import { HoldControls } from "./game/HoldControls";
+import { RunningThermometers } from "./game/RunningThermometers";
 import {
     actionClass,
     boxClass,
@@ -67,6 +69,7 @@ import {
 import { KeepScreenOn } from "./KeepScreenOn";
 import { openRulebook } from "./rulebook/Rulebook";
 import { ShowMyZone } from "./stations/ShowMyZone";
+import { OwnStopLines } from "./stations/StopLines";
 import { Segmented } from "./ui/segmented";
 
 ensureHiderController();
@@ -238,6 +241,7 @@ function StationSection({
                             </span>
                         )}
                     </p>
+                    <OwnStopLines stations={stations} id={station.id} />
                 </div>
                 <button
                     type="button"
@@ -537,7 +541,7 @@ function SpotSection({ state }: { state: HiderState }) {
             {asking && (
                 <button
                     type="button"
-                    className={actionClass}
+                    className={cn(TEXT_BUTTON, "min-h-11")}
                     onClick={() => spotWanted.set(null)}
                 >
                     Later
@@ -797,6 +801,7 @@ export function HiderPanel() {
                             <BookOpen aria-hidden className="size-5" />
                         </button>
                     </div>
+                    <RunningThermometers />
                     {warnings}
                     {view === "place" && (
                         <>

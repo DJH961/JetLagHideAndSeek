@@ -226,18 +226,20 @@ export const EndgameBar = () => {
             ) : (
                 <>
                     <span className="min-w-0 flex-1 leading-tight">
-                        <span className="line-clamp-2 break-words">
-                            {search!.hider ? "Your zone: " : "Endgame at "}
+                        <span className="block truncate">
+                            <span className="sr-only">
+                                {search!.hider ? "Your zone: " : "Endgame at "}
+                            </span>
                             <b>{name}</b>
                         </span>
                         {ready && ready.problems.length > 0 ? (
-                            <span className="block text-[13px] text-destructive">
+                            <span className="block truncate text-[13px] text-destructive">
                                 {ready.problems[0]}
                             </span>
                         ) : (
                             ready &&
                             !search!.hider && (
-                                <span className="block text-[13px] tabular-nums">
+                                <span className="block truncate text-[13px] tabular-nums">
                                     {shareText(
                                         turf.area(ready.remaining) /
                                             turf.area(ready.zone),
@@ -250,13 +252,14 @@ export const EndgameBar = () => {
                     <Button
                         variant="outline"
                         className="h-11 shrink-0 px-3"
+                        aria-label={search!.hider ? undefined : "Stop endgame"}
                         onClick={search!.hider ? stopSearch : endSearch}
                     >
-                        {search!.hider ? "Close" : "Stop endgame"}
+                        {search!.hider ? "Close" : "Stop"}
                     </Button>
                     <Button
                         variant="ghost"
-                        className="size-11 shrink-0"
+                        className="size-11 shrink-0 max-md:hidden"
                         aria-label="Rules"
                         onClick={() => openRulebook("endgame")}
                     >

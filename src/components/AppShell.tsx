@@ -12,6 +12,7 @@ import { Map } from "@/components/Map";
 import { QuestionList } from "@/components/QuestionList";
 import { Rulebook } from "@/components/rulebook/Rulebook";
 import { LinkOpener, SharePanel } from "@/components/SharePanel";
+import { StopStrip } from "@/components/stations/StopLines";
 import { StationsPanel } from "@/components/ZoneSidebar";
 import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
@@ -208,6 +209,9 @@ export const AppShell = () => {
             </Safe>
             <Safe>
                 <CurseBanner />
+            </Safe>
+            <Safe>
+                <StopStrip />
             </Safe>
             <div
                 className="relative min-h-0 flex-1 md:flex"

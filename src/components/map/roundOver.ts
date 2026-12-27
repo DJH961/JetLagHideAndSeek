@@ -1,10 +1,7 @@
 /** After a round: where the hiders hid, as they revealed it themselves. */
 import * as turf from "@turf/turf";
 
-import {
-    hidingRadiusUnits,
-    mapGeoJSON,
-} from "@/lib/context";
+import { hidingRadiusUnits, mapGeoJSON } from "@/lib/context";
 import { gameClock, houseRules, reveals } from "@/lib/game/ledger";
 import type { Reveal } from "@/lib/game/model";
 import { tokenColor } from "@/lib/hiderController";
@@ -13,6 +10,9 @@ import { stopSearch } from "@/lib/searchStation";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { type MapArea, withinEdge } from "@/maps/engine";
 import type { Units } from "@/maps/schema";
+
+/** Where the names go, as the hiders of a team are close to each other. */
+const SIDES = ["top", "right", "left"] as const;
 
 export const revealOverlays = (
     list: Reveal[],
@@ -43,15 +43,24 @@ export const revealOverlays = (
                   },
               ]
             : []),
-        {
-            type: "point",
-            kind: "station",
-            id: `station-${i}`,
-            lat: station.lat,
-            lng: station.lng,
-            label: station.name,
-            permanent: true,
-        },
+        // Hiders of one team share a station, whose name is said once
+        ...(list.findIndex(
+            (r) =>
+                r.station.lat === station.lat && r.station.lng === station.lng,
+        ) === i
+            ? [
+                  {
+                      type: "point" as const,
+                      kind: "station" as const,
+                      id: `station-${i}`,
+                      lat: station.lat,
+                      lng: station.lng,
+                      label: station.name,
+                      permanent: true,
+                      side: "bottom" as const,
+                  },
+              ]
+            : []),
         ...(spot
             ? [
                   {
@@ -62,6 +71,7 @@ export const revealOverlays = (
                       lng: spot.lng,
                       label: `${name} hid here`,
                       permanent: true,
+                      side: SIDES[i % SIDES.length],
                   },
               ]
             : []),

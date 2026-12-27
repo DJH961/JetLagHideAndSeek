@@ -1,5 +1,12 @@
 import { useStore } from "@nanostores/react";
-import { ChevronDown, Hourglass, Plus, Trash2 } from "lucide-react";
+import {
+    ChevronDown,
+    Hourglass,
+    Plus,
+    Shuffle,
+    Timer,
+    Trash2,
+} from "lucide-react";
 import { atom } from "nanostores";
 import {
     type FormEvent,
@@ -60,6 +67,19 @@ export const choosePhotos = () => {
     panelSize.set("full");
     panel.set("settings");
 };
+
+const SECTION = "house-rules";
+
+/** Scrolls the open settings to the house rules. */
+export const openHouseRules = () =>
+    // Once the panel is shown
+    setTimeout(
+        () =>
+            document
+                .getElementById(SECTION)
+                ?.scrollIntoView({ block: "start" }),
+        50,
+    );
 
 const GROUPS: [GameSize, string][] = [
     ["small", "Every game"],
@@ -473,7 +493,7 @@ export const HouseRules = () => {
     return (
         <Section
             title={
-                <span className="flex items-center gap-1">
+                <span id={SECTION} className="flex items-center gap-1">
                     House rules
                     <RulesIcon section="round" />
                 </span>
@@ -523,7 +543,8 @@ export const HouseRules = () => {
             </Row>
             <AnswerTimeRow />
             <div>
-                <p className="pt-2 text-[13px] font-semibold text-muted-foreground">
+                <p className="flex items-center gap-1.5 pt-2 text-[13px] font-semibold text-muted-foreground">
+                    <Timer aria-hidden className="size-4" />
                     Late answers
                 </p>
                 <Switch
@@ -548,7 +569,8 @@ export const HouseRules = () => {
                 />
             </div>
             <div>
-                <p className="pt-2 text-[13px] font-semibold text-muted-foreground">
+                <p className="flex items-center gap-1.5 pt-2 text-[13px] font-semibold text-muted-foreground">
+                    <Shuffle aria-hidden className="size-4" />
                     Randomize
                 </p>
                 <Switch

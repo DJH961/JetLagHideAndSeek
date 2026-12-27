@@ -1,11 +1,12 @@
 /** The photo of the card which goes along with a curse. */
 import { Camera, Images, RotateCw, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { actionClass } from "@/components/hider/styles";
 import { useObjectUrl } from "@/components/photo/Pictures";
 import type { PhotoRef } from "@/lib/game/model";
 import { type Picture, preparePhoto, uploadPhoto } from "@/lib/game/photos";
+import type { Upload } from "@/lib/game/proof";
 import { cn } from "@/lib/utils";
 
 const FileButton = ({
@@ -46,27 +47,39 @@ type State = "empty" | "busy" | "unreadable" | "failed" | "ready";
 export const ProofPicker = ({
     onPhoto,
     onBusy,
+    start,
+    onUpload,
 }: {
     /** Undefined when it is taken out again. */
     onPhoto: (photo: PhotoRef | undefined) => void;
     onBusy?: (busy: boolean) => void;
+    /** One already going up, or failed. */
+    start?: Upload;
+    /** The upload under way, for those who do not wait for it. */
+    onUpload?: (upload: Upload | undefined) => void;
 }) => {
     const [state, setState] = useState<State>("empty");
     const [picture, setPicture] = useState<Picture>();
     const url = useObjectUrl(picture?.blob);
 
-    const upload = async (made: Picture) => {
+    const upload = async (made: Picture, ref = uploadPhoto(made)) => {
         setState("busy");
         onBusy?.(true);
+        onUpload?.({ picture: made, ref });
         try {
-            const ref = await uploadPhoto(made);
+            const photo = await ref;
             setState("ready");
-            onPhoto(ref);
+            onPhoto(photo);
         } catch {
             setState("failed");
         }
         onBusy?.(false);
     };
+    useEffect(() => {
+        if (!start) return;
+        setPicture(start.picture);
+        void upload(start.picture, start.ref);
+    }, []);
     const pick = async (file: File) => {
         setState("busy");
         onBusy?.(true);
@@ -110,6 +123,7 @@ export const ProofPicker = ({
                             setPicture(undefined);
                             setState("empty");
                             onPhoto(undefined);
+                            onUpload?.(undefined);
                         }}
                     >
                         <X aria-hidden className="size-5" />

@@ -6,6 +6,7 @@ import { atom } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
+import { shownLines } from "@/components/map/lineOverlay";
 import { panelSize } from "@/lib/appearance";
 import {
     customStations,
@@ -24,9 +25,14 @@ import { stationSetupRequest } from "@/lib/prepareArea";
 import { startSearch, stationSearch } from "@/lib/searchStation";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
-import { parseCustomStationsFromText, type StationCircle } from "@/maps/api";
+import {
+    parseCustomStationsFromText,
+    type StationCircle,
+    type StationPlace,
+} from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
 import { type Line, type LineMode, linesAt, loadStopOrder } from "@/maps/lines";
+import { type Badge, focusedLine, matchesSearch } from "@/maps/stopLines";
 
 import {
     cancelSelection,
@@ -56,6 +62,7 @@ import { LineView } from "./stations/LineView";
 import { SearchView } from "./stations/SearchView";
 import { ShowMyZone } from "./stations/ShowMyZone";
 import { StationSetup } from "./stations/StationSetup";
+import { LineBadges, useStopLines } from "./stations/StopLines";
 
 // Imported with the app, so zones are found while the panel is closed
 startStationsController();
@@ -377,11 +384,11 @@ const useDisregard = () => {
 
 function StationRow({
     station,
-    lines,
+    badgesOf,
     within,
 }: {
     station: StationCircle;
-    lines: Line[] | null;
+    badgesOf: (station: StationPlace) => Badge[];
     /** The line whose list this is; the others are shown. */
     within?: Line;
 }) {
@@ -391,9 +398,7 @@ function StationRow({
     const hiding = useStore(hider).enabled;
     const id = station.properties.properties.id;
     const isOff = controls && disregarded.includes(id);
-    const own = lines
-        ? linesAt(lines, station.properties).filter((x) => x !== within)
-        : [];
+    const own = badgesOf(station.properties).filter((x) => x.id !== within?.id);
     const name = String(extractStationLabel(station.properties));
     return (
         <li data-station-id={id} className="flex flex-wrap items-center">
@@ -417,16 +422,11 @@ function StationRow({
                         Disregarded
                     </span>
                 )}
-                {own.length > 0 && (
-                    <span className="block text-xs font-normal text-muted-foreground">
-                        {within ? "Also " : ""}
-                        {own
-                            .slice(0, 8)
-                            .map((x) => x.ref)
-                            .join(", ")}
-                        {own.length > 8 && ` and ${own.length - 8} more`}
-                    </span>
-                )}
+                <LineBadges
+                    badges={own}
+                    all={selected === id}
+                    className="pt-0.5"
+                />
             </button>
             <span className="ml-auto flex shrink-0 items-center gap-1">
                 {!hiding && !isOff && (
@@ -483,12 +483,12 @@ const useSeen = (active: boolean) => {
 
 function StationGroup({
     group,
-    lines,
+    badgesOf,
     open,
     onToggle,
 }: {
     group: Group;
-    lines: Line[] | null;
+    badgesOf: (station: StationPlace) => Badge[];
     open: boolean;
     onToggle: () => void;
 }) {
@@ -548,7 +548,7 @@ function StationGroup({
                         <StationRow
                             key={station.properties.properties.id}
                             station={station}
-                            lines={lines}
+                            badgesOf={badgesOf}
                             within={line}
                         />
                     ))}
@@ -576,22 +576,49 @@ function StationRows() {
     const [search, setSearch] = useState("");
     const chosenGrouping = useStore(stationGrouping);
     // A station searched by name is wanted once, not under each of its lines
-    const grouping = search.trim() ? "none" : chosenGrouping;
+    const focus = useStore(focusedLine);
+    const grouping = focus || search.trim() ? "none" : chosenGrouping;
     const { lines, failed, retry } = useLines();
+    const places = useMemo(() => stations.map((s) => s.properties), [stations]);
+    const badgesOf = useStopLines(places, lines);
+
+    // The line's own way on the map for as long as its stops are looked at
+    useEffect(() => {
+        if (!focus || shownLines.get().includes(focus.id)) return;
+        shownLines.set([...shownLines.get(), focus.id]);
+        return () =>
+            shownLines.set(shownLines.get().filter((x) => x !== focus.id));
+    }, [focus?.id]);
 
     const matches = useMemo(() => {
-        const wanted = search.trim().toLowerCase();
-        return wanted
+        const found = focus
             ? stations.filter((s) =>
-                  String(extractStationLabel(s.properties))
-                      .toLowerCase()
-                      .includes(wanted),
+                  badgesOf(s.properties).some((x) => x.id === focus.id),
               )
             : stations;
-    }, [stations, search]);
+        return search.trim()
+            ? found.filter((s) =>
+                  matchesSearch(
+                      String(extractStationLabel(s.properties)),
+                      badgesOf(s.properties),
+                      search,
+                  ),
+              )
+            : found;
+    }, [stations, search, focus, badgesOf]);
     const groups = useMemo(
-        () => groupStations(matches, grouping, lines),
-        [matches, grouping, lines],
+        () =>
+            focus
+                ? [
+                      {
+                          id: "focus",
+                          name: "",
+                          line: lines?.find((x) => x.id === focus.id),
+                          stations: matches,
+                      },
+                  ]
+                : groupStations(matches, grouping, lines),
+        [matches, grouping, lines, focus],
     );
     const folded = useStore(foldedGroups);
     const groupKey = (group: Group) => `${grouping} ${group.id}`;
@@ -617,6 +644,9 @@ function StationRows() {
                 : `https://www.openstreetmap.org/?mlat=${coordinates[1]}&mlon=${coordinates[0]}#map=17/${coordinates[1]}/${coordinates[0]}`
             : undefined;
 
+    // Nothing to count or to search yet
+    const loading =
+        stations.length === 0 && grouping === "line" && !lines && !failed;
     const out = controls
         ? stations.filter((s) =>
               disregarded.includes(s.properties.properties.id),
@@ -627,9 +657,11 @@ function StationRows() {
         <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
                 <h3 className="min-w-0 text-[17px] font-semibold tabular-nums">
-                    {out > 0
-                        ? `${stations.length - out} still possible, ${out} disregarded`
-                        : `${count(stations.length)} still possible`}
+                    {loading
+                        ? "Still possible"
+                        : out > 0
+                          ? `${stations.length - out} still possible, ${out} disregarded`
+                          : `${count(stations.length)} still possible`}
                 </h3>
                 {controls && disregarded.length > 0 && (
                     <button
@@ -713,11 +745,26 @@ function StationRows() {
             <input
                 type="search"
                 className={inputClass}
-                placeholder="Search station by name"
-                aria-label="Search station by name"
+                placeholder="Name, line or tram"
+                aria-label="Search station by name or line"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
             />
+            {focus && (
+                <div className="flex items-center gap-2">
+                    <LineBadge line={focus} />
+                    <p className="min-w-0 flex-1 text-[15px] tabular-nums">
+                        {count(matches.length)}
+                    </p>
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={() => focusedLine.set(null)}
+                    >
+                        Back
+                    </button>
+                </div>
+            )}
             {grouping === "line" && !lines && (
                 <div className="flex items-center justify-between gap-2 text-[13px]">
                     <p role="status">
@@ -741,13 +788,13 @@ function StationRows() {
                     <StationGroup
                         key={groupKey(group)}
                         group={group}
-                        lines={lines}
+                        badgesOf={badgesOf}
                         open={isOpen(group)}
                         onToggle={() => toggleGroup(groupKey(group))}
                     />
                 ))}
             </div>
-            {matches.length === 0 && (
+            {matches.length === 0 && !loading && (
                 <p className="text-[13px]">
                     No possible station with that name.
                 </p>
@@ -788,6 +835,11 @@ export function StationsPanel() {
         setTab("setup");
     }, [asked]);
 
+    const focus = useStore(focusedLine);
+    useEffect(() => {
+        if (focus) setTab("possible");
+    }, [focus]);
+
     // Whoever enters a room comes to play, not to set up
     const roomId = useStore(room)?.id;
     useEffect(() => {
@@ -823,6 +875,7 @@ export function StationsPanel() {
                                 "border-primary bg-primary text-primary-foreground hover:bg-primary",
                         )}
                         onClick={() => {
+                            focusedLine.set(null);
                             setTab(value);
                             if (value === "possible") {
                                 displayHidingZones.set(true);

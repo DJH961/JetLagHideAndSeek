@@ -450,3 +450,33 @@ describe("the end", () => {
         expect(ann.room.get()).not.toBeNull();
     }, 30_000);
 });
+
+describe("effects", () => {
+    it("never hand on what a scroll returns, which may be a promise", () => {
+        const files = import.meta.glob("../src/**/*.tsx", {
+            query: "?raw",
+            import: "default",
+            eager: true,
+        }) as Record<string, string>;
+        const bad = Object.keys(files).filter((path) =>
+            /useEffect\(\s*\(\)\s*=>(?!\s*\{)[^;]{0,120}?scroll(IntoView|To|By)\(/.test(
+                files[path],
+            ),
+        );
+        expect(Object.keys(files).length).toBeGreaterThan(20);
+        expect(bad).toEqual([]);
+    });
+});
+
+describe("what changed, in words", () => {
+    it("names the rule and the new value", async () => {
+        const { ruleChangeText } = await import("@/lib/game/flow");
+        const { DEFAULT_RULES } = await import("@/lib/game/model");
+        expect(
+            ruleChangeText(DEFAULT_RULES, { minutes: 10 }, "medium"),
+        ).toBe("time to answer 5 > 10 min");
+        expect(
+            ruleChangeText(DEFAULT_RULES, { undoSeconds: 15 }, "medium"),
+        ).toBe("undo time 30 > 15 s");
+    });
+});

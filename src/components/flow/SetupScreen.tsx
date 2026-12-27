@@ -1,6 +1,7 @@
 import { useStore } from "@nanostores/react";
 import { Check, EyeOff, Play, Search, Users, X } from "lucide-react";
 
+import { openHouseRules } from "@/components/game/HouseRules";
 import { Minutes } from "@/components/game/ProposePenalty";
 import {
     actionClass,
@@ -27,10 +28,10 @@ import {
     myRole,
     planRole,
     see,
-    setupChanges,
     setupKey,
     setupNow,
     setupScreen,
+    setupSentences,
     startRound,
     takeRole,
     toggleHider,
@@ -56,6 +57,17 @@ const change = (to: Target) => {
     setupScreen.set("closed");
     panelSize.set(to === "settings" ? "full" : "half");
     panel.set(to);
+};
+
+/** To the house rules themselves, and back once the settings are left. */
+const changeRules = () => {
+    change("settings");
+    openHouseRules();
+    const stop = panel.listen((open) => {
+        if (open === "settings") return;
+        stop();
+        if (setupScreen.get() === "closed") setupScreen.set("open");
+    });
 };
 
 const linkClass =
@@ -167,7 +179,7 @@ const Details = () => {
                 <button
                     type="button"
                     className={linkClass}
-                    onClick={() => change("settings")}
+                    onClick={changeRules}
                 >
                     Change
                 </button>
@@ -199,7 +211,7 @@ export const SetupScreen = () => {
     const state = agreementState(list, hiderIds, given, what);
     const mine = given.find((a) => a.clientId === session.clientId);
     const agreed = mine?.what === what;
-    const changed = mine && !agreed ? setupChanges(mine.what, what) : [];
+    const changed = mine && !agreed ? setupSentences(mine.what, what) : [];
     const role = planRole(plan, session.clientId);
     const hiders = list.filter((p) => hiderIds.includes(p.clientId));
     const close = () => {
@@ -311,10 +323,15 @@ export const SetupScreen = () => {
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate text-[15px] font-semibold">
                                     {p.name || "Unnamed"}
-                                    {p.isMe && " (you)"}
                                 </span>
                                 <span className="block text-[13px]">
-                                    {hides ? "Hides" : "Seeks"}
+                                    {p.isMe
+                                        ? hides
+                                            ? "You hide"
+                                            : "You seek"
+                                        : hides
+                                          ? "Hides"
+                                          : "Seeks"}
                                 </span>
                             </span>
                             {state.agreed.some(

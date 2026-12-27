@@ -13,6 +13,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
 
+import { PlayingCards } from "@/components/game/CardCount";
 import { OpenQuestions } from "@/components/game/OpenQuestions";
 import { PhotoGalleryButton } from "@/components/photo/PhotoGallery";
 import { PhotoPicker } from "@/components/photo/PhotoPicker";
@@ -47,6 +48,7 @@ import {
     withAsked,
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
+import { CARDS } from "@/lib/game/rules";
 import { freeDistance, measure } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
@@ -365,8 +367,11 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                             <span className="text-[15px] font-semibold">
                                 {TITLES[id]}
                             </span>
-                            <span className="text-[13px] leading-tight text-muted-foreground">
-                                {cardLine(id)}
+                            <span className="sr-only">{cardLine(id)}</span>
+                            <span className="-my-2 scale-[0.75]">
+                                <PlayingCards
+                                    cards={{ ...CARDS[id], times: 1 }}
+                                />
                             </span>
                         </button>
                     ))}

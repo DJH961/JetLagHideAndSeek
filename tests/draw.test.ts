@@ -81,6 +81,8 @@ async function newPhone(disk = new Map<string, string>()) {
     const undo = await import("@/lib/game/undo");
     const draw = await import("@/lib/game/draw");
     const numbering = await import("@/lib/numbering");
+    const replaced = await import("@/lib/game/replaced");
+    const appearance = await import("@/lib/appearance");
     const rules = await import("@/lib/game/clock");
     const { questionSchema } = await import("@/maps/schema");
 
@@ -153,6 +155,15 @@ async function newPhone(disk = new Map<string, string>()) {
         timers,
         disk,
         seen,
+        replaced,
+        appearance,
+        entries: () => {
+            const gone = replaced.replaced.get();
+            return ledger.asks
+                .get()
+                .map((a) => a.key)
+                .filter((k) => !gone.has(k));
+        },
         keys: () => context.questions.get().map((q) => q.key),
         data: (key: number) => find(key)?.data as any,
         add: (key: number) =>
@@ -536,5 +547,107 @@ describe("a drawn question which cannot be made", () => {
         serverTime += 3000;
         expect(() => ann.draw.askDue()).not.toThrow();
         expect(ann.ledger.blockedNow()).toBeNull();
+    });
+});
+
+describe("one entry for a randomized question", () => {
+    /** Draws for `from` and has it asked. */
+    const drawNew = async (phones: Phone[], from = 1) => {
+        const [ann] = phones;
+        ann.draw.makeDraw(from, "metric");
+        serverTime += 3000;
+        ann.draw.askDue();
+        await all(...phones, ...phones);
+        return ann.draw.draws.get().get(from)!.key;
+    };
+
+    it("keeps the old one until the new one is there", async () => {
+        const { ann, bob, hal } = await randomized();
+        const phones = [ann, hal, bob];
+        for (const phone of phones) expect(phone.entries()).toEqual([1]);
+        ann.draw.makeDraw(1, "metric");
+        await all(...phones);
+        for (const phone of phones) expect(phone.entries()).toEqual([1]);
+        const key = await drawNew(phones);
+        for (const phone of phones) {
+            expect(phone.entries()).toEqual([key]);
+            expect(phone.replaced.originals.get()(key)).toMatchObject([
+                { key: 1 },
+            ]);
+            expect(phone.replaced.standsFor(1)).toBe(key);
+        }
+    });
+
+    it("leads to the new one from the old one", async () => {
+        const { ann, hal, bob } = await randomized();
+        const key = await drawNew([ann, hal, bob]);
+        const stop = hal.replaced.followReplaced();
+        hal.appearance.showQuestion(1, "questions");
+        expect(hal.appearance.focusedQuestion.get()).toBe(key);
+        stop();
+    });
+
+    it("shows the old one again when the new one is gone", async () => {
+        const { ann, hal, bob } = await randomized();
+        const key = await drawNew([ann, hal, bob]);
+        ann.questions.set(ann.questions.get().filter((q) => q.key !== key));
+        expect(ann.replaced.replaced.get().size).toBe(0);
+        expect(ann.replaced.standsFor(1)).toBe(1);
+        expect(ann.replaced.originals.get()(key)).toEqual([]);
+    });
+
+    it("has nothing to follow once the randomize is undone", async () => {
+        const { ann, hal, bob } = await randomized();
+        expect(hal.undo.undoReply(1)).toBe(true);
+        await all(hal, ann, bob);
+        for (const phone of [ann, hal, bob]) {
+            expect(phone.entries()).toEqual([1]);
+            expect(phone.replaced.replaced.get().size).toBe(0);
+        }
+    });
+
+    it("lists every one of a chain, the latest first", async () => {
+        const { ann, hal, bob } = await randomized();
+        const second = await drawNew([ann, hal, bob]);
+        hal.ledger.reply(second, "randomize");
+        await all(hal, ann, bob);
+        const third = await drawNew([ann, hal, bob], second);
+        for (const phone of [ann, hal]) {
+            expect(phone.entries()).toEqual([third]);
+            expect(
+                phone.replaced.originals
+                    .get()(third)
+                    .map((x) => x.key),
+            ).toEqual([second, 1]);
+            expect(phone.replaced.standsFor(1)).toBe(third);
+        }
+    });
+
+    it("says when the same one was drawn again", async () => {
+        const { ann, hal, bob } = await randomized();
+        await setSeed(hal, "radius:3miles");
+        await all(hal, ann, bob);
+        ann.draw.makeDraw(1, "imperial");
+        const key = await drawNew([ann, hal, bob]);
+        expect(ann.replaced.originals.get()(key)[0].again).toBe(true);
+    });
+
+    it("works for photo questions", async () => {
+        const { ann, hal, bob } = await game();
+        ann.ledger.sendPhotoAsk(
+            7,
+            { subject: "photo:tree", label: "Photo: a tree" },
+            serverTime,
+        );
+        await all(ann, hal, bob);
+        hal.ledger.reply(7, "randomize");
+        await all(hal, ann, bob);
+        const key = await drawNew([ann, hal, bob], 7);
+        for (const phone of [ann, hal]) {
+            expect(phone.entries()).toEqual([key]);
+            expect(phone.replaced.originals.get()(key)[0].label).toBe(
+                "Photo: a tree",
+            );
+        }
     });
 });

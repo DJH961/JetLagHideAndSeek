@@ -79,11 +79,14 @@ export const Sheet = ({
     useEffect(() => {
         const dialog = ref.current!;
         dialog.showModal();
+        // Else the first button gets the focus, and a ring nobody asked for
+        dialog.focus();
         return () => dialog.close();
     }, []);
     return (
         <dialog
             ref={ref}
+            tabIndex={-1}
             aria-label={label}
             onCancel={(event) => {
                 event.preventDefault();
@@ -92,7 +95,7 @@ export const Sheet = ({
             onClick={(event) => {
                 if (event.target === ref.current) onDismiss();
             }}
-            className="m-auto mb-0 max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-md border border-border bg-card p-0 text-foreground backdrop:bg-black/60 sm:mb-auto"
+            className="m-auto mb-0 max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-md border border-border bg-card p-0 text-foreground outline-none backdrop:bg-black/60 sm:mb-auto"
         >
             <div className={`${pairedClass} p-4`}>{children}</div>
         </dialog>

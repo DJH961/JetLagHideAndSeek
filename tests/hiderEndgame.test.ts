@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("leaflet", () => ({ latLngBounds: (points: unknown) => points }));
 
 import { distanceLabel } from "@/components/map/measure";
-import { snapAfter } from "@/components/PanelSheet";
+import {
+    snapAfter,
+    typingIn,
+    watchTyping,
+} from "@/components/PanelSheet";
 import {
     disabledStations,
     hidingRadius,
@@ -217,5 +221,64 @@ describe("a curse which changes the zones", () => {
         writeRecords({ "q:curse-c": curse(0.5) });
         expect(zoneRadius.get()).toBe(250);
         writeRecords({ "q:curse-c": null });
+    });
+});
+
+describe("the keyboard of a text field", () => {
+    const field = { hidden: false, shown: true };
+    const input = {
+        matches: () => true,
+        closest: (to: string) => (to === "[hidden]" && field.hidden) || null,
+        getClientRects: () => (field.shown ? [1] : []),
+    } as unknown as Element;
+    const sheet = { contains: () => true } as unknown as Element;
+
+    it("counts only a field which is there and seen", () => {
+        expect(typingIn(input, sheet)).toBe(true);
+        expect(typingIn(null, sheet)).toBe(false);
+        field.hidden = true;
+        expect(typingIn(input, sheet)).toBe(false);
+        field.hidden = false;
+        field.shown = false;
+        expect(typingIn(input, sheet)).toBe(false);
+        field.shown = true;
+    });
+
+    it("ends when the field is removed without a blur", () => {
+        vi.useFakeTimers();
+        let changed = () => {};
+        vi.stubGlobal(
+            "MutationObserver",
+            class {
+                constructor(run: () => void) {
+                    changed = run;
+                }
+                observe() {}
+                disconnect() {}
+            },
+        );
+        const page = {
+            activeElement: input as Element | null,
+            body: {},
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        };
+        const seen: boolean[] = [];
+        const stop = watchTyping(
+            page as unknown as Document,
+            () => sheet,
+            (typing) => seen.push(typing),
+        );
+        expect(seen.at(-1)).toBe(true);
+        page.activeElement = null;
+        changed();
+        vi.advanceTimersByTime(100);
+        // Changes of the page do not put it off
+        changed();
+        vi.advanceTimersByTime(200);
+        expect(seen.at(-1)).toBe(false);
+        stop();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
     });
 });

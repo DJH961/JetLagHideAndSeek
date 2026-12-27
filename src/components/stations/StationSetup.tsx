@@ -1,11 +1,14 @@
 /** Choosing the stations of the game, before it starts. */
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import { shownStation } from "@/components/hider/stationsController";
 import { actionClass, inputClass } from "@/components/hider/styles";
+import { useLines } from "@/components/hider/useLines";
 import { useAllStations } from "@/components/hider/useStationList";
+import { ServiceFilter, useService } from "@/components/stations/ServiceFilter";
+import { LineBadges, useStopLines } from "@/components/stations/StopLines";
 import { panelSize } from "@/lib/appearance";
 import {
     customStations,
@@ -19,6 +22,8 @@ import { mapPick } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
+import { byHand, NO_FILTER, serviceFilter, serviceNotes } from "@/maps/service";
+import { matchesSearch } from "@/maps/stopLines";
 
 const PAGE = 50;
 /** Ids of stations added here; no "/", which marks OpenStreetMap ids. */
@@ -90,10 +95,19 @@ export function StationSetup() {
     const locked = useStore(isLocked);
     const marked = useStore(shownStation);
     const [asked, setAsked] = useState(false);
+    const ask = (wanted: { on?: string[]; off?: string[] }, label: string) =>
+        setAsked(requestStations(wanted, label) === "asked");
     const change = (
         wanted: { on?: string[]; off?: string[] },
         label: string,
-    ) => setAsked(requestStations(wanted, label) === "asked");
+    ) => {
+        serviceFilter.set(byHand(serviceFilter.get(), wanted));
+        ask(wanted, label);
+    };
+    const service = useService(stations);
+    const notes = useStore(serviceNotes);
+    const { lines } = useLines();
+    const badgesOf = useStopLines(stations, lines);
 
     const sorted = useMemo(
         () =>
@@ -104,10 +118,13 @@ export function StationSetup() {
             ]),
         [stations],
     );
-    const wanted = search.trim().toLowerCase();
-    const matches = wanted
+    const matches = search.trim()
         ? sorted.filter((x) =>
-              String(extractStationLabel(x)).toLowerCase().includes(wanted),
+              matchesSearch(
+                  String(extractStationLabel(x)),
+                  badgesOf(x),
+                  search,
+              ),
           )
         : sorted;
     const off = new Set(disabled);
@@ -120,6 +137,88 @@ export function StationSetup() {
         );
         disabledStations.set(
             disabled.filter((x) => x !== station.properties.id),
+        );
+    };
+
+    const row = (station: StationPlace): ReactNode => {
+        const id = station.properties.id;
+        const on = !off.has(id);
+        const name = String(extractStationLabel(station));
+        return (
+            <li key={id} className="flex items-center gap-1">
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    aria-label={`${name} in the game`}
+                    className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() =>
+                        change(
+                            on ? { off: [id] } : { on: [id] },
+                            `${on ? "Leave out" : "Use"} ${name}`,
+                        )
+                    }
+                >
+                    <span
+                        aria-hidden
+                        className={cn(
+                            "flex h-5 w-9 shrink-0 rounded-full border p-0.5",
+                            on
+                                ? "justify-end border-primary bg-primary"
+                                : "justify-start border-muted-foreground",
+                        )}
+                    >
+                        <span
+                            className={cn(
+                                "size-3.5 rounded-full",
+                                on
+                                    ? "bg-primary-foreground"
+                                    : "bg-muted-foreground",
+                            )}
+                        />
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    aria-label={`Show ${name} on the map`}
+                    aria-pressed={marked?.id === id}
+                    className={cn(
+                        "min-h-11 min-w-0 flex-1 break-words rounded-md px-1 text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        !on && "text-muted-foreground line-through",
+                        marked?.id === id &&
+                            "font-semibold underline underline-offset-4",
+                    )}
+                    onClick={() => {
+                        const [lng, lat] = station.geometry.coordinates;
+                        panelSize.set("half");
+                        shownStation.set(
+                            marked?.id === id ? null : { id, name, lat, lng },
+                        );
+                    }}
+                >
+                    {name}
+                    <LineBadges
+                        badges={badgesOf(station)}
+                        all={marked?.id === id}
+                        className="pt-0.5"
+                    />
+                    {notes[id] && (
+                        <span className="block text-[12px] text-muted-foreground">
+                            {notes[id]}
+                        </span>
+                    )}
+                </button>
+                {addedIds(station).length > 0 && !locked && (
+                    <button
+                        type="button"
+                        aria-label={`Remove ${name}`}
+                        className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
+                        onClick={() => remove(station)}
+                    >
+                        Remove
+                    </button>
+                )}
+            </li>
         );
     };
 
@@ -161,9 +260,10 @@ export function StationSetup() {
                             type="button"
                             className={cn(actionClass, "px-2 text-[13px]")}
                             disabled={inGame === sorted.length}
-                            onClick={() =>
-                                change({ on: disabled }, "Use all stations")
-                            }
+                            onClick={() => {
+                                serviceFilter.set(NO_FILTER);
+                                ask({ on: disabled }, "Use all stations");
+                            }}
                         >
                             Enable all
                         </button>
@@ -171,22 +271,29 @@ export function StationSetup() {
                             type="button"
                             className={cn(actionClass, "px-2 text-[13px]")}
                             disabled={inGame === 0}
-                            onClick={() =>
-                                change(
+                            onClick={() => {
+                                serviceFilter.set(NO_FILTER);
+                                ask(
                                     {
                                         off: sorted.map((x) => x.properties.id),
                                     },
                                     "Leave out all stations",
-                                )
-                            }
+                                );
+                            }}
                         >
                             Disable all
                         </button>
                     </div>
+                    <ServiceFilter
+                        service={service}
+                        stations={sorted}
+                        ask={ask}
+                        row={row}
+                    />
                     <input
                         type="search"
                         className={inputClass}
-                        placeholder="Search all stations"
+                        placeholder="Name, line or tram"
                         aria-label="Search all stations"
                         value={search}
                         onChange={(e) => {
@@ -195,89 +302,7 @@ export function StationSetup() {
                         }}
                     />
                     <ul className="flex flex-col">
-                        {matches.slice(0, shown).map((station) => {
-                            const id = station.properties.id;
-                            const on = !off.has(id);
-                            const name = String(extractStationLabel(station));
-                            return (
-                                <li
-                                    key={id}
-                                    className="flex items-center gap-1"
-                                >
-                                    <button
-                                        type="button"
-                                        role="switch"
-                                        aria-checked={on}
-                                        aria-label={`${name} in the game`}
-                                        className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                        onClick={() =>
-                                            change(
-                                                on
-                                                    ? { off: [id] }
-                                                    : { on: [id] },
-                                                `${on ? "Leave out" : "Use"} ${name}`,
-                                            )
-                                        }
-                                    >
-                                        <span
-                                            aria-hidden
-                                            className={cn(
-                                                "flex h-5 w-9 shrink-0 rounded-full border p-0.5",
-                                                on
-                                                    ? "justify-end border-primary bg-primary"
-                                                    : "justify-start border-muted-foreground",
-                                            )}
-                                        >
-                                            <span
-                                                className={cn(
-                                                    "size-3.5 rounded-full",
-                                                    on
-                                                        ? "bg-primary-foreground"
-                                                        : "bg-muted-foreground",
-                                                )}
-                                            />
-                                        </span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        aria-label={`Show ${name} on the map`}
-                                        aria-pressed={marked?.id === id}
-                                        className={cn(
-                                            "min-h-11 min-w-0 flex-1 break-words rounded-md px-1 text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                            !on &&
-                                                "text-muted-foreground line-through",
-                                            marked?.id === id &&
-                                                "font-semibold underline underline-offset-4",
-                                        )}
-                                        onClick={() => {
-                                            const [lng, lat] =
-                                                station.geometry.coordinates;
-                                            panelSize.set("half");
-                                            shownStation.set(
-                                                marked?.id === id
-                                                    ? null
-                                                    : { id, name, lat, lng },
-                                            );
-                                        }}
-                                    >
-                                        {name}
-                                    </button>
-                                    {addedIds(station).length > 0 && !locked && (
-                                        <button
-                                            type="button"
-                                            aria-label={`Remove ${name}`}
-                                            className={cn(
-                                                actionClass,
-                                                "shrink-0 px-2 text-[13px]",
-                                            )}
-                                            onClick={() => remove(station)}
-                                        >
-                                            Remove
-                                        </button>
-                                    )}
-                                </li>
-                            );
-                        })}
+                        {matches.slice(0, shown).map(row)}
                     </ul>
                     {matches.length === 0 && (
                         <p className="text-[13px]">

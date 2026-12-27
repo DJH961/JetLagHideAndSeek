@@ -4,12 +4,13 @@ import { atom } from "nanostores";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
 
+import { Die } from "@/components/curses/Die";
 import { showGameToast } from "@/components/game/GameToast";
-import { noticeToast } from "@/components/game/NoticeToast";
+import { noticeToast, showNotice } from "@/components/game/NoticeToast";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
-import { openedCurse, unlifted, watchCurses } from "@/lib/game/curses";
+import { dieRoll, openedCurse, unlifted, watchCurses } from "@/lib/game/curses";
 import {
     askOf,
     asks,
@@ -403,6 +404,25 @@ const watchTaps = () => {
         navigator.serviceWorker?.removeEventListener("message", onMessage);
 };
 
+const rollNews = (roll: NonNullable<ReturnType<typeof dieRoll.get>>) => {
+    const result =
+        roll.outcome === "veto"
+            ? "Vetoed"
+            : roll.outcome === "randomize"
+              ? "Randomized"
+              : "Stays";
+    showNotice(
+        {
+            lead: <Die value={roll.value} />,
+            title: result,
+            detail: roll.curse.name,
+            sentence: `${roll.curse.name}: the die shows ${roll.value}. ${result}.`,
+            onOpen: () => openQuestion(roll.key),
+        },
+        { toastId: `roll-${roll.curse.id}-${roll.key}`, autoClose: 8000 },
+    );
+};
+
 const startNotices = () => {
     const told = new Set<string>();
     refreshNotifyState();
@@ -410,6 +430,7 @@ const startNotices = () => {
     const warn = watchMinute();
     const stops = [
         gameEvent.listen((event) => event && notice(event, told)),
+        dieRoll.listen((roll) => roll && rollNews(roll)),
         watchCurses(),
         replies.listen(announce),
         watchQueue(),

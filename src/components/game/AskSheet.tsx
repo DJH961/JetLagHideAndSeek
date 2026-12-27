@@ -15,6 +15,7 @@ import {
 import { Note, Sheet } from "@/components/share/parts";
 import { questions } from "@/lib/context";
 import { queuedText, reasonText } from "@/lib/game/catalog";
+import { closedAsk, inClosedCircle } from "@/lib/game/cursePlace";
 import {
     ask,
     blockedNow,
@@ -46,7 +47,9 @@ const put = (question: Queue) =>
         : ask(question);
 
 /** Asks at once, or says why not and what can be done about it. */
-export const askOrExplain = (question: Queue) => {
+export const askOrExplain = (question: Queue, anyway = false) => {
+    // A curse closes circles for asking; the seekers know if they are out
+    if (!anyway && inClosedCircle(question)) return closedAsk.set(question);
     const blocked = blockedNow(undefined, question.key);
     if (blocked && blocked.why !== "found") {
         wanted.set({ question, report: false });

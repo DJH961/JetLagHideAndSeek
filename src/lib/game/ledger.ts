@@ -22,6 +22,7 @@ import {
 } from "@/lib/share/roomSession";
 import { questionTitle } from "@/lib/share/send";
 
+import { bannedBy, rolledReplies, toldProphecies } from "./curseEffects";
 import { DRAW_MS, randomSeed } from "./drawPick";
 import {
     type Agreement,
@@ -422,7 +423,7 @@ export const reply = (
         ...rest
     }: { atDeadline?: boolean } & Pick<
         Reply,
-        "patch" | "label" | "photos"
+        "patch" | "label" | "photos" | "reward" | "proof"
     > = {},
 ) => {
     const at = Math.round(gameNow());
@@ -590,6 +591,12 @@ const settle = () => {
             updateQuestionData(key, { ...patch, answered: true });
             if (seeking) gameEvent.set({ type: "answered", key });
         }
+        if (!seeking) {
+            const rolled = { ...rolledReplies(), ...toldProphecies() };
+            if (Object.keys(rolled).length) {
+                writeRecords(rolled, { soon: true });
+            }
+        }
         if (seeking) removeAgreed();
         // A drawn question goes before the waiting one
         if (seeking && isUpToDate() && gameClock.get()?.foundAt == null) {
@@ -601,7 +608,13 @@ const settle = () => {
             const subject = subjectOfQueue(next);
             const vetoed =
                 subject !== null &&
-                isVetoed(subject, asks.get(), replies.get(), houseRules.get());
+                (!!bannedBy(subject) ||
+                    isVetoed(
+                        subject,
+                        asks.get(),
+                        replies.get(),
+                        houseRules.get(),
+                    ));
             if (!vetoed) askNow(next);
         }
     } finally {

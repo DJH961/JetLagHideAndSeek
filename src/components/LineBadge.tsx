@@ -1,7 +1,7 @@
 import type { Line } from "@/maps/lines";
 
 /** The line's number in its own colour. */
-export function LineBadge({ line }: { line: Line }) {
+export function LineBadge({ line }: { line: Pick<Line, "ref" | "color"> }) {
     const [r, g, b] = [1, 3, 5].map((i) =>
         parseInt((line.color ?? "#1b2633").slice(i, i + 2), 16),
     );

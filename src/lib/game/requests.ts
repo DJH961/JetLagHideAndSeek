@@ -19,6 +19,7 @@ import {
     records,
     replyOf,
     requests,
+    travels,
     writeRecords,
 } from "./ledger";
 import {
@@ -96,8 +97,16 @@ export const askToTakeBack = (key: number) =>
     });
 
 /** For a new game area. In a room, what was asked stays. */
-export const clearQuestions = () =>
+export const clearQuestions = () => {
+    const gone = travels.get().filter((t) => canDeleteAlone(t.key));
+    if (gone.length) {
+        writeRecords(
+            Object.fromEntries(gone.map((t) => [`q:travel-${t.key}`, null])),
+            soon,
+        );
+    }
     questions.set(questions.get().filter((q) => !canDeleteAlone(q.key)));
+};
 
 type Report = Pick<
     BlockRequest,
@@ -294,6 +303,7 @@ export const requestRules = (
     write({
         id: `rules-${at}`,
         type: "rules",
+        name: room.get()?.name,
         change: swap(change, undefined, null),
         label,
         by: mySide(),
@@ -316,6 +326,7 @@ export const requestStations = (
     write({
         id: `stations-${at}`,
         type: "stations",
+        name: room.get()?.name,
         on,
         off,
         label,

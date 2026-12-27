@@ -46,6 +46,7 @@ import type { StationCircle, StationPlace } from "@/maps/api";
 import type { MapArea } from "@/maps/engine";
 import { extractStationLabel, lngLatToText, safeUnion } from "@/maps/geo-utils";
 import { loadLines } from "@/maps/lines";
+import { serviceNotes } from "@/maps/service";
 import { loadStations } from "@/maps/stations";
 
 import {
@@ -97,7 +98,10 @@ const showMark = () => {
     const station = shownStation.get();
     if (!map || !station) return;
     const label = document.createElement("span");
-    label.textContent = `${station.name} \u2630`;
+    const note = serviceNotes.get()[station.id];
+    label.textContent = [station.name, note, "\u2630"]
+        .filter(Boolean)
+        .join(" ");
     mark = L.marker([station.lat, station.lng], {
         icon: L.divIcon({
             className: "jl-shown",

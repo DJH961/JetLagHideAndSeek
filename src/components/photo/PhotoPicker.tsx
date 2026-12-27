@@ -8,9 +8,11 @@ import { askOrExplain } from "@/components/game/AskSheet";
 import { choosePhotos } from "@/components/game/HouseRules";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { bannedBy } from "@/lib/game/curseEffects";
 import {
     asks,
     blockedNow,
+    curses,
     houseRules,
     queue,
     replies,
@@ -66,15 +68,19 @@ const Row = ({
     const hiding = useStore(hider).enabled;
     const times = timesAsked(subject, $asks, $replies);
     const rules = useStore(houseRules);
-    const vetoed = isVetoed(subject, $asks, $replies, rules);
+    useStore(curses);
+    const cursed = bannedBy(subject);
+    const vetoed = !!cursed || isVetoed(subject, $asks, $replies, rules);
     const waiting = $queue?.photo?.subject === subject;
-    const state = vetoed
-        ? "Vetoed, not again this round"
-        : waiting
-          ? "Waiting to be asked"
-          : times > 0
-            ? `Asked, again costs ${times + 1}x`
-            : null;
+    const state = cursed
+        ? `Cursed off: ${cursed}`
+        : vetoed
+          ? "Vetoed, not again this round"
+          : waiting
+            ? "Waiting to be asked"
+            : times > 0
+              ? `Asked, again costs ${times + 1}x`
+              : null;
     const request = requestText(rule, answerMinutes("photo", size, rules));
 
     const ask = () => {
