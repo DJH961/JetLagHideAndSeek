@@ -4,6 +4,17 @@ import { persistentAtom } from "@nanostores/persistent";
  * Everything about the hider lives here and only on this phone. It must never
  * become part of a link, a file, a room or `hidingZone` in context.ts.
  */
+/** Server milliseconds; `to` is null while it runs. */
+export interface EndgameSpan {
+    from: number;
+    to: number | null;
+    /** By the seekers coming in, or by hand, which only a hand stops. */
+    by: "auto" | "hand";
+}
+
+export const runningEndgame = ({ endgameSpans }: HiderState) =>
+    endgameSpans?.find((span) => span.to === null) ?? null;
+
 export interface HiderState {
     enabled: boolean;
     station: {
@@ -16,8 +27,18 @@ export interface HiderState {
     } | null;
     /** Where the hider physically is. */
     spot: { lat: number; lng: number; updatedAt: number } | null;
-    /** Auto: a question is endgame when the seekers asked inside the zone. */
+    /** "auto" goes by `endgameSpans`; "on" and "off" hold for every question. */
     endgame: "auto" | "on" | "off";
+    /** When my endgame ran, oldest first: it can stop and start again. */
+    endgameSpans?: EndgameSpan[];
+    /** Stopped by hand: nothing starts until the seekers left and came back. */
+    endgameStopped?: boolean;
+    /** Seekers counted as in my zone, and when each was last seen there. */
+    endgameInside?: Record<string, number>;
+    /** When a notification last told of a start. */
+    endgameToldAt?: number;
+    /** When a question without a time of asking was first seen, by key. */
+    seenAt?: Record<number, number>;
     /** The hider's choice for single questions, by question key. */
     basisOverrides: Record<number, HiderBasis>;
     /** Answers already sent. Later movement doesn't change them. */
@@ -43,11 +64,16 @@ export const INITIAL_HIDER: HiderState = {
     station: null,
     spot: null,
     endgame: "auto",
+    endgameSpans: [],
+    endgameStopped: false,
+    endgameInside: {},
+    seenAt: {},
     basisOverrides: {},
     sent: {},
 };
 
 export const hider = persistentAtom<HiderState>("hider", INITIAL_HIDER, {
     encode: JSON.stringify,
-    decode: (x) => ({ ...INITIAL_HIDER, ...JSON.parse(x) }),
+    // Older versions offered "Always" and "Never"
+    decode: (x) => ({ ...INITIAL_HIDER, ...JSON.parse(x), endgame: "auto" }),
 });

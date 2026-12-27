@@ -80,6 +80,7 @@ async function newPhone(disk = new Map<string, string>()) {
     const asking = await import("@/lib/game/requests");
     const undo = await import("@/lib/game/undo");
     const rules = await import("@/lib/game/clock");
+    const travel = await import("@/components/cards/travel");
     const { questionSchema } = await import("@/maps/schema");
 
     const net = { online: true };
@@ -141,6 +142,7 @@ async function newPhone(disk = new Map<string, string>()) {
         ledger,
         asking,
         undo,
+        travel,
         changeHouseRules: rules.changeHouseRules,
         setAnswerTimes: rules.setAnswerTimes,
         hider,
@@ -1101,6 +1103,20 @@ describe("undo of a misclick", () => {
         expect(ann.ledger.replyOf(1)!.drawnAt).toBeDefined();
     });
 
+    it("undoes a held answer until the deadline", async () => {
+        const { ann, hal } = await asked();
+        hal.ledger.reply(1, "answered", {
+            atDeadline: true,
+            patch: { within: false },
+        });
+        await quick(hal, ann);
+        serverTime += 3 * 60_000;
+        expect(hal.undo.replyUndoLeft(1)).toBeGreaterThan(60_000);
+        expect(hal.undo.undoReply(1)).toBe(true);
+        await quick(hal, ann);
+        expect(ann.ledger.replyOf(1)).toBeUndefined();
+    });
+
     it("undoes a veto, but not once it is too old", async () => {
         const { ann, hal } = await asked();
         hal.ledger.reply(1, "veto");
@@ -1291,4 +1307,94 @@ describe("house rules for answer times", () => {
             }),
         ).toMatchObject({ before: 3, shorter: 1, off: 5 });
     });
+});
+
+describe("a thermometer in two sends", () => {
+    beforeEach(() => {
+        vi.spyOn(Date, "now").mockImplementation(() => serverTime);
+        vi.stubGlobal("document", {
+            visibilityState: "visible",
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        });
+    });
+
+    const begun = async () => {
+        const phones = await game();
+        const { ann } = phones;
+        ann.questions.set([
+            ...ann.questions.get(),
+            (await import("@/maps/schema")).questionSchema.parse({
+                id: "thermometer",
+                key: 3,
+                data: {
+                    latA: 49.6,
+                    lngA: 6.1,
+                    latB: 49.6,
+                    lngB: 6.12,
+                    distance: { value: 1, unit: "kilometers" },
+                    answered: false,
+                },
+            }),
+        ]);
+        expect(ann.travel.startTravel(3)).toBe(true);
+        await all(...[phones.ann, phones.hal]);
+        return phones;
+    };
+
+    it("tells the hiders of the start, without a question", async () => {
+        const { ann, hal } = await begun();
+        expect(hal.ledger.travels.get()).toMatchObject([
+            { key: 3, from: { lat: 49.6, lng: 6.1 } },
+        ]);
+        expect(hal.ledger.askOf(3)).toBeUndefined();
+        expect(ann.stageOf(ann.questions.get().at(-1)!)).toBe("draft");
+        ann.travel.cancelTravel(3);
+        expect(ann.ledger.travels.get()).toEqual([]);
+    });
+
+    it("says how much is missing and asks with the end", async () => {
+        const { ann, hal } = await begun();
+        const travel = ann.travel.travelOf(3)!;
+        const short = ann.travel.metersShort(travel, {
+            lat: 49.6,
+            lng: 6.105,
+        });
+        expect(short).toBeGreaterThan(500);
+        ann.updateQuestionData(3, { latB: 49.6, lngB: 6.12 });
+        serverTime += 600_000;
+        expect(ann.travel.sendEnd(3)).toBe(true);
+        await all(ann, hal);
+        expect(ann.ledger.travels.get()).toEqual([]);
+        expect(ann.data(3)).toMatchObject({ lngA: 6.1, lngB: 6.12 });
+        expect(hal.ledger.askOf(3)).toMatchObject({
+            subject: "thermometer:1kilometers",
+        });
+        expect(hal.ledger.askOf(3)!.at).toBeGreaterThanOrEqual(
+            serverTime - 30_000,
+        );
+    });
+});
+
+describe("stations during a game", () => {
+    it("only change once the other side agrees", async () => {
+        const { ann, hal } = await game();
+        ann.publishRecords({
+            "q:game": {
+                size: "medium",
+                hidingFrom: 0,
+                hidingMinutes: 1,
+                seekFrom: null,
+                foundAt: null,
+                pauses: [],
+                team: "Hal",
+                hiders: [],
+            },
+        });
+        await all(ann, hal);
+        expect(
+            ann.asking.requestStations({ off: ["node/1"] }, "Leave out"),
+        ).toBe("asked");
+        expect(ann.disabledStations.get()).toEqual([]);
+    }, 30_000);
 });

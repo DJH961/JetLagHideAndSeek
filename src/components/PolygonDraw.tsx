@@ -12,6 +12,7 @@ import _ from "lodash";
 import { useEffect, useRef, useState } from "react";
 import { FeatureGroup, Marker, Polygon, Polyline } from "react-leaflet";
 import { EditControl } from "react-leaflet-draw";
+import { toast } from "react-toastify";
 
 import {
     autoSave,
@@ -24,6 +25,7 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { isLocked } from "@/lib/game/ledger";
 import { clearQuestions } from "@/lib/game/requests";
 import { drawArea } from "@/lib/mapOverlays";
 import { CacheType, clearCache } from "@/maps/api";
@@ -329,6 +331,11 @@ export const PolygonDraw = () => {
 
         if (drawingQuestionKey.get() === -1) {
             if (!featureRef.current?._layers) return;
+            if (isLocked.get()) {
+                toast.error("The area is locked during a game");
+                drawArea.set(false);
+                return;
+            }
 
             const layers = featureRef.current._layers;
             const geoJSONs = Object.values(layers).map((layer: any) =>

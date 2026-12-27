@@ -11,6 +11,7 @@ import {
     showQuestion,
 } from "@/lib/appearance";
 import { questions, triggerLocalRefresh } from "@/lib/context";
+import { sentReplies, travels } from "@/lib/game/ledger";
 import { mapPick } from "@/lib/mapOverlays";
 import { numbers } from "@/lib/numbering";
 import {
@@ -35,6 +36,7 @@ const QuestionPin = ({
     longitude,
     color,
     pin,
+    fixed,
 }: {
     question: Question;
     number: number;
@@ -42,10 +44,12 @@ const QuestionPin = ({
     longitude: number;
     color: PinColor;
     pin?: "A" | "B";
+    /** Such as the start of a thermometer which was already sent. */
+    fixed?: boolean;
 }) => {
     const $colorblind = useStore(colorblindMode);
     const focused = useStore(focusedQuestion) === question.key;
-    const locked = !question.data.drag;
+    const locked = fixed || !question.data.drag;
     const style = pinStyle(color, $colorblind);
     const label = `${number}${pin ?? ""}`;
     // Stable identities, so an unrelated render never interrupts a drag.
@@ -214,6 +218,14 @@ export const DraggableMarkers = () => {
     const moving = useStore(movingPin);
     const held = useStore(heldPins);
     const previews = useStore(answerPreviews);
+    const started = useStore(travels);
+    const sent = useStore(sentReplies);
+    /** Randomized and replaced: the drawn one carries the number now. */
+    const replaced = ({ key }: Question) =>
+        sent.some((r) => r.key === key && r.outcome === "randomize") &&
+        $questions.some(
+            (q) => q.key !== key && $numbers.get(q.key) === $numbers.get(key),
+        );
     /** The circle stays until the real areas take its place. */
     const isComing = ({ key, data }: Question) => {
         const preview = previews[key];
@@ -240,7 +252,8 @@ export const DraggableMarkers = () => {
                 if (
                     !question.data ||
                     question.data.hidden ||
-                    question.data.pinHidden
+                    question.data.pinHidden ||
+                    replaced(question)
                 )
                     return null;
                 if (
@@ -288,6 +301,7 @@ export const DraggableMarkers = () => {
                             number={$numbers.get(key) ?? 0}
                             color={data.colorA}
                             pin="A"
+                            fixed={started.some((x) => x.key === key)}
                             latitude={from[0]}
                             longitude={from[1]}
                         />

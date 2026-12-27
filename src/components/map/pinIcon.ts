@@ -58,10 +58,10 @@ export const pinIcon = ({
 <path d="${TEARDROP}" fill="none" stroke="${DARK_INK}" stroke-width="${focused ? 6 : 4}"/>
 <path d="${TEARDROP}" fill="${fill}"/>${overlay}
 <path d="${TEARDROP}" fill="none" stroke="#fff" stroke-width="2"/>
-<circle cx="22" cy="19" r="11.5" fill="#fff"/>
-<text x="22" y="23.5" text-anchor="middle" font-size="${label.length > 2 ? 10 : 13}" font-weight="600" fill="${DARK_INK}">${label}</text>
-<circle cx="35" cy="8" r="8" fill="#fff" stroke="${DARK_INK}"/>
-<g transform="translate(30 3)" fill="none" stroke="${DARK_INK}" stroke-width="1.2" stroke-linecap="round">${TYPE_MARKS[type]}</g>${lock}
+<circle cx="22" cy="19" r="12" fill="#fff"/>
+<text x="22" y="19" text-anchor="middle" dominant-baseline="central" font-size="${label.length > 2 ? 10 : 13}" font-weight="600" fill="${DARK_INK}">${label}</text>
+<circle cx="38" cy="5" r="7.5" fill="#fff" stroke="${DARK_INK}"/>
+<g transform="translate(33 0)" fill="none" stroke="${DARK_INK}" stroke-width="1.2" stroke-linecap="round">${TYPE_MARKS[type]}</g>${lock}
 </svg>`,
     });
 };

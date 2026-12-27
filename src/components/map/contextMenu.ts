@@ -4,9 +4,11 @@ import { LocateFixed, MapPin } from "lucide-react";
 import { toast } from "react-toastify";
 
 import { noticeToast } from "@/components/game/NoticeToast";
+import { measureFrom } from "@/components/map/measure";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { edition, EDITIONS } from "@/lib/edition";
 import { hider } from "@/lib/hider";
+import { setStation as chooseStation } from "@/lib/hiderController";
 import { room } from "@/lib/share/roomSession";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
 
@@ -37,7 +39,7 @@ const setStation = ({ lat, lng }: Spot) => {
             lng: x,
         };
     }
-    hider.set({ ...hider.get(), station });
+    chooseStation(station);
     noticeToast(MapPin, "Your station", {
         detail: String(station.name),
         autoClose: 2000,
@@ -133,5 +135,6 @@ export const fillContextMenu = (map: L.Map) => {
             }),
         );
     }
+    add("Measure from here", measureFrom);
     add("Copy coordinates", copyCoordinates);
 };

@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { MapPinOff, Undo2, X } from "lucide-react";
+import { MapPinOff, Sparkles, Thermometer, Undo2, X } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
@@ -8,6 +8,8 @@ import { showGameToast } from "@/components/game/GameToast";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
+import { formatDistance } from "@/lib/edition";
+import { openedCurse, unlifted, watchCurses } from "@/lib/game/curses";
 import {
     askOf,
     asks,
@@ -15,8 +17,10 @@ import {
     gameNow,
     isPhotoKey,
     queue,
+    records,
     replies,
     replyOf,
+    travels,
     unasked,
     undone,
 } from "@/lib/game/ledger";
@@ -28,6 +32,7 @@ import { type GameEvent, gameEvent } from "@/lib/share/gameEvents";
 import { locationState, stageOf } from "@/lib/share/gameRoom";
 import {
     clearNotices,
+    curseNotice,
     eventId,
     isStale,
     minuteWarnings,
@@ -106,8 +111,61 @@ export function LocationStrip() {
     );
 }
 
+const curseNews = (
+    { id, what }: Extract<GameEvent, { type: "curse" }>,
+    told: Set<string>,
+) => {
+    const curse = () => unlifted(records.get()).find((c) => c.id === id);
+    const found = records.get()[`q:curse-${id}`] as
+        | { name: string }
+        | undefined;
+    const hiding = hider.get().enabled;
+    const news = found && curseNotice(what, found.name, hiding);
+    const toastId = `game-curse-${id}-${what}`;
+    if (!news || told.has(toastId)) return;
+    if (what !== "done") told.add(toastId);
+    void showSystemNotice(news, null);
+    navigator.vibrate?.(200);
+    // An arrival has its pop-up
+    if (what === "played") return;
+    const title = { done: "Done?", lifted: "Lifted", freed: "Unblocked" }[what];
+    noticeToast(Sparkles, title, {
+        detail: found.name,
+        sentence: news.toast,
+        onOpen: what === "done" ? () => openedCurse.set(id) : undefined,
+        toastId,
+        autoClose: 8000,
+    });
+    if (what === "done") keepWhile(toastId, () => !!curse()?.doneAt);
+};
+
+const travelNews = (key: number, told: Set<string>) => {
+    const travel = travels.get().find((t) => t.key === key);
+    if (!travel) return;
+    const label = formatDistance(travel.distance);
+    const news = noticeFor("travel", {
+        hiding: hider.get().enabled,
+        number: null,
+        label,
+        answer: null,
+        reply: undefined,
+    });
+    const id = `travel-${key}-${travel.at}`;
+    if (!news || told.has(id)) return;
+    told.add(id);
+    void showSystemNotice(news, null);
+    navigator.vibrate?.(200);
+    noticeToast(Thermometer, "Thermometer started", {
+        detail: `At least ${label}`,
+        sentence: news.toast,
+        toastId: `game-${id}`,
+        autoClose: 8000,
+    });
+};
+
 const notice = (event: GameEvent, told: Set<string>) => {
-    if (event.type === "curse") return;
+    if (event.type === "curse") return curseNews(event, told);
+    if (event.type === "travel") return travelNews(event.key, told);
     const hiding = hider.get().enabled;
     const ask = askOf(event.key);
     const reply = replyOf(event.key);
@@ -147,7 +205,7 @@ const notice = (event: GameEvent, told: Set<string>) => {
 
 /** Whether the toast about `event` still says something true. */
 const stillNews = (event: GameEvent) => {
-    if (event.type === "curse") return false;
+    if (event.type === "curse" || event.type === "travel") return false;
     const { type, key } = event;
     const ask = askOf(key);
     const reply = replyOf(key);
@@ -352,6 +410,7 @@ const startNotices = () => {
     const warn = watchMinute();
     const stops = [
         gameEvent.listen((event) => event && notice(event, told)),
+        watchCurses(),
         replies.listen(announce),
         watchQueue(),
         watchUndos(),

@@ -17,7 +17,10 @@ import { noticeToast } from "@/components/game/NoticeToast";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel } from "@/lib/appearance";
-import { hidingRadius, hidingRadiusUnits, questions } from "@/lib/context";
+import {
+    hidingRadiusUnits,
+    questions,
+} from "@/lib/context";
 import {
     asks,
     gameClock,
@@ -34,7 +37,7 @@ import {
     isLate,
     type Reply,
 } from "@/lib/game/model";
-import { hider, type HiderBasis } from "@/lib/hider";
+import { hider, runningEndgame } from "@/lib/hider";
 import {
     answerText,
     ensureHiderController,
@@ -51,8 +54,14 @@ import {
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
+import { zoneRadius } from "@/lib/zoneRadius";
 import { currentAnswerId } from "@/maps/answers";
-import { determineBasis, type HiderAnswer } from "@/maps/hiderAnswer";
+import {
+    askedAt,
+    determineBasis,
+    type HiderAnswer,
+    inEndgameAt,
+} from "@/maps/hiderAnswer";
 import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
@@ -119,9 +128,6 @@ const attempt = (action: () => unknown) => {
         });
     }
 };
-
-const basisText = (basis: HiderBasis) =>
-    basis === "station" ? "From your station" : "From your spot, endgame";
 
 function CopyButton({ text }: { text: string }) {
     return (
@@ -368,7 +374,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const state = useStore(hider);
     const list = useStore(questions);
     const answers = useStore(hiderAnswers);
-    const radius = useStore(hidingRadius);
+    const radius = useStore(zoneRadius);
     const unit = useStore(hidingRadiusUnits);
     const inRoom = !!useStore(room);
     const ask = useStore(asks).find((a) => a.key === questionKey);
@@ -535,21 +541,38 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         );
     }
 
-    const basisNote = canSwitch ? (
-        <button
-            type="button"
-            className="flex min-h-11 max-w-[40%] shrink-0 flex-col items-end justify-center rounded-md text-right text-[13px] leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => setBasis(question, otherBasis)}
-        >
-            <span className="text-muted-foreground">{basisText(basis)}</span>
-            <span className="font-semibold underline underline-offset-4">
-                Use your {otherBasis}
-            </span>
-        </button>
-    ) : (
-        <span className="max-w-[40%] shrink-0 text-right text-[13px] leading-tight text-muted-foreground">
-            {basisText(basis)}
-        </span>
+    const then = inEndgameAt(state, askedAt(question, state));
+    const since =
+        then === !!runningEndgame(state)
+            ? ""
+            : then
+              ? "The endgame has stopped since they asked."
+              : "The endgame started after they asked.";
+    // Large, as the wrong place gives a wrong answer
+    const basisNote = (
+        <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-[17px] font-semibold leading-tight">
+                {basis === "station"
+                    ? "From your station"
+                    : then
+                      ? "Endgame when asked: answer from your spot"
+                      : "From your spot, your choice"}
+                {since && (
+                    <span className="block text-[13px] font-normal">
+                        {since}
+                    </span>
+                )}
+            </p>
+            {canSwitch && (
+                <button
+                    type="button"
+                    className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
+                    onClick={() => setBasis(question, otherBasis)}
+                >
+                    Use your {otherBasis}
+                </button>
+            )}
+        </div>
     );
     // The answer stands right above, so its name is not said twice
     let reason = answer?.status === "ok" ? answer.reason : "";
@@ -567,13 +590,10 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </p>
             )}
 
+            {basisNote}
+
             {!answer ? (
-                <div className="flex items-center gap-2">
-                    <p role="status" className="min-w-0 flex-1">
-                        Working out your answer…
-                    </p>
-                    {basisNote}
-                </div>
+                <p role="status">Working out your answer…</p>
             ) : answer.status === "unknown" ? (
                 <>
                     <div className="flex items-center gap-2">
@@ -587,7 +607,6 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                                 {inRoom && " You can tap an answer below."}
                             </span>
                         </p>
-                        {basisNote}
                     </div>
                     {deadline !== null && (
                         <label className={checkClass}>
@@ -653,7 +672,6 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                         <p className="min-w-0 flex-1 break-words text-[13px] tabular-nums leading-snug">
                             {reason}
                         </p>
-                        {basisNote}
                     </div>
                     <div className="flex gap-2">
                         {!inRoom && (
@@ -710,8 +728,8 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             {actions}
             {answer?.status === "ok" && deadline !== null && !knowsHeld && (
                 <p className="text-[13px] leading-snug text-muted-foreground">
-                    Send at deadline: it leaves this phone now, and the seekers
-                    see it at {clockTime(deadline)}.
+                    Send at deadline: the seekers see it at{" "}
+                    {clockTime(deadline)}. You can undo it until then.
                 </p>
             )}
         </div>

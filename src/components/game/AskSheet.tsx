@@ -4,6 +4,7 @@ import { Send } from "lucide-react";
 import { atom } from "nanostores";
 import { useState } from "react";
 
+import { startsTravel, startTravel } from "@/components/cards/travel";
 import { noticeToast } from "@/components/game/NoticeToast";
 import {
     actionClass,
@@ -36,12 +37,20 @@ import { Minutes } from "./ProposePenalty";
 /** The question somebody tried to ask, and whether they object already. */
 const wanted = atom<{ question: Queue; report: boolean } | null>(null);
 
+/** Asks, or lets it wait; of a thermometer draft only the start goes out. */
+const put = (question: Queue) =>
+    !question.photo &&
+    startsTravel(question.key) &&
+    !blockedNow(undefined, question.key)
+        ? startTravel(question.key)
+        : ask(question);
+
 /** Asks at once, or says why not and what can be done about it. */
 export const askOrExplain = (question: Queue) => {
     const blocked = blockedNow(undefined, question.key);
     if (blocked && blocked.why !== "found") {
         wanted.set({ question, report: false });
-    } else ask(question);
+    } else put(question);
 };
 
 /** Opens the objection for a question that waits already. */
@@ -156,7 +165,7 @@ const Report = ({
                 disabled={ago === 0}
                 onClick={() => {
                     // Waits in line, so that it goes out once they agree
-                    if (queue.get()?.key !== question.key) ask(question);
+                    if (queue.get()?.key !== question.key) put(question);
                     reportBlock(report(lost));
                     if (inRoom) {
                         noticeToast(Send, "Sent", { detail: "to the hiders" });
@@ -223,7 +232,7 @@ export const AskSheet = () => {
                         type="button"
                         className={primaryClass}
                         onClick={() => {
-                            ask(question);
+                            put(question);
                             close();
                         }}
                     >

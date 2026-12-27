@@ -1,0 +1,560 @@
+import { useStore } from "@nanostores/react";
+import { Crown, Flag, Map as MapIcon, MapPin, Trophy } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+
+import { BonusFix } from "@/components/game/BonusFix";
+import { Minutes, PenaltyAnswer } from "@/components/game/ProposePenalty";
+import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Note } from "@/components/share/parts";
+import { panel } from "@/lib/appearance";
+import {
+    agreedBy,
+    isAgreed,
+    joinNames,
+    mySide,
+    resultTimes,
+    savedResult,
+    saveResult,
+    undoFound,
+} from "@/lib/game/clock";
+import {
+    endKey,
+    endScreen,
+    isMyRound,
+    leaderboard,
+    nextRound,
+    revealHiding,
+    see,
+    setupScreen,
+    suggestNextHiders,
+} from "@/lib/game/flow";
+import {
+    asks,
+    bonusEntry,
+    gameNow,
+    houseRules,
+    penalties,
+    replies,
+    results,
+    reveals,
+    writeRecords,
+} from "@/lib/game/ledger";
+import {
+    formatClock,
+    gainMs,
+    type GameClock,
+    hidingTime,
+    isBeforeRound,
+    type Result,
+} from "@/lib/game/model";
+import { hider } from "@/lib/hider";
+import { players } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
+import { cn } from "@/lib/utils";
+
+import { RulesIcon } from "./RulesIcon";
+import { Screen, sideBySide, Sparks } from "./Screen";
+
+const COUNT_MS = 1600;
+
+/** Counts up to `target` once, unless skipped or motion is unwanted. */
+const useCountUp = (target: number, skip: boolean) => {
+    const [value, setValue] = useState(0);
+    const [done, setDone] = useState(false);
+    useEffect(() => {
+        if (
+            done ||
+            skip ||
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ) {
+            setDone(true);
+            return;
+        }
+        let frame = 0;
+        const from = performance.now();
+        const step = (now: number) => {
+            const part = Math.min(1, Math.max(0, now - from) / COUNT_MS);
+            setValue(target * (1 - (1 - part) ** 3));
+            if (part < 1) frame = requestAnimationFrame(step);
+            else setDone(true);
+        };
+        frame = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(frame);
+    }, [target, skip, done]);
+    return done ? target : value;
+};
+
+const Big = ({ children }: { children: ReactNode }) => (
+    <p className="text-center text-[56px] font-black leading-none tabular-nums">
+        {children}
+    </p>
+);
+
+const useRound = (clock: GameClock) => {
+    const inRoom = !!useStore(room);
+    const enabled = useStore(hider).enabled;
+    const count = useStore(asks).filter((a) => !isBeforeRound(a, clock)).length;
+    const iHid = inRoom && isMyRound(clock.hiders.map((h) => h.clientId));
+    return {
+        inRoom,
+        enabled,
+        iHid,
+        questions: `${count} ${count === 1 ? "question" : "questions"}`,
+        headline: iHid ? "They found you" : "Found",
+        hid: iHid ? "You hid for" : `${clock.team} hid for`,
+    };
+};
+
+const close = (clock: GameClock) => {
+    see({
+        end: endKey(clock.foundAt!, !!savedResult(clock, results.get())),
+    });
+    endScreen.set("off");
+};
+
+/** Before the result is saved: bonus cards, deductions, total. */
+const Count = ({ clock }: { clock: GameClock }) => {
+    const { iHid, inRoom, hid, headline, questions, enabled } = useRound(clock);
+    const $asks = useStore(asks);
+    const $replies = useStore(replies);
+    const $penalties = useStore(penalties);
+    const rules = useStore(houseRules);
+    const typed = useStore(bonusEntry);
+    const bonus = typed?.round === clock.hidingFrom ? typed.minutes : 0;
+    const setBonus = (minutes: number) =>
+        writeRecords({ "q:bonus": { round: clock.hidingFrom, minutes } });
+    const [skip, setSkip] = useState(false);
+    const [here, setHere] = useState(false);
+    const result = resultTimes(clock, bonus);
+    const shown = useCountUp(result.hidden, skip);
+    const enters = !inRoom || iHid || here;
+
+    const lines = [
+        ...$asks
+            .map((ask) => ({
+                key: `late-${ask.key}`,
+                label: `Late answer, ${ask.label}`,
+                ms: hidingTime(clock, [ask], $replies, [], gameNow(), rules)
+                    .late,
+            }))
+            .filter((l) => l.ms > 0),
+        ...$penalties
+            .filter((p) => isAgreed(p) && p.minutes > 0)
+            .map((p) => ({
+                key: p.id,
+                label: p.reason,
+                ms: p.minutes * 60_000,
+            })),
+    ];
+    const open = $penalties.filter((p) => !isAgreed(p));
+    const side = mySide(enabled);
+    const delay = (i: number) => ({ animationDelay: `${1.6 + i * 0.35}s` });
+
+    return (
+        <Screen
+            label="Found"
+            skip={skip}
+            onTap={() => setSkip(true)}
+            onDismiss={() => close(clock)}
+            footer={
+                <div className={sideBySide}>
+                    <button
+                        type="button"
+                        className={cn(actionClass, "text-[13px]")}
+                        onClick={() => {
+                            if (undoFound()) writeRecords({ "q:bonus": null });
+                        }}
+                    >
+                        Not found after all
+                    </button>
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={() => close(clock)}
+                    >
+                        <MapIcon aria-hidden className="size-4 shrink-0" />
+                        Map
+                    </button>
+                    {enters && (
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={() => saveResult({ bonusMinutes: bonus })}
+                        >
+                            Save
+                        </button>
+                    )}
+                </div>
+            }
+        >
+            <Sparks />
+            <div className="flex flex-col gap-3">
+                <h2 className="flow-pop flex items-center justify-center gap-2 pt-2 text-[40px] font-black leading-tight">
+                    <Flag aria-hidden className="size-9 shrink-0" />
+                    {headline}
+                    <RulesIcon section="results" />
+                </h2>
+                <p className="text-center text-[15px]">{hid}</p>
+                <Big>{formatClock(shown)}</Big>
+                <p className="text-center text-[15px] text-muted-foreground">
+                    {iHid ? `${questions} survived` : `after ${questions}`}
+                </p>
+                <div
+                    className="flow-rise rounded-xl border-2 border-primary p-3"
+                    style={delay(0)}
+                >
+                    <p className="pb-1 text-[15px] font-semibold">
+                        Time bonus cards
+                    </p>
+                    {enters ? (
+                        <>
+                            <Minutes
+                                label="Minutes on the cards in hand"
+                                value={bonus}
+                                onChange={setBonus}
+                            />
+                            <div className={cn(sideBySide, "pt-2")}>
+                                {[1, 5, 10].map((n) => (
+                                    <button
+                                        key={n}
+                                        type="button"
+                                        className={cn(
+                                            actionClass,
+                                            "h-14 text-[17px] font-bold",
+                                        )}
+                                        onClick={() => setBonus(bonus + n)}
+                                    >
+                                        +{n}
+                                    </button>
+                                ))}
+                                <button
+                                    type="button"
+                                    className={actionClass}
+                                    disabled={!bonus}
+                                    onClick={() => setBonus(0)}
+                                >
+                                    Clear
+                                </button>
+                            </div>
+                        </>
+                    ) : (
+                        <div className="flex items-center gap-2">
+                            <p className="min-w-0 flex-1 text-[15px]">
+                                The hiders add them: {bonus} min so far
+                            </p>
+                            <button
+                                type="button"
+                                className={cn(actionClass, "shrink-0")}
+                                onClick={() => setHere(true)}
+                            >
+                                Enter here
+                            </button>
+                        </div>
+                    )}
+                </div>
+                {result.factor !== 1 && (
+                    <p
+                        className="flow-rise flex justify-between gap-3 text-[15px] font-semibold"
+                        style={delay(0.5)}
+                    >
+                        <span>Tiny Home: bonus x {result.factor}</span>
+                        <span className="shrink-0 tabular-nums">
+                            {formatClock(result.bonus - gainMs(result.gains))}
+                        </span>
+                    </p>
+                )}
+                {result.gains.map((gain, i) => (
+                    <p
+                        key={i}
+                        className="flow-rise text-[15px] font-semibold"
+                        style={delay(0.7)}
+                    >
+                        +{gain.minutes} min, {gain.reason}
+                    </p>
+                ))}
+                {lines.length > 0 && (
+                    <ul className="flex flex-col">
+                        {lines.map((line, i) => (
+                            <li
+                                key={line.key}
+                                className="flow-rise flex justify-between gap-3 py-1 text-[15px]"
+                                style={delay(i + 1)}
+                            >
+                                <span className="min-w-0 break-words">
+                                    {line.label}
+                                </span>
+                                <span className="shrink-0 tabular-nums">
+                                    -{formatClock(line.ms)}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {open.map((p) => (
+                    <div key={p.id} className="flex flex-col gap-1">
+                        <p className="text-[15px]">
+                            {p.reason}, {p.minutes} min
+                        </p>
+                        {agreedBy(p, side) ? (
+                            <Note>
+                                Waiting for the other side. It does not count
+                                yet.
+                            </Note>
+                        ) : (
+                            <PenaltyAnswer penalty={p} />
+                        )}
+                    </div>
+                ))}
+                <div
+                    className="flow-pop border-t-4 border-double border-foreground pt-3"
+                    style={delay(lines.length + 1)}
+                >
+                    <p className="text-center text-[13px] font-semibold text-muted-foreground">
+                        Total
+                        {result.bonus > 0 &&
+                            `, with ${formatClock(result.bonus)} bonus`}
+                    </p>
+                    <Big>{formatClock(result.total)}</Big>
+                </div>
+            </div>
+        </Screen>
+    );
+};
+
+const Board = ({ result }: { result: Result }) => {
+    const { rows, newBest } = leaderboard(useStore(results), result.id);
+    const mine = useRef<HTMLLIElement>(null);
+    useEffect(() => mine.current?.scrollIntoView({ block: "nearest" }), []);
+    return (
+        <>
+            {newBest && (
+                <p className="flow-pop mx-auto flex w-fit items-center gap-2 rounded-full bg-primary px-4 py-1 text-[17px] font-bold text-primary-foreground">
+                    <Crown aria-hidden className="size-5" />
+                    New best
+                </p>
+            )}
+            <ol className="flex flex-col gap-1">
+                {rows.map(({ result: r, rank, current }, i) => (
+                    <li
+                        key={r.id}
+                        ref={current ? mine : undefined}
+                        aria-current={current || undefined}
+                        className={cn(
+                            "flex min-h-12 items-center gap-3 rounded-md px-3",
+                            current
+                                ? "flow-drop bg-primary font-bold text-primary-foreground"
+                                : "flow-rise border border-border",
+                        )}
+                        style={
+                            current
+                                ? undefined
+                                : {
+                                      animationDelay: `${Math.min(i, 8) * 0.07}s`,
+                                  }
+                        }
+                    >
+                        <span className="w-7 shrink-0 text-[20px] font-black tabular-nums">
+                            {rank}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[15px]">
+                                {r.team}
+                            </span>
+                            {r.names.length > 0 &&
+                                joinNames(r.names) !== r.team && (
+                                    <span className="block truncate text-[13px]">
+                                        {joinNames(r.names)}
+                                    </span>
+                                )}
+                        </span>
+                        <span className="shrink-0 text-[17px] tabular-nums">
+                            {formatClock(r.total)}
+                        </span>
+                    </li>
+                ))}
+            </ol>
+        </>
+    );
+};
+
+const PickNext = ({
+    clock,
+    onBack,
+}: {
+    clock: GameClock;
+    onBack: () => void;
+}) => {
+    const list = useStore(players);
+    const done = useStore(results);
+    const [chosen, setChosen] = useState(() =>
+        suggestNextHiders(
+            list,
+            done,
+            clock.hiders.map((h) => h.clientId),
+        ),
+    );
+    return (
+        <Screen
+            label="Next round"
+            onDismiss={onBack}
+            footer={
+                <div className={sideBySide}>
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={onBack}
+                    >
+                        Back
+                    </button>
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        disabled={!chosen.length}
+                        onClick={() => {
+                            endScreen.set("off");
+                            nextRound(chosen);
+                            setupScreen.set("open");
+                        }}
+                    >
+                        Next round
+                    </button>
+                </div>
+            }
+        >
+            <div className="flex flex-col gap-3">
+                <h2 className="text-[22px] font-bold">Who hides next?</h2>
+                <div className="grid grid-cols-2 gap-2">
+                    {list.map((p) => {
+                        const on = chosen.includes(p.clientId);
+                        return (
+                            <button
+                                key={p.clientId}
+                                type="button"
+                                aria-pressed={on}
+                                className={cn(
+                                    "min-h-14 min-w-0 truncate rounded-md border px-2 text-[17px] font-semibold",
+                                    on
+                                        ? "border-primary bg-primary text-primary-foreground"
+                                        : "border-input",
+                                )}
+                                onClick={() =>
+                                    setChosen(
+                                        on
+                                            ? chosen.filter(
+                                                  (id) => id !== p.clientId,
+                                              )
+                                            : [...chosen, p.clientId],
+                                    )
+                                }
+                            >
+                                {p.name || "Unnamed"}
+                            </button>
+                        );
+                    })}
+                </div>
+                <Note>
+                    The questions and the hiding place are cleared. Results
+                    stay.
+                </Note>
+            </div>
+        </Screen>
+    );
+};
+
+const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
+    const { inRoom, iHid, enabled, hid, headline, questions } = useRound(clock);
+    const station = useStore(hider).station;
+    const shownSpot = useStore(reveals).some(
+        (r) => r.name === room.get()?.name,
+    );
+    const [picking, setPicking] = useState(() => endScreen.get() === "next");
+    const [skip, setSkip] = useState(false);
+    const wanted = useStore(endScreen);
+    useEffect(() => {
+        if (wanted === "next") setPicking(true);
+    }, [wanted]);
+    if (picking && inRoom) {
+        return (
+            <PickNext
+                clock={clock}
+                onBack={() => {
+                    endScreen.set("open");
+                    setPicking(false);
+                }}
+            />
+        );
+    }
+    const leave = () => {
+        close(clock);
+        panel.set("map");
+    };
+    return (
+        <Screen
+            label="Leaderboard"
+            skip={skip}
+            onTap={() => setSkip(true)}
+            onDismiss={leave}
+            footer={
+                <div className={sideBySide}>
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={leave}
+                    >
+                        <MapIcon aria-hidden className="size-4 shrink-0" />
+                        Map
+                    </button>
+                    {inRoom && iHid && enabled && station && (
+                        <button
+                            type="button"
+                            className={cn(actionClass, "text-[13px]")}
+                            disabled={shownSpot}
+                            onClick={() => revealHiding()}
+                        >
+                            <MapPin aria-hidden className="size-4 shrink-0" />
+                            {shownSpot ? "Spot shown" : "Show where we hid"}
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        onClick={() => {
+                            if (inRoom) return setPicking(true);
+                            endScreen.set("off");
+                            nextRound(null);
+                        }}
+                    >
+                        Next round
+                    </button>
+                </div>
+            }
+        >
+            <Sparks />
+            <div className="flex flex-col gap-3">
+                <h2 className="flex items-center justify-center gap-2 pt-2 text-[28px] font-black">
+                    <Trophy aria-hidden className="size-7 shrink-0" />
+                    Leaderboard
+                    <RulesIcon section="results" />
+                </h2>
+                <p className="text-center text-[15px]">
+                    {headline}. {hid}
+                </p>
+                <Big>{formatClock(result.total)}</Big>
+                <p className="text-center text-[13px] text-muted-foreground">
+                    {iHid ? `${questions} survived` : `after ${questions}`}
+                </p>
+                <Board result={result} />
+                <BonusFix result={result} />
+            </div>
+        </Screen>
+    );
+};
+
+export const EndScreen = ({ clock }: { clock: GameClock }) => {
+    const result = savedResult(clock, useStore(results));
+    return result ? (
+        <Saved clock={clock} result={result} />
+    ) : (
+        <Count clock={clock} />
+    );
+};

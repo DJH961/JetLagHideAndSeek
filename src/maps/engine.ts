@@ -140,6 +140,28 @@ const questionKey = (question: Question) => {
     return `${question.id}:${data}:${zone.join(",")}`;
 };
 
+/**
+ * What of a hiding zone counts at the edge of the map: by default only the part
+ * on the map, with "zone" the whole circle.
+ */
+export const withinEdge = (
+    zone: Area,
+    gameArea: MapArea | null | undefined,
+    edge: "inside" | "zone" = "inside",
+): Area => {
+    if (edge === "zone" || !gameArea?.features.length) return zone;
+    const area = unionOf(gameArea);
+    // A station off the map keeps its circle
+    return (
+        (area && turf.intersect(turf.featureCollection([zone, area]))) || zone
+    );
+};
+
+export const leavesMap = (zone: Area, gameArea: MapArea) => {
+    const area = unionOf(gameArea);
+    return !!area && !!turf.difference(turf.featureCollection([zone, area]));
+};
+
 /** Between heavy steps: in the browser, or while a pin is being placed. */
 const pause = (signal?: AbortSignal) =>
     typeof window !== "undefined" || isPinMoving()

@@ -7,7 +7,9 @@ import {
     boxClass,
     checkClass,
     inputClass,
-pairedClass,    primaryClass } from "@/components/hider/styles";
+    pairedClass,
+    primaryClass,
+} from "@/components/hider/styles";
 import { Note, Rows } from "@/components/share/parts";
 import { showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
@@ -30,10 +32,35 @@ import { numbers } from "@/lib/numbering";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { answerText, questionTitle } from "@/lib/share/send";
+import { cn } from "@/lib/utils";
 
 import { ProposePenalty } from "./ProposePenalty";
 
 const ICONS = { right: CircleCheck, wrong: TriangleAlert, unknown: CircleHelp };
+
+/** The outcome at a glance. */
+const Result = ({ wrong, unsure }: { wrong: number; unsure: number }) => {
+    const Icon = wrong ? TriangleAlert : unsure ? CircleHelp : CircleCheck;
+    return (
+        <div role="status" className="flex items-center gap-3">
+            <Icon
+                aria-hidden
+                strokeWidth={2.25}
+                className={cn(
+                    "size-16 shrink-0",
+                    wrong ? "text-destructive" : !unsure && "text-green-600",
+                )}
+            />
+            <p className="min-w-0 text-2xl font-bold leading-tight">
+                {wrong
+                    ? `${wrong} wrong`
+                    : unsure
+                      ? `${unsure} cannot be checked`
+                      : "All answers fit"}
+            </p>
+        </div>
+    );
+};
 
 const ReviewRow = ({
     item,
@@ -51,7 +78,7 @@ const ReviewRow = ({
     return (
         <li className="flex flex-col gap-1 py-3">
             <p className="text-[15px] font-semibold">
-                Question {item.number}: {item.title}
+                {item.number}. {item.title}
             </p>
             <p className="flex items-start gap-2 text-[15px]">
                 <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
@@ -175,14 +202,22 @@ const HiderCheck = ({ pending }: { pending: boolean }) => {
     }
 
     if (items) {
+        const wrong = items.filter((x) => x.verdict === "wrong");
         return (
             <>
+                <Result
+                    wrong={wrong.length}
+                    unsure={items.filter((x) => x.verdict === "unknown").length}
+                />
                 <Note>
                     Only you see this. The seekers learn only which answers you
                     correct.
                 </Note>
                 <Rows>
-                    {items.map((item) => (
+                    {[
+                        ...wrong,
+                        ...items.filter((x) => x.verdict !== "wrong"),
+                    ].map((item) => (
                         <ReviewRow
                             key={item.key}
                             item={item}
@@ -268,8 +303,8 @@ const Corrected = () => {
                 const was = seen[key]?.was;
                 return (
                     <li key={key} className={`${pairedClass} py-3`}>
-                        <p className="text-[15px] font-semibold">
-                            Question {$numbers.get(key)}: {answerText(question)}
+                        <p className="text-[17px] font-bold">
+                            {$numbers.get(key)}. {answerText(question)}
                             {was ? `, was ${was}` : " (corrected)"}
                         </p>
                         <Note>{questionTitle(question)}</Note>
@@ -306,6 +341,15 @@ export const CheckAnswers = () => {
     return (
         <div className={pairedClass}>
             <h3 className="text-[15px] font-semibold">Check answers</h3>
+            {result && !$hider.enabled && !pending && (
+                <Result
+                    wrong={
+                        result.answers.filter((a) => a.status === "corrected")
+                            .length
+                    }
+                    unsure={0}
+                />
+            )}
             {result && (
                 <p role="status" className="text-[15px] tabular-nums">
                     {checkSummary(result, total)}

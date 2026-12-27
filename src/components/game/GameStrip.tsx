@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 
 import { panel, panelSize } from "@/lib/appearance";
+import { savedResult } from "@/lib/game/clock";
+import { endScreen } from "@/lib/game/flow";
 import {
     asks,
     gameClock,
@@ -15,6 +17,7 @@ import {
     houseRules,
     penalties,
     replies,
+    results,
     second,
 } from "@/lib/game/ledger";
 import {
@@ -88,25 +91,33 @@ const Strip = ({ clock }: { clock: GameClock }) => {
     const seeking = !useStore(hider).enabled;
     const banner = useStore(endgame).length > 0;
     const { phase, paused, late, text, Icon } = useClockText(clock);
+    const saved = savedResult(clock, useStore(results));
+    const over = phase === "found";
     return (
         <div
             className={cn(
                 "relative z-[1040] shrink-0 border-b border-border bg-card text-card-foreground",
                 // The banner above keeps clear of the notch already
                 !banner && "pt-[env(safe-area-inset-top)]",
+                over && "bg-primary text-primary-foreground",
             )}
         >
             <button
                 type="button"
                 className="flex h-9 w-full items-center justify-center gap-2 px-3 text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 onClick={() => {
+                    if (over) return endScreen.set("open");
                     panel.set("share");
                     panelSize.set("half");
                 }}
             >
                 <Icon aria-hidden className="size-4 shrink-0" />
                 <span className="truncate">
-                    {text}
+                    {over
+                        ? saved
+                            ? `Round over, ${formatClock(saved.total)}. Leaderboard`
+                            : `Round over. ${text}`
+                        : text}
                     {late && ", stopped: answer late"}
                     {seeking && phase === "hiding" && !paused && (
                         <span className="font-normal">, then ask</span>

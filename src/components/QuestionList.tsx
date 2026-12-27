@@ -1,10 +1,21 @@
 import { useStore } from "@nanostores/react";
+import { MapPin } from "lucide-react";
 import { computed } from "nanostores";
 
 import { QueueNotice } from "@/components/game/QueueNotice";
+import { formatCoordinates } from "@/components/LatLngPicker";
 import { PhotoCard } from "@/components/photo/PhotoCard";
-import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
-import { asks, gameNow, replies, second } from "@/lib/game/ledger";
+import { panel } from "@/lib/appearance";
+import {
+    autoSave,
+    leafletMapContext,
+    questions,
+    save,
+    triggerLocalRefresh,
+} from "@/lib/context";
+import { formatDistance } from "@/lib/edition";
+import { asks, gameNow, replies, second, travels } from "@/lib/game/ledger";
+import type { Travel } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { type Stage, stageOf, visibleTo } from "@/lib/share/gameRoom";
@@ -20,6 +31,7 @@ import {
     TentacleQuestionComponent,
     ThermometerQuestionComponent,
 } from "./QuestionCards";
+import { TypeIcon } from "./TypeIcon";
 
 const card = (question: Question) => {
     switch (question.id) {
@@ -66,6 +78,40 @@ const card = (question: Question) => {
     }
 };
 
+/** For hiders: a thermometer under way, which has no answer yet. */
+const Running = ({ travel }: { travel: Travel }) => {
+    const { from, distance, at } = travel;
+    return (
+        <section className="mx-2 my-1 flex items-center gap-2 rounded-md border border-dashed border-foreground/50 bg-card p-2">
+            <TypeIcon type="thermometer" className="size-6 shrink-0" />
+            <div className="min-w-0 flex-1">
+                <h3 className="text-[15px] font-semibold leading-tight">
+                    Thermometer running: at least {formatDistance(distance)}
+                </h3>
+                <p className="text-xs tabular-nums text-muted-foreground">
+                    From {formatCoordinates(from.lat, from.lng)} at{" "}
+                    {new Date(at).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                    })}
+                    . No answer yet.
+                </p>
+            </div>
+            <button
+                type="button"
+                aria-label="Show the start on the map"
+                className={`${BUTTON} min-w-11 shrink-0`}
+                onClick={() => {
+                    panel.set("map");
+                    leafletMapContext.get()?.setView([from.lat, from.lng], 15);
+                }}
+            >
+                <MapPin aria-hidden className="size-5" />
+            </button>
+        </section>
+    );
+};
+
 const submittedAt = (question: Question) =>
     (question.data as { submittedAt?: number }).submittedAt ?? 0;
 
@@ -85,8 +131,16 @@ interface Item {
     node: React.ReactNode;
 }
 
+/** The highest number first; 1 is the oldest. */
+const newestFirst = (numbering: Map<number, number>) => (a: Item, b: Item) =>
+    (numbering.get(b.key) ?? 0) - (numbering.get(a.key) ?? 0) || b.at - a.at;
+
 /** By stage, with headings when there is more than one. */
-const grouped = (list: Item[], isHider: boolean) => {
+const grouped = (
+    list: Item[],
+    isHider: boolean,
+    numbering: Map<number, number>,
+) => {
     const headings: [Stage, string][] = isHider
         ? [
               ["submitted", "To answer"],
@@ -115,15 +169,7 @@ const grouped = (list: Item[], isHider: boolean) => {
                 {heading}
             </h3>
         ),
-        ...[...list]
-            .sort((a, b) =>
-                stage === "submitted"
-                    ? b.at - a.at
-                    : stage === "answered"
-                      ? a.at - b.at
-                      : 0,
-            )
-            .map((x) => x.node),
+        ...[...list].sort(newestFirst(numbering)).map((x) => x.node),
     ]);
 };
 
@@ -148,6 +194,12 @@ export const QuestionList = () => {
             .filter((r) => r.outcome !== "answered" && shown.has(r.key))
             .map((r) => r.key),
     );
+    const $travels = useStore(travels);
+    const running = hiding
+        ? $travels.filter((t) =>
+              $questions.some((q) => q.key === t.key && stageOf(q) === "draft"),
+          )
+        : [];
     const items: Item[] = [
         ...list.map((q) => ({
             key: q.key,
@@ -174,20 +226,24 @@ export const QuestionList = () => {
             >
                 {!isHider && <QueueNotice />}
                 <AddQuestionButton />
-                {items.length === 0 && (
+                {items.length === 0 && running.length === 0 && (
                     <p className="p-4 text-[15px]">
                         {hiding
                             ? "No questions yet. Questions appear here once the seekers submit them."
                             : "No questions yet. Add the first one, or press and hold on the map."}
                     </p>
                 )}
+                {running.map((travel) => (
+                    <Running key={travel.key} travel={travel} />
+                ))}
                 {inRoom
-                    ? grouped(items, isHider)
+                    ? grouped(items, isHider, $numbers)
                     : [...items]
                           .sort(
                               (a, b) =>
-                                  ($numbers.get(a.key) ?? 0) -
-                                  ($numbers.get(b.key) ?? 0),
+                                  Number(b.stage === "draft") -
+                                      Number(a.stage === "draft") ||
+                                  newestFirst($numbers)(a, b),
                           )
                           .map((x) => x.node)}
                 {!$autoSave && (

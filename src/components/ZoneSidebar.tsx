@@ -1,11 +1,12 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
-import { ChevronDown, Flag, TriangleAlert } from "lucide-react";
+import { BookOpen, ChevronDown, Flag, TriangleAlert } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
+import { panelSize } from "@/lib/appearance";
 import {
     customStations,
     displayHidingZones,
@@ -17,6 +18,7 @@ import {
     trainStations,
     useCustomStations,
 } from "@/lib/context";
+import { isLocked } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { stationSetupRequest } from "@/lib/prepareArea";
 import { startSearch, stationSearch } from "@/lib/searchStation";
@@ -49,6 +51,7 @@ import {
 import { useLines } from "./hider/useLines";
 import { kindOf } from "./hider/useStationList";
 import { LineBadge } from "./LineBadge";
+import { openRulebook } from "./rulebook/Rulebook";
 import { LineView } from "./stations/LineView";
 import { SearchView } from "./stations/SearchView";
 import { ShowMyZone } from "./stations/ShowMyZone";
@@ -397,7 +400,11 @@ function StationRow({
             <button
                 type="button"
                 aria-pressed={selected === id}
-                onClick={() => selectedStation.set(selected === id ? "" : id)}
+                onClick={() => {
+                    // Half height leaves the map in sight
+                    panelSize.set("half");
+                    selectedStation.set(selected === id ? "" : id);
+                }}
                 className={cn(
                     "min-h-11 min-w-0 flex-1 basis-32 break-words rounded-md px-1 py-1.5 text-left text-[17px] font-semibold leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isOff && "text-muted-foreground",
@@ -425,7 +432,7 @@ function StationRow({
                 {!hiding && !isOff && (
                     <button
                         type="button"
-                        aria-label={`Endgame: ${name}`}
+                        aria-label={`Start endgame here: ${name}`}
                         className={cn(actionClass, "gap-1 px-2 text-[13px]")}
                         onClick={() => startSearch(id)}
                     >
@@ -663,7 +670,7 @@ function StationRows() {
                     onClick={() => startSearch(selected)}
                 >
                     <Flag aria-hidden className="size-4" />
-                    Endgame
+                    Start endgame here
                 </button>
             )}
             <div className="flex items-center gap-1 text-xs">
@@ -772,6 +779,7 @@ export function StationsPanel() {
     const [tab, setTab] = useState<Tab>(show ? "possible" : "setup");
     const search = useStore(stationSearch);
     const asked = useStore(stationSetupRequest);
+    const locked = useStore(isLocked);
 
     // Also when it was asked for before this panel was first shown
     useEffect(() => {
@@ -799,7 +807,7 @@ export function StationsPanel() {
         <div className="flex flex-col gap-4 p-3 text-foreground">
             <ShowMyZone />
             <div
-                className="grid grid-cols-3 gap-1"
+                className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1"
                 role="group"
                 aria-label="Stations"
             >
@@ -824,6 +832,14 @@ export function StationsPanel() {
                         {name}
                     </button>
                 ))}
+                <button
+                    type="button"
+                    aria-label="Rules"
+                    className="flex size-11 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => openRulebook("hiding")}
+                >
+                    <BookOpen aria-hidden className="size-5" />
+                </button>
             </div>
             <Status
                 status={loading}
@@ -906,7 +922,16 @@ export function StationsPanel() {
                         <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">
                             Station types and sources
                         </summary>
-                        <div className="flex flex-col gap-2">
+                        <fieldset
+                            disabled={locked}
+                            className="flex min-w-0 flex-col gap-2"
+                        >
+                            {locked && (
+                                <p className="text-[13px] text-muted-foreground">
+                                    A game is running, so these stay as they
+                                    are.
+                                </p>
+                            )}
                             <TypeChoice />
                             <div className="flex flex-col">
                                 <label className={checkClass}>
@@ -937,7 +962,7 @@ export function StationsPanel() {
                                 </label>
                                 {custom && <CustomList />}
                             </div>
-                        </div>
+                        </fieldset>
                     </details>
 
                     <StationSetup />

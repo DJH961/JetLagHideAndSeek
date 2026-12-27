@@ -24,7 +24,27 @@ import {
 } from "@/lib/game/requests";
 import { hider } from "@/lib/hider";
 
+import { noticeToast } from "./NoticeToast";
 import { UndoAsk, useAskUndo } from "./Undo";
+
+/** A draft goes at once; for a few seconds a tap brings it back. */
+export const trashDraft = (key: number) => {
+    const at = questions.get().findIndex((q) => q.key === key);
+    const draft = questions.get()[at];
+    if (!draft) return;
+    deleteQuestion(key);
+    noticeToast(Trash2, "Draft deleted", {
+        detail: "Tap to undo",
+        toastId: `trash-${key}`,
+        autoClose: 6000,
+        onOpen: () => {
+            if (questions.get().some((q) => q.key === key)) return;
+            const list = [...questions.get()];
+            list.splice(at, 0, draft);
+            questions.set(list);
+        },
+    });
+};
 
 export const DeleteQuestion = ({
     questionKey,

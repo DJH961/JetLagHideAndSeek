@@ -2,7 +2,6 @@ import { useStore } from "@nanostores/react";
 
 import {
     defaultUnit,
-    hidingRadius,
     hidingRadiusUnits,
 } from "@/lib/context";
 import { type Edition, edition, EDITIONS } from "@/lib/edition";
@@ -12,6 +11,7 @@ import { mapOverlays } from "@/lib/mapOverlays";
 import { stageOf } from "@/lib/share/gameRoom";
 import { manualAnswers } from "@/lib/share/manualAnswers";
 import { room } from "@/lib/share/roomSession";
+import { zoneRadius } from "@/lib/zoneRadius";
 import type { Question } from "@/maps/schema";
 
 /** The edition chosen, or the one matching the unit setting until then. */
@@ -65,7 +65,7 @@ export const chooseAnswer = (
         sendChosen(questionKey, {
             answerId,
             label,
-            radius: hidingRadius.get(),
+            radius: zoneRadius.get(),
             unit: hidingRadiusUnits.get(),
         });
     } else if (hider.get().sent[questionKey]) {

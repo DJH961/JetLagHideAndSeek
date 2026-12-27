@@ -1,0 +1,649 @@
+/**
+ * The way through a game: set-up and agreement, who hides, the end screen,
+ * the leaderboard and the two resets. No React.
+ */
+import { persistentAtom } from "@nanostores/persistent";
+import { atom, computed } from "nanostores";
+
+import {
+    additionalMapGeoLocations,
+    customStations,
+    defaultUnit,
+    disabledStations,
+    displayHidingZonesOptions,
+    hidingRadius,
+    hidingRadiusUnits,
+    includeDefaultStations,
+    mapGeoLocation,
+    polyGeoJSON,
+    useCustomStations,
+} from "@/lib/context";
+import {
+    type Distance,
+    type Edition,
+    edition,
+    EDITIONS,
+    type GameSize,
+    gameSize,
+} from "@/lib/edition";
+import { hider } from "@/lib/hider";
+import { setHiderEnabled } from "@/lib/hiderController";
+import { type Player, players, type Role } from "@/lib/share/gameRoom";
+import { readGameArea, readStations } from "@/lib/share/mapState";
+import {
+    leaveRoom,
+    room,
+    roomStarted,
+    startNewRound,
+} from "@/lib/share/roomSession";
+
+import { defaultTeam, savedResult, startHiding } from "./clock";
+import {
+    agreements,
+    curseDeck,
+    gameClock,
+    gameNow,
+    houseRules,
+    records,
+    results,
+    roundPlan,
+    writeRecords,
+} from "./ledger";
+import {
+    type Agreement,
+    type CurseDeck,
+    type HouseRules,
+    type Result,
+    type Reveal,
+    type RoundPlan,
+    UNDO_SECONDS,
+} from "./model";
+import { ownPhotos, photosInPlay } from "./photoRules";
+import { answerMinutes, HIDING_MINUTES, thermometerDistances } from "./rules";
+
+const soon = { soon: true };
+const stamp = () => Math.round(gameNow());
+
+/* Distances */
+
+export type DistanceKind = "radius" | "thermometer";
+
+const METRES: Record<Distance["unit"], number> = {
+    meters: 1,
+    kilometers: 1000,
+    miles: 1609.344,
+};
+
+/** The same distance is the same question, whatever the unit. */
+export const metres = ({ value, unit }: Distance) =>
+    Math.round(value * METRES[unit]);
+
+export const sortDistances = (list: Distance[]) =>
+    [...list]
+        .sort((a, b) => metres(a) - metres(b))
+        .filter((d, i, all) => i === 0 || metres(d) !== metres(all[i - 1]));
+
+export const standardDistances = (
+    kind: DistanceKind,
+    chosen: Edition,
+    size: GameSize,
+): Distance[] =>
+    kind === "radius"
+        ? [...EDITIONS[chosen].radar]
+        : [...thermometerDistances(chosen, size)];
+
+/** What to store for a list; undefined when it is the standard one again. */
+export const distancesChange = (
+    rules: HouseRules,
+    kind: DistanceKind,
+    list: Distance[],
+    standard: Distance[],
+): HouseRules["distances"] => {
+    const next = { ...rules.distances };
+    const sorted = sortDistances(list);
+    const usual =
+        sorted.length === standard.length &&
+        sortDistances(standard).every(
+            (d, i) => metres(d) === metres(sorted[i]),
+        );
+    if (usual) delete next[kind];
+    else next[kind] = sorted;
+    return Object.keys(next).length ? next : undefined;
+};
+
+export const distanceText = ({ value, unit }: Distance) =>
+    `${value} ${{ meters: "m", kilometers: "km", miles: "mi" }[unit]}`;
+
+/* The set-up and agreeing to it */
+
+/** A short stable print of something long. */
+const print = (value: unknown) => {
+    const text = JSON.stringify(value);
+    let hash = 5381;
+    for (let i = 0; i < text.length; i++) {
+        hash = (Math.imul(hash, 33) ^ text.charCodeAt(i)) >>> 0;
+    }
+    return `${text.length}.${hash.toString(36)}`;
+};
+
+export const SETUP_PARTS = {
+    area: "Game area",
+    stations: "Stations",
+    radius: "Zone radius",
+    size: "Game size",
+    hiding: "Hiding time",
+    veto: "Veto",
+    times: "Time to answer",
+    late: "Late answers",
+    randomize: "Randomize",
+    undo: "Undo",
+    edge: "Edge of the map",
+    distances: "Distances",
+    photos: "Photo questions",
+    deck: "Curse cards",
+} as const;
+
+export type SetupPart = keyof typeof SETUP_PARTS;
+
+export interface SetupSource {
+    area: ReturnType<typeof readGameArea>;
+    stations: ReturnType<typeof readStations>;
+    size: GameSize;
+    edition: Edition;
+    hidingMinutes: number;
+    rules: HouseRules;
+    deck?: CurseDeck | null;
+}
+
+/**
+ * The set-up as a text which is the same on every phone. Who hides is not part
+ * of it, so that it needs no new review each round.
+ */
+export const setupText = ({
+    area,
+    stations,
+    size,
+    edition: chosen,
+    hidingMinutes,
+    rules,
+    deck,
+}: SetupSource) => {
+    const id = (place: typeof area.location) =>
+        place && `${place.properties.osm_type}${place.properties.osm_id}`;
+    const parts: Record<SetupPart, unknown> = {
+        area: print([
+            id(area.location),
+            area.additionalLocations
+                .map((a) => `${id(a.location)}${a.added ? "+" : "-"}`)
+                .sort(),
+            area.polygon?.features.map((f) => f.geometry),
+        ]),
+        stations: print([
+            [...stations.zoneOptions].sort(),
+            stations.useCustomStations,
+            stations.useCustomStations && stations.includeDefaultStations,
+            stations.useCustomStations &&
+                stations.customStations.map((s) => s.id).sort(),
+            [...stations.disabledStations].sort(),
+        ]),
+        radius: `${stations.hidingRadius} ${stations.hidingRadiusUnits}`,
+        size: `${size} ${chosen}`,
+        hiding: hidingMinutes,
+        veto: rules.veto,
+        times: [
+            answerMinutes("radius", size, rules),
+            answerMinutes("photo", size, rules),
+        ],
+        late: [rules.clockStops !== false, rules.noCards !== false],
+        randomize: [
+            rules.randomizeSame !== false,
+            rules.randomizeTime ?? "new",
+        ],
+        undo: rules.undoSeconds ?? UNDO_SECONDS,
+        edge: rules.edge ?? "inside",
+        distances: [
+            rules.distances?.radius?.map(metres) ?? null,
+            rules.distances?.thermometer?.map(metres) ?? null,
+            rules.longRadars === true,
+            rules.freeThermometer === true,
+        ],
+        photos: print([
+            photosInPlay(size, rules.photos)
+                .map((p) => p.id)
+                .sort(),
+            ownPhotos(rules.photos).map((p) => [p.id, p.name, p.must]),
+        ]),
+        // Not who uploaded it, or when
+        deck: deck?.cards.length
+            ? print(
+                  deck.cards.map((c) => [
+                      c.number,
+                      c.name,
+                      c.task,
+                      c.minutes,
+                      c.blocks,
+                      c.card,
+                  ]),
+              )
+            : null,
+    };
+    return JSON.stringify(parts);
+};
+
+/** The names of what differs between two set-up texts. */
+export const setupChanges = (before: string, now: string): string[] => {
+    try {
+        const a = JSON.parse(before);
+        const b = JSON.parse(now);
+        return (Object.keys(SETUP_PARTS) as SetupPart[])
+            .filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
+            .map((k) => SETUP_PARTS[k]);
+    } catch {
+        return [];
+    }
+};
+
+export const hidingMinutesOf = (plan: RoundPlan | null, size: GameSize) =>
+    plan?.minutes || HIDING_MINUTES[size];
+
+/** The set-up as it is now. */
+export const setupNow = computed(
+    [
+        mapGeoLocation,
+        additionalMapGeoLocations,
+        polyGeoJSON,
+        hidingRadius,
+        hidingRadiusUnits,
+        displayHidingZonesOptions,
+        useCustomStations,
+        customStations,
+        includeDefaultStations,
+        disabledStations,
+        gameSize,
+        edition,
+        roundPlan,
+        houseRules,
+        curseDeck,
+    ],
+    () =>
+        setupText({
+            area: readGameArea(),
+            stations: readStations(),
+            size: gameSize.get(),
+            edition: edition.get() ?? "metric",
+            hidingMinutes: hidingMinutesOf(roundPlan.get(), gameSize.get()),
+            rules: houseRules.get(),
+            deck: curseDeck.get(),
+        }),
+);
+
+/** Who still has to agree, and whether the round may start. */
+export const agreementState = (
+    list: Pick<Player, "clientId" | "name">[],
+    hiderIds: string[],
+    given: Agreement[],
+    what: string,
+) => {
+    const agreed = new Set(
+        given.filter((a) => a.what === what).map((a) => a.clientId),
+    );
+    const hiding = list.filter((p) => hiderIds.includes(p.clientId));
+    const seeking = list.filter((p) => !hiderIds.includes(p.clientId));
+    const hidersOk = hiding.some((p) => agreed.has(p.clientId));
+    const seekersOk = seeking.some((p) => agreed.has(p.clientId));
+    return {
+        agreed: list.filter((p) => agreed.has(p.clientId)),
+        waiting: list.filter((p) => !agreed.has(p.clientId)),
+        hidersOk,
+        seekersOk,
+        ready: hidersOk && seekersOk,
+    };
+};
+
+const myId = () => room.get()?.clientId ?? "me";
+
+export const writePlan = (change: Partial<RoundPlan>) => {
+    const old = roundPlan.get();
+    writeRecords(
+        {
+            "q:plan": {
+                hiders: [],
+                minutes: 0,
+                ...old,
+                ...change,
+                by: room.get()?.name ?? "",
+                at: stamp(),
+            } satisfies RoundPlan,
+        },
+        soon,
+    );
+};
+
+export const toggleHider = (clientId: string) => {
+    const ids = roundPlan.get()?.hiders ?? [];
+    writePlan({
+        hiders: ids.includes(clientId)
+            ? ids.filter((id) => id !== clientId)
+            : [...ids, clientId],
+    });
+};
+
+export const planRole = (
+    plan: RoundPlan | null,
+    clientId: string,
+): Role | null =>
+    plan?.hiders.length
+        ? plan.hiders.includes(clientId)
+            ? "hider"
+            : "seeker"
+        : null;
+
+export const myRole = (): Role => (hider.get().enabled ? "hider" : "seeker");
+
+/** Only ever from something the player sees happen. */
+export const takeRole = (role: Role | null) => {
+    if (role && role !== myRole()) setHiderEnabled(role === "hider");
+};
+
+export const agree = () => {
+    const session = room.get();
+    if (!session) return;
+    writeRecords(
+        {
+            [`q:agree-${session.clientId}`]: {
+                clientId: session.clientId,
+                name: session.name,
+                what: setupNow.get(),
+                at: stamp(),
+            } satisfies Agreement,
+        },
+        soon,
+    );
+};
+
+/** Starts the hiding time as planned; false unless both sides agreed. */
+export const startRound = () => {
+    const plan = roundPlan.get();
+    const list = players.get();
+    if (!plan) return false;
+    const { ready } = agreementState(
+        list,
+        plan.hiders,
+        agreements.get(),
+        setupNow.get(),
+    );
+    if (!ready) return false;
+    const hiders = list
+        .filter((p) => plan.hiders.includes(p.clientId))
+        .map(({ clientId, name }) => ({ clientId, name }));
+    const started = startHiding({
+        minutes: hidingMinutesOf(plan, gameSize.get()),
+        team: plan.team ?? defaultTeam(hiders, results.get()),
+        hiders,
+    });
+    if (started) writeRecords({ "q:plan": null }, soon);
+    return started;
+};
+
+/* After the round */
+
+/** In turn: who hid longest ago, or never, as many as hid last. */
+export const suggestNextHiders = (
+    list: Pick<Player, "clientId" | "name">[],
+    done: Result[],
+    last: string[],
+) => {
+    const count = Math.max(1, Math.min(last.length, list.length - 1));
+    const turn = (p: Pick<Player, "clientId" | "name">) => {
+        const at = done.findLastIndex((r) => r.names.includes(p.name));
+        return at < 0 && last.includes(p.clientId) ? done.length : at;
+    };
+    return [...list]
+        .sort((a, b) => turn(a) - turn(b))
+        .slice(0, count)
+        .map((p) => p.clientId);
+};
+
+/** Every run, longest first; equal times share a rank. */
+export const leaderboard = (all: Result[], id?: string) => {
+    const sorted = [...all].sort((a, b) => b.total - a.total || a.at - b.at);
+    const rows = sorted.map((result) => ({
+        result,
+        rank: 1 + sorted.filter((r) => r.total > result.total).length,
+        current: result.id === id,
+    }));
+    const mine = all.find((r) => r.id === id);
+    const others = all.filter((r) => r.id !== id);
+    const newBest =
+        !!mine &&
+        others.length > 0 &&
+        others.every((r) => mine.total > r.total);
+    return { rows, newBest };
+};
+
+/** For a hider, by their own tap, once the round is over and saved. */
+export const revealHiding = () => {
+    const session = room.get();
+    const { station, spot } = hider.get();
+    const clock = gameClock.get();
+    if (!session || !station || !savedResult(clock, results.get())) {
+        return false;
+    }
+    const { name, lat, lng } = station;
+    writeRecords(
+        {
+            [`q:reveal-${session.clientId}`]: {
+                name: session.name,
+                station: { name, lat, lng },
+                ...(spot && { spot: { lat: spot.lat, lng: spot.lng } }),
+                at: stamp(),
+            } satisfies Reveal,
+        },
+        soon,
+    );
+    return true;
+};
+
+export const isMyRound = (ids: string[]) => ids.includes(myId());
+
+export const nextRound = (hiderIds: string[] | null) => {
+    if (hiderIds) {
+        writePlan({ hiders: hiderIds, team: undefined });
+        takeRole(null);
+    }
+    startNewRound();
+    if (hiderIds) takeRole(planRole(roundPlan.get(), myId()));
+};
+
+/* What this phone has seen of the screens */
+
+export interface Seen {
+    /** Set-up text dismissed. */
+    setup?: string;
+    /** `hidingFrom` of the kick-off shown. */
+    kickoff?: number;
+    /** Of the end screen closed: when found, and whether saved. */
+    end?: string;
+}
+
+export const seenFlow = persistentAtom<Seen>(
+    "flowSeen",
+    {},
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+export const see = (change: Seen) =>
+    seenFlow.set({ ...seenFlow.get(), ...change });
+
+/** "closed": left to change something, with a way back. */
+export const setupScreen = atom<"off" | "open" | "closed">("off");
+/** The end screen opened by hand; "next" goes to picking the next hider. */
+export const endScreen = atom<"off" | "open" | "next">("off");
+
+export const openSetup = () => {
+    const plan = roundPlan.get();
+    if (!plan) {
+        writePlan({
+            hiders: players
+                .get()
+                .filter((p) => p.role === "hider")
+                .map((p) => p.clientId),
+        });
+    }
+    setupScreen.set("open");
+};
+
+/** What the automatic opening remembers: the set-up and who hides. */
+export const setupKey = (what: string, hiders: string[]) =>
+    `${what}|${[...hiders].sort().join()}`;
+
+export const endKey = (foundAt: number, saved: boolean) =>
+    `${foundAt}:${saved ? "saved" : "open"}`;
+
+/* Game size and edition, the same on every phone of a room */
+
+interface SizeRecord {
+    size: GameSize;
+    edition: Edition;
+}
+
+const sharedSize = () => records.get()["q:size"] as SizeRecord | undefined;
+
+const writeSize = () => {
+    if (!room.get()) return;
+    const value = {
+        size: gameSize.get(),
+        edition: edition.get() ?? "metric",
+    } satisfies SizeRecord;
+    const old = sharedSize();
+    if (old?.size === value.size && old.edition === value.edition) return;
+    writeRecords({ "q:size": value }, soon);
+};
+
+/** Returns how to stop. */
+export const startSetupSync = () => {
+    let following = false;
+    const follow = () => {
+        const shared = sharedSize();
+        if (!shared || !room.get()) return;
+        following = true;
+        // The radius comes with the stations
+        gameSize.set(shared.size);
+        if (edition.get() !== shared.edition) {
+            edition.set(shared.edition);
+            defaultUnit.set(EDITIONS[shared.edition].defaultUnit);
+        }
+        following = false;
+    };
+    let last = JSON.stringify(sharedSize());
+    const changed = () => {
+        if (!following) writeSize();
+    };
+    follow();
+    const stops = [
+        records.listen(() => {
+            const next = JSON.stringify(sharedSize());
+            if (next === last) return;
+            last = next;
+            follow();
+        }),
+        gameSize.listen(changed),
+        edition.listen(changed),
+        roomStarted.listen(writeSize),
+    ];
+    return () => stops.forEach((stop) => stop());
+};
+
+/* Resets */
+
+/** What stays through "Reset games". */
+const KEPT = ["q:rules", "q:size", "q:deck"];
+
+/** Questions, clock, curses, results and agreements, for everybody. */
+export const resetGames = () => {
+    writeRecords(
+        Object.fromEntries(
+            Object.keys(records.get())
+                .filter((key) => !KEPT.includes(key))
+                .map((key) => [key, null]),
+        ),
+        soon,
+    );
+    startNewRound();
+    see({ setup: undefined, kickoff: undefined, end: undefined });
+    setupScreen.set("off");
+    endScreen.set("off");
+};
+
+/**
+ * Everything this app keeps. Listed one by one, as other sites of the same
+ * origin share the storage.
+ */
+export const STORED_KEYS = [
+    "additionalMapGeoLocations",
+    "allowGooglePlusCodes",
+    "animateMapMovements",
+    "autoSave",
+    "autoZoom",
+    "checkSeen",
+    "colorblindMode",
+    "customInitPreference",
+    "customPresets",
+    "customStations",
+    "defaultCustomQuestions",
+    "defaultUnit",
+    "disabledStations",
+    "displayHidingZones",
+    "displayHidingZonesOptions",
+    "displayHidingZonesStyle",
+    "disregardedStations",
+    "drawsSeen",
+    "edition",
+    "flowSeen",
+    "followMe",
+    "gameRecords",
+    "gameSize",
+    "heldSendKnown",
+    "hider",
+    "hidingRadius",
+    "hidingRadiusUnits",
+    "includeDefaultStations",
+    "keepScreenOn",
+    "mapBackup",
+    "mapGeoLocation",
+    "mapStyle",
+    "mergeStops",
+    "notifyOn",
+    "overpassCustomHost",
+    "overpassHost",
+    "permanentOverlay",
+    "polyGeoJSON",
+    "preparedArea",
+    "pushMember",
+    "questions",
+    "recentCategories",
+    "room",
+    "roomMembership",
+    "roomName",
+    "roomSeenCheck",
+    "setupCardClosed",
+    "shareLocation",
+    "showTutorials",
+    "shownLines",
+    "stationGrouping",
+    "stationsChosen",
+    "theme",
+    "thunderforestApiKey",
+    "useCustomStations",
+];
+
+/** Leaves the room and forgets all; `reload` then starts as on the first day. */
+export const resetEverything = (
+    reload: () => void,
+    storage: Pick<Storage, "removeItem">[] = [localStorage, sessionStorage],
+) => {
+    leaveRoom();
+    for (const store of storage) {
+        for (const key of STORED_KEYS) store.removeItem(key);
+    }
+    reload();
+};

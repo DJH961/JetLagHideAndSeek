@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import _ from "lodash";
 import { useMemo, useState } from "react";
 
+import { shownStation } from "@/components/hider/stationsController";
 import { actionClass, inputClass } from "@/components/hider/styles";
 import { useAllStations } from "@/components/hider/useStationList";
 import { panelSize } from "@/lib/appearance";
@@ -12,6 +13,8 @@ import {
     includeDefaultStations,
     useCustomStations,
 } from "@/lib/context";
+import { isLocked } from "@/lib/game/ledger";
+import { requestStations } from "@/lib/game/requests";
 import { mapPick } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
@@ -40,6 +43,7 @@ export const addStation = (name: string, lat: number, lng: number) => {
 
 function AddStation() {
     const [name, setName] = useState("");
+    const locked = useStore(isLocked);
 
     return (
         <form
@@ -70,7 +74,7 @@ function AddStation() {
             <button
                 type="submit"
                 className={cn(actionClass, "shrink-0")}
-                disabled={!name.trim()}
+                disabled={!name.trim() || locked}
             >
                 Place on map
             </button>
@@ -83,6 +87,13 @@ export function StationSetup() {
     const disabled = useStore(disabledStations);
     const [search, setSearch] = useState("");
     const [shown, setShown] = useState(PAGE);
+    const locked = useStore(isLocked);
+    const marked = useStore(shownStation);
+    const [asked, setAsked] = useState(false);
+    const change = (
+        wanted: { on?: string[]; off?: string[] },
+        label: string,
+    ) => setAsked(requestStations(wanted, label) === "asked");
 
     const sorted = useMemo(
         () =>
@@ -116,6 +127,13 @@ export function StationSetup() {
         <section className="flex flex-col gap-2">
             <h3 className="text-[17px] font-semibold">Stations of the game</h3>
             <AddStation />
+            {locked && (
+                <p role="status" className="text-[13px]">
+                    {asked
+                        ? "Asked. The other side has to agree."
+                        : "A game is running: the other side has to agree to a change."}
+                </p>
+            )}
             {error ? (
                 <div className="flex items-center justify-between gap-2">
                     <p className="text-[13px] text-destructive">
@@ -143,7 +161,9 @@ export function StationSetup() {
                             type="button"
                             className={cn(actionClass, "px-2 text-[13px]")}
                             disabled={inGame === sorted.length}
-                            onClick={() => disabledStations.set([])}
+                            onClick={() =>
+                                change({ on: disabled }, "Use all stations")
+                            }
                         >
                             Enable all
                         </button>
@@ -152,11 +172,11 @@ export function StationSetup() {
                             className={cn(actionClass, "px-2 text-[13px]")}
                             disabled={inGame === 0}
                             onClick={() =>
-                                disabledStations.set(
-                                    _.uniq([
-                                        ...disabled,
-                                        ...sorted.map((x) => x.properties.id),
-                                    ]),
+                                change(
+                                    {
+                                        off: sorted.map((x) => x.properties.id),
+                                    },
+                                    "Leave out all stations",
                                 )
                             }
                         >
@@ -189,14 +209,13 @@ export function StationSetup() {
                                         role="switch"
                                         aria-checked={on}
                                         aria-label={`${name} in the game`}
-                                        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         onClick={() =>
-                                            disabledStations.set(
+                                            change(
                                                 on
-                                                    ? [...disabled, id]
-                                                    : disabled.filter(
-                                                          (x) => x !== id,
-                                                      ),
+                                                    ? { off: [id] }
+                                                    : { on: [id] },
+                                                `${on ? "Leave out" : "Use"} ${name}`,
                                             )
                                         }
                                     >
@@ -218,17 +237,32 @@ export function StationSetup() {
                                                 )}
                                             />
                                         </span>
-                                        <span
-                                            className={cn(
-                                                "min-w-0 break-words text-[15px]",
-                                                !on &&
-                                                    "text-muted-foreground line-through",
-                                            )}
-                                        >
-                                            {name}
-                                        </span>
                                     </button>
-                                    {addedIds(station).length > 0 && (
+                                    <button
+                                        type="button"
+                                        aria-label={`Show ${name} on the map`}
+                                        aria-pressed={marked?.id === id}
+                                        className={cn(
+                                            "min-h-11 min-w-0 flex-1 break-words rounded-md px-1 text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                            !on &&
+                                                "text-muted-foreground line-through",
+                                            marked?.id === id &&
+                                                "font-semibold underline underline-offset-4",
+                                        )}
+                                        onClick={() => {
+                                            const [lng, lat] =
+                                                station.geometry.coordinates;
+                                            panelSize.set("half");
+                                            shownStation.set(
+                                                marked?.id === id
+                                                    ? null
+                                                    : { id, name, lat, lng },
+                                            );
+                                        }}
+                                    >
+                                        {name}
+                                    </button>
+                                    {addedIds(station).length > 0 && !locked && (
                                         <button
                                             type="button"
                                             aria-label={`Remove ${name}`}

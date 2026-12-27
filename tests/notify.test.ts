@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Ask, Reply } from "@/lib/game/model";
 import {
+    curseNotice,
     eventId,
     isStale,
     minuteWarnings,
@@ -166,5 +167,42 @@ describe("what a phone tells the server", () => {
         const before = { ...after, "q:5": mine(question(true), true) };
         const context = { clientId: "me", role: "hider", now: 0 } as const;
         expect(ownSends(before, after, context, new Set())).toEqual([]);
+    });
+});
+
+describe("curses and thermometers", () => {
+    it("tells the right side only", () => {
+        expect(curseNotice("played", "Fog", false)?.body).toBe("Curse: Fog");
+        expect(curseNotice("played", "Fog", true)).toBeNull();
+        expect(curseNotice("done", "Fog", true)).not.toBeNull();
+        expect(curseNotice("done", "Fog", false)).toBeNull();
+        expect(
+            noticeFor("travel", context({ hiding: true, label: "1 km" }))?.body,
+        ).toBe("Thermometer started, at least 1 km");
+        expect(noticeFor("travel", context({ hiding: false }))).toBeNull();
+    });
+
+    it("sends each on to the other side", () => {
+        const sent = (value: unknown, pending?: boolean): SentRecord => ({
+            value,
+            clientId: "me",
+            ...(pending && { pending: true }),
+        });
+        const to = (key: string, value: unknown, role: "seeker" | "hider") =>
+            ownSends(
+                { [key]: sent(value, true) },
+                { [key]: sent(value) },
+                { clientId: "me", role, now: 2000 },
+                new Set(),
+            ).map((n) => n.to);
+        const curse = { id: "a", at: 1000 };
+        expect(to("q:curse-a", curse, "hider")).toEqual(["seeker"]);
+        expect(to("q:curse-a", { ...curse, doneAt: 1500 }, "seeker")).toEqual([
+            "hider",
+        ]);
+        expect(to("q:curse-a", { ...curse, liftedAt: 1500 }, "hider")).toEqual([
+            "seeker",
+        ]);
+        expect(to("q:travel-1", { at: 1000 }, "seeker")).toEqual(["hider"]);
     });
 });

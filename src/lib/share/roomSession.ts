@@ -180,6 +180,8 @@ const isLasting = (key: string) =>
     key === PREPARED ||
     key === "q:rules" ||
     key === "q:plan" ||
+    key === "q:deck" ||
+    key === "q:size" ||
     /^q:(result|agree)-/.test(key);
 /** All a hider may change about a question. */
 const ANSWER_FIELDS = [

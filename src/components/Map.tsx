@@ -56,7 +56,10 @@ import { fillContextMenu } from "./map/contextMenu";
 import { CornerButtons, ShowMeButton } from "./map/CornerButtons";
 import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
+import { attachMeasure } from "./map/measure";
 import { attachOverlays } from "./map/overlayLayers";
+import { attachRoundOver } from "./map/roundOver";
+import { RoundOver } from "./map/RoundOverFrame";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { MapPrint } from "./MapPrint";
@@ -224,6 +227,7 @@ export const Map = ({ className }: { className?: string }) => {
                 <PolygonDraw />
                 <MapBar />
                 <SearchBar />
+                <RoundOver />
                 <ScaleControl position="bottomleft" />
                 <MapPrint
                     position="topright"
@@ -364,12 +368,12 @@ export const Map = ({ className }: { className?: string }) => {
                 shadeOf(holedMask(found.remaining)),
                 L.geoJSON(found.zone, {
                     interactive: false,
-                    style: {
-                        color: shadeStyle().color,
-                        weight: 2.5,
-                        dashArray: "6 6",
-                        fill: false,
-                    },
+                    style: { color: "#fff", weight: 8, fill: false },
+                }),
+                // The edge of the zone, clear on light and dark tiles
+                L.geoJSON(found.zone, {
+                    interactive: false,
+                    style: { color: "#14202B", weight: 4, fill: false },
                 }),
             ]).addTo(map);
             const bbox = turf.bbox(found.zone);
@@ -506,6 +510,8 @@ export const Map = ({ className }: { className?: string }) => {
         map.attributionControl?.setPrefix(false);
         const detachOverlays = attachOverlays(map);
         const detachLines = attachLineOverlay(map);
+        const detachMeasure = attachMeasure(map);
+        const detachRoundOver = attachRoundOver();
         const stopPreviews = startAnswerPreviews();
         fillContextMenu(map);
         const stopHider = hider.listen((next, previous) => {
@@ -522,6 +528,8 @@ export const Map = ({ className }: { className?: string }) => {
             clearTimeout(waiting);
             detachOverlays();
             detachLines();
+            detachMeasure();
+            detachRoundOver();
             stopDark();
             stopTiles();
             stopSearchState();

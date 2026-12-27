@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react";
 import {
+    BookOpen,
     ClipboardPaste,
     Crosshair,
     LocateFixed,
@@ -10,39 +11,51 @@ import { atom } from "nanostores";
 import { useEffect, useMemo, useState } from "react";
 
 import {
-    hidingRadius,
     hidingRadiusUnits,
+    mapGeoJSON,
     questionFinishedMapData,
     questions,
 } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
-import { asks, replies } from "@/lib/game/ledger";
-import { hider, type HiderState } from "@/lib/hider";
+import { asks, houseRules, replies } from "@/lib/game/ledger";
+import { hider, type HiderState, runningEndgame } from "@/lib/hider";
 import {
     basisSentence,
     ensureHiderController,
     followGps,
     gpsError,
+    isOffMap,
+    isSentCurrent,
     isZoneEliminated,
     metres,
     metresOutsideZone,
     rulingOutQuestions,
-    setEndgame,
     setSpot,
     setStation,
     spotQuestions,
+    startEndgame,
+    stopEndgame,
 } from "@/lib/hiderController";
 import { parseCoordinates } from "@/lib/parseCoordinates";
-import { isHiderEndgame } from "@/lib/searchStation";
+import { isHiderEndgame, showMyZone, stationSearch } from "@/lib/searchStation";
 import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { LOCATION_FRESH_MS, players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
+import { zoneRadius } from "@/lib/zoneRadius";
+import { automaticBasis, hasFixedBasis } from "@/maps/hiderAnswer";
 
+import { timeText } from "./EndgameBanner";
 import { AnswerTimer } from "./game/AnswerTimer";
 import { CardsLine } from "./game/CardReminder";
 import { HoldControls } from "./game/HoldControls";
-import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
+import {
+    actionClass,
+    boxClass,
+    checkClass,
+    inputClass,
+    primaryClass,
+} from "./hider/styles";
 import {
     currentPosition,
     nearestStation,
@@ -52,16 +65,11 @@ import {
     useStationList,
 } from "./hider/useStationList";
 import { KeepScreenOn } from "./KeepScreenOn";
+import { openRulebook } from "./rulebook/Rulebook";
 import { ShowMyZone } from "./stations/ShowMyZone";
 import { Segmented } from "./ui/segmented";
 
 ensureHiderController();
-
-const ENDGAME: { value: HiderState["endgame"]; label: string }[] = [
-    { value: "auto", label: "Auto" },
-    { value: "on", label: "Always" },
-    { value: "off", label: "Never" },
-];
 
 const ago = (time: number) => {
     const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
@@ -451,67 +459,79 @@ function SpotSection({ state }: { state: HiderState }) {
             </div>
             {asking && (
                 <p className="text-[13px]">
-                    Questions asked from inside your zone count from this spot.
-                    It stays on this phone.
+                    In the endgame answers count from this spot. It stays on
+                    this phone.
                 </p>
             )}
             {expanded && (
                 <>
-            <div className="flex flex-wrap gap-2">
-                <button
-                    type="button"
-                    className={spotButton}
-                    onClick={useGps}
-                    disabled={busy}
-                >
-                    <Crosshair className="size-4 shrink-0" aria-hidden />
-                    {busy ? "Finding…" : "Use GPS"}
-                </button>
-                <button
-                    type="button"
-                    className={spotButton}
-                    onClick={() => pickOnMap("Tap where you are", setSpot)}
-                >
-                    <MapPin className="size-4 shrink-0" aria-hidden />
-                    Tap on the map
-                </button>
-                <button type="button" className={spotButton} onClick={paste}>
-                    <ClipboardPaste className="size-4 shrink-0" aria-hidden />
-                    Paste
-                </button>
-            </div>
-            {typing && (
-                <form
-                    className="flex gap-2"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        if (pasted.trim()) applyText(pasted);
-                    }}
-                >
-                    <input
-                        className={inputClass}
-                        placeholder="49.61, 6.13 or map link"
-                        aria-label="Coordinates or map link"
-                        value={pasted}
-                        onChange={(e) => setPasted(e.target.value)}
-                    />
-                    <button type="submit" className={actionClass}>
-                        Set
-                    </button>
-                </form>
-            )}
-            <label className={checkClass}>
-                <input
-                    type="checkbox"
-                    className={boxClass}
-                    checked={follow}
-                    onChange={(e) => {
-                        gpsError.set(null);
-                        followGps.set(e.target.checked);
-                    }}
-                />
-                Keep updating with GPS while this page is open
-            </label>
+                    <div className="flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            className={spotButton}
+                            onClick={useGps}
+                            disabled={busy}
+                        >
+                            <Crosshair
+                                className="size-4 shrink-0"
+                                aria-hidden
+                            />
+                            {busy ? "Finding…" : "Use GPS"}
+                        </button>
+                        <button
+                            type="button"
+                            className={spotButton}
+                            onClick={() =>
+                                pickOnMap("Tap where you are", setSpot)
+                            }
+                        >
+                            <MapPin className="size-4 shrink-0" aria-hidden />
+                            Tap on the map
+                        </button>
+                        <button
+                            type="button"
+                            className={spotButton}
+                            onClick={paste}
+                        >
+                            <ClipboardPaste
+                                className="size-4 shrink-0"
+                                aria-hidden
+                            />
+                            Paste
+                        </button>
+                    </div>
+                    {typing && (
+                        <form
+                            className="flex gap-2"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                if (pasted.trim()) applyText(pasted);
+                            }}
+                        >
+                            <input
+                                className={inputClass}
+                                placeholder="49.61, 6.13 or map link"
+                                aria-label="Coordinates or map link"
+                                value={pasted}
+                                onChange={(e) => setPasted(e.target.value)}
+                            />
+                            <button type="submit" className={actionClass}>
+                                Set
+                            </button>
+                        </form>
+                    )}
+                    <label className={checkClass}>
+                        <input
+                            type="checkbox"
+                            className={boxClass}
+                            checked={follow}
+                            onChange={(e) => {
+                                gpsError.set(null);
+                                followGps.set(e.target.checked);
+                            }}
+                        />
+                        Keep updating with GPS while this page is open
+                    </label>
                 </>
             )}
             {asking && (
@@ -542,7 +562,7 @@ function RoomNotes() {
         <p className="text-[13px] text-muted-foreground">
             {seekers.length === 0
                 ? "No seekers in the room yet."
-                : `${sharing} of ${seekers.length} ${seekers.length === 1 ? "seeker shares their location" : "seekers share their location"}${sharing === 0 ? ", so there is no endgame warning" : ""}.`}
+                : `${sharing} of ${seekers.length} ${seekers.length === 1 ? "seeker shares their location" : "seekers share their location"}${sharing === 0 ? ", so start the endgame yourself" : ""}.`}
         </p>
     );
 }
@@ -568,26 +588,61 @@ function ToAnswer() {
     );
 }
 
-/** Which location answers; the right one is chosen by itself. */
+/** Start and stop of my endgame, which only this phone knows about. */
 function EndgameChoice({
     state,
     basis,
+    zone,
 }: {
     state: HiderState;
     basis: string;
+    /** Whether my zone is worth showing. */
+    zone: boolean;
 }) {
+    const span = runningEndgame(state);
+    const on = !!span;
+    const viewing = !!useStore(stationSearch);
     return (
-        <section className="flex flex-col gap-1">
-            <h3 className="text-[15px] font-semibold">
-                Answer from your exact spot
-            </h3>
-            <Segmented
-                label="Answer from your exact spot"
-                value={state.endgame}
-                options={ENDGAME}
-                onChange={setEndgame}
-            />
-            <p className="text-[13px]" role="status">{basis}</p>
+        <section className="flex flex-col gap-2">
+            <div role="status" className="leading-tight">
+                {span && (
+                    <p className="text-[17px] font-semibold">
+                        Endgame since {timeText(span.from)}:{" "}
+                        {span.by === "hand"
+                            ? "started by you"
+                            : "seekers are in your zone"}
+                    </p>
+                )}
+                <p className="text-[15px]">{basis}</p>
+                {state.endgameStopped && (
+                    <p className="text-[13px] text-muted-foreground">
+                        Stopped by you until the seekers leave and come back.
+                    </p>
+                )}
+            </div>
+            {state.station && (
+                <div className="flex gap-2">
+                    <button
+                        type="button"
+                        className={cn(
+                            on ? actionClass : primaryClass,
+                            "flex-1",
+                        )}
+                        onClick={on ? stopEndgame : startEndgame}
+                    >
+                        {on ? "Stop endgame" : "Start endgame"}
+                    </button>
+                    {zone && !viewing && (
+                        <button
+                            type="button"
+                            className={cn(actionClass, "flex-1")}
+                            onClick={showMyZone}
+                        >
+                            Show my zone
+                        </button>
+                    )}
+                </div>
+            )}
         </section>
     );
 }
@@ -596,23 +651,47 @@ export function HiderPanel() {
     const inRoom = !!useStore(room);
     const state = useStore(hider);
     const list = useStore(questions);
-    const radius = useStore(hidingRadius);
+    const radius = useStore(zoneRadius);
     const unit = useStore(hidingRadiusUnits);
     const mask = useStore(questionFinishedMapData);
     const seekers = useStore(endgame);
 
+    const gameArea = useStore(mapGeoJSON);
+    const edge = useStore(houseRules).edge;
+    const viewing = !!useStore(stationSearch);
+    const answered = useStore(replies);
+
     const eliminated = useMemo(
         () =>
             state.station
-                ? isZoneEliminated(state.station, mask, radius, unit)
+                ? isZoneEliminated(
+                      state.station,
+                      mask,
+                      radius,
+                      unit,
+                      gameArea,
+                      edge,
+                  )
                 : false,
-        [state.station, mask, radius, unit],
+        [state.station, mask, radius, unit, gameArea, edge],
     );
+    /** A hint only: seekers asking from my zone does not start anything. */
+    const askedInside =
+        !runningEndgame(state) &&
+        !!state.station &&
+        list.some(
+            (q) =>
+                q.data.answered === false &&
+                !hasFixedBasis(q) &&
+                !isSentCurrent(q, state) &&
+                !answered.some((r) => r.key === q.key) &&
+                automaticBasis(q, [state.station!], radius, unit) === "spot",
+        );
 
     const outside = metresOutsideZone(state, radius, unit);
     const needsSpot =
         !state.spot &&
-        (state.endgame === "on" ||
+        (!!runningEndgame(state) ||
             spotQuestions(list, state, radius, unit).length > 0);
     const culprits =
         eliminated && state.station
@@ -626,7 +705,8 @@ export function HiderPanel() {
         !state.station ||
         (wanted !== null && !(state.spot && state.spot.updatedAt >= wanted));
     /** What is needed now; the hider may look at the rest any time. */
-    const due: View = settingUp ? "place" : near ? "endgame" : "play";
+    // An endgame which comes and goes must not move the hider around
+    const due: View = settingUp ? "place" : "play";
     const [view, setView] = useState<View>(due);
     useEffect(() => setView(due), [due]);
 
@@ -640,8 +720,37 @@ export function HiderPanel() {
             )}
             {needsSpot && (
                 <Warning>
-                    Endgame needs your exact spot. Set it under{" "}
-                    {view === "play" ? "Hiding place" : "Your spot"}.
+                    Endgame needs your exact spot.{" "}
+                    <button
+                        type="button"
+                        className="min-h-11 font-semibold underline underline-offset-4"
+                        onClick={() =>
+                            void currentPosition()
+                                .then(({ lat, lng }) => setSpot(lat, lng))
+                                .catch(() => setView("endgame"))
+                        }
+                    >
+                        Use my GPS
+                    </button>
+                </Warning>
+            )}
+            {isOffMap(state.spot, gameArea, edge) && (
+                <Warning>
+                    Your spot is outside the game area, where hiding is not
+                    allowed.
+                </Warning>
+            )}
+            {askedInside && (
+                <Warning>
+                    Seekers asked from inside your zone. If they are there,
+                    start the endgame first.{" "}
+                    <button
+                        type="button"
+                        className="min-h-11 font-semibold underline underline-offset-4"
+                        onClick={startEndgame}
+                    >
+                        Start endgame
+                    </button>
                 </Warning>
             )}
             {eliminated && (
@@ -667,12 +776,27 @@ export function HiderPanel() {
                 </p>
             ) : (
                 <>
-                    <Segmented
-                        label="Part of the game"
-                        value={view}
-                        options={VIEWS}
-                        onChange={setView}
-                    />
+                    <div className="flex items-center gap-1">
+                        <Segmented
+                            label="Part of the game"
+                            value={view}
+                            options={VIEWS}
+                            onChange={setView}
+                            className="min-w-0 flex-1"
+                        />
+                        <button
+                            type="button"
+                            aria-label="Rules"
+                            className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            onClick={() =>
+                                openRulebook(
+                                    view === "endgame" ? "endgame" : "hiding",
+                                )
+                            }
+                        >
+                            <BookOpen aria-hidden className="size-5" />
+                        </button>
+                    </div>
                     {warnings}
                     {view === "place" && (
                         <>
@@ -697,17 +821,21 @@ export function HiderPanel() {
                     )}
                     {view === "endgame" && (
                         <>
-                            <ShowMyZone />
+                            {viewing && <ShowMyZone />}
+                            <EndgameChoice
+                                state={state}
+                                basis={basisSentence(list, state, radius, unit)}
+                                zone={near}
+                            />
                             {!near && (
-                                <p className="text-[15px]">
-                                    The endgame starts once seekers are in your
-                                    zone. You then stay where you are.
+                                <p className="text-[13px] text-muted-foreground">
+                                    It starts and stops by itself as seekers
+                                    with a shared location enter and leave your
+                                    zone. Start it yourself if you know they are
+                                    there.
                                 </p>
                             )}
                             <SpotSection state={state} />
-                            <EndgameChoice
- state={state}
- basis={basisSentence(list, state, radius, unit)} />
                             {inRoom && <RoomNotes />}
                         </>
                     )}

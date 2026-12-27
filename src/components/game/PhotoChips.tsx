@@ -1,6 +1,6 @@
 /** On the map: the photo questions asked, by their number. They have no pin. */
 import { useStore } from "@nanostores/react";
-import { Camera, Check, LoaderCircle, X } from "lucide-react";
+import { Ban, Camera, CameraOff, LoaderCircle, Shuffle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { PhotoGallery } from "@/components/photo/PhotoGallery";
@@ -82,7 +82,7 @@ const Large = ({ shown, onClose }: { shown: Shown; onClose: () => void }) => {
 
 /**
  * Dashed with a camera while it waits; the picture itself once there is one;
- * a mark for one closed without a picture.
+ * for one closed without a picture a dimmed sign of why.
  */
 const Chip = ({
     ask,
@@ -99,12 +99,21 @@ const Chip = ({
     const photos = reply?.outcome === "answered" ? reply.photos : undefined;
     const url = usePhoto(photos?.[0]);
     const name = nameOfAsk(ask);
-    const Mark = reply?.outcome === "answered" ? Check : X;
+    const Closed =
+        reply?.outcome === "veto"
+            ? Ban
+            : reply?.outcome === "randomize"
+              ? Shuffle
+              : reply?.outcome === "cannot"
+                ? CameraOff
+                : Camera;
     const state = !reply
         ? "waiting for answer"
         : reply.outcome === "answered"
           ? "answered"
-          : "closed without a photo";
+          : reply.outcome === "randomize"
+            ? "randomized"
+            : "closed without a photo";
 
     return (
         <button
@@ -135,25 +144,25 @@ const Chip = ({
                     />
                 ) : (
                     <>
-                        <Camera aria-hidden className="size-3.5" />
+                        <Closed
+                            aria-hidden
+                            className={cn(
+                                "size-3.5",
+                                reply &&
+                                    reply.outcome !== "answered" &&
+                                    "size-4 text-neutral-500",
+                            )}
+                        />
                         <span className="text-[15px] font-semibold tabular-nums">
                             {number}
                         </span>
                     </>
                 )}
             </span>
-            {url ? (
+            {url && (
                 <span className="absolute bottom-0 right-0 flex h-5 min-w-5 items-center justify-center rounded-full border border-neutral-900 bg-white px-1 text-xs font-semibold leading-none tabular-nums text-black">
                     {number}
                 </span>
-            ) : (
-                reply && (
-                    <Mark
-                        aria-hidden
-                        strokeWidth={4}
-                        className="absolute right-0 top-0 size-4 rounded-full bg-neutral-900 p-0.5 text-white"
-                    />
-                )
             )}
         </button>
     );

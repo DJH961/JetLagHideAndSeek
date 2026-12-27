@@ -2,7 +2,10 @@
 import { useStore } from "@nanostores/react";
 
 import { actionClass } from "@/components/hider/styles";
-import { hidingRadius, hidingRadiusUnits, questions } from "@/lib/context";
+import {
+    hidingRadiusUnits,
+    questions,
+} from "@/lib/context";
 import { hider } from "@/lib/hider";
 import {
     isHiderEndgame,
@@ -11,6 +14,7 @@ import {
     stationSearch,
 } from "@/lib/searchStation";
 import { endgame } from "@/lib/share/endgame";
+import { zoneRadius } from "@/lib/zoneRadius";
 
 import { SearchView } from "./SearchView";
 
@@ -22,7 +26,7 @@ export function ShowMyZone() {
     const search = useStore(stationSearch);
     const state = useStore(hider);
     const list = useStore(questions);
-    const radius = useStore(hidingRadius);
+    const radius = useStore(zoneRadius);
     const unit = useStore(hidingRadiusUnits);
     const seekers = useStore(endgame);
 

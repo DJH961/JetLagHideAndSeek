@@ -1,6 +1,6 @@
 /**
  * Takes back a misclick without asking the other side, for as long as the house
- * rules allow. Only in a room.
+ * rules allow; a held back answer until the deadline. Only in a room.
  */
 import { questions, updateQuestionData } from "@/lib/context";
 import { hider } from "@/lib/hider";
@@ -122,6 +122,10 @@ export const replyUndoLeft = (key: number, now = gameNow()) => {
     const session = room.get();
     const told = replyOf(key);
     if (!session || !hider.get().enabled || !told || !askOf(key)) return 0;
+    // Nothing has been seen of a held back answer, so it can go until then
+    if (told.revealAt > now && told.revealAt > told.at) {
+        return told.revealAt - now;
+    }
     if (asks.get().some((a) => a.key !== key && a.at > told.at)) return 0;
     // Once the next question is drawn, the game has moved on
     const drawn = Object.entries(records.get()).some(

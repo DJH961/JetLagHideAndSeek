@@ -113,11 +113,25 @@ export const automaticBasis = (
 export const hasFixedBasis = (question: Question) =>
     isStationQuestion(question);
 
+/** When a question was asked; now if nothing tells. */
+export const askedAt = (question: Question, hiderState: HiderState) =>
+    (question.data as { submittedAt?: number }).submittedAt ??
+    hiderState.seenAt?.[question.key] ??
+    Infinity;
+
+/** What counts is the state when it was asked, not when it is answered. */
+export const inEndgameAt = (hiderState: HiderState, at: number) =>
+    (hiderState.endgameSpans ?? []).some(({ from, to }) =>
+        at === Infinity ? to === null : at >= from && (to === null || at < to),
+    );
+
 export const determineBasis = (
     question: Question,
     hiderState: HiderState,
-    radius: number,
-    unit: Units,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _radius?: number,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _unit?: Units,
 ): HiderBasis => {
     if (isStationQuestion(question)) return "station";
 
@@ -126,7 +140,9 @@ export const determineBasis = (
     if (hiderState.endgame === "on") return "spot";
     if (hiderState.endgame === "off" || !hiderState.station) return "station";
 
-    return automaticBasis(question, [hiderState.station], radius, unit);
+    return inEndgameAt(hiderState, askedAt(question, hiderState))
+        ? "spot"
+        : "station";
 };
 
 const IGNORED_FIELDS = new Set([

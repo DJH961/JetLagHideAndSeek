@@ -6,7 +6,8 @@ import { disabledStations, questions } from "@/lib/context";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 
-import { changeHouseRules, mySide } from "./clock";
+import { changeHouseRules, mySide, setAnswerTimes } from "./clock";
+import { liftBlocking } from "./curses";
 import {
     askOf,
     gameClock,
@@ -226,7 +227,7 @@ const agreeBlock = (request: BlockRequest) => {
     if (shorter > 0) {
         changes[`q:short-${key}`] = { key, minutes: before + shorter };
     }
-    if (why === "hold" && reportedHold(at)) changes["q:hold"] = null;
+    if (why === "hold") Object.assign(changes, liftBlocking(at));
     // Also when it ended meanwhile: hidden time counts from `since`, and the
     // deduction takes that time off again
     if (why === "hiding" && clock && since < seekingFrom(clock)) {
@@ -267,6 +268,18 @@ const switchStations = (on: string[], off: string[]) =>
         ]),
     ]);
 
+const applyRules = (change: Partial<HouseRules>) => {
+    // Answer times keep what held for earlier questions
+    if ("minutes" in change || "photoMinutes" in change) setAnswerTimes(change);
+    else changeHouseRules(change);
+};
+
+/** Records travel as JSON, which drops undefined: null stands for it. */
+const swap = (change: object, from: unknown, to: unknown) =>
+    Object.fromEntries(
+        Object.entries(change).map(([k, v]) => [k, v === from ? to : v]),
+    ) as Partial<HouseRules>;
+
 /** Changes house rules at once, or asks the other side during a game. */
 export const requestRules = (
     change: Partial<HouseRules>,
@@ -274,14 +287,14 @@ export const requestRules = (
     label: string,
 ): "changed" | "asked" => {
     if (!isLocked.get()) {
-        changeHouseRules(change);
+        applyRules(change);
         return "changed";
     }
     const at = stamp();
     write({
         id: `rules-${at}`,
         type: "rules",
-        change,
+        change: swap(change, undefined, null),
         label,
         by: mySide(),
         at,
@@ -320,7 +333,9 @@ export const agreeRequest = (id: string) => {
     const request = find(id);
     if (!request) return;
     if (request.type === "block") return agreeBlock(request);
-    if (request.type === "rules") changeHouseRules(request.change);
+    if (request.type === "rules") {
+        applyRules(swap(request.change, null, undefined));
+    }
     if (request.type === "stations") switchStations(request.on, request.off);
     if (request.type !== "delete") return write({ ...request, state: "agreed" });
     // A question on the map is the seekers' to remove, see `ledger.ts`

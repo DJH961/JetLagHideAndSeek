@@ -80,6 +80,7 @@ async function newPhone(disk = new Map<string, string>()) {
     const asking = await import("@/lib/game/requests");
     const undo = await import("@/lib/game/undo");
     const draw = await import("@/lib/game/draw");
+    const numbering = await import("@/lib/numbering");
     const rules = await import("@/lib/game/clock");
     const { questionSchema } = await import("@/maps/schema");
 
@@ -143,6 +144,7 @@ async function newPhone(disk = new Map<string, string>()) {
         asking,
         undo,
         draw,
+        numbering,
         changeHouseRules: rules.changeHouseRules,
         setAnswerTimes: rules.setAnswerTimes,
         hider,
@@ -218,7 +220,6 @@ beforeEach(() => {
         throw new Error("No network in tests");
     });
 });
-
 
 beforeEach(() => {
     vi.spyOn(Date, "now").mockImplementation(() => serverTime);
@@ -314,9 +315,7 @@ describe("the shared draw", () => {
         await all(hal, ann, bob);
         ann.draw.makeDraw(1, "imperial");
         const draw = drawOn(ann);
-        expect(draw.options[draw.index].subject).toBe(
-            "radius:3miles",
-        );
+        expect(draw.options[draw.index].subject).toBe("radius:3miles");
         await all(ann, hal);
         // Nothing of it yet, and nothing else may go first
         expect(hal.keys()).toEqual([1]);
@@ -383,7 +382,9 @@ describe("the shared draw", () => {
         hal.ledger.reply(3, "randomize");
         await all(hal, ann);
         const { subjectOf } = await import("@/lib/game/rules");
-        const original = subjectOf(ann.questions.get().find((q) => q.key === 3)!);
+        const original = subjectOf(
+            ann.questions.get().find((q) => q.key === 3)!,
+        );
         // Until another distance comes up
         const reply = hal.ledger.replyOf(3)!;
         for (let seed = 0; ; seed++) {
@@ -397,7 +398,7 @@ describe("the shared draw", () => {
             });
         }
         const draw = ann.draw.draws.get().get(3)!;
-        expect(draw.todo).toMatch(/^Travel .+, then submit$/);
+        expect(draw.todo).toMatch(/^Send the start, then travel .+$/);
         serverTime += 3000;
         ann.draw.askDue();
         await all(ann, hal);
@@ -497,6 +498,25 @@ describe("the house rules for Randomize", () => {
     });
 });
 
+describe("the number of a drawn question", () => {
+    it("is that of the randomized one, without a gap", async () => {
+        const { ann, bob, hal } = await randomized();
+        ann.draw.makeDraw(1, "metric");
+        const { key } = drawOn(ann);
+        serverTime += 3000;
+        ann.draw.askDue();
+        ann.submitQuestion(2);
+        await all(ann, hal, bob);
+        for (const phone of [ann, bob, hal]) {
+            const { numbersOf } = phone.numbering;
+            const found = numbersOf(phone.questions.get());
+            expect(found.get(1)).toBe(1);
+            expect(found.get(key)).toBe(1);
+        }
+        expect(ann.numbering.numbersOf(ann.questions.get()).get(2)).toBe(2);
+    });
+});
+
 describe("a drawn question which cannot be made", () => {
     it("does not stop what else is due", async () => {
         const { ann } = await randomized();
@@ -508,6 +528,7 @@ describe("a drawn question which cannot be made", () => {
                 options: draw.options.map((x) => ({
                     ...x,
                     subject: "radius:999miles",
+                    distance: undefined,
                 })),
             },
         });

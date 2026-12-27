@@ -105,11 +105,50 @@ export interface Curse {
     doneAt?: number;
     /** Lifted by the hiders. */
     liftedAt?: number;
+    /** It stopped blocking questions, as what was asked for is done. */
+    freedAt?: number;
+    /** What is written on a numbered card, see `CurseDeck`. */
+    number?: string;
+    /** Proof: a photo of the card. */
+    photo?: PhotoRef;
+    /** While active, the radius of every hiding zone times this. */
+    zoneFactor?: number;
+    /** While active at the end, the time bonus cards times this. */
+    bonusFactor?: number;
 }
 
+/**
+ * Record `q:deck`: what the numbers on this group's own curse cards stand for.
+ * Part of the set-up both sides agree on; kept until it is replaced.
+ */
+export interface CurseDeck {
+    cards: {
+        number: string;
+        name: string;
+        task: string;
+        /** Absent: until lifted. */
+        minutes?: number;
+        blocks?: boolean;
+        /** Id in `curses.ts` if it is one of the known ones. */
+        card?: string;
+    }[];
+    by: string;
+    at: number;
+}
+
+/** When a curse runs out by itself; its time stands still while paused. */
+export const endOf = (
+    { at, until }: Pick<Curse, "at" | "until">,
+    pauses: Span[] = [],
+) => (until === null ? Infinity : after(at, until - at, pauses));
+
 /** Whether a curse still has to be followed. */
-export const isActive = (curse: Curse, now: number) =>
-    curse.liftedAt === undefined && (curse.until === null || now < curse.until);
+export const isActive = (curse: Curse, now: number, pauses: Span[] = []) =>
+    curse.liftedAt === undefined && now < endOf(curse, pauses);
+
+/** By how much these curses change zones or bonuses, one applied after the other. */
+export const factorOf = (active: Curse[], key: "zoneFactor" | "bonusFactor") =>
+    active.reduce((product, c) => product * (c[key] ?? 1), 1);
 
 /** Record `q:plan`: who hides next and for how long; kept until the start. */
 export interface RoundPlan {
@@ -223,6 +262,10 @@ export interface Result {
     total: number;
     hidden: number;
     bonus: number;
+    /** Curses the seekers failed; their minutes are part of `bonus`. */
+    gains?: { reason: string; minutes: number }[];
+    /** By how much a curse raised the bonus; absent: not at all. */
+    factor?: number;
     penalty: number;
     at: number;
 }
@@ -266,6 +309,8 @@ export interface HouseRules {
     distances?: Partial<Record<"radius" | "thermometer", Distance[]>>;
     /** Radars longer than the game area is wide; blocked unless true. */
     longRadars?: boolean;
+    /** Any thermometer distance, as for radars; off unless true. */
+    freeThermometer?: boolean;
 }
 
 /** The minutes which held for a map question asked at `at`. */
@@ -429,6 +474,15 @@ export interface HidingTime {
     total: number;
 }
 
+/** The agreed gains of the hiders, such as for a failed curse. */
+export const gainsOf = (penalties: Penalty[]) =>
+    penalties
+        .filter((p) => p.seekersAgree && p.hidersAgree && p.minutes < 0)
+        .map((p) => ({ reason: p.reason, minutes: -p.minutes }));
+
+export const gainMs = (gains: { minutes: number }[] = []) =>
+    gains.reduce((sum, g) => sum + g.minutes * MINUTE, 0);
+
 export const hidingTime = (
     clock: GameClock,
     asks: Ask[],
@@ -453,8 +507,9 @@ export const hidingTime = (
     const paused = overlap(clock.pauses, from, to);
     const stopped = overlap([...clock.pauses, ...lateSpans], from, to);
     const hidden = to - from - stopped;
+    // Below zero is a gain of the hiders, which counts with the bonuses
     const penalty = penalties
-        .filter((p) => p.seekersAgree && p.hidersAgree)
+        .filter((p) => p.seekersAgree && p.hidersAgree && p.minutes > 0)
         .reduce((sum, p) => sum + p.minutes * MINUTE, 0);
     return {
         hidden,

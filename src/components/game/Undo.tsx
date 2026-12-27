@@ -2,7 +2,14 @@
 import { useStore } from "@nanostores/react";
 import { Undo2 } from "lucide-react";
 
-import { asks, gameNow, records, replies, second } from "@/lib/game/ledger";
+import {
+    asks,
+    gameNow,
+    records,
+    replies,
+    replyOf,
+    second,
+} from "@/lib/game/ledger";
 import { askUndoLeft, replyUndoLeft, undoAsk } from "@/lib/game/undo";
 import { takeBackReply } from "@/lib/hiderController";
 
@@ -24,16 +31,26 @@ export const useReplyUndo = (askKey: number) => useLeft(replyUndoLeft, askKey);
 
 const Button = ({
     seconds,
+    until,
     className,
     onClick,
 }: {
+    /** For a held back answer: the deadline, said instead of the seconds. */
+    until?: number;
     seconds: number;
     className: string;
     onClick: () => void;
 }) => (
     <button type="button" className={className} onClick={onClick}>
         <Undo2 aria-hidden className="size-4 shrink-0" />
-        <span className="tabular-nums">Undo, {seconds} s</span>
+        <span className="tabular-nums">
+            {until === undefined
+                ? `Undo, ${seconds} s`
+                : `Undo until ${new Date(until).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                  })}`}
+        </span>
     </button>
 );
 
@@ -61,10 +78,15 @@ export const UndoReply = ({
     askKey: number;
     seconds: number;
     className: string;
-}) => (
-    <Button
-        seconds={seconds}
-        className={className}
-        onClick={() => takeBackReply(askKey)}
-    />
-);
+}) => {
+    const told = replyOf(askKey);
+    const held = !!told && told.revealAt > gameNow();
+    return (
+        <Button
+            seconds={seconds}
+            until={held ? told.revealAt : undefined}
+            className={className}
+            onClick={() => takeBackReply(askKey)}
+        />
+    );
+};

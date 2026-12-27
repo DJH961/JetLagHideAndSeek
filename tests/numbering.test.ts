@@ -35,3 +35,28 @@ describe("numbering of questions", () => {
         }
     });
 });
+
+describe("a question drawn after a randomize", () => {
+    it("takes the number of the old one and leaves no gap", () => {
+        const numbers = numberQuestions(
+            list(1, 2, 3, 4),
+            [map(1, 1), map(2, 2), map(3, 3)],
+            new Map([[2, 1]]),
+        );
+        expect([1, 2, 3, 4].map((key) => numbers.get(key))).toEqual([
+            1, 1, 2, 3,
+        ]);
+    });
+
+    it("keeps it when randomized once more", () => {
+        const numbers = numberQuestions(
+            list(1, 2, 3),
+            [map(1, 1), map(2, 2), map(3, 3)],
+            new Map([
+                [3, 2],
+                [2, 1],
+            ]),
+        );
+        expect([...numbers.values()]).toEqual([1, 1, 1]);
+    });
+});

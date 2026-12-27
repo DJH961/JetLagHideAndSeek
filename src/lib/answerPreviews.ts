@@ -8,7 +8,6 @@ import { colorblindMode, focusedQuestion } from "@/lib/appearance";
 import {
     disabledStations,
     disregardedStations,
-    hidingRadius,
     hidingRadiusUnits,
     mapGeoJSON,
     questions,
@@ -33,6 +32,7 @@ import {
     zoneAnswers,
 } from "@/lib/searchStation";
 import { canPickAnswer } from "@/lib/share/manualAnswers";
+import { zoneRadius } from "@/lib/zoneRadius";
 import {
     affectsArea,
     answerChoices,
@@ -220,6 +220,25 @@ const hereMark = (
     ];
 };
 
+/** Where warmer turns into colder: square to the way travelled. */
+export const middleLine = ({ data }: Question) => {
+    const { latA, lngA, latB, lngB } = data as unknown as Record<string, number>;
+    const a = [lngA, latA];
+    const b = [lngB, latB];
+    const length = turf.distance(a, b);
+    if (!(length > 0)) return null;
+    const middle = turf.midpoint(a, b);
+    const bearing = turf.bearing(a, b);
+    const area = mapGeoJSON.get() as MapArea | null;
+    const [w, s, e, n] = area ? turf.bbox(area) : turf.bbox(middle);
+    const reach = Math.max(length, turf.distance([w, s], [e, n]));
+    return turf.lineString(
+        [bearing - 90, bearing + 90].map(
+            (to) => turf.destination(middle, reach, to).geometry.coordinates,
+        ),
+    );
+};
+
 /** Grey over what is not the true answer. */
 const DIMMED = "#6B7280";
 
@@ -316,6 +335,11 @@ export const startAnswerPreviews = (): (() => void) => {
 
             // The largest area is tinted lightly, so streets stay readable
             const largest = Math.max(...answers.map((x) => x.share));
+            // Seekers stand on the warmer side: that is where they ended
+            const mine =
+                question.id === "thermometer"
+                    ? (truth?.answerId ?? "warmer")
+                    : null;
             answers.forEach((answer, i) => {
                 if (!answer.area) return;
                 const opacity =
@@ -324,7 +348,7 @@ export const startAnswerPreviews = (): (() => void) => {
                     colorblind || question.id === "tentacles"
                         ? `${LETTERS[i % LETTERS.length]} `
                         : "";
-                const name = letter + answer.label;
+                const name = letter + answer.label + (mine ? " side" : "");
                 const correct = truth?.answerId === answer.id;
                 const dimmed = !!truth && !correct;
                 const amount =
@@ -338,7 +362,11 @@ export const startAnswerPreviews = (): (() => void) => {
                     fill: dimmed ? DIMMED : answer.color,
                     fillOpacity: !focused
                         ? 0
-                        : truth
+                        : mine
+                          ? answer.id === mine
+                              ? 0.4
+                              : 0.14
+                          : truth
                           ? correct
                               ? 0.35
                               : 0.3
@@ -349,10 +377,14 @@ export const startAnswerPreviews = (): (() => void) => {
                     ...(focused && {
                         label: name,
                         short: letter.trim() || undefined,
-                        pattern:
-                            colorblind && !dimmed
-                                ? PATTERNS[i % PATTERNS.length]
-                                : undefined,
+                        // The side which is not mine is hatched
+                        pattern: mine
+                            ? answer.id === mine
+                                ? undefined
+                                : "diagonal"
+                            : colorblind && !dimmed
+                              ? PATTERNS[i % PATTERNS.length]
+                              : undefined,
                         popup: {
                             title: name,
                             text: amount,
@@ -374,6 +406,18 @@ export const startAnswerPreviews = (): (() => void) => {
                 });
             });
             if (truth) overlays.push(...hereMark(truth));
+            const middle = focused && mine ? middleLine(question) : null;
+            if (middle) {
+                overlays.push({
+                    type: "area",
+                    id: `${question.key}:middle`,
+                    area: middle as unknown as Area,
+                    fill: "#14202B",
+                    fillOpacity: 0,
+                    stroke: "#14202B",
+                    strong: true,
+                });
+            }
         }
         mapOverlays.setKey("answers", overlays);
     };
@@ -469,7 +513,7 @@ export const startAnswerPreviews = (): (() => void) => {
         const outdated = () => signal.aborted || entries.get(key) !== entry;
         const found = searchState.get();
         if (found?.state !== "ready") return;
-        const radius = hidingRadius.get();
+        const radius = zoneRadius.get();
         const unit = hidingRadiusUnits.get();
         try {
             const answers = await zoneAnswers(

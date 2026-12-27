@@ -2,9 +2,9 @@ import { useStore } from "@nanostores/react";
 import {
     CircleHelp,
     EyeOff,
+    Gamepad2,
     Settings,
     TrainFront,
-    Users,
 } from "lucide-react";
 
 import { type Panel, panel } from "@/lib/appearance";
@@ -22,7 +22,7 @@ const TABS = [
     { id: "questions", label: "Questions", icon: CircleHelp },
     { id: "stations", label: "Stations", icon: TrainFront },
     { id: "hider", label: "Hider", icon: EyeOff },
-    { id: "share", label: "Room", icon: Users },
+    { id: "share", label: "Game", icon: Gamepad2 },
     { id: "settings", label: "Settings", icon: Settings },
 ] as const satisfies { id: Panel; label: string; icon: unknown }[];
 
@@ -43,16 +43,18 @@ export const BottomBar = () => {
         // Hiders in a room are told how many are waiting for them
         questions:
             inRoom && enabled
-                ? $asks.filter((a) => !$replies.some((r) => r.key === a.key && !r.reopened))
-                      .length
+                ? $asks.filter(
+                      (a) =>
+                          !$replies.some((r) => r.key === a.key && !r.reopened),
+                  ).length
                 : list.length + $asks.filter((a) => a.type === "photo").length,
         share: live && state !== "gone" ? online : 0,
     };
-    const tabs = TABS.filter(({ id }) => id !== "hider" || enabled).map(
-        (tab) =>
-            tab.id === "share" && live
-                ? { ...tab, label: live.short, icon: live.icon }
-                : tab,
+    // Hiders have their tab in place of the stations, which are in Settings
+    const tabs = TABS.filter(
+        ({ id }) => id !== (enabled ? "stations" : "hider"),
+    ).map((tab) =>
+        tab.id === "share" && live ? { ...tab, icon: live.icon } : tab,
     );
 
     return (
@@ -68,11 +70,13 @@ export const BottomBar = () => {
                             aria-current={$panel === id ? "page" : undefined}
                             aria-label={
                                 id === "share" && live
-                                    ? `Room, ${live.short.toLowerCase()}, ${online} ${online === 1 ? "player" : "players"}`
+                                    ? `Game, ${live.short.toLowerCase()}, ${online} ${online === 1 ? "player" : "players"}`
                                     : undefined
                             }
                             data-tutorial-id={`nav-${id}`}
-                            onClick={() => panel.set($panel === id ? "map" : id)}
+                            onClick={() =>
+                                panel.set($panel === id ? "map" : id)
+                            }
                             className={cn(
                                 "flex w-full flex-col items-center justify-center gap-0.5 text-xs tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                                 $panel === id

@@ -3,6 +3,7 @@ import { CircleSlash } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { RulesIcon } from "@/components/curses/RulesIcon";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
@@ -30,6 +31,8 @@ import { endgame } from "@/lib/share/endgame";
 import { roundCount } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
 
+import { CardCount, PlayingCards } from "./CardCount";
+
 type Cards = NonNullable<ReturnType<typeof cardsFor>>;
 
 /** Replies whose cards nobody has confirmed yet, oldest question first. */
@@ -54,7 +57,7 @@ export const noCardsReason = (
     rules: HouseRules = DEFAULT_RULES,
 ) => {
     if (reply.outcome === "veto") return "you vetoed it";
-    if (reply.outcome === "randomize") return "you randomized it";
+    if (reply.outcome === "randomize") return "they come with the new question";
     return rules.noCards !== false && isLate(ask, reply, clock, reply.at)
         ? "the answer was late"
         : null;
@@ -101,10 +104,10 @@ export const CardsLine = ({ askKey }: { askKey?: number }) => {
             key={key}
             className="flex items-center justify-between gap-2 rounded-md border border-primary p-2"
         >
-            <p className="min-w-0 break-words text-[13px]">
-                <b className="block text-[15px]">{drawText(cards)}</b>
-                {label}. {repeatText(cards)}
-            </p>
+            <div className="flex min-w-0 flex-col items-start">
+                <CardCount cards={cards} />
+                <p className="break-words text-[13px]">{label}</p>
+            </div>
             <button
                 type="button"
                 className={actionClass}
@@ -161,7 +164,15 @@ function DrawSheet() {
     return (
         <Sheet key={next.key} label="Draw your cards" onDismiss={putOff}>
             <p className="text-[13px] text-muted-foreground">{next.label}</p>
-            <h2 className="text-2xl font-bold">{drawText(next.cards)}</h2>
+            <div className="flex items-center gap-1">
+                <h2 className="min-w-0 flex-1 text-2xl font-bold">
+                    {drawText(next.cards)}
+                </h2>
+                <RulesIcon section="cards" />
+            </div>
+            <div className="flex justify-center">
+                <PlayingCards cards={next.cards} large />
+            </div>
             {next.cards.times > 1 && (
                 <p className="text-[15px]">{repeatText(next.cards)}</p>
             )}

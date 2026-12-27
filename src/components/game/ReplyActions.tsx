@@ -2,17 +2,12 @@ import { useStore } from "@nanostores/react";
 import { Ban, Shuffle } from "lucide-react";
 import { useState } from "react";
 
+import { RulesIcon } from "@/components/cards/RulesIcon";
 import { useEdition } from "@/components/cards/shared";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Sheet } from "@/components/share/parts";
 import { poolFor } from "@/lib/game/draw";
-import {
-    asks,
-    gameClock,
-    houseRules,
-    replies,
-    reply,
-} from "@/lib/game/ledger";
+import { asks, gameClock, houseRules, replies, reply } from "@/lib/game/ledger";
 import type { HouseRules, Outcome } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { undoSent } from "@/lib/hiderController";
@@ -131,9 +126,12 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
                     label={ACTIONS[wanted].title}
                     onDismiss={() => setWanted(null)}
                 >
-                    <h2 className="text-[17px] font-semibold">
-                        {ACTIONS[wanted].title}
-                    </h2>
+                    <div className="flex items-center gap-2">
+                        <h2 className="min-w-0 flex-1 text-[17px] font-semibold">
+                            {ACTIONS[wanted].title}
+                        </h2>
+                        {wanted !== "cannot" && <RulesIcon section="veto" />}
+                    </div>
                     {wanted !== "cannot" && <DrawnCard action={wanted} />}
                     <p
                         className={cn(

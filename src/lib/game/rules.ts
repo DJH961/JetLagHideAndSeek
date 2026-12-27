@@ -1,8 +1,16 @@
 /** Numbers from the rulebook of the home game. */
 import * as turf from "@turf/turf";
 
-import { type Edition, edition, EDITIONS, type GameSize } from "@/lib/edition";
+import {
+    type Distance,
+    type Edition,
+    edition,
+    EDITIONS,
+    type GameSize,
+} from "@/lib/edition";
 import type { Question } from "@/maps/schema";
+
+import type { HouseRules } from "./model";
 
 export type AskType = Question["id"] | "photo";
 
@@ -55,8 +63,80 @@ export const thermometerDistances = (chosen: Edition, size: GameSize) =>
 /** The questions which exist once per level of division. */
 export const DIVISIONS = ["zone", "letter-zone", "admin-measure"];
 
-const distance = (value: number, unit: string) =>
-    unit === "meters" ? `${value / 1000}kilometers` : `${value}${unit}`;
+export type DistanceType = "radius" | "thermometer";
+
+const MILE_KM = 1.609344;
+const tidy = (value: number) => Number(value.toFixed(6));
+
+/** One text for one distance, whatever the unit it was given in. */
+export const measure = ({ value, unit }: Distance) => {
+    if (unit === "miles") return `${tidy(value)}miles`;
+    const km = unit === "meters" ? value / 1000 : value;
+    const quarters = (km / MILE_KM) * 4;
+    return Math.abs(quarters - Math.round(quarters)) < 1e-6
+        ? `${Math.round(quarters) / 4}miles`
+        : `${tidy(km)}kilometers`;
+};
+
+export const kilometers = ({ value, unit }: Distance) =>
+    turf.convertLength(value, unit, "kilometers");
+
+/** Each distance once, shortest first. */
+export const sortedDistances = (list: readonly Distance[]) =>
+    [...new Map(list.map((x) => [measure(x), x])).values()].sort(
+        (a, b) => kilometers(a) - kilometers(b),
+    );
+
+/** The sizes which can be picked: of the house rules, else the standard ones. */
+export const offeredDistances = (
+    type: DistanceType,
+    chosen: Edition,
+    size: GameSize,
+    rules: Pick<HouseRules, "distances">,
+): Distance[] =>
+    sortedDistances(
+        rules.distances?.[type] ??
+            (type === "radius"
+                ? EDITIONS[chosen].radar
+                : thermometerDistances(chosen, size)),
+    );
+
+/**
+ * Whether seekers may type their own: radars unless the house rules list the
+ * sizes, thermometers only by house rule.
+ */
+export const freeDistance = (
+    type: DistanceType,
+    rules: Pick<HouseRules, "distances" | "freeThermometer">,
+) => (type === "radius" ? !rules.distances?.radius : !!rules.freeThermometer);
+
+/** Why this distance cannot be asked; null when it can. */
+export const distanceProblem = (
+    type: DistanceType,
+    wanted: Distance,
+    {
+        edition: chosen,
+        size,
+        rules,
+        areaKm = Infinity,
+    }: {
+        edition: Edition;
+        size: GameSize;
+        rules: HouseRules;
+        /** How wide the game area is. */
+        areaKm?: number;
+    },
+) => {
+    if (type === "radius" && !rules.longRadars && kilometers(wanted) > areaKm) {
+        return "Longer than the game area is wide";
+    }
+    const listed = offeredDistances(type, chosen, size, rules).some(
+        (x) => measure(x) === measure(wanted),
+    );
+    return listed || freeDistance(type, rules)
+        ? null
+        : "Not a size in the house rules";
+};
 
 /**
  * Which question of the investigation book this is. Asking the same one again
@@ -66,8 +146,9 @@ export const subjectOf = (question: Question): string => {
     const data = question.data as any;
     switch (question.id) {
         case "radius":
-            return `radius:${distance(data.radius, data.unit)}`;
+            return `radius:${measure({ value: data.radius, unit: data.unit })}`;
         case "thermometer": {
+            if (data.distance) return `thermometer:${measure(data.distance)}`;
             const travelled = turf.distance(
                 [data.lngA, data.latA],
                 [data.lngB, data.latB],
@@ -81,7 +162,7 @@ export const subjectOf = (question: Question): string => {
                         turf.convertLength(x.value, x.unit, "kilometers") <=
                         travelled * 1.03,
                 ) ?? chosen[0];
-            return `thermometer:${distance(card.value, card.unit)}`;
+            return `thermometer:${measure(card)}`;
         }
         case "tentacles":
             return `tentacles:${data.locationType}`;

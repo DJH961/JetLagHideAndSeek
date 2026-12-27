@@ -7,14 +7,16 @@ import { BUTTON, useEdition } from "@/components/cards/shared";
 import {
     catalog,
     type Entry,
+    entryProblem,
     listQuestions,
     openFirst,
     type QuestionState,
     stateText,
     useAsked,
+    withAsked,
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
-import type { AskType } from "@/lib/game/rules";
+import { type AskType, freeDistance } from "@/lib/game/rules";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { cn } from "@/lib/utils";
 
@@ -23,21 +25,24 @@ const LABELS: Record<AskType, string> = { ...QUESTION_LABELS, photo: "Photo" };
 export const OpenQuestions = ({
     at,
     onStart,
+    onOwn,
 }: {
     /** Where the seekers are, which decides the admin divisions. */
     at?: { lat: number; lng: number };
     onStart: (entry: Entry) => void;
+    /** To type a distance of one's own. */
+    onOwn: (type: "radius" | "thermometer") => void;
 }) => {
     const game = useAsked();
+    const chosen = useEdition();
+    const rules = useStore(houseRules);
     const all = listQuestions(
-        catalog(
-            useEdition(),
-            useStore(sizeNow),
-            at,
-            useStore(houseRules).photos,
+        withAsked(
+            catalog(chosen, useStore(sizeNow), at, rules.photos, rules),
+            game.asks,
         ),
         game,
-    );
+    ).map((x) => ({ ...x, problem: entryProblem(x, chosen) }));
     const [again, setAgain] = useState<{
         entry: Entry;
         state: QuestionState;
@@ -47,11 +52,15 @@ export const OpenQuestions = ({
     return (
         <div className="flex flex-col gap-3">
             {types.map((type) => {
-                const own = openFirst(
-                    all.filter((x) => x.type === type),
-                    (x) => x.state,
+                const listed = all.filter((x) => x.type === type);
+                // Distances stay by length, the others have the open ones first
+                const measured = type === "radius" || type === "thermometer";
+                const own = measured
+                    ? listed
+                    : openFirst(listed, (x) => x.state);
+                const open = own.filter(
+                    (x) => x.state.status === "open" && !x.problem,
                 );
-                const open = own.filter((x) => x.state.status === "open");
                 return (
                     <section key={type} aria-label={LABELS[type]}>
                         <h3 className="mb-1 text-[15px] font-semibold tabular-nums">
@@ -59,12 +68,16 @@ export const OpenQuestions = ({
                         </h3>
                         <div className="grid grid-cols-2 gap-1">
                             {own.map((entry) => {
-                                const note = stateText(entry.state);
+                                const note =
+                                    stateText(entry.state) || entry.problem;
                                 return (
                                     <button
                                         key={entry.subject}
                                         type="button"
-                                        disabled={entry.state.blocked}
+                                        disabled={
+                                            entry.state.blocked ||
+                                            !!entry.problem
+                                        }
                                         className={cn(
                                             BUTTON,
                                             "min-w-0 flex-col py-1 text-center leading-tight",
@@ -91,6 +104,15 @@ export const OpenQuestions = ({
                                     </button>
                                 );
                             })}
+                            {measured && freeDistance(type, rules) && (
+                                <button
+                                    type="button"
+                                    className={BUTTON}
+                                    onClick={() => onOwn(type)}
+                                >
+                                    Own distance
+                                </button>
+                            )}
                         </div>
                     </section>
                 );

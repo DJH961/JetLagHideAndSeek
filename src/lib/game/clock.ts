@@ -9,6 +9,7 @@ import { room } from "@/lib/share/roomSession";
 
 import {
     asks,
+    curses,
     gameClock,
     gameNow,
     houseRules,
@@ -19,6 +20,11 @@ import {
     writeRecords,
 } from "./ledger";
 import {
+    type Curse,
+    endOf,
+    factorOf,
+    gainMs,
+    gainsOf,
     type GameClock,
     hidingTime,
     type HouseRules,
@@ -78,12 +84,13 @@ const closed = (pauses: Span[], at: number) =>
 export const startHiding = ({
     minutes,
     team,
+    hiders = hidersNow(),
 }: {
     minutes: number;
     team: string;
+    hiders?: Hider[];
 }) => {
     if (gameClock.get()) return false;
-    const hiders = hidersNow();
     writeClock({
         size: sizeNow.get(),
         hidingFrom: stamp(),
@@ -153,6 +160,18 @@ export const undoFound = () => {
     return true;
 };
 
+/** By how much time bonus cards counted when the hiders were found. */
+export const factorAt = (all: Curse[], at: number, pauses: Span[] = []) =>
+    factorOf(
+        all.filter(
+            (c) =>
+                c.at <= at &&
+                (c.liftedAt === undefined || c.liftedAt > at) &&
+                at < endOf(c, pauses),
+        ),
+        "bonusFactor",
+    );
+
 /** The times of the round with these bonus minutes, as they would be saved. */
 export const resultTimes = (clock: GameClock, bonusMinutes: number) => {
     const { hidden, late, penalty } = hidingTime(
@@ -163,12 +182,21 @@ export const resultTimes = (clock: GameClock, bonusMinutes: number) => {
         gameNow(),
         houseRules.get(),
     );
-    const bonus = Math.max(0, bonusMinutes) * MINUTE;
+    const factor = factorAt(
+        curses.get(),
+        clock.foundAt ?? gameNow(),
+        clock.pauses,
+    );
+    const gains = gainsOf(penalties.get());
+    const bonus =
+        Math.round(Math.max(0, bonusMinutes) * factor * MINUTE) + gainMs(gains);
     return {
+        factor,
         hidden,
         late,
         penalty,
         bonus,
+        gains,
         total: Math.max(0, hidden + bonus - penalty),
     };
 };
@@ -178,7 +206,10 @@ export const saveResult = ({ bonusMinutes }: { bonusMinutes: number }) => {
     if (!clock || clock.foundAt === null) return false;
     if (savedResult(clock, results.get())) return false;
     const id = resultId(clock);
-    const { hidden, bonus, penalty, total } = resultTimes(clock, bonusMinutes);
+    const { hidden, bonus, gains, factor, penalty, total } = resultTimes(
+        clock,
+        bonusMinutes,
+    );
     writeRecords(
         {
             [`q:result-${id}`]: {
@@ -188,6 +219,8 @@ export const saveResult = ({ bonusMinutes }: { bonusMinutes: number }) => {
                 total,
                 hidden,
                 bonus,
+                ...(factor !== 1 && { factor }),
+                ...(gains.length > 0 && { gains }),
                 penalty,
                 at: stamp(),
             } satisfies Result,
@@ -201,7 +234,9 @@ export const saveResult = ({ bonusMinutes }: { bonusMinutes: number }) => {
 export const correctBonus = (id: string, bonusMinutes: number) => {
     const old = results.get().find((r) => r.id === id);
     if (!old) return;
-    const bonus = Math.max(0, bonusMinutes) * MINUTE;
+    const bonus =
+        Math.round(Math.max(0, bonusMinutes) * (old.factor ?? 1) * MINUTE) +
+        gainMs(old.gains);
     const total = Math.max(0, old.hidden + bonus - old.penalty);
     writeRecords({ [`q:result-${id}`]: { ...old, bonus, total } }, soon);
 };

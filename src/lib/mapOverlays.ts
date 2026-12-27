@@ -58,6 +58,7 @@ export const mapOverlays = map<{
     hider?: Overlay[];
     compare?: Overlay[];
     seekers?: Overlay[];
+    reveals?: Overlay[];
 }>({});
 
 /**

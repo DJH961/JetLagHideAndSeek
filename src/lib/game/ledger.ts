@@ -28,12 +28,16 @@ import {
     type Ask,
     blockedBy,
     type Curse,
+    type CurseDeck,
     deadlineOf,
     DEFAULT_RULES,
     type DrawMark,
+    endOf,
+    factorOf,
     type GameClock,
     type Hold,
     type HouseRules,
+    isActive,
     isBeforeRound,
     isVetoed,
     minutesAt,
@@ -55,7 +59,7 @@ import { answerMinutes, MINUTE, subjectOf } from "./rules";
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|rules|ask-|reply-|penalty-|result-|request-|short-|undo-|unask-|draw|check|bonus|curse-|plan|agree-|travel-|reveal-)/;
+    /^q:(game|hold|queue|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|plan|agree-|travel-|reveal-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -115,14 +119,49 @@ export const gameClock = single<GameClock | null>("q:game", null);
 export const curses = list<Curse>("q:curse-");
 const oldHold = single<Hold | null>("q:hold", null);
 /** The curse which keeps the seekers from asking for longest. */
-export const hold = computed([curses, oldHold], (all, old): Hold | null => {
-    const end = (h: Hold) => h.until ?? Infinity;
-    return all
-        .filter((c) => c.blocks && c.liftedAt === undefined)
-        .map((c): Hold => ({ from: c.at, until: c.until, label: c.name }))
-        .concat(old ?? [])
-        .reduce<Hold | null>((a, b) => (a && end(a) >= end(b) ? a : b), null);
+export const hold = computed(
+    [curses, oldHold, gameClock],
+    (all, old, clock): Hold | null => {
+        const end = (h: Hold) => h.until ?? Infinity;
+        /** Later by the pauses; Infinity during one. */
+        const held = (from: number, until: number | null) =>
+            until === null ? null : endOf({ at: from, until }, clock?.pauses);
+        return all
+            .filter((c) => c.blocks && c.liftedAt === undefined)
+            .map(
+                (c): Hold => ({
+                    from: c.at,
+                    until: held(c.at, c.until),
+                    label: c.name,
+                }),
+            )
+            .concat(old ? [{ ...old, until: held(old.from, old.until) }] : [])
+            .reduce<Hold | null>(
+                (a, b) => (a && end(a) >= end(b) ? a : b),
+                null,
+            );
+    },
+);
+/** Numbered curse cards of this group. */
+export const curseDeck = single<CurseDeck | null>("q:deck", null);
+/** Changes every second while shown somewhere. */
+export const second = atom(0);
+onMount(second, () => {
+    second.set(gameNow());
+    const timer = setInterval(() => second.set(gameNow()), 1000);
+    return () => clearInterval(timer);
 });
+
+/** By how much the curses of now change the hiding zones and time bonuses. */
+const curseFactor = (key: "zoneFactor" | "bonusFactor") =>
+    computed([curses, second, gameClock], (all, _, clock) =>
+        factorOf(
+            all.filter((c) => isActive(c, gameNow(), clock?.pauses)),
+            key,
+        ),
+    );
+export const zoneFactor = curseFactor("zoneFactor");
+export const bonusFactor = curseFactor("bonusFactor");
 export const roundPlan = single<RoundPlan | null>("q:plan", null);
 export const agreements = list<Agreement>("q:agree-");
 /** Thermometers under way, by the key of their question. */
@@ -304,14 +343,6 @@ export const blockedNow = (now = gameNow(), key?: number) => {
         ? { why: "waiting" as const, key: drawing.from }
         : null;
 };
-
-/** Changes every second while shown somewhere. */
-export const second = atom(0);
-onMount(second, () => {
-    second.set(gameNow());
-    const timer = setInterval(() => second.set(gameNow()), 1000);
-    return () => clearInterval(timer);
-});
 
 /* Asking */
 
@@ -664,7 +695,7 @@ export const startLedger = () => {
             local.set(
                 Object.fromEntries(
                     Object.entries(local.get()).filter(([key]) =>
-                        /^q:(rules|result-)/.test(key),
+                        /^q:(rules|result-|size|plan|deck)/.test(key),
                     ),
                 ),
             );

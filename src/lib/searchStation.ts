@@ -7,6 +7,7 @@
 import * as turf from "@turf/turf";
 import _ from "lodash";
 import { atom, computed } from "nanostores";
+import { toast } from "react-toastify";
 
 import { stationOf, stopsOf } from "@/components/hider/useStationList";
 import { narrowZone, spreadOf } from "@/components/hider/zones";
@@ -15,7 +16,6 @@ import {
     customStations,
     disabledStations,
     displayHidingZonesOptions,
-    hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations,
     mapGeoJSON,
@@ -25,16 +25,20 @@ import {
     questions,
     useCustomStations,
 } from "@/lib/context";
+import { houseRules } from "@/lib/game/ledger";
+import type { HouseRules } from "@/lib/game/model";
 import {
     hider,
     type HiderBasis,
     type HiderState,
     INITIAL_HIDER,
+    runningEndgame,
 } from "@/lib/hider";
 import { answerText, isSentCurrent } from "@/lib/hiderController";
 import { questionNumber } from "@/lib/numbering";
 import { roundCount } from "@/lib/share/gameEvents";
 import { publishRecords, room } from "@/lib/share/roomSession";
+import { zoneRadius } from "@/lib/zoneRadius";
 import {
     affectsArea,
     type AnswerChoice,
@@ -43,7 +47,12 @@ import {
     possibleAnswers,
 } from "@/maps/answers";
 import type { StationPlace } from "@/maps/api";
-import { type Area, computeQuestionArea, type MapArea } from "@/maps/engine";
+import {
+    type Area,
+    computeQuestionArea,
+    type MapArea,
+    withinEdge,
+} from "@/maps/engine";
 import { allStops, extractStationLabel, safeUnion } from "@/maps/geo-utils";
 import {
     automaticBasis,
@@ -99,6 +108,8 @@ export interface SearchResult {
     /** What is left to search; the whole zone when the answers leave nothing. */
     remaining: Area;
     rows: SearchRow[];
+    /** What questions are worked out on: with the zone, if it may leave. */
+    mapData?: MapArea | null;
     /** Contradictions, to be shown prominently. */
     problems: string[];
     notices: string[];
@@ -161,12 +172,18 @@ const share = (id: string, stopId: string | null) => {
     );
 };
 
+/** The choices made at a station, so that coming back loses nothing. */
+const keptBasis = new Map<string, Record<number, HiderBasis>>();
+roundCount.listen(() => keptBasis.clear());
+
+/** The seekers' guess; hiders never learn of it. */
 export const startSearch = (
     stationId: string,
     stopId: string | null = null,
 ) => {
     if (hider.get().enabled) return;
-    stationSearch.set({ stationId, stopId, basis: {}, hider: false });
+    const basis = keptBasis.get(stationId) ?? {};
+    stationSearch.set({ stationId, stopId, basis, hider: false });
     share(stationId, stopId);
 };
 
@@ -184,7 +201,7 @@ export const showMyZone = () => {
 /** Leaves the view on this phone only. */
 export const stopSearch = () => stationSearch.set(null);
 
-/** "End": the endgame is over for all seekers who are at this station. */
+/** "Stop endgame": back to all stations, for every seeker at this one. */
 export const endSearch = () => {
     const search = stationSearch.get();
     if (
@@ -194,6 +211,7 @@ export const endSearch = () => {
     ) {
         publishRecords({ [ENDGAME_KEY]: null }, { soon: true });
     }
+    if (search && !search.hider) keptBasis.set(search.stationId, search.basis);
     stopSearch();
 };
 
@@ -350,6 +368,7 @@ export const isHiderEndgame = (
 ) =>
     seekersInZone > 0 ||
     state.endgame === "on" ||
+    !!runningEndgame(state) ||
     answered(list).some((q) => hiderBasisOf(q, state, radius, unit) === "spot");
 
 /* --------------------------------------------------------------- computing */
@@ -436,6 +455,7 @@ export interface SearchInput {
     unit: Units;
     /** The game area. */
     mapData: MapArea | null;
+    edge?: HouseRules["edge"];
 }
 
 /** Null when the station is no longer part of the game. */
@@ -443,7 +463,7 @@ export const computeSearch = async (
     input: SearchInput,
     signal: AbortSignal,
 ): Promise<SearchResult | null> => {
-    const { questions: list, radius, unit, mapData, fallback } = input;
+    const { questions: list, radius, unit, fallback, edge } = input;
     if (!(radius > 0)) {
         throw new Error("Set a hiding zone radius above 0 under Setup.");
     }
@@ -499,7 +519,7 @@ export const computeSearch = async (
     const stop: ZoneStop | null = one
         ? { id: one.id, lat: one.lat, lng: one.lng, detail: one.detail }
         : null;
-    const zone = safeUnion(
+    const circles = safeUnion(
         turf.featureCollection(
             searched.map((x) =>
                 turf.circle(x.geometry.coordinates, radius, {
@@ -509,6 +529,19 @@ export const computeSearch = async (
             ),
         ),
     ) as Area;
+    const zone = withinEdge(circles, input.mapData, edge);
+    // Off the map counts too: answers have to reach there
+    const mapData =
+        edge === "zone" && input.mapData
+            ? (turf.featureCollection([
+                  safeUnion(
+                      turf.featureCollection([
+                          ...input.mapData.features,
+                          circles,
+                      ]),
+                  ),
+              ]) as MapArea)
+            : input.mapData;
 
     const problems: string[] = [];
     const notices: string[] = [];
@@ -517,6 +550,44 @@ export const computeSearch = async (
     let emptied = false;
     // The locations which fit every station answer so far
     let fitting = searched;
+
+    /** Which locations the answer is true at, taken as the station. */
+    const locationFits = async (question: Question) => {
+        const number = questionNumber(list, question.key);
+        const fits: boolean[] = [];
+        for (const location of searched) {
+            const at = stationOf(location);
+            const result = await determineHiderAnswer(
+                question,
+                {
+                    ...INITIAL_HIDER,
+                    enabled: true,
+                    endgame: "off",
+                    station: { ...at, name: at.name || name },
+                },
+                radius,
+                unit,
+                signal,
+            );
+            const truth =
+                result.status === "ok" &&
+                result.answerId === currentAnswerId(question);
+            if (result.status !== "ok") {
+                notices.push(
+                    `Question ${number} can't be checked: ${result.message}`,
+                );
+            } else if (!truth && result.closeCall) {
+                notices.push(
+                    `Question ${number} is a close call at this station.`,
+                );
+            }
+            // Only a clear contradiction rules a location out
+            fits.push(result.status !== "ok" || truth || result.closeCall);
+        }
+        return fits;
+    };
+    const anyFits = async (question: Question) =>
+        (await locationFits(question)).some(Boolean);
 
     for (const question of answered(list)) {
         const fixed = hasFixedBasis(question);
@@ -542,7 +613,23 @@ export const computeSearch = async (
         };
         rows.push(row);
 
+        /** For seekers: could it have been answered from a spot here? */
+        const possibleFromSpot = async () =>
+            !fixed &&
+            !!(await cutZone(question, zone, {
+                mapData,
+                place,
+                radius,
+                unit,
+                signal,
+                points: async () => allStops(await allPlaces()),
+            }));
+
         try {
+            const stationFits =
+                input.check && basis === "spot"
+                    ? await anyFits(question)
+                    : false;
             if (basis === "spot") {
                 if (emptied) continue;
                 const next = await cutZone(question, remaining, {
@@ -555,6 +642,10 @@ export const computeSearch = async (
                 });
                 if (next) {
                     remaining = next;
+                } else if (stationFits) {
+                    notices.push(
+                        `Question ${number} fits the station, not what is left.`,
+                    );
                 } else {
                     emptied = true;
                     remaining = zone;
@@ -564,41 +655,10 @@ export const computeSearch = async (
                     );
                 }
             } else if (input.check && fitting.length > 0) {
-                const fits: boolean[] = [];
-                for (const location of searched) {
-                    const at = stationOf(location);
-                    const result = await determineHiderAnswer(
-                        question,
-                        {
-                            ...INITIAL_HIDER,
-                            enabled: true,
-                            endgame: "off",
-                            station: { ...at, name: at.name || name },
-                        },
-                        radius,
-                        unit,
-                        signal,
-                    );
-                    const truth =
-                        result.status === "ok" &&
-                        result.answerId === currentAnswerId(question);
-                    if (result.status !== "ok") {
-                        notices.push(
-                            `Question ${number} can't be checked: ${result.message}`,
-                        );
-                    } else if (!truth && result.closeCall) {
-                        notices.push(
-                            `Question ${number} is a close call at this station.`,
-                        );
-                    }
-                    // Only a clear contradiction rules a location out
-                    fits.push(
-                        result.status !== "ok" || truth || result.closeCall,
-                    );
-                }
+                const fits = await locationFits(question);
                 const passing = searched.filter((_, i) => fits[i]);
                 const next = fitting.filter((x) => passing.includes(x));
-                if (next.length === 0) {
+                if (next.length === 0 && !(await possibleFromSpot())) {
                     const what = input.stopId ? "location" : "station";
                     row.problem = true;
                     problems.push(
@@ -607,7 +667,7 @@ export const computeSearch = async (
                             : `Question ${number} rules out every location which fits the earlier answers.`,
                     );
                 }
-                fitting = next;
+                if (next.length) fitting = next;
             }
         } catch (error) {
             signal.throwIfAborted();
@@ -627,9 +687,41 @@ export const computeSearch = async (
         zone,
         remaining,
         rows,
+        mapData,
         problems,
         notices: _.uniq(notices),
     };
+};
+
+/** Do the answers so far fit this station: the numbers which speak against. */
+export const checkStation = (found: Pick<SearchResult, "rows">) => {
+    const against = found.rows
+        .filter((row) => row.problem)
+        .map((row) => row.number)
+        .sort((a, b) => a - b);
+    return { fits: against.length === 0, against };
+};
+
+export const againstText = (against: number[]) =>
+    against.length === 1
+        ? `Question ${against[0]} speaks against it`
+        : `Questions ${against.join(", ")} speak against it`;
+
+let watched = { station: "", against: [] as number[] };
+
+/** Says so when a new answer contradicts the seekers' guess. */
+const watchGuess = (found: SearchResult) => {
+    const { against } = checkStation(found);
+    const fresh =
+        watched.station === found.stationId
+            ? _.difference(against, watched.against)
+            : [];
+    watched = { station: found.stationId, against };
+    if (fresh.length) {
+        toast.warning(`${againstText(fresh)}: ${found.name}`, {
+            toastId: "guess-contradicted",
+        });
+    }
 };
 
 /* ---------------------------------------------------------------- previews */
@@ -664,12 +756,12 @@ export const previewBasis = (
 /** How each possible answer would cut what is left of the zone. */
 export const zoneAnswers = async (
     question: Question,
-    found: Pick<SearchResult, "place" | "remaining" | "name">,
+    found: Pick<SearchResult, "place" | "remaining" | "name" | "mapData">,
     {
         basis,
         radius,
         unit,
-        mapData,
+        mapData: gameArea,
     }: {
         basis: HiderBasis;
         radius: number;
@@ -679,6 +771,7 @@ export const zoneAnswers = async (
     signal: AbortSignal,
 ): Promise<ZoneAnswer[]> => {
     const { place, remaining, name } = found;
+    const mapData = found.mapData ?? gameArea;
 
     if (basis === "station") {
         const results: HiderAnswer[] = [];
@@ -777,7 +870,7 @@ const compute = (input: SearchInput) => {
     const signature = JSON.stringify([
         rest,
         relevant(list),
-        fallback && _.omit(fallback, "spot"),
+        fallback && _.omit(fallback, "spot", "endgameInside"),
         !!mapData,
         revision,
     ]);
@@ -795,8 +888,10 @@ const compute = (input: SearchInput) => {
     computeSearch(input, controller.signal)
         .then((result) => {
             if (controller.signal.aborted) return;
-            if (result) searchState.set({ state: "ready", ...result });
-            else stopSearch();
+            if (result) {
+                searchState.set({ state: "ready", ...result });
+                if (!fallback) watchGuess(result);
+            } else stopSearch();
         })
         .catch((error) => {
             if (controller.signal.aborted) return;
@@ -812,7 +907,7 @@ const run = () => {
     const own = hider.get();
     compute({
         questions: questions.get(),
-        radius: hidingRadius.get(),
+        radius: zoneRadius.get(),
         unit: hidingRadiusUnits.get(),
         mapData: mapGeoJSON.get() as MapArea | null,
         stationId: search.stationId,
@@ -822,6 +917,7 @@ const run = () => {
         basis: search.basis,
         fallback: search.hider ? own : null,
         check: !search.hider,
+        edge: houseRules.get().edge,
     });
 };
 
@@ -857,7 +953,7 @@ export const startStationSearch = () => {
     });
     roundCount.listen(stopSearch);
     sharedEndgame.listen(followShared);
-    [questions, hidingRadius, hidingRadiusUnits].forEach((store) =>
+    [questions, zoneRadius, hidingRadiusUnits, houseRules].forEach((store) =>
         (store as { listen: (fn: () => void) => () => void }).listen(schedule),
     );
     [

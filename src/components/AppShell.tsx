@@ -20,7 +20,6 @@ import { gameClock, startLedger } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
-import { endgame } from "@/lib/share/endgame";
 import { startRoomPrepare } from "@/lib/share/roomPrepare";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
@@ -28,7 +27,7 @@ import { startWakeLock } from "@/lib/wakeLock";
 
 import { BottomBar } from "./BottomBar";
 import { CurseBanner, CursePopup } from "./curses/Curses";
-import { EndgameBanner, EndgameChip } from "./EndgameBanner";
+import { EndgameBanner, EndgameChip, endgameNews } from "./EndgameBanner";
 import { FlowScreens } from "./flow/FlowScreens";
 import { AnswerTimer } from "./game/AnswerTimer";
 import { PhotoChips } from "./game/PhotoChips";
@@ -89,7 +88,7 @@ const TopBar = () => {
     const inRoom = !!useStore(room);
     // A strip above the map already keeps clear of the notch
     const clock = useStore(gameClock);
-    const banner = useStore(endgame).length > 0;
+    const banner = useStore(endgameNews);
     const strip = !!clock || banner;
     const [confirming, setConfirming] = useState(false);
     const Icon = enabled ? EyeOff : Search;

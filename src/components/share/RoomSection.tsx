@@ -2,6 +2,7 @@ import { useStore } from "@nanostores/react";
 import { LogOut, RefreshCw, Users } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { Resets } from "@/components/flow/Resets";
 import { CheckAnswers } from "@/components/game/CheckAnswers";
 import { GamePanel } from "@/components/game/GamePanel";
 import { NotificationSettings } from "@/components/game/NotificationSettings";
@@ -287,6 +288,7 @@ const More = ({
                 {!gone && !saved && <NewRoundButton className={small} />}
                 {!gone && <LeaveButton className={small} />}
             </div>
+            {!gone && <Resets />}
             {/* Stays mounted, so that a check is not lost */}
             <div hidden={part !== "check"}>
                 <CheckAnswers />
@@ -325,7 +327,7 @@ const InRoom = () => {
                 }}
             />
             <Segmented
-                label="Room"
+                label="Game"
                 value={tab}
                 options={TABS}
                 onChange={setTab}

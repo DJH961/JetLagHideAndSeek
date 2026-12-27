@@ -29,8 +29,37 @@ const setHeaderSlot = (element: HTMLElement | null) => headerSlot.set(element);
 /** Height of the half sheet; globals.css lifts the map's credits by it. */
 const HALF = "55%";
 const DRAG_THRESHOLD = 50;
+/** A short pull or a flick is enough to leave the full height. */
+const PULL = 24;
+const FLICK = 0.4;
 const TEXT_FIELD =
     'textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="range"]):not([type="file"])';
+
+/** Where a drag of the header leaves the sheet; null when it stays. */
+export const snapAfter = (
+    full: boolean,
+    dy: number,
+    /** Pixels per millisecond at the end, downwards positive. */
+    speed: number,
+    room: number,
+): "full" | "half" | "map" | null => {
+    if (dy < -DRAG_THRESHOLD || (dy < -PULL && speed < -FLICK)) return "full";
+    const flick = dy > 8 && speed > FLICK;
+    // Only a long pull goes past half in one go
+    if (full) return dy > room * 0.55 ? "map" : dy > PULL || flick ? "half" : null;
+    return dy > DRAG_THRESHOLD || flick ? "map" : null;
+};
+
+/** Whether content under a finger is at its top, so that a pull moves us. */
+const atTop = (from: Element, to: Element) => {
+    for (let at: Element | null = from; at; at = at.parentElement) {
+        if (at.scrollTop > 0) return false;
+        if (at === to) break;
+    }
+    return !from.closest(
+        "input, textarea, select, [draggable=true], [role=slider], [data-no-drag]",
+    );
+};
 
 /**
  * The open panel: a sheet over the lower part of the map on phones, a column
@@ -49,7 +78,14 @@ export const PanelSheet = ({
     const $panel = useStore(panel);
     const $size = useStore(panelSize);
     const sheet = useRef<HTMLElement>(null);
-    const drag = useRef<{ y: number; height: number; moved: boolean }>(null);
+    const drag = useRef<{
+        y: number;
+        height: number;
+        moved: boolean;
+        last: { y: number; t: number };
+        speed: number;
+    }>(null);
+    const pull = useRef<{ x: number; y: number }>(null);
     const [dragHeight, setDragHeight] = useState<number | null>(null);
     const blurTimer = useRef<number>(undefined);
     const full = $size === "full" || typing;
@@ -63,6 +99,8 @@ export const PanelSheet = ({
             y: e.clientY,
             height: sheet.current!.offsetHeight,
             moved: false,
+            last: { y: e.clientY, t: e.timeStamp },
+            speed: 0,
         };
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -74,6 +112,9 @@ export const PanelSheet = ({
             start.moved = true;
             e.currentTarget.setPointerCapture(e.pointerId);
         }
+        const dt = e.timeStamp - start.last.t;
+        if (dt > 0) start.speed = (e.clientY - start.last.y) / dt;
+        start.last = { y: e.clientY, t: e.timeStamp };
         setDragHeight(Math.max(56, start.height - dy));
     };
     const onPointerUp = (e: PointerEvent) => {
@@ -83,11 +124,11 @@ export const PanelSheet = ({
         if (!start?.moved) return;
         const dy = e.clientY - start.y;
         const room = sheet.current!.parentElement!.offsetHeight;
-        if (dy < -DRAG_THRESHOLD) panelSize.set("full");
-        else if (dy > DRAG_THRESHOLD) {
-            if (full && dy < room * 0.4) panelSize.set("half");
-            else panel.set("map");
-        }
+        // A finger which rested before lifting did not flick
+        const speed = e.timeStamp - start.last.t > 100 ? 0 : start.speed;
+        const next = snapAfter(full, dy, speed, room);
+        if (next === "map") panel.set("map");
+        else if (next) panelSize.set(next);
     };
 
     const onFocus = (e: FocusEvent) => {
@@ -182,6 +223,28 @@ export const PanelSheet = ({
                     hidden={$panel !== id}
                     // A size container, so that content can be as tall as `100cqh`
                     className="min-h-0 flex-1 overflow-y-auto overscroll-contain [container-type:size]"
+                    // Pulling down content which is at its top moves the sheet
+                    onTouchStart={(e) => {
+                        const touch = e.touches[0];
+                        pull.current =
+                            e.touches.length === 1 &&
+                            atTop(e.target as Element, e.currentTarget)
+                                ? { x: touch.clientX, y: touch.clientY }
+                                : null;
+                    }}
+                    onTouchEnd={(e) => {
+                        const start = pull.current;
+                        pull.current = null;
+                        if (!start || !full || typing) return;
+                        const touch = e.changedTouches[0];
+                        const dy = touch.clientY - start.y;
+                        if (
+                            dy > 70 &&
+                            Math.abs(touch.clientX - start.x) < dy / 2
+                        ) {
+                            panelSize.set("half");
+                        }
+                    }}
                 >
                     {panels[id]}
                 </div>

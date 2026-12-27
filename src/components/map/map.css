@@ -102,6 +102,70 @@
         sans-serif;
 }
 
+/* A tapped station, and the two points of a measurement */
+.jl-shown,
+.jl-measure,
+.jl-measure-point {
+    background: none;
+    border: 0;
+}
+
+.jl-shown span,
+.jl-measure span {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    white-space: nowrap;
+    padding: 0 12px;
+    border-radius: 6px;
+    background: hsl(var(--card));
+    color: hsl(var(--card-foreground));
+    border: 2px solid hsl(var(--foreground));
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+    font:
+        600 14px system-ui,
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+.jl-shown span {
+    transform: translate(-50%, calc(-100% - 14px));
+}
+
+.jl-shown::after {
+    content: "";
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    border-radius: 50%;
+    border: 4px solid #14202b;
+    box-shadow:
+        0 0 0 3px #fff,
+        inset 0 0 0 3px #fff;
+}
+
+.jl-measure span {
+    transform: translate(-50%, -50%);
+}
+
+.jl-measure-point {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.jl-measure-point::after {
+    content: "";
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    border: 4px solid #14202b;
+}
+
 .jl-picking,
 .jl-picking .leaflet-interactive {
     cursor: crosshair !important;

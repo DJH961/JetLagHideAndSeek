@@ -1,13 +1,13 @@
 import { useStore } from "@nanostores/react";
-import { Flag, Play, Trash2 } from "lucide-react";
+import { ClipboardCheck, Flag, Play, Trash2, Trophy } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { RulesIcon } from "@/components/flow/RulesIcon";
 import {
     actionClass,
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
-import { NewRoundButton } from "@/components/NewRound";
 import { Disclosure } from "@/components/share/Disclosure";
 import { type Fold, Folds } from "@/components/share/Folds";
 import { Note, Rows, Sheet } from "@/components/share/parts";
@@ -26,12 +26,20 @@ import {
     resultTimes,
     resumeGame,
     savedResult,
-    saveResult,
     startHiding,
     startSeekingNow,
     undoFound,
 } from "@/lib/game/clock";
 import {
+    agreementState,
+    endScreen,
+    nextRound,
+    openSetup,
+    setupNow,
+    startRound,
+} from "@/lib/game/flow";
+import {
+    agreements,
     asks,
     bonusEntry,
     gameClock,
@@ -40,12 +48,14 @@ import {
     penalties,
     replies,
     results,
+    roundPlan,
     sizeNow,
     writeRecords,
 } from "@/lib/game/ledger";
 import {
     bestResults,
     formatClock,
+    gainMs,
     type GameClock,
     hidingTime,
     type Penalty,
@@ -62,10 +72,47 @@ import { BonusFix } from "./BonusFix";
 import { useClockText } from "./GameStrip";
 import { Minutes, PenaltyAnswer } from "./ProposePenalty";
 
+/** In a room the round starts from the set-up screen. */
+const SetUp = ({ results: best }: { results: Fold | null }) => {
+    const list = useStore(players);
+    const plan = useStore(roundPlan);
+    const what = useStore(setupNow);
+    const { ready } = agreementState(
+        list,
+        plan?.hiders ?? [],
+        useStore(agreements),
+        what,
+    );
+    return (
+        <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 [&>button:not([aria-label])]:min-w-0 [&>button:not([aria-label])]:flex-1">
+                <button
+                    type="button"
+                    className={ready ? actionClass : primaryClass}
+                    onClick={openSetup}
+                >
+                    <ClipboardCheck aria-hidden className="size-4" />
+                    {ready ? "Set-up" : "Set up the round"}
+                </button>
+                {ready && (
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        onClick={startRound}
+                    >
+                        <Play aria-hidden className="size-4" />
+                        Start
+                    </button>
+                )}
+                <RulesIcon section="round" />
+            </div>
+            <Folds items={[best]} />
+        </div>
+    );
+};
+
 const StartClock = ({ results: best }: { results: Fold | null }) => {
-    useStore(players);
     useStore(roomName);
-    const inRoom = !!useStore(room);
     const $results = useStore(results);
     const size = useStore(sizeNow);
     const [team, setTeam] = useState<string | null>(null);
@@ -76,13 +123,6 @@ const StartClock = ({ results: best }: { results: Fold | null }) => {
     const before = [...new Set($results.map((r) => r.team))];
     const change = (
         <div className="flex flex-col gap-2">
-            {inRoom && (
-                <Note>
-                    {hiders.length > 0
-                        ? `Hiding now: ${joinNames(hiders.map((h) => h.name)) || "unnamed"}`
-                        : "Nobody has chosen Hider yet."}
-                </Note>
-            )}
             <label className="flex flex-col gap-1 text-[13px]">
                 Team name
                 <input
@@ -147,20 +187,24 @@ const PenaltyRow = ({ penalty }: { penalty: Penalty }) => {
     const alone = !useStore(room);
     const label = useStore(asks).find((a) => a.key === penalty.askKey)?.label;
     const agreed = isAgreed(penalty);
-    // Only the side that gains from it may let an agreed one go
+    const gain = penalty.minutes < 0;
+    // Only the side that loses time by it may let an agreed one go
     const removable = agreed
-        ? alone || side === "seekers"
+        ? alone || side === (gain ? "hiders" : "seekers")
         : agreedBy(penalty, side);
     return (
         <li className="flex flex-col gap-1 py-1">
             <span className="flex justify-between gap-3 text-[15px]">
                 <span className="min-w-0 break-words">
+                    {gain && `+${-penalty.minutes} min, `}
                     {penalty.reason}
                     {label && `, ${label}`}
                 </span>
-                <span className="shrink-0 tabular-nums">
-                    {penalty.minutes} min
-                </span>
+                {!gain && (
+                    <span className="shrink-0 tabular-nums">
+                        {penalty.minutes} min
+                    </span>
+                )}
             </span>
             {!agreed && !agreedBy(penalty, side) ? (
                 <PenaltyAnswer penalty={penalty} />
@@ -236,6 +280,7 @@ const useDeductions = (
 };
 
 const FoundButton = () => {
+    const hiding = useStore(hider).enabled;
     /** When it was tapped; the time stops there, not at the confirmation. */
     const [at, setAt] = useState<number | null>(null);
     return (
@@ -246,33 +291,40 @@ const FoundButton = () => {
                 onClick={() => setAt(Math.round(gameNow()))}
             >
                 <Flag aria-hidden className="size-4" />
-                Found
+                {hiding ? "They found me" : "Found"}
             </button>
             {at !== null && (
                 <Sheet label="Found" onDismiss={() => setAt(null)}>
-                    <h2 className="text-[17px] font-semibold">
-                        Have the hiders been found?
-                    </h2>
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-[17px] font-semibold">
+                            {hiding
+                                ? "Have they found you?"
+                                : "Have the hiders been found?"}
+                        </h2>
+                        <RulesIcon section="endgame" />
+                    </div>
                     <p className="text-[15px]">
                         Seen, and within 1.5 m. The clock stops for everybody.
                     </p>
-                    <button
-                        type="button"
-                        className={primaryClass}
-                        onClick={() => {
-                            found(at);
-                            setAt(null);
-                        }}
-                    >
-                        Stop the clock
-                    </button>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={() => setAt(null)}
-                    >
-                        Not yet
-                    </button>
+                    <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={() => setAt(null)}
+                        >
+                            Not yet
+                        </button>
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={() => {
+                                found(at);
+                                setAt(null);
+                            }}
+                        >
+                            Stop the clock
+                        </button>
+                    </div>
                 </Sheet>
             )}
         </>
@@ -345,6 +397,7 @@ const Running = ({
                         </span>
                     )}
                 </p>
+                <RulesIcon section={phase === "hiding" ? "hiding" : "asking"} />
                 {paused ? (
                     <button
                         type="button"
@@ -364,10 +417,12 @@ const Running = ({
     );
 };
 
-const times = (r: Pick<Result, "hidden" | "bonus" | "penalty">) =>
+const times = (r: Pick<Result, "hidden" | "bonus" | "gains" | "penalty">) =>
     [
         `Hidden ${formatClock(r.hidden)}`,
-        r.bonus > 0 && `bonus ${formatClock(r.bonus)}`,
+        r.bonus > gainMs(r.gains) &&
+            `bonus ${formatClock(r.bonus - gainMs(r.gains))}`,
+        ...(r.gains ?? []).map((g) => `+${g.minutes} min, ${g.reason}`),
         r.penalty > 0 && `deducted ${formatClock(r.penalty)}`,
     ]
         .filter(Boolean)
@@ -382,52 +437,26 @@ const Finish = ({
 }) => {
     useStore(asks);
     useStore(replies);
-    const $penalties = useStore(penalties);
-    // Shared, so that every phone shows and saves the same total
+    useStore(penalties);
     const typed = useStore(bonusEntry);
     const bonus = typed?.round === clock.hidingFrom ? typed.minutes : 0;
-    const setBonus = (minutes: number) =>
-        writeRecords({ "q:bonus": { round: clock.hidingFrom, minutes } });
-    const result = resultTimes(clock, bonus);
-    const open = $penalties.filter((p) => !isAgreed(p)).length;
-    const { waiting, fold } = useDeductions(clock);
     return (
         <div className="flex flex-col gap-2">
-            <p className="text-[15px] font-semibold">
-                {clock.team} found after {formatClock(result.hidden)}
-            </p>
-            {waiting}
-            <Minutes
-                label="Time bonus cards in hand, in minutes"
-                value={bonus}
-                onChange={setBonus}
-            />
-            <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
-                <span className="text-[17px] font-bold">
-                    Total {formatClock(result.total)}
-                </span>
-                {(result.bonus > 0 || result.penalty > 0) && (
-                    <span className="text-[13px]">{times(result)}</span>
-                )}
-            </p>
-            {result.late > 0 && (
-                <Note>
-                    Late answers already took off {formatClock(result.late)}.
-                </Note>
-            )}
-            {open > 0 && (
-                <Note>
-                    {open === 1 ? "1 deduction is" : `${open} deductions are`}{" "}
-                    not agreed yet and will not count.
-                </Note>
-            )}
+            <div className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 text-[15px] font-semibold tabular-nums">
+                    {clock.team} found after{" "}
+                    {formatClock(resultTimes(clock, bonus).hidden)}
+                </p>
+                <RulesIcon section="results" />
+            </div>
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
                 <button
                     type="button"
                     className={primaryClass}
-                    onClick={() => saveResult({ bonusMinutes: bonus })}
+                    onClick={() => endScreen.set("open")}
                 >
-                    Save result
+                    <Flag aria-hidden className="size-4" />
+                    End screen
                 </button>
                 <button
                     type="button"
@@ -436,10 +465,10 @@ const Finish = ({
                         if (undoFound()) writeRecords({ "q:bonus": null });
                     }}
                 >
-                    Not found, keep counting
+                    Not found after all
                 </button>
             </div>
-            <Folds items={[fold, best]} />
+            <Folds items={[best]} />
         </div>
     );
 };
@@ -452,11 +481,30 @@ const Saved = ({
     results: Fold | null;
 }) => (
     <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-            <p className="min-w-0 break-words text-[15px] font-semibold tabular-nums">
+        <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 break-words text-[15px] font-semibold tabular-nums">
                 Saved: {result.team}, {formatClock(result.total)}
             </p>
-            <NewRoundButton className="shrink-0" />
+            <RulesIcon section="results" />
+        </div>
+        <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+            <button
+                type="button"
+                className={actionClass}
+                onClick={() => endScreen.set("open")}
+            >
+                <Trophy aria-hidden className="size-4" />
+                Leaderboard
+            </button>
+            <button
+                type="button"
+                className={primaryClass}
+                onClick={() =>
+                    room.get() ? endScreen.set("next") : nextRound(null)
+                }
+            >
+                Next round
+            </button>
         </div>
         <Note>Plan the next hiding place for up to 10 minutes.</Note>
         <BonusFix result={result} />
@@ -527,7 +575,14 @@ const Round = () => {
     const clock = useStore(gameClock);
     const saved = savedResult(clock, useStore(results));
     const best = useResults();
-    if (!clock) return <StartClock results={best} />;
+    const inRoom = !!useStore(room);
+    if (!clock) {
+        return inRoom ? (
+            <SetUp results={best} />
+        ) : (
+            <StartClock results={best} />
+        );
+    }
     if (saved) return <Saved result={saved} results={best} />;
     return clock.foundAt === null ? (
         <Running clock={clock} results={best} />

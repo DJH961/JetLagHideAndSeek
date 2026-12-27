@@ -7,7 +7,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { panel, panelSize } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { savedResult } from "@/lib/game/clock";
-import { gameClock, results } from "@/lib/game/ledger";
+import { planRole } from "@/lib/game/flow";
+import { gameClock, results, roundPlan } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { roundNews } from "@/lib/share/gameEvents";
@@ -127,7 +128,12 @@ export const NewRoundButton = ({ className }: { className?: string }) => {
 };
 
 const NewsSheet = ({ by }: { by: string }) => {
-    const [role, setRole] = useState(currentRole);
+    const planned = planRole(
+        useStore(roundPlan),
+        useStore(room)?.clientId ?? "",
+    );
+    const [picked, setRole] = useState<Role | null>(null);
+    const role = picked ?? planned ?? currentRole();
     const close = () => roundNews.set(null);
     return (
         <Sheet label="New round" onDismiss={close}>

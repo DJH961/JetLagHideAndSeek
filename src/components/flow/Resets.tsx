@@ -1,0 +1,83 @@
+import { useStore } from "@nanostores/react";
+import { useState } from "react";
+
+import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Sheet } from "@/components/share/parts";
+import { resetEverything, resetGames } from "@/lib/game/flow";
+import { turnOffNotifications } from "@/lib/share/notify";
+import { room } from "@/lib/share/roomSession";
+import { cn } from "@/lib/utils";
+
+type Kind = "games" | "all";
+
+const Confirm = ({ kind, onClose }: { kind: Kind; onClose: () => void }) => {
+    const inRoom = !!useStore(room);
+    const games = kind === "games";
+    const title = games ? "Reset games" : "Reset everything";
+    return (
+        <Sheet label={title} onDismiss={onClose}>
+            <h2 className="text-[17px] font-semibold">
+                {title}
+                {games && inRoom ? " for everyone?" : "?"}
+            </h2>
+            <p className="text-[15px]">
+                <strong>Goes: </strong>
+                {games
+                    ? "questions, clock, results, curses and agreements."
+                    : "games and results, game area, stations, house rules, settings and everything saved on this phone."}
+            </p>
+            <p className="text-[15px]">
+                <strong>Stays: </strong>
+                {games
+                    ? "area, stations, house rules, settings and players."
+                    : inRoom
+                      ? "the room for the others. You leave it."
+                      : "nothing. The app opens as on the first day."}
+            </p>
+            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+                <button type="button" className={actionClass} onClick={onClose}>
+                    Cancel
+                </button>
+                <button
+                    type="button"
+                    className={primaryClass}
+                    onClick={() => {
+                        onClose();
+                        if (games) return resetGames();
+                        turnOffNotifications();
+                        resetEverything(() =>
+                            window.location.replace(window.location.pathname),
+                        );
+                    }}
+                >
+                    {title}
+                </button>
+            </div>
+        </Sheet>
+    );
+};
+
+export const Resets = () => {
+    const [asking, setAsking] = useState<Kind | null>(null);
+    return (
+        <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+            <button
+                type="button"
+                className={cn(actionClass, "text-[13px]")}
+                onClick={() => setAsking("games")}
+            >
+                Reset games
+            </button>
+            <button
+                type="button"
+                className={cn(actionClass, "text-[13px]")}
+                onClick={() => setAsking("all")}
+            >
+                Reset everything
+            </button>
+            {asking && (
+                <Confirm kind={asking} onClose={() => setAsking(null)} />
+            )}
+        </div>
+    );
+};
