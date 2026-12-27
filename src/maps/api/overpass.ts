@@ -14,8 +14,14 @@ import { safeUnion } from "@/maps/geo-utils";
 import { inLuxembourg } from "@/maps/luxembourg";
 import { luxembourgZoneAt } from "@/maps/luxembourgZones";
 
-import { rethrowLoadFailure } from "./abort";
-import { cachedRequest, cacheFetch, deleteCached } from "./cache";
+import { rethrowLoadFailure, throwIfAborted } from "./abort";
+import {
+    cachedRequest,
+    cacheFetch,
+    deleteCached,
+    readCache,
+    supplyCache,
+} from "./cache";
 import { OVERPASS_HOSTS } from "./constants";
 import { hasRuntimeError, requestOverpass } from "./request";
 import type { QuestionSpecificLocation, RequestOptions } from "./types";
@@ -31,37 +37,95 @@ const overpassBases = () => {
     return [primary, ...allHostUrls.filter((h) => h !== primary)];
 };
 
+/** The response's data, or null when it is unusable. */
+const usableData = async (response: Response): Promise<any> => {
+    try {
+        const data = await response.json();
+        if (!hasRuntimeError(data) && Array.isArray(data.elements)) {
+            return data;
+        }
+    } catch {
+        // A damaged cache entry
+    }
+    return null;
+};
+
 /** `keyBase` is the host under whose URL the response is cached. */
 export const fetchOverpass = async (
     query: string,
     cacheType: CacheType,
-    { signal }: RequestOptions,
+    { signal, cachedOnly, onData }: RequestOptions,
     keyBase?: string,
 ): Promise<any> => {
     const encodedQuery = encodeURIComponent(query);
     const urls = overpassBases().map((base) => `${base}?data=${encodedQuery}`);
     const key = keyBase ? `${keyBase}?data=${encodedQuery}` : urls[0];
+    const use = (data: any) => {
+        onData?.({
+            query,
+            cacheType,
+            fixedHost: keyBase !== undefined,
+            text: JSON.stringify(data),
+        });
+        return data;
+    };
+
+    if (cachedOnly) {
+        const response = await readCache(key, cacheType);
+        throwIfAborted(signal);
+        if (!response) return null;
+        const data = await usableData(response);
+        if (data) return use(data);
+        await deleteCached(key, cacheType);
+        return null;
+    }
 
     for (let attempt = 0; ; attempt++) {
         const response = await cachedRequest(
             key,
             cacheType,
-            (s) => requestOverpass(urls, s),
+            // Preparing collects its data and shows its failures itself
+            (s) => requestOverpass(urls, s, onData !== undefined),
             { signal },
         );
-        try {
-            const data = await response.json();
-            if (!hasRuntimeError(data) && Array.isArray(data.elements)) {
-                return data;
-            }
-        } catch {
-            // A damaged cache entry
-        }
+        const data = await usableData(response);
+        if (data) return use(data);
         await deleteCached(key, cacheType);
         if (attempt > 0) {
             throw new OverpassError("Overpass returned unusable data.");
         }
     }
+};
+
+/** Asks without caching or an error message. Null when no host has an answer. */
+export const requestQuietly = async (query: string, signal: AbortSignal) => {
+    const urls = overpassBases().map(
+        (base) => `${base}?data=${encodeURIComponent(query)}`,
+    );
+    try {
+        return await usableData(await requestOverpass(urls, signal, true));
+    } catch {
+        throwIfAborted(signal);
+        return null;
+    }
+};
+
+/**
+ * Caches a response obtained elsewhere under the address this phone would ask
+ * for `query`. False when it could not be stored.
+ */
+export const storeOverpass = async (
+    query: string,
+    cacheType: CacheType,
+    text: string,
+    fixedHost = false,
+) => {
+    const base = fixedHost
+        ? Object.values(OVERPASS_HOSTS)[0]
+        : overpassBases()[0];
+    const key = `${base}?data=${encodeURIComponent(query)}`;
+    await supplyCache(key, new Response(text), cacheType);
+    return !!(await readCache(key, cacheType));
 };
 
 export const getOverpassData = async (
@@ -298,6 +362,9 @@ out ${outType};
         CacheType.ZONE_CACHE,
         options,
     );
+    if (!data) return null;
+    // The outlines to subtract are needed even when only looking in the cache
+    const outlineOptions = { ...options, cachedOnly: false };
     const subtractedEntries = additionalMapGeoLocations
         .get()
         .filter((e) => !e.added);
@@ -310,7 +377,7 @@ out ${outType};
                         await determineGeoJSON(
                             location.properties.osm_id.toString(),
                             location.properties.osm_type,
-                            options,
+                            outlineOptions,
                         ),
                     ).features[0],
             ),

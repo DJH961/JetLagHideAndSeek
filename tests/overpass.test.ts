@@ -19,12 +19,14 @@ const stores = vi.hoisted(() => {
 
 import {
     cacheFetch,
+    CacheType,
     findTentacleLocations,
     getOverpassData,
     nearestToQuestion,
     OVERPASS_HOSTS,
     OverpassError,
     preparePlaces,
+    storeOverpass,
 } from "@/maps/api";
 
 const hosts = Object.values(OVERPASS_HOSTS) as string[];
@@ -122,6 +124,17 @@ describe("getOverpassData", () => {
             hosts[0],
             hosts[1],
         ]);
+    });
+
+    it("ends a request with data that arrives another way", async () => {
+        fetchMock.mockImplementation(hang);
+        const result = getOverpassData("shared");
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        const text = JSON.stringify({ elements: [7] });
+        await storeOverpass("shared", CacheType.CACHE, text);
+        expect((await result).elements).toEqual([7]);
+        expect((await getOverpassData("shared")).elements).toEqual([7]);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("limits concurrency and aborts queued and running requests", async () => {
@@ -228,6 +241,24 @@ describe("places", () => {
         } as any);
         expect(nearest.properties.id).toBe("node/1");
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("prepares all types with one request", async () => {
+        const cinema = {
+            ...museum(2, 49.62, 6.14),
+            tags: { amenity: "cinema", name: "Utopia" },
+        };
+        fetchMock.mockImplementation(async () =>
+            json([museum(1, 49.611, 6.131), cinema]),
+        );
+        const box: [number, number, number, number] = [6, 49.5, 6.3, 49.7];
+        expect(await preparePlaces(["cinema", "museum", "zoo"], box)).toEqual({
+            failed: [],
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const found = await findTentacleLocations(query(49.61, 6.13));
+        expect(found.features.map((x) => x.properties.id)).toEqual(["node/1"]);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("stops searching after 240 miles and propagates failures", async () => {

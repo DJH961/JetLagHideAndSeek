@@ -3,6 +3,7 @@ import * as L from "leaflet";
 
 import { focusedQuestion, panel, panelSize } from "@/lib/appearance";
 import { questions } from "@/lib/context";
+import { currentAnswerId } from "@/maps/answers";
 import { findReference } from "@/maps/reference";
 import type { Question } from "@/maps/schema";
 
@@ -150,11 +151,51 @@ export const attachView = (map: L.Map) => {
         release();
     };
 
+    const answersNow = () =>
+        questions
+            .get()
+            .map((q) => `${q.key}:${currentAnswerId(q)}`)
+            .join();
+    let answers = answersNow();
+    const onQuestions = () => {
+        const next = answersNow();
+        // After an answer the map goes to what remains, so a question which
+        // was about to be shown must not take the view back
+        if (next !== answers) clearTimeout(timer);
+        answers = next;
+        release();
+    };
+
+    /** The view before something else was fitted. */
+    let before: { center: L.LatLng; zoom: number } | null = null;
+    let fits = 0;
+    const fitVisible = (bounds: L.LatLngBoundsExpression, animate: boolean) => {
+        const mine = ++fits;
+        // Leaflet drops view changes while it animates a zoom
+        if ((map as any)._animatingZoom) {
+            map.once("zoomend", () =>
+                setTimeout(() => {
+                    if (mine === fits) fitVisible(bounds, animate);
+                }),
+            );
+            return;
+        }
+        const hidden = covered();
+        const options: L.FitBoundsOptions = {
+            paddingTopLeft: [0, hidden ? TOP_INSET : 0],
+            paddingBottomRight: [0, hidden],
+        };
+        applied = hidden;
+        panned = false;
+        if (animate) map.flyToBounds(bounds, options);
+        else map.fitBounds(bounds, options);
+    };
+
     const stops = [
         focusedQuestion.listen(focus),
         panel.listen(onSheet),
         panelSize.listen(onSheet),
-        questions.listen(release),
+        questions.listen(onQuestions),
     ];
     map.on("dragstart", onDrag);
 
@@ -165,17 +206,24 @@ export const attachView = (map: L.Map) => {
                 apply();
                 return;
             }
-            const hidden = covered();
-            const options: L.FitBoundsOptions = {
-                paddingTopLeft: [0, hidden ? TOP_INSET : 0],
-                paddingBottomRight: [0, hidden],
-            };
-            applied = hidden;
-            panned = false;
-            if (animate) map.flyToBounds(bounds, options);
-            else map.fitBounds(bounds, options);
+            fitVisible(bounds, animate);
+        },
+        /** Fits these bounds whatever was shown, and remembers the view. */
+        fit(bounds: L.LatLngBoundsExpression, animate: boolean) {
+            clearTimeout(timer);
+            release();
+            before ??= { center: map.getCenter(), zoom: map.getZoom() };
+            fitVisible(bounds, animate);
+        },
+        /** Goes back to the view from before `fit`. */
+        restore() {
+            if (before) {
+                map.setView(before.center, before.zoom, { animate: false });
+            }
+            before = null;
         },
         destroy() {
+            fits++;
             clearTimeout(timer);
             run++;
             stops.forEach((stop) => stop());

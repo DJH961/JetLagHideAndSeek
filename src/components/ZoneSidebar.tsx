@@ -7,15 +7,19 @@ import { toast } from "react-toastify";
 
 import {
     customStations,
-    disabledStations,
     displayHidingZones,
     displayHidingZonesOptions,
     displayHidingZonesStyle,
+    disregardedStations,
     includeDefaultStations,
     mergeDuplicates,
     trainStations,
     useCustomStations,
 } from "@/lib/context";
+import { hider } from "@/lib/hider";
+import { stationSetupRequest } from "@/lib/prepareArea";
+import { startSearch, stationSearch } from "@/lib/searchStation";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { parseCustomStationsFromText, type StationCircle } from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
@@ -34,10 +38,19 @@ import {
     zoneNotices,
     zoneStatus,
 } from "./hider/stationsController";
-import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
+import {
+    actionClass,
+    boxClass,
+    checkClass,
+    inputClass,
+    primaryClass,
+} from "./hider/styles";
 import { useLines } from "./hider/useLines";
 import { kindOf } from "./hider/useStationList";
 import { LineBadge } from "./LineBadge";
+import { SearchView } from "./stations/SearchView";
+import { SeekerShared, ShowMyZone } from "./stations/ShowMyZone";
+import { StationSetup } from "./stations/StationSetup";
 
 // Imported with the app, so zones are found while the panel is closed
 startStationsController();
@@ -258,14 +271,14 @@ function CustomList() {
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-[13px] tabular-nums">
                         {custom.length} custom station
-                        {custom.length === 1 ? "" : "s"} imported
+                        {custom.length === 1 ? "" : "s"}
                     </span>
                     <button
                         type="button"
                         className={actionClass}
                         onClick={() => customStations.set([])}
                     >
-                        Clear imported
+                        Clear custom
                     </button>
                 </div>
             )}
@@ -341,6 +354,13 @@ const groupStations = (
     return grouping === "kind" ? _.sortBy(found, "stations.length") : found;
 };
 
+/** Hiders in a room have no say in what the seekers disregard. */
+const useDisregard = () => {
+    const hiding = useStore(hider).enabled;
+    const inRoom = !!useStore(room);
+    return !(hiding && inRoom);
+};
+
 function StationRow({
     station,
     lines,
@@ -351,27 +371,34 @@ function StationRow({
     /** The line whose list this is; the others are shown. */
     within?: Line;
 }) {
-    const disabled = useStore(disabledStations);
+    const disregarded = useStore(disregardedStations);
+    const controls = useDisregard();
     const selected = useStore(selectedStation);
+    const hiding = useStore(hider).enabled;
     const id = station.properties.properties.id;
-    const isOff = disabled.includes(id);
+    const isOff = controls && disregarded.includes(id);
     const own = lines
         ? linesAt(lines, station.properties).filter((x) => x !== within)
         : [];
     const name = String(extractStationLabel(station.properties));
     return (
-        <li data-station-id={id} className="flex items-center">
+        <li data-station-id={id} className="flex flex-wrap items-center">
             <button
                 type="button"
                 aria-pressed={selected === id}
                 onClick={() => selectedStation.set(selected === id ? "" : id)}
                 className={cn(
                     "min-h-11 min-w-0 flex-1 break-words rounded-md px-1 py-1.5 text-left text-[17px] font-semibold leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    isOff && "text-muted-foreground line-through",
+                    isOff && "text-muted-foreground",
                     selected === id && "underline underline-offset-4",
                 )}
             >
                 {name}
+                {isOff && (
+                    <span className="block text-xs font-normal">
+                        Disregarded
+                    </span>
+                )}
                 {own.length > 0 && (
                     <span className="block text-xs font-normal text-muted-foreground">
                         {within ? "Also " : ""}
@@ -383,20 +410,31 @@ function StationRow({
                     </span>
                 )}
             </button>
-            <button
-                type="button"
-                aria-label={`${isOff ? "Enable" : "Disable"} ${name}`}
-                className="min-h-11 shrink-0 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() =>
-                    disabledStations.set(
-                        isOff
-                            ? disabled.filter((x) => x !== id)
-                            : [...disabled, id],
-                    )
-                }
-            >
-                {isOff ? "Enable" : "Disable"}
-            </button>
+            {controls && (
+                <button
+                    type="button"
+                    aria-label={`${isOff ? "Bring back" : "Disregard"} ${name}`}
+                    className="min-h-11 shrink-0 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() =>
+                        disregardedStations.set(
+                            isOff
+                                ? disregarded.filter((x) => x !== id)
+                                : [...disregarded, id],
+                        )
+                    }
+                >
+                    {isOff ? "Bring back" : "Disregard"}
+                </button>
+            )}
+            {selected === id && !hiding && (
+                <button
+                    type="button"
+                    className={cn(primaryClass, "mb-2 w-full")}
+                    onClick={() => startSearch(id)}
+                >
+                    Search this station
+                </button>
+            )}
         </li>
     );
 }
@@ -505,10 +543,14 @@ function StationGroup({
 
 function StationRows() {
     const stations = useStore(trainStations);
-    const disabled = useStore(disabledStations);
+    const disregarded = useStore(disregardedStations);
+    const controls = useDisregard();
+    const hiding = useStore(hider).enabled;
     const selected = useStore(selectedStation);
     const [search, setSearch] = useState("");
-    const grouping = useStore(stationGrouping);
+    const chosenGrouping = useStore(stationGrouping);
+    // A station searched by name is wanted once, not under each of its lines
+    const grouping = search.trim() ? "none" : chosenGrouping;
     const { lines, failed, retry } = useLines();
 
     const matches = useMemo(() => {
@@ -537,11 +579,30 @@ function StationRows() {
                 : `https://www.openstreetmap.org/?mlat=${coordinates[1]}&mlon=${coordinates[0]}#map=17/${coordinates[1]}/${coordinates[0]}`
             : undefined;
 
+    const out = controls
+        ? stations.filter((s) =>
+              disregarded.includes(s.properties.properties.id),
+          ).length
+        : 0;
+
     return (
         <div className="flex flex-col gap-2">
-            <h3 className="text-[17px] font-semibold tabular-nums">
-                {count(stations.length)} still possible
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+                <h3 className="min-w-0 text-[17px] font-semibold tabular-nums">
+                    {out > 0
+                        ? `${stations.length - out} still possible, ${out} disregarded`
+                        : `${count(stations.length)} still possible`}
+                </h3>
+                {controls && disregarded.length > 0 && (
+                    <button
+                        type="button"
+                        className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
+                        onClick={() => disregardedStations.set([])}
+                    >
+                        Bring all back
+                    </button>
+                )}
+            </div>
             {current && (
                 <div className="flex items-center justify-between gap-2">
                     <p className="min-w-0 text-[15px]">
@@ -564,6 +625,15 @@ function StationRows() {
                     </button>
                 </div>
             )}
+            {current && !hiding && (
+                <button
+                    type="button"
+                    className={primaryClass}
+                    onClick={() => startSearch(selected)}
+                >
+                    Search this station
+                </button>
+            )}
             <div
                 className="grid grid-cols-3 gap-1"
                 role="group"
@@ -573,11 +643,11 @@ function StationRows() {
                     <button
                         key={value}
                         type="button"
-                        aria-pressed={grouping === value}
+                        aria-pressed={chosenGrouping === value}
                         className={cn(
                             actionClass,
                             "px-1 text-[13px]",
-                            grouping === value &&
+                            chosenGrouping === value &&
                                 "border-primary bg-primary text-primary-foreground hover:bg-primary",
                         )}
                         onClick={() => stationGrouping.set(value)}
@@ -627,30 +697,11 @@ function StationRows() {
                     No possible station with that name.
                 </p>
             )}
-            <div className="grid grid-cols-2 gap-2">
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() =>
-                        disabledStations.set(
-                            stations.map((x) => x.properties.properties.id),
-                        )
-                    }
-                >
-                    Disable all
-                </button>
-                <button
-                    type="button"
-                    className={actionClass}
-                    disabled={disabled.length === 0}
-                    onClick={() => disabledStations.set([])}
-                >
-                    Enable all
-                </button>
-            </div>
         </div>
     );
 }
+
+let answeredSetupRequest = 0;
 
 export function StationsPanel() {
     const show = useStore(displayHidingZones);
@@ -663,9 +714,35 @@ export function StationsPanel() {
     const found = useStore(zoneNotices);
     const checked = useStore(selectionNotices);
     const [setup, setSetup] = useState(!show);
+    const search = useStore(stationSearch);
+    const asked = useStore(stationSetupRequest);
+
+    // Also when it was asked for before this panel was first shown
+    useEffect(() => {
+        if (asked === answeredSetupRequest) return;
+        answeredSetupRequest = asked;
+        setSetup(true);
+    }, [asked]);
+
+    // Whoever enters a room comes to play, not to set up
+    const roomId = useStore(room)?.id;
+    useEffect(() => {
+        if (roomId) setSetup(false);
+    }, [roomId]);
+
+    // One station's map takes the whole panel
+    if (search) {
+        return (
+            <div className="p-3 text-foreground">
+                {search.hider ? <ShowMyZone /> : <SearchView />}
+            </div>
+        );
+    }
 
     return (
         <div className="flex flex-col gap-4 p-3 text-foreground">
+            <ShowMyZone />
+            <SeekerShared />
             <div
                 className="grid grid-cols-2 gap-1"
                 role="group"
@@ -765,33 +842,45 @@ export function StationsPanel() {
                         </div>
                     )}
 
-                    <TypeChoice />
+                    <details>
+                        <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">
+                            Station types and sources
+                        </summary>
+                        <div className="flex flex-col gap-2">
+                            <TypeChoice />
+                            <div className="flex flex-col">
+                                <label className={checkClass}>
+                                    <input
+                                        type="checkbox"
+                                        className={boxClass}
+                                        checked={merge}
+                                        onChange={(e) =>
+                                            mergeDuplicates.set(
+                                                e.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Merge duplicated stations
+                                </label>
+                                <label className={checkClass}>
+                                    <input
+                                        type="checkbox"
+                                        className={boxClass}
+                                        checked={custom}
+                                        onChange={(e) =>
+                                            useCustomStations.set(
+                                                e.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Use a custom station list
+                                </label>
+                                {custom && <CustomList />}
+                            </div>
+                        </div>
+                    </details>
 
-                    <div className="flex flex-col">
-                        <label className={checkClass}>
-                            <input
-                                type="checkbox"
-                                className={boxClass}
-                                checked={merge}
-                                onChange={(e) =>
-                                    mergeDuplicates.set(e.target.checked)
-                                }
-                            />
-                            Merge duplicated stations
-                        </label>
-                        <label className={checkClass}>
-                            <input
-                                type="checkbox"
-                                className={boxClass}
-                                checked={custom}
-                                onChange={(e) =>
-                                    useCustomStations.set(e.target.checked)
-                                }
-                            />
-                            Use a custom station list
-                        </label>
-                        {custom && <CustomList />}
-                    </div>
+                    <StationSetup />
                 </>
             ) : (
                 <StationRows />

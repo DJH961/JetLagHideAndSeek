@@ -1,6 +1,6 @@
 /** Words for questions and answers, and handing a link to the phone. */
 import { lineQuestionText } from "@/components/cards/answerLabels";
-import { findCategory } from "@/components/cards/categories";
+import { askedLine, findCategory } from "@/components/cards/categories";
 import { formatDistance } from "@/lib/edition";
 import { hider, type HiderState } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
@@ -34,7 +34,7 @@ export function questionTitle(question: Question): string {
         }
         default:
             if (isLineQuestion(question)) return lineQuestionText(data);
-            return `${name}: ${findCategory(question.id, data.type)?.line ?? words(data.type)}`;
+            return `${name}: ${askedLine(question.id, data) ?? words(data.type)}`;
     }
 }
 

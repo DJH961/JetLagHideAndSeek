@@ -12,7 +12,7 @@ import {
     updateQuestionData,
 } from "@/lib/context";
 import { isLineQuestion, lineFor, lineText } from "@/maps/lines";
-import { defaultZoneLevel, zoneNoun } from "@/maps/luxembourg";
+import { defaultZoneLevel } from "@/maps/luxembourg";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -22,7 +22,7 @@ import type { MatchingQuestion } from "@/maps/schema";
 import { answerText } from "./answerLabels";
 import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
-import { findCategory, rememberCategory } from "./categories";
+import { askedLine, findCategory, rememberCategory } from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls, ZoneLevel } from "./CustomControls";
 import { LineChoice } from "./LineChoice";
@@ -68,7 +68,6 @@ export const MatchingQuestionComponent = ({
     const update = (patch: Record<string, unknown>) =>
         updateQuestionData(questionKey, patch);
     const question = { id: "matching", key: questionKey, data } as const;
-    const category = findCategory("matching", data.type);
     const line = (data as { line?: string }).line;
     const reach = useStore(lineReach);
 
@@ -147,10 +146,7 @@ export const MatchingQuestionComponent = ({
             pickers={[
                 {
                     icon: <PlaceIcon value={data.type} />,
-                    label:
-                        data.type === "zone"
-                            ? `Same ${zoneNoun(data.lat, data.lng, data.cat.adminLevel)}`
-                            : category.line,
+                    label: askedLine("matching", data) ?? "",
                     content: (close) => (
                         <CategoryGrid
                             kind="matching"

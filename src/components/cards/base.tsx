@@ -6,6 +6,7 @@ import {
     EyeOff,
     Lock,
     LockOpen,
+    MoreHorizontal,
     Trash2,
 } from "lucide-react";
 import { atom } from "nanostores";
@@ -63,11 +64,11 @@ import { BUTTON } from "./shared";
 const openCard = atom<number | null | undefined>(undefined);
 
 const FOOTER_BUTTON =
-    "inline-flex min-h-10 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground";
+    "inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground";
 
 /** Makes the shared send button look like the other footer buttons. */
 const SEND_LIKE_FOOTER =
-    "flex [&>button]:h-auto [&>button]:min-h-10 [&>button]:w-full [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs [&>button]:font-normal [&>button]:text-muted-foreground";
+    "flex flex-1 [&>button]:h-auto [&>button]:min-h-10 [&>button]:w-full [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs [&>button]:font-normal [&>button]:text-muted-foreground";
 
 /** The question's number as in its pin, on a white disc. */
 const Disc = ({ number, color }: { number: number; color?: PinColor }) => {
@@ -156,6 +157,7 @@ export const QuestionCard = ({
     const [picking, setPicking] = useState<number | null>(null);
     const [highlighted, setHighlighted] = useState(false);
     const [closedAlone, setClosedAlone] = useState(false);
+    const [more, setMore] = useState(false);
     const root = useRef<HTMLElement>(null);
 
     const number = questionNumber($questions, questionKey);
@@ -193,6 +195,7 @@ export const QuestionCard = ({
         });
     const toggle = (close: boolean) => {
         setPicking(null);
+        setMore(false);
         if (!number) return setClosedAlone(close);
         openCard.set(close ? null : questionKey);
         // Closing the card above moves this one
@@ -240,6 +243,84 @@ export const QuestionCard = ({
     const line = pickers.map((x) => x.label).join(" ");
     const open = picking === null ? undefined : pickers[picking];
 
+    /** A row below the card, or in a room behind the "More" button. */
+    const actions = (
+        <div className="flex flex-wrap gap-1 px-2 pb-1">
+            {!hiding && (
+                <div className={SEND_LIKE_FOOTER}>
+                    <SendQuestionButton questionKey={questionKey} />
+                </div>
+            )}
+            {/* In a room submitting locks; an earlier lock can still be undone */}
+            {!hiding && (!inRoom || (locked && !fixed)) && (
+                <button
+                    type="button"
+                    aria-pressed={isLocked}
+                    disabled={fixed}
+                    className={cn(FOOTER_BUTTON, "disabled:opacity-50")}
+                    onClick={() => setLocked(!locked)}
+                >
+                    {isLocked ? (
+                        <Lock aria-hidden className="size-4" />
+                    ) : (
+                        <LockOpen aria-hidden className="size-4" />
+                    )}
+                    {isLocked ? "Locked" : "Lock"}
+                </button>
+            )}
+            <button
+                type="button"
+                aria-pressed={hidden}
+                className={FOOTER_BUTTON}
+                onClick={() => setHidden(!hidden)}
+            >
+                {hidden ? (
+                    <EyeOff aria-hidden className="size-4" />
+                ) : (
+                    <Eye aria-hidden className="size-4" />
+                )}
+                {hidden ? "Hidden" : "Hide"}
+            </button>
+            {!hiding && (
+                <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                        <button type="button" className={FOOTER_BUTTON}>
+                            <Trash2 aria-hidden className="size-4" />
+                            Delete
+                        </button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>
+                                Delete question {number || ""}?
+                            </AlertDialogTitle>
+                            <AlertDialogDescription>
+                                This cannot be undone.
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                                className="mb-2 sm:mb-0"
+                                onClick={() =>
+                                    questions.set(
+                                        questions
+                                            .get()
+                                            .filter(
+                                                (q) => q.key !== questionKey,
+                                            ),
+                                    )
+                                }
+                            >
+                                Delete question
+                            </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
+            )}
+        </div>
+    );
+
     if (collapsed) {
         return (
             <section ref={root} className={cn(frame, "my-1")}>
@@ -248,7 +329,7 @@ export const QuestionCard = ({
                         type="button"
                         onClick={showOnMap}
                         aria-label={`Show question ${number} on the map`}
-                        className="flex min-h-12 items-center px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        className="flex min-h-11 items-center px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                         <Disc number={number} color={color} />
                     </button>
@@ -256,7 +337,7 @@ export const QuestionCard = ({
                         type="button"
                         aria-expanded={false}
                         onClick={() => toggle(false)}
-                        className="flex min-h-12 min-w-0 flex-1 items-center gap-2 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                         <TypeIcon type={type} className="size-5" />
                         <span className="min-w-0 flex-1 break-words">
@@ -285,12 +366,12 @@ export const QuestionCard = ({
     }
 
     return (
-        <section ref={root} className={cn(frame, "my-3")}>
-            <div className="relative pb-1" style={band}>
+        <section ref={root} className={cn(frame, "my-1.5")}>
+            <div className={cn("relative", !fixed && "pb-0.5")} style={band}>
                 {style && (
                     <PatternFill pattern={style.pattern} ink={style.ink} />
                 )}
-                <div className="relative flex items-center gap-1.5 px-1.5 pt-1">
+                <div className="relative flex items-center gap-1 px-1 py-0.5">
                     <button
                         type="button"
                         onClick={showOnMap}
@@ -299,15 +380,23 @@ export const QuestionCard = ({
                     >
                         <Disc number={number} color={color} />
                     </button>
-                    <TypeIcon type={type} className="size-8" />
+                    <TypeIcon type={type} className="size-6" />
                     <div className="min-w-0 flex-1">
-                        <h2 className="break-words text-[17px] font-semibold leading-tight">
+                        <h2 className="break-words text-[15px] font-semibold leading-tight">
                             {title}
                         </h2>
-                        <p className="text-xs tabular-nums">
+                        {/* What can't be changed needs no buttons */}
+                        {fixed && (
+                            <p className="break-words text-[15px] font-semibold leading-tight">
+                                {line}
+                            </p>
+                        )}
+                        <p className="break-words text-xs tabular-nums">
                             {[
                                 sub,
-                                pin && formatCoordinates(pin.lat, pin.lng),
+                                !hiding &&
+                                    pin &&
+                                    formatCoordinates(pin.lat, pin.lng),
                                 colorblind && style && `${style.name} pin`,
                                 ...flags,
                                 stage === "draft" && "Draft",
@@ -317,6 +406,17 @@ export const QuestionCard = ({
                                 .join(" · ")}
                         </p>
                     </div>
+                    {inRoom && (
+                        <button
+                            type="button"
+                            aria-expanded={more}
+                            aria-label={`More actions for question ${number}`}
+                            onClick={() => setMore(!more)}
+                            className="flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                        >
+                            <MoreHorizontal aria-hidden className="size-5" />
+                        </button>
+                    )}
                     <button
                         type="button"
                         aria-expanded
@@ -327,34 +427,38 @@ export const QuestionCard = ({
                         <ChevronUp aria-hidden className="size-5" />
                     </button>
                 </div>
-                <div className="relative flex flex-wrap gap-x-4 px-2">
-                    {pickers.map((picker, i) => (
-                        <button
-                            key={i}
-                            type="button"
-                            disabled={isLocked}
-                            aria-expanded={picking === i}
-                            onClick={() => setPicking(picking === i ? null : i)}
-                            className="flex min-h-10 min-w-0 items-center gap-1 rounded-md text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed"
-                        >
-                            {picker.icon}
-                            <span className="min-w-0 break-words">
-                                {picker.label}
-                            </span>
-                            {fixed ? null : picking === i ? (
-                                <ChevronUp
-                                    aria-hidden
-                                    className="size-4 shrink-0"
-                                />
-                            ) : (
-                                <ChevronDown
-                                    aria-hidden
-                                    className="size-4 shrink-0"
-                                />
-                            )}
-                        </button>
-                    ))}
-                </div>
+                {!fixed && (
+                    <div className="relative flex flex-wrap gap-x-3 px-2">
+                        {pickers.map((picker, i) => (
+                            <button
+                                key={i}
+                                type="button"
+                                disabled={isLocked}
+                                aria-expanded={picking === i}
+                                onClick={() =>
+                                    setPicking(picking === i ? null : i)
+                                }
+                                className="flex min-h-10 min-w-0 items-center gap-1 rounded-md text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed"
+                            >
+                                {picker.icon}
+                                <span className="min-w-0 break-words">
+                                    {picker.label}
+                                </span>
+                                {picking === i ? (
+                                    <ChevronUp
+                                        aria-hidden
+                                        className="size-4 shrink-0"
+                                    />
+                                ) : (
+                                    <ChevronDown
+                                        aria-hidden
+                                        className="size-4 shrink-0"
+                                    />
+                                )}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 {open && !isLocked && (
                     <div className="relative mb-1 border-y border-border bg-background p-2">
                         {open.content(() => setPicking(null))}
@@ -363,9 +467,11 @@ export const QuestionCard = ({
                 {!fixed && <div className="relative">{location}</div>}
             </div>
 
+            {inRoom && more && <div className="border-b pt-1">{actions}</div>}
+
             {status && (
                 <div
-                    className="flex flex-wrap items-center gap-2 px-2 pt-2 text-[13px]"
+                    className="flex flex-wrap items-center gap-2 px-2 pt-1 text-[13px]"
                     role="status"
                 >
                     {status.state === "loading" && (
@@ -400,7 +506,7 @@ export const QuestionCard = ({
                 </div>
             )}
 
-            <div className="flex flex-col gap-4 px-2 pb-2 pt-3">
+            <div className="flex flex-col gap-2 p-2">
                 {!$hider.enabled && stage === "draft" && (
                     <button
                         type="button"
@@ -442,85 +548,7 @@ export const QuestionCard = ({
                 )}
             </div>
 
-            <div className="grid grid-cols-4 gap-1 px-2 pb-1 pt-2">
-                {!hiding && (
-                    <>
-                        <div className={SEND_LIKE_FOOTER}>
-                            <SendQuestionButton questionKey={questionKey} />
-                        </div>
-                        <button
-                            type="button"
-                            aria-pressed={isLocked}
-                            disabled={fixed}
-                            className={cn(FOOTER_BUTTON, "disabled:opacity-50")}
-                            onClick={() => setLocked(!locked)}
-                        >
-                            {isLocked ? (
-                                <Lock aria-hidden className="size-4" />
-                            ) : (
-                                <LockOpen aria-hidden className="size-4" />
-                            )}
-                            {isLocked ? "Locked" : "Lock"}
-                        </button>
-                    </>
-                )}
-                <button
-                    type="button"
-                    aria-pressed={hidden}
-                    className={FOOTER_BUTTON}
-                    onClick={() => setHidden(!hidden)}
-                >
-                    {hidden ? (
-                        <EyeOff aria-hidden className="size-4" />
-                    ) : (
-                        <Eye aria-hidden className="size-4" />
-                    )}
-                    {hidden ? "Hidden" : "Hide"}
-                </button>
-                {!hiding && (
-                    <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                            <button type="button" className={FOOTER_BUTTON}>
-                                <Trash2 aria-hidden className="size-4" />
-                                Delete
-                            </button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                            <AlertDialogHeader>
-                                <AlertDialogTitle>
-                                    Delete question {number || ""}?
-                                </AlertDialogTitle>
-                                <AlertDialogDescription>
-                                    This cannot be undone.
-                                </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction
-                                    onClick={() => questions.set([])}
-                                >
-                                    Delete all questions
-                                </AlertDialogAction>
-                                <AlertDialogAction
-                                    className="mb-2 sm:mb-0"
-                                    onClick={() =>
-                                        questions.set(
-                                            questions
-                                                .get()
-                                                .filter(
-                                                    (q) =>
-                                                        q.key !== questionKey,
-                                                ),
-                                        )
-                                    }
-                                >
-                                    Delete question
-                                </AlertDialogAction>
-                            </AlertDialogFooter>
-                        </AlertDialogContent>
-                    </AlertDialog>
-                )}
-            </div>
+            {!inRoom && actions}
         </section>
     );
 };

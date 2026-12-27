@@ -9,6 +9,7 @@ import { atom } from "nanostores";
 import { toast } from "react-toastify";
 
 import { STATION_PANE, stationPane } from "@/components/map/lineOverlay";
+import { coveredHeight, TOP_INSET } from "@/components/map/view";
 import { isDark } from "@/lib/appearance";
 import {
     customStations,
@@ -16,6 +17,7 @@ import {
     displayHidingZones,
     displayHidingZonesOptions,
     displayHidingZonesStyle,
+    disregardedStations,
     hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations,
@@ -25,7 +27,14 @@ import {
     trainStations,
     useCustomStations,
 } from "@/lib/context";
+import { hider } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
+import {
+    searchState,
+    startStationSearch,
+    stationSearch,
+} from "@/lib/searchStation";
+import { room } from "@/lib/share/roomSession";
 import type { StationCircle, StationPlace } from "@/maps/api";
 import { extractStationLabel, lngLatToText, safeUnion } from "@/maps/geo-utils";
 import { loadLines } from "@/maps/lines";
@@ -33,8 +42,8 @@ import { loadStations } from "@/maps/stations";
 
 import { computeZones, errorText, selectionProcess } from "./zones";
 
-/** Above this, single zones would blend into one opaque mass. */
-const MANY_ZONES = 60;
+/** Above this, the circles of single zones would bury the map. */
+const MANY_ZONES = 12;
 
 export type LoadStatus =
     | { state: "idle" }
@@ -88,19 +97,25 @@ const showGeoJSON = (
 /** Small when zoomed out, so hundreds of stops don't merge into one blob. */
 const dotRadius = (zoom: number) => Math.min(4, Math.max(1.5, zoom - 10.5));
 
+/** Hiders in a room never learn what the seekers ruled out. */
+export const hidesDisregard = () => hider.get().enabled && !!room.get();
+
 /** A dot which selects the station's zone when tapped. */
 const zoneDot = (
     color: string,
     circle: StationCircle,
     at = pointOf(circle.properties),
+    faint = false,
 ) => {
     const dot = L.circleMarker(at, {
         pane: STATION_PANE,
         radius: 4,
         color,
         fillColor: color,
-        fillOpacity: 1,
-        weight: 1,
+        // Hollow as well as grey, so it doesn't rely on the colour
+        fillOpacity: faint ? 0 : 1,
+        opacity: faint ? 0.6 : 1,
+        weight: faint ? 1.5 : 1,
     }).on("click", () => selectedStation.set(circle.properties.properties.id));
 
     let map: L.Map | undefined;
@@ -118,9 +133,10 @@ const pointOf = ({ geometry }: StationPlace) =>
     [geometry.coordinates[1], geometry.coordinates[0]] as [number, number];
 
 /** A station's locations: one dot each, tied together by a line. */
-const stationMarks = (color: string, circle: StationCircle) => {
+const stationMarks = (color: string, circle: StationCircle, faint: boolean) => {
     const { stops } = circle.properties;
-    if (!stops) return [zoneDot(color, circle)];
+    const dot = (at?: [number, number]) => zoneDot(color, circle, at, faint);
+    if (!stops) return [dot()];
     const hub = pointOf(circle.properties);
     return [
         ...stops.map((stop) =>
@@ -128,18 +144,20 @@ const stationMarks = (color: string, circle: StationCircle) => {
                 pane: STATION_PANE,
                 color,
                 weight: 3,
-                opacity: 0.7,
+                opacity: faint ? 0.35 : 0.7,
                 interactive: false,
             }),
         ),
-        ...stops.map((stop) => zoneDot(color, circle, pointOf(stop))),
+        ...stops.map((stop) => dot(pointOf(stop))),
     ];
 };
 
-const drawMarks = (map: L.Map, circles: StationCircle[]) => {
+const drawMarks = (map: L.Map, circles: StationCircle[], faint = false) => {
     stationPane(map);
-    const color = tokenColor("--ring");
-    const marks = L.layerGroup(circles.flatMap((c) => stationMarks(color, c)));
+    const color = tokenColor(faint ? "--muted-foreground" : "--ring");
+    const marks = L.layerGroup(
+        circles.flatMap((c) => stationMarks(color, c, faint)),
+    );
     // @ts-expect-error This is intentionally added as a check
     marks.hidingZones = true;
     marks.addTo(map);
@@ -170,6 +188,37 @@ const drawAll = (map: L.Map, circles: StationCircle[], style: string) => {
         interactive: false,
     });
     drawMarks(map, circles);
+};
+
+/** Grey and faint: still in the game, but ruled out by the seekers. */
+const drawDisregarded = (
+    map: L.Map,
+    circles: StationCircle[],
+    style: string,
+) => {
+    if (style === "no-display" || circles.length === 0) return;
+    if (style === "zones" && circles.length <= MANY_ZONES) {
+        const color = tokenColor("--muted-foreground");
+        showGeoJSON(map, turf.featureCollection(circles), {
+            interactive: false,
+            style: {
+                color,
+                weight: 1,
+                opacity: 0.5,
+                dashArray: "4 6",
+                fill: false,
+            },
+        });
+    }
+    drawMarks(map, circles, true);
+};
+
+/** While one station is searched, only its dots are drawn. */
+const drawSearched = (map: L.Map) => {
+    removeHidingZones(map);
+    const found = searchState.get();
+    if (found?.state !== "ready") return;
+    drawMarks(map, [{ ...found.zone, properties: found.place } as any]);
 };
 
 const loadZones = () => {
@@ -215,6 +264,10 @@ const drawZones = () => {
 
     const map = leafletMapContext.get();
     if (!map) return;
+    if (stationSearch.get()) {
+        drawSearched(map);
+        return;
+    }
     if (!displayHidingZones.get()) {
         removeHidingZones(map);
         return;
@@ -225,14 +278,22 @@ const drawZones = () => {
 
     if (!selected) {
         const disabled = new Set(disabledStations.get());
+        const out = new Set(hidesDisregard() ? [] : disregardedStations.get());
+        const inGame = stations.filter(
+            (x) => !disabled.has(x.properties.properties.id),
+        );
         try {
             removeHidingZones(map);
+            const style = displayHidingZonesStyle.get();
             drawAll(
                 map,
-                stations.filter(
-                    (x) => !disabled.has(x.properties.properties.id),
-                ),
-                displayHidingZonesStyle.get(),
+                inGame.filter((x) => !out.has(x.properties.properties.id)),
+                style,
+            );
+            drawDisregarded(
+                map,
+                inGame.filter((x) => out.has(x.properties.properties.id)),
+                style,
             );
         } catch (error) {
             console.log("Error while drawing hiding zones:", error);
@@ -272,6 +333,11 @@ const drawZones = () => {
         hidingRadius.get(),
         hidingRadiusUnits.get(),
         signal,
+        // Between the bar at the top and the open panel
+        {
+            paddingTopLeft: [0, TOP_INSET],
+            paddingBottomRight: [0, coveredHeight(map)],
+        },
     )
         .then((notices) => {
             if (signal.aborted) return;
@@ -325,6 +391,7 @@ export const startStationsController = () => {
         includeDefaultStations,
         customStations,
         mergeDuplicates,
+        disabledStations,
     ].forEach((store) => store.listen(reload));
     [
         leafletMapContext,
@@ -334,10 +401,23 @@ export const startStationsController = () => {
         hidingRadius,
         hidingRadiusUnits,
         disabledStations,
+        disregardedStations,
         selectedStation,
         trainStations,
         isDark,
-    ].forEach((store) => store.listen(redraw));
+        stationSearch,
+        searchState,
+    ].forEach((store) =>
+        (store as { listen: (run: () => void) => () => void }).listen(redraw),
+    );
+    hider.listen((next, previous) => {
+        if (next.enabled !== previous?.enabled) redraw();
+    });
+    // Only joining and leaving: the room itself changes with every sync
+    room.listen((next, previous) => {
+        if (!next !== !previous) redraw();
+    });
+    startStationSearch();
 
     reload();
     redraw();

@@ -4,6 +4,7 @@ import { atom } from "nanostores";
 
 import { type OpenedLink, openLink, type ParsedLink, parseLink } from "./links";
 import { MapDataError, parseMapState } from "./mapState";
+import { room, roomStatus } from "./roomSession";
 
 export type Incoming =
     | null
@@ -31,7 +32,13 @@ async function load(link: ParsedLink) {
     incoming.set({ status: "loading" });
     try {
         const opened = await openLink(link);
-        if (mine === latest) incoming.set({ status: "ready", opened });
+        if (mine !== latest) return;
+        const known =
+            opened.kind === "room" &&
+            room.get()?.id === opened.id &&
+            roomStatus.get().state !== "gone";
+        // Many come back to the game through the invitation
+        incoming.set(known ? null : { status: "ready", opened });
     } catch (error) {
         if (mine !== latest) return;
         const name = (error as Error)?.name;

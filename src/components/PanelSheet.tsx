@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react";
 import { X } from "lucide-react";
+import { atom } from "nanostores";
 import {
     type FocusEvent,
     type PointerEvent,
@@ -20,6 +21,10 @@ const TITLES: Record<SheetPanel, string> = {
     share: "Room and sharing",
     settings: "Settings",
 };
+
+/** Where the open panel can put its own buttons, with `createPortal`. */
+export const headerSlot = atom<HTMLElement | null>(null);
+const setHeaderSlot = (element: HTMLElement | null) => headerSlot.set(element);
 
 /** Height of the half sheet; globals.css lifts the map's credits by it. */
 const HALF = "55%";
@@ -137,29 +142,35 @@ export const PanelSheet = ({
                     full && "max-md:pt-[env(safe-area-inset-top)]",
                 )}
             >
-                <button
-                    type="button"
-                    aria-label={
-                        full ? "Make panel smaller" : "Make panel bigger"
-                    }
-                    onClick={toggleSize}
-                    className="flex h-5 w-full items-end justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:hidden"
-                >
-                    <span className="h-1 w-10 rounded-full bg-input" />
-                </button>
-                <div className="flex h-11 items-center gap-1 pl-4 pr-1">
+                <div className="relative flex min-h-11 items-center gap-1 pl-4 pr-1">
+                    {/* The drag handle, within the header's one row */}
+                    <button
+                        type="button"
+                        aria-label={
+                            full ? "Make panel smaller" : "Make panel bigger"
+                        }
+                        onClick={toggleSize}
+                        className="absolute inset-y-0 left-1/2 flex w-20 -translate-x-1/2 items-start justify-center rounded-md pt-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:hidden"
+                    >
+                        <span className="h-1 w-10 rounded-full bg-input" />
+                    </button>
                     <h2
                         onClick={toggleSize}
-                        className="min-w-0 flex-1 truncate text-[17px] font-semibold"
+                        className="min-w-0 flex-1 truncate text-[15px] font-semibold"
                     >
                         {title}
                     </h2>
+                    {/* Above the handle, where a narrow screen makes them meet */}
+                    <div
+                        ref={setHeaderSlot}
+                        className="relative flex shrink-0 items-center"
+                    />
                     <button
                         data-no-drag
                         type="button"
                         aria-label="Close panel"
                         onClick={() => panel.set("map")}
-                        className="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="relative flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <X className="size-5" aria-hidden />
                     </button>
@@ -169,7 +180,8 @@ export const PanelSheet = ({
                 <div
                     key={id}
                     hidden={$panel !== id}
-                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                    // A size container, so that content can be as tall as `100cqh`
+                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain [container-type:size]"
                 >
                     {panels[id]}
                 </div>

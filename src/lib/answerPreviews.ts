@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { colorblindMode, focusedQuestion } from "@/lib/appearance";
 import {
     disabledStations,
+    disregardedStations,
     mapGeoJSON,
     questions,
     trainStations,
@@ -39,7 +40,8 @@ export interface AnswerPreview extends PossibleAnswer {
 
 /**
  * Possible answers by question key, kept up to date for every visible
- * question that isn't answered yet, plus the focused one.
+ * question that isn't answered yet, plus the focused one. Only the unanswered
+ * ones are drawn on the map.
  */
 export const answerPreviews = map<
     Record<
@@ -157,11 +159,14 @@ interface Entry {
     counted?: { key: string; values: (number | null)[] };
 }
 
+/** Stations which don't count: not in the game, or ruled out by the seekers. */
+const leftOut = () => [...disabledStations.get(), ...disregardedStations.get()];
+
 const countStations = async (answers: Computed[], signal: AbortSignal) => {
-    const disabled = new Set(disabledStations.get());
+    const out = new Set(leftOut());
     const zones = trainStations
         .get()
-        .filter((zone) => !disabled.has(zone.properties?.properties?.id));
+        .filter((zone) => !out.has(zone.properties?.properties?.id));
     if (trainStations.get().length === 0) return answers.map(() => null);
 
     const pause = slicer(signal);
@@ -221,8 +226,9 @@ export const startAnswerPreviews = (): (() => void) => {
         for (const question of list) {
             const answers = entries.get(question.key)?.answers;
             if (!answers || !affectsArea(question)) continue;
+            // Once answered, only what remains matters, not inside or outside
+            if (question.data.answered !== false) continue;
             const focused = question.key === target?.key;
-            if (!focused && question.data.answered !== false) continue;
 
             // The largest area is tinted lightly, so streets stay readable
             const largest = Math.max(...answers.map((x) => x.share));
@@ -273,7 +279,11 @@ export const startAnswerPreviews = (): (() => void) => {
 
     const drawReferences = () => {
         const overlays: Overlay[] = [];
+        const focus = focusedQuestion.get();
         visible().forEach((question) => {
+            if (question.key !== focus || question.data.answered !== false) {
+                return;
+            }
             const found = references.get(question.key)?.found;
             if (!found?.point || question.id === "thermometer") return;
             const data = question.data as {
@@ -320,7 +330,7 @@ export const startAnswerPreviews = (): (() => void) => {
     };
 
     const count = async (key: number, entry: Entry) => {
-        const stationKey = `${idOf(trainStations.get())}:${disabledStations.get().join()}`;
+        const stationKey = `${idOf(trainStations.get())}:${leftOut().join()}`;
         if (!entry.answers || entry.counted?.key === stationKey) return;
         entry.counter?.abort();
         const controller = new AbortController();
@@ -500,6 +510,7 @@ export const startAnswerPreviews = (): (() => void) => {
         focusedQuestion.listen(schedule),
         trainStations.listen(schedule),
         disabledStations.listen(schedule),
+        disregardedStations.listen(schedule),
         colorblindMode.listen(schedule),
         questionCommand.listen((command) => {
             if (command?.action !== "retry") return;

@@ -17,7 +17,7 @@ import { findTentacleLocations, nearestToQuestion } from "./api/places";
 import { QuestionSpecificLocation } from "./api/types";
 import { allStops, arcDistance, extractStationName } from "./geo-utils";
 import { askedAbout, isLineQuestion, linesAt, lineText } from "./lines";
-import { noZoneReason } from "./luxembourg";
+import { noZoneReason, zoneNoun } from "./luxembourg";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -85,6 +85,34 @@ const STATION_NAME_TYPES = new Set([
 const isStationQuestion = (question: Question) =>
     question.id === "matching" && STATION_NAME_TYPES.has(question.data.type);
 
+/**
+ * The rule without any choice made: a question asked from inside the hiding
+ * zone of one of these locations (thermometer: where it ended) is endgame.
+ */
+export const automaticBasis = (
+    question: Question,
+    locations: LatLng[],
+    radius: number,
+    unit: Units,
+): HiderBasis => {
+    if (isStationQuestion(question)) return "station";
+
+    const data = question.data as any;
+    const seekers =
+        question.id === "thermometer"
+            ? { lat: data.latB, lng: data.lngB }
+            : { lat: data.lat, lng: data.lng };
+    return locations.some((station) =>
+        isInHidingZone(seekers, station, radius, unit),
+    )
+        ? "spot"
+        : "station";
+};
+
+/** True when the answer is about the station, wherever the hider is. */
+export const hasFixedBasis = (question: Question) =>
+    isStationQuestion(question);
+
 export const determineBasis = (
     question: Question,
     hiderState: HiderState,
@@ -98,13 +126,7 @@ export const determineBasis = (
     if (hiderState.endgame === "on") return "spot";
     if (hiderState.endgame === "off" || !hiderState.station) return "station";
 
-    const seekers =
-        question.id === "thermometer"
-            ? { lat: question.data.latB, lng: question.data.lngB }
-            : { lat: question.data.lat!, lng: question.data.lng! };
-    return isInHidingZone(seekers, hiderState.station, radius, unit)
-        ? "spot"
-        : "station";
+    return automaticBasis(question, [hiderState.station], radius, unit);
 };
 
 const IGNORED_FIELDS = new Set([
@@ -631,7 +653,10 @@ const determineMeasuring = async (
                 signal,
             }),
         );
-        if (data.type === "admin-measure") name = "admin border";
+        if (data.type === "admin-measure") {
+            const level = (data as any).cat?.adminLevel ?? 4;
+            name = `${zoneNoun(data.lat, data.lng, level)} border`;
+        }
         if (data.type === "highspeed-measure-shinkansen") {
             name = "high-speed line";
         }
@@ -709,7 +734,8 @@ export const determineHiderAnswer = async (
             label: answer.label,
             patch: answer.patch,
             basis,
-            reason: result.reason,
+            // A name can end with a full stop of its own: "Kirchberg, B.E.I."
+            reason: result.reason.replace(/\.\.$/, "."),
             closeCall: result.closeCall,
         };
     } catch (error) {

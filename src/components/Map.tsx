@@ -34,6 +34,9 @@ import {
 } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
+import { isUntouchedArea } from "@/lib/prepareArea";
+import { searchState, stationSearch } from "@/lib/searchStation";
+import { incoming } from "@/lib/share/incoming";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { holedMask } from "@/maps";
@@ -48,12 +51,15 @@ import { combineAreas, computeQuestionArea } from "@/maps/engine";
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
 import { fillContextMenu } from "./map/contextMenu";
+import { CornerButtons } from "./map/CornerButtons";
 import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
 import { attachOverlays } from "./map/overlayLayers";
+import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
+import { SearchBar } from "./stations/SearchBar";
 import { Button } from "./ui/button";
 
 /** Shade over what is ruled out: unlike water, with a border of 3:1. */
@@ -170,6 +176,7 @@ export const Map = ({ className }: { className?: string }) => {
               : layer;
     const $followMe = useStore(followMe);
     const $permanentOverlay = useStore(permanentOverlay);
+    const $incoming = useStore(incoming);
     const map = useStore(leafletMapContext);
 
     const followMeMarkerRef = useMemo(
@@ -204,13 +211,13 @@ export const Map = ({ className }: { className?: string }) => {
                 )}
                 <ZoomControl position="topright" />
                 <DraggableMarkers />
-                <div className="leaflet-top leaflet-right">
-                    <div className="leaflet-control flex-col flex gap-2">
-                        <LeafletFullScreenButton />
-                    </div>
-                </div>
+                <CornerButtons>
+                    <SyncButton />
+                    <LeafletFullScreenButton />
+                </CornerButtons>
                 <PolygonDraw />
                 <MapBar />
+                <SearchBar />
                 <ScaleControl position="bottomleft" />
                 <MapPrint
                     position="topright"
@@ -242,18 +249,32 @@ export const Map = ({ className }: { className?: string }) => {
             return;
         }
 
-        let outdated = false;
-        const loadingToast = toast.loading("Loading game area…");
+        // Whoever opens an invitation is about to get another area
+        if ($incoming && isUntouchedArea()) return;
 
-        determineMapBoundaries()
+        const controller = new AbortController();
+        const { signal } = controller;
+        const loadingToast = "map-boundary-loading";
+        // Usually it is there at once
+        const slow = setTimeout(
+            () =>
+                toast.loading("Loading game area…", { toastId: loadingToast }),
+            700,
+        );
+        const loaded = () => {
+            clearTimeout(slow);
+            toast.dismiss(loadingToast);
+        };
+
+        determineMapBoundaries({ signal })
             .then((boundary) => {
                 if (turf.coordAll(boundary).length === 0)
                     throw new Error("Empty boundary");
-                if (!outdated) mapGeoJSON.set(boundary);
+                if (!signal.aborted) mapGeoJSON.set(boundary);
             })
             .catch((error) => {
+                if (signal.aborted) return;
                 console.log(error);
-                if (outdated) return;
                 toast.error(
                     <div className="flex items-center justify-between gap-2">
                         <span>Could not load the game area.</span>
@@ -275,11 +296,13 @@ export const Map = ({ className }: { className?: string }) => {
                     },
                 );
             })
-            .finally(() => toast.dismiss(loadingToast));
+            .finally(() => {
+                if (!signal.aborted) loaded();
+            });
 
         return () => {
-            outdated = true;
-            toast.dismiss(loadingToast);
+            controller.abort();
+            loaded();
         };
     }, [
         map,
@@ -288,6 +311,7 @@ export const Map = ({ className }: { className?: string }) => {
         $mapGeoLocation,
         $additionalMapGeoLocations,
         boundaryAttempt,
+        $incoming,
     ]);
 
     useEffect(() => {
@@ -304,7 +328,57 @@ export const Map = ({ className }: { className?: string }) => {
                     (layer === "voyager" || layer === "transport"));
             return ELIMINATED[dark ? "dark" : "light"];
         };
-        const restyle = () => shade?.setStyle(shadeStyle());
+        /** Shade and border of the zone while a station is searched. */
+        let search: L.LayerGroup | null = null;
+        let fitted = "";
+        const restyle = () => {
+            shade?.setStyle(shadeStyle());
+            drawSearch();
+        };
+        const shadeOf = (mask: any) =>
+            L.geoJSON(mask, {
+                interactive: false,
+                style: { weight: 2.5, opacity: 1, ...shadeStyle() },
+            });
+        const drawSearch = () => {
+            search?.remove();
+            search = null;
+            const found = searchState.get();
+            // The usual map stays until the zone is known
+            if (!stationSearch.get() || found?.state !== "ready") {
+                shade?.addTo(map);
+                if (!stationSearch.get() && fitted) {
+                    view.restore();
+                    fitted = "";
+                }
+                return;
+            }
+            shade?.remove();
+            search = L.layerGroup([
+                shadeOf(holedMask(found.remaining)),
+                L.geoJSON(found.zone, {
+                    interactive: false,
+                    style: {
+                        color: shadeStyle().color,
+                        weight: 2.5,
+                        dashArray: "6 6",
+                        fill: false,
+                    },
+                }),
+            ]).addTo(map);
+            const bbox = turf.bbox(found.zone);
+            // Switching a question keeps the view the user chose
+            if (bbox.join() === fitted) return;
+            fitted = bbox.join();
+            const [w, s, e, n] = bbox;
+            view.fit(
+                [
+                    [s, w],
+                    [n, e],
+                ],
+                animateMapMovements.get(),
+            );
+        };
 
         const draw = ({ area, pending, revision }: MapSnapshot) => {
             if (revision !== drawnRevision) {
@@ -319,10 +393,8 @@ export const Map = ({ className }: { className?: string }) => {
                         : [],
                 };
 
-                const next = L.geoJSON(maskData, {
-                    interactive: false,
-                    style: { weight: 2.5, opacity: 1, ...shadeStyle() },
-                }).addTo(map);
+                const next = shadeOf(maskData);
+                if (!search) next.addTo(map);
                 shade?.remove();
                 shade = next;
                 drawnRevision = revision;
@@ -340,7 +412,7 @@ export const Map = ({ className }: { className?: string }) => {
 
             if (pending === 0 && zoomWhenSettled.current) {
                 zoomWhenSettled.current = false;
-                if (area && autoZoom.get()) {
+                if (area && autoZoom.get() && !search) {
                     const bbox = turf.bbox(area);
                     const bounds = [
                         [bbox[1], bbox[0]],
@@ -368,6 +440,11 @@ export const Map = ({ className }: { className?: string }) => {
             },
         );
         controllerRef.current = controller;
+        drawSearch();
+        const stopSearchState = searchState.listen(drawSearch);
+        const stopSearchMode = stationSearch.listen((mode) => {
+            if (!mode) drawSearch();
+        });
         const stopDark = isDark.listen(restyle);
         const stopTiles = baseTileLayer.listen(restyle);
         map.attributionControl?.setPrefix(false);
@@ -389,6 +466,9 @@ export const Map = ({ className }: { className?: string }) => {
             detachLines();
             stopDark();
             stopTiles();
+            stopSearchState();
+            stopSearchMode();
+            search?.remove();
             shade?.remove();
             view.destroy();
             controller.destroy();

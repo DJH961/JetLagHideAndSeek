@@ -310,6 +310,245 @@ async function filterZones(
     return circles;
 }
 
+/** How far a station's locations lie from it, in miles. */
+export const spreadOf = (station: any) =>
+    Math.max(
+        0,
+        ...(station.properties.stops ?? []).map((stop: StationPlace) =>
+            turf.distance(stop, station.properties, { units: "miles" }),
+        ),
+    );
+
+/**
+ * Adds what one question rules out around this station to `mapData`, the
+ * eliminated area. For the types which leave the map itself alone.
+ */
+export async function narrowZone(
+    question: any,
+    mapData: any,
+    {
+        station,
+        points,
+        spread,
+        radius,
+        unit,
+        signal,
+    }: {
+        station: any;
+        /** Every location of every station. */
+        points: StationPlace[];
+        spread: number;
+        radius: number;
+        unit: Units;
+        signal: AbortSignal;
+    },
+): Promise<any> {
+    if (
+        (question.id === "measuring" || question.id === "matching") &&
+        (question.data.type === "aquarium" ||
+            question.data.type === "zoo" ||
+            question.data.type === "theme_park" ||
+            question.data.type === "peak" ||
+            question.data.type === "museum" ||
+            question.data.type === "hospital" ||
+            question.data.type === "cinema" ||
+            question.data.type === "library" ||
+            question.data.type === "golf_course" ||
+            question.data.type === "consulate" ||
+            question.data.type === "park")
+    ) {
+        const nearestQuestion = await nearestToQuestion(question.data, {
+            signal,
+        });
+        signal.throwIfAborted();
+
+        const nearby = await searchNearbyLocations<any>({
+            find: async (radius) =>
+                (
+                    await findTentacleLocations(
+                        {
+                            lat: station.properties.geometry.coordinates[1],
+                            lng: station.properties.geometry.coordinates[0],
+                            radius,
+                            unit: "miles",
+                            locationType: question.data.type,
+                        },
+                        "Finding matching locations to hiding zone...",
+                        { signal },
+                    )
+                ).features,
+            distanceTo: (x) =>
+                arcDistance(
+                    turf.point(turf.getCoord(x)),
+                    station.properties,
+                    "miles",
+                ),
+            margin: convertRadius(radius, unit, "miles") * 2 + spread,
+            unit: unit,
+            signal,
+        });
+        // If it doesn't have a name, it's not a valid location
+        const nearestPoints = nearby.filter((x) => x.properties.name);
+
+        if (question.id === "matching") {
+            const voronoi = geoSpatialVoronoi(
+                turf.featureCollection(nearestPoints),
+            );
+
+            const correctPolygon = voronoi.features.find((feature: any) => {
+                return (
+                    feature.properties.site.properties.name ===
+                    nearestQuestion.properties.name
+                );
+            });
+
+            if (!correctPolygon) {
+                if (question.data.same) {
+                    mapData = BLANK_GEOJSON;
+                }
+
+                return mapData;
+            }
+
+            if (question.data.same) {
+                mapData = safeUnion(
+                    turf.featureCollection([
+                        ...mapData.features,
+                        turf.mask(correctPolygon),
+                    ]),
+                );
+            } else {
+                mapData = safeUnion(
+                    turf.featureCollection([
+                        ...mapData.features,
+                        correctPolygon,
+                    ]),
+                );
+            }
+        } else {
+            const circles = nearestPoints.map((x) =>
+                turf.circle(
+                    turf.getCoord(x),
+                    nearestQuestion.properties.distanceToPoint,
+                ),
+            );
+
+            if (question.data.hiderCloser) {
+                mapData = safeUnion(
+                    turf.featureCollection([
+                        ...mapData.features,
+                        holedMask(turf.featureCollection(circles)),
+                    ]),
+                );
+            } else {
+                mapData = safeUnion(
+                    turf.featureCollection([...mapData.features, ...circles]),
+                );
+            }
+        }
+    }
+    if (question.id === "measuring" && question.data.type === "rail-measure") {
+        const location = turf.point([question.data.lng, question.data.lat]);
+
+        const nearestTrainStation = turf.nearestPoint(
+            location,
+            turf.featureCollection(points),
+        );
+
+        const distance = await arcDistance(location, nearestTrainStation);
+
+        const nearbyStations = await Promise.all(
+            points.map(
+                async (x) =>
+                    (await arcDistance(
+                        station.properties.geometry,
+                        x.geometry,
+                    )) <
+                    distance +
+                        convertRadius(spread, "miles", "kilometers") +
+                        convertRadius(radius, unit, "kilometers"),
+            ),
+        );
+        const circles = points
+            .filter((_, index) => nearbyStations[index])
+            .map((x) => turf.circle(x.geometry, distance));
+
+        if (question.data.hiderCloser) {
+            mapData = safeUnion(
+                turf.featureCollection([
+                    ...mapData.features,
+                    holedMask(turf.featureCollection(circles)),
+                ]),
+            );
+        } else {
+            mapData = safeUnion(
+                turf.featureCollection([...mapData.features, ...circles]),
+            );
+        }
+    }
+    if (
+        question.id === "measuring" &&
+        (question.data.type === "mcdonalds" || question.data.type === "seven11")
+    ) {
+        const points = await findPlacesSpecificInZone(
+            question.data.type === "mcdonalds"
+                ? QuestionSpecificLocation.McDonalds
+                : QuestionSpecificLocation.Seven11,
+            { signal },
+        );
+        if (points.features.length === 0) {
+            throw new Error("no matching places found in the game area.");
+        }
+
+        const seeker = turf.point([question.data.lng, question.data.lat]);
+        const nearest = turf.nearestPoint(seeker, points as any);
+
+        const distance = await arcDistance(seeker, nearest, "miles");
+
+        const nearStation = await Promise.all(
+            points.features.map(
+                async (x) =>
+                    (await arcDistance(
+                        x as any,
+                        station.properties.geometry,
+                        "miles",
+                    )) <
+                    distance + convertRadius(radius, unit, "miles"),
+            ),
+        );
+        const filtered = points.features.filter(
+            (_, index) => nearStation[index],
+        );
+
+        const circles = filtered.map((x) =>
+            turf.circle(x as any, distance, {
+                units: "miles",
+            }),
+        );
+
+        if (question.data.hiderCloser) {
+            mapData = safeUnion(
+                turf.featureCollection([
+                    ...mapData.features,
+                    holedMask(turf.featureCollection(circles)),
+                ]),
+            );
+        } else {
+            mapData = safeUnion(
+                turf.featureCollection([...mapData.features, ...circles]),
+            );
+        }
+    }
+
+    if (mapData.type !== "FeatureCollection") {
+        mapData = {
+            type: "FeatureCollection",
+            features: [mapData],
+        };
+    }
+    return mapData;
+}
+
 export async function selectionProcess(
     station: any,
     map: L.Map,
@@ -319,18 +558,15 @@ export async function selectionProcess(
     $hidingRadius: number,
     $hidingRadiusUnits: Units,
     signal: AbortSignal,
+    /** Keeps the zone within the part of the map which is not covered. */
+    visible: L.FitBoundsOptions = {},
 ): Promise<string[]> {
     assertRadius($hidingRadius);
     const notices: string[] = [];
 
     const points = allStops(stations.map((x) => x.properties));
     // Places count from every location of this station
-    const spread = Math.max(
-        0,
-        ...(station.properties.stops ?? []).map((stop: StationPlace) =>
-            turf.distance(stop, station.properties, { units: "miles" }),
-        ),
-    );
+    const spread = spreadOf(station);
     const bbox = turf.bbox(station);
 
     const bounds: [[number, number], [number, number]] = [
@@ -352,7 +588,14 @@ export async function selectionProcess(
 
         const previousMapData = mapData;
         try {
-            mapData = await narrowZone(question, mapData);
+            mapData = await narrowZone(question, mapData, {
+                station,
+                points,
+                spread,
+                radius: $hidingRadius,
+                unit: $hidingRadiusUnits,
+                signal,
+            });
         } catch (error) {
             signal.throwIfAborted();
             mapData = previousMapData;
@@ -361,232 +604,6 @@ export async function selectionProcess(
             );
         }
         signal.throwIfAborted();
-    }
-
-    async function narrowZone(question: any, mapData: any): Promise<any> {
-        if (
-            (question.id === "measuring" || question.id === "matching") &&
-            (question.data.type === "aquarium" ||
-                question.data.type === "zoo" ||
-                question.data.type === "theme_park" ||
-                question.data.type === "peak" ||
-                question.data.type === "museum" ||
-                question.data.type === "hospital" ||
-                question.data.type === "cinema" ||
-                question.data.type === "library" ||
-                question.data.type === "golf_course" ||
-                question.data.type === "consulate" ||
-                question.data.type === "park")
-        ) {
-            const nearestQuestion = await nearestToQuestion(question.data, {
-                signal,
-            });
-            signal.throwIfAborted();
-
-            const nearby = await searchNearbyLocations<any>({
-                find: async (radius) =>
-                    (
-                        await findTentacleLocations(
-                            {
-                                lat: station.properties.geometry.coordinates[1],
-                                lng: station.properties.geometry.coordinates[0],
-                                radius,
-                                unit: "miles",
-                                locationType: question.data.type,
-                            },
-                            "Finding matching locations to hiding zone...",
-                            { signal },
-                        )
-                    ).features,
-                distanceTo: (x) =>
-                    arcDistance(
-                        turf.point(turf.getCoord(x)),
-                        station.properties,
-                        "miles",
-                    ),
-                margin:
-                    convertRadius($hidingRadius, $hidingRadiusUnits, "miles") *
-                        2 +
-                    spread,
-                unit: $hidingRadiusUnits,
-                signal,
-            });
-            // If it doesn't have a name, it's not a valid location
-            const nearestPoints = nearby.filter((x) => x.properties.name);
-
-            if (question.id === "matching") {
-                const voronoi = geoSpatialVoronoi(
-                    turf.featureCollection(nearestPoints),
-                );
-
-                const correctPolygon = voronoi.features.find((feature: any) => {
-                    return (
-                        feature.properties.site.properties.name ===
-                        nearestQuestion.properties.name
-                    );
-                });
-
-                if (!correctPolygon) {
-                    if (question.data.same) {
-                        mapData = BLANK_GEOJSON;
-                    }
-
-                    return mapData;
-                }
-
-                if (question.data.same) {
-                    mapData = safeUnion(
-                        turf.featureCollection([
-                            ...mapData.features,
-                            turf.mask(correctPolygon),
-                        ]),
-                    );
-                } else {
-                    mapData = safeUnion(
-                        turf.featureCollection([
-                            ...mapData.features,
-                            correctPolygon,
-                        ]),
-                    );
-                }
-            } else {
-                const circles = nearestPoints.map((x) =>
-                    turf.circle(
-                        turf.getCoord(x),
-                        nearestQuestion.properties.distanceToPoint,
-                    ),
-                );
-
-                if (question.data.hiderCloser) {
-                    mapData = safeUnion(
-                        turf.featureCollection([
-                            ...mapData.features,
-                            holedMask(turf.featureCollection(circles)),
-                        ]),
-                    );
-                } else {
-                    mapData = safeUnion(
-                        turf.featureCollection([
-                            ...mapData.features,
-                            ...circles,
-                        ]),
-                    );
-                }
-            }
-        }
-        if (
-            question.id === "measuring" &&
-            question.data.type === "rail-measure"
-        ) {
-            const location = turf.point([question.data.lng, question.data.lat]);
-
-            const nearestTrainStation = turf.nearestPoint(
-                location,
-                turf.featureCollection(points),
-            );
-
-            const distance = await arcDistance(location, nearestTrainStation);
-
-            const nearbyStations = await Promise.all(
-                points.map(
-                    async (x) =>
-                        (await arcDistance(
-                            station.properties.geometry,
-                            x.geometry,
-                        )) <
-                        distance +
-                            convertRadius(spread, "miles", "kilometers") +
-                            convertRadius(
-                                $hidingRadius,
-                                $hidingRadiusUnits,
-                                "kilometers",
-                            ),
-                ),
-            );
-            const circles = points
-                .filter((_, index) => nearbyStations[index])
-                .map((x) => turf.circle(x.geometry, distance));
-
-            if (question.data.hiderCloser) {
-                mapData = safeUnion(
-                    turf.featureCollection([
-                        ...mapData.features,
-                        holedMask(turf.featureCollection(circles)),
-                    ]),
-                );
-            } else {
-                mapData = safeUnion(
-                    turf.featureCollection([...mapData.features, ...circles]),
-                );
-            }
-        }
-        if (
-            question.id === "measuring" &&
-            (question.data.type === "mcdonalds" ||
-                question.data.type === "seven11")
-        ) {
-            const points = await findPlacesSpecificInZone(
-                question.data.type === "mcdonalds"
-                    ? QuestionSpecificLocation.McDonalds
-                    : QuestionSpecificLocation.Seven11,
-                { signal },
-            );
-            if (points.features.length === 0) {
-                throw new Error("no matching places found in the game area.");
-            }
-
-            const seeker = turf.point([question.data.lng, question.data.lat]);
-            const nearest = turf.nearestPoint(seeker, points as any);
-
-            const distance = await arcDistance(seeker, nearest, "miles");
-
-            const nearStation = await Promise.all(
-                points.features.map(
-                    async (x) =>
-                        (await arcDistance(
-                            x as any,
-                            station.properties.geometry,
-                            "miles",
-                        )) <
-                        distance +
-                            convertRadius(
-                                $hidingRadius,
-                                $hidingRadiusUnits,
-                                "miles",
-                            ),
-                ),
-            );
-            const filtered = points.features.filter(
-                (_, index) => nearStation[index],
-            );
-
-            const circles = filtered.map((x) =>
-                turf.circle(x as any, distance, {
-                    units: "miles",
-                }),
-            );
-
-            if (question.data.hiderCloser) {
-                mapData = safeUnion(
-                    turf.featureCollection([
-                        ...mapData.features,
-                        holedMask(turf.featureCollection(circles)),
-                    ]),
-                );
-            } else {
-                mapData = safeUnion(
-                    turf.featureCollection([...mapData.features, ...circles]),
-                );
-            }
-        }
-
-        if (mapData.type !== "FeatureCollection") {
-            mapData = {
-                type: "FeatureCollection",
-                features: [mapData],
-            };
-        }
-        return mapData;
     }
 
     if (_.isEqual(mapData, BLANK_GEOJSON)) {
@@ -599,9 +616,9 @@ export async function selectionProcess(
 
     if (autoZoom.get()) {
         if (animateMapMovements.get()) {
-            map?.flyToBounds(bounds);
+            map?.flyToBounds(bounds, visible);
         } else {
-            map?.fitBounds(bounds);
+            map?.fitBounds(bounds, visible);
         }
     }
 

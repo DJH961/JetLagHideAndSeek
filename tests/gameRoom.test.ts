@@ -133,6 +133,7 @@ async function newPhone(disk = new Map<string, string>()) {
         ...session,
         ...game,
         ...location,
+        roundNews: events.roundNews,
         hider,
         gps,
         net,
@@ -385,7 +386,177 @@ describe("game room", () => {
     });
 });
 
+describe("disregarded stations", () => {
+    it("are shared among seekers and kept from hiders", async () => {
+        const { ann, bob, hal } = await game();
+        ann.disregardedStations.set(["node/2", "node/1"]);
+        await all(ann, bob, hal);
+        expect(bob.disregardedStations.get()).toEqual(["node/1", "node/2"]);
+        expect(hal.disregardedStations.get()).toEqual([]);
+
+        // A hider neither changes nor deletes them
+        hal.disregardedStations.set(["node/3"]);
+        expect(hal.disregardedStations.get()).toEqual([]);
+        await all(hal, ann);
+        expect(ann.disregardedStations.get()).toHaveLength(2);
+
+        bob.disregardedStations.set(["node/2"]);
+        await all(bob, ann);
+        expect(ann.disregardedStations.get()).toEqual(["node/2"]);
+        ann.disregardedStations.set([]);
+        await all(ann, bob);
+        expect(bob.disregardedStations.get()).toEqual([]);
+    });
+
+    it("come with joining as a seeker, replacing the own ones", async () => {
+        const { ann, id, key } = await game();
+        ann.disregardedStations.set(["node/1"]);
+        await ann.sync();
+        for (const [role, expected] of [
+            ["seeker", ["node/1"]],
+            ["hider", []],
+        ] as const) {
+            const phone = await newPhone();
+            phone.disregardedStations.set(["node/9"]);
+            phone.role(role);
+            phone.startRoomLoop();
+            await phone.joinRoom(id, key, "Late");
+            expect(phone.disregardedStations.get()).toEqual(expected);
+        }
+        await ann.sync();
+        expect(ann.disregardedStations.get()).toEqual(["node/1"]);
+    });
+});
+
+describe("prepared area", () => {
+    it("reaches everyone, whoever publishes it, and stays", async () => {
+        const { ann, bob, hal } = await game();
+        const value = { key: "area", parts: [{ id: "a", key: "b" }] };
+        hal.publishPrepared(value);
+        await all(hal, ann, bob);
+        expect(ann.sharedPrepared()).toEqual(value);
+        ann.updateQuestionData(1, { radius: 5 });
+        await all(ann, bob, hal);
+        for (const phone of [ann, bob, hal]) {
+            expect(phone.sharedPrepared()).toEqual(value);
+        }
+        expect(ann.keys()).toEqual([1, 2]);
+    });
+});
+
+describe("shared endgame maps", () => {
+    it("hold only what is meant to be shown, and can be taken back", async () => {
+        const { ann, bob, hal } = await game();
+        const station = { id: "node/1", name: "Hamilius" };
+        ann.shareZone({ station, stop: null, basis: { 1: "spot" } });
+        hal.shareZone({
+            station: { ...station, lat: 49.6, lng: 6.1 } as any,
+            stop: { id: "node/1", lat: 49.6, lng: 6.1 },
+            basis: { 1: "station" },
+        });
+        await all(ann, hal, bob);
+        expect(bob.sharedZones.get().seeker).toMatchObject({
+            station,
+            basis: { 1: "spot" },
+            by: "Ann",
+        });
+        expect(bob.sharedZones.get().hider).toMatchObject({
+            station,
+            stop: { id: "node/1", lat: 49.6, lng: 6.1 },
+            by: "Hal",
+        });
+        hal.shareZone(null);
+        await all(hal, ann);
+        expect(ann.sharedZones.get().hider).toBeNull();
+        expect(ann.sharedZones.get().seeker).not.toBeNull();
+    });
+});
+
+describe("a new round", () => {
+    it("clears the round for everyone, whoever starts it", async () => {
+        const { ann, bob, hal } = await game();
+        ann.submitQuestion(1);
+        ann.disregardedStations.set(["node/9"]);
+        ann.publishPrepared({ parts: ["abc"] });
+        await all(ann, bob, hal);
+        expect(hal.keys()).toEqual([1]);
+        const spot = { lat: 49.6, lng: 6.1, updatedAt: 1 };
+        hal.hider.set({ ...hal.hider.get(), spot });
+        hal.shareZone({
+            station: { id: "node/1", name: "Hamilius" },
+            stop: null,
+            basis: {},
+        });
+
+        // The hider can't see draft 2, which goes as well
+        hal.startNewRound();
+        expect(hal.hider.get()).toMatchObject({ enabled: true, spot: null });
+        await all(hal, ann, bob);
+        for (const phone of [ann, bob, hal]) {
+            expect(phone.keys()).toEqual([]);
+            expect(phone.disregardedStations.get()).toEqual([]);
+            expect(phone.sharedZones.get().hider).toBeNull();
+            expect(phone.sharedPrepared()).toEqual({ parts: ["abc"] });
+        }
+        expect(ann.roundNews.get()).toEqual({ by: "Hal" });
+        expect(hal.roundNews.get()).toBeNull();
+
+        // Told once, and the next round works as usual
+        ann.roundNews.set(null);
+        ann.add(3);
+        ann.submitQuestion(3);
+        await all(ann, bob, hal, ann);
+        expect(hal.keys()).toEqual([3]);
+        expect(ann.roundNews.get()).toBeNull();
+    });
+
+    it("clears other hiders and drops answers to old questions", async () => {
+        const { ann, hal, ida } = await game();
+        ann.submitQuestion(1);
+        await all(ann, hal, ida);
+        const spot = { lat: 49.6, lng: 6.1, updatedAt: 1 };
+        ida.hider.set({ ...ida.hider.get(), spot });
+        ida.net.online = false;
+        ida.updateQuestionData(1, { answered: true, within: true });
+        serverTime += 1000;
+        ann.startNewRound();
+        await ann.sync();
+        ida.net.online = true;
+        await all(ida, ann);
+        expect(ida.keys()).toEqual([]);
+        expect(ann.keys()).toEqual([]);
+        expect(ida.hider.get().spot).toBeNull();
+    });
+
+    it("is not news to someone who joins later", async () => {
+        const { ann, id, key } = await game();
+        ann.startNewRound();
+        await ann.sync();
+        const eve = await newPhone();
+        eve.startRoomLoop();
+        await eve.joinRoom(id, key, "Eve");
+        await eve.sync();
+        expect(eve.roundNews.get()).toBeNull();
+    });
+});
+
 describe("seeker locations", () => {
+    it("are followed every 3 s by hiders and every 5 s by seekers", async () => {
+        const { ann, bob, hal } = await game();
+        const next = (phone: Phone) =>
+            Math.min(...[...phone.timers.values()].map((t) => t.ms));
+        serverTime += 10 * 60_000;
+        await all(ann, bob, hal);
+        expect(next(hal)).toBe(10_000);
+        ann.fix(49.6);
+        await all(ann, bob, hal);
+        expect(next(hal)).toBe(3000);
+        expect(next(bob)).toBe(5000);
+        serverTime += 6 * 60_000;
+        await all(hal);
+        expect(next(hal)).toBe(10_000);
+    });
+
     const annAt = (phone: Phone) =>
         phone.players.get().find((p) => p.name === "Ann")?.location;
 

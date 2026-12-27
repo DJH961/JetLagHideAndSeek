@@ -1,6 +1,7 @@
 import { persistentAtom } from "@nanostores/persistent";
 
 import type { PlaceValue } from "@/components/PlaceIcon";
+import { zoneNoun } from "@/maps/luxembourg";
 
 export type CategoryKind = "matching" | "measuring" | "tentacles";
 
@@ -201,6 +202,21 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
 
 export const findCategory = (kind: CategoryKind, value: string) =>
     CATEGORIES[kind].find((x) => x.value === value)!;
+
+/** What the card asks, with the kind of zone by name: "Same commune". */
+export const askedLine = (
+    kind: CategoryKind,
+    data: { type: string; lat?: number; lng?: number; cat?: any },
+): string | undefined => {
+    const line = findCategory(kind, data.type)?.line;
+    if (!["zone", "letter-zone", "admin-measure"].includes(data.type)) {
+        return line;
+    }
+    const noun = zoneNoun(data.lat!, data.lng!, data.cat?.adminLevel ?? 4);
+    if (data.type === "zone") return `Same ${noun}`;
+    if (data.type === "admin-measure") return `Distance to ${noun} border`;
+    return `First letter of the ${noun}`;
+};
 
 /** The last four categories used of each kind, newest first. */
 export const recentCategories = persistentAtom<

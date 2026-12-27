@@ -11,6 +11,8 @@ const determinePermanentCache = _.memoize(() =>
 
 interface InFlight {
     promise: Promise<Response>;
+    /** Ends the request with a response obtained another way. */
+    supply: (response: Response) => void;
     controller: AbortController;
     waiters: number;
     settled: boolean;
@@ -59,6 +61,16 @@ export const writeCache = async (
     }
 };
 
+/** Caches a response and hands it to a request already waiting for it. */
+export const supplyCache = async (
+    url: string,
+    response: Response,
+    cacheType: CacheType,
+) => {
+    inFlightFetches.get(`${cacheType}:${url}`)?.supply(response.clone());
+    await writeCache(url, response, cacheType);
+};
+
 export const deleteCached = async (url: string, cacheType: CacheType) => {
     try {
         const cache = await determineCache(cacheType);
@@ -89,9 +101,18 @@ export const cachedRequest = async (
     if (!entry) {
         const controller = new AbortController();
         const created = { controller, waiters: 0, settled: false } as InFlight;
+        const supplied = new Promise<Response>((resolve) => {
+            created.supply = resolve;
+        });
         created.promise = (async () => {
             try {
-                const response = await load(controller.signal);
+                const response = await Promise.race([
+                    load(controller.signal),
+                    supplied.then((x) => {
+                        controller.abort();
+                        return x;
+                    }),
+                ]);
                 await writeCache(url, response, cacheType);
                 return response;
             } finally {

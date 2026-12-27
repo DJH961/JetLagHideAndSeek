@@ -12,10 +12,12 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { boxClass } from "@/components/hider/styles";
 import { KeepScreenOn } from "@/components/KeepScreenOn";
+import { NewRoundButton } from "@/components/NewRound";
+import { PrepareAreaButton } from "@/components/PrepareAreaButton";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { panel, panelSize } from "@/lib/appearance";
-import { questions } from "@/lib/context";
+import { followMe, questions } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import {
@@ -63,14 +65,17 @@ export const useRoomChoice = () => {
         setShare,
         shares: role === "seeker" && share,
         /** Call from the tap itself; returns how to take it back. */
-        apply: () => {
+        apply: (as = role) => {
             const before = hider.get().enabled;
-            if (!role) return () => {};
+            if (!as) return () => {};
             roomName.set(name.trim());
-            setHiderEnabled(role === "hider");
-            if (role === "seeker") {
-                if (share) turnOnLocation();
-                else shareLocation.set(false);
+            setHiderEnabled(as === "hider");
+            // Also counts for a hider who becomes a seeker in a later round
+            if (!share) shareLocation.set(false);
+            else if (as === "seeker") {
+                turnOnLocation();
+                // The others are on the map, so I should be as well
+                followMe.set(true);
             }
             return () => setHiderEnabled(before);
         },
@@ -82,68 +87,86 @@ const ROLES: [Role, string, string][] = [
     ["hider", "Hider", "I hide"],
 ];
 
-export const RoomFields = ({
+export const RoleButtons = ({
+    role: chosen,
+    onChoose,
+}: {
+    role: Role | null;
+    onChoose: (role: Role) => void;
+}) => (
+    <div role="group" aria-label="I am" className="grid grid-cols-2 gap-2">
+        {ROLES.map(([role, name, task]) => (
+            <Button
+                key={role}
+                type="button"
+                variant={chosen === role ? "default" : "outline"}
+                aria-pressed={chosen === role}
+                className="h-16 flex-col gap-0"
+                onClick={() => onChoose(role)}
+            >
+                <span className="text-[17px] font-semibold">{name}</span>
+                <span className="text-[13px]">{task}</span>
+            </Button>
+        ))}
+    </div>
+);
+
+export const NameField = ({
     choice,
 }: {
     choice: ReturnType<typeof useRoomChoice>;
+}) => (
+    <label className="flex flex-col gap-1 text-[13px]">
+        Your name
+        <input
+            required
+            maxLength={40}
+            autoComplete="given-name"
+            value={choice.name}
+            onChange={(e) => choice.setName(e.target.value)}
+            className={inputClass}
+        />
+    </label>
+);
+
+export const LocationField = ({
+    choice,
+    label = "Share my live location",
+}: {
+    choice: ReturnType<typeof useRoomChoice>;
+    label?: string;
 }) => {
     const hint = useId();
     return (
-        <>
-            <label className="flex flex-col gap-1 text-[13px]">
-                Your name
-                <input
-                    required
-                    maxLength={40}
-                    value={choice.name}
-                    onChange={(e) => choice.setName(e.target.value)}
-                    className={inputClass}
-                />
-            </label>
-            <div
-                role="group"
-                aria-label="I am"
-                className="grid grid-cols-2 gap-2"
-            >
-                {ROLES.map(([role, name, task]) => (
-                    <Button
-                        key={role}
-                        type="button"
-                        variant={choice.role === role ? "default" : "outline"}
-                        aria-pressed={choice.role === role}
-                        className="h-16 flex-col gap-0"
-                        onClick={() => choice.setRole(role)}
-                    >
-                        <span className="text-[17px] font-semibold">
-                            {name}
-                        </span>
-                        <span className="text-[13px]">{task}</span>
-                    </Button>
-                ))}
-            </div>
-            {choice.role === "seeker" && (
-                <label className="flex min-h-11 items-start gap-3 py-1">
-                    <Checkbox
-                        className="mt-0.5 size-5"
-                        aria-describedby={hint}
-                        checked={choice.share}
-                        onCheckedChange={(v) => choice.setShare(v === true)}
-                    />
-                    <span className="flex flex-col text-[15px]">
-                        Share my live location
-                        <span
-                            id={hint}
-                            className="text-[13px] text-muted-foreground"
-                        >
-                            Teammates see where you are, and hiders get the
-                            endgame warning.
-                        </span>
-                    </span>
-                </label>
-            )}
-        </>
+        <label className="flex min-h-11 items-start gap-3 py-1">
+            <Checkbox
+                className="mt-0.5 size-5"
+                aria-describedby={hint}
+                checked={choice.share}
+                onCheckedChange={(v) => choice.setShare(v === true)}
+            />
+            <span className="flex flex-col text-[15px]">
+                {label}
+                <span id={hint} className="text-[13px] text-muted-foreground">
+                    Teammates see where you are, and hiders get the endgame
+                    warning.
+                </span>
+            </span>
+        </label>
     );
 };
+
+const RoomFields = ({
+    choice,
+}: {
+    choice: ReturnType<typeof useRoomChoice>;
+}) => (
+    <>
+        <NameField choice={choice} />
+        <RoleButtons role={choice.role} onChoose={choice.setRole} />
+        {choice.role === "seeker" && <LocationField choice={choice} />}
+    </>
+);
 
 const MY_LOCATION = {
     off: "Not sharing your location",
@@ -307,14 +330,32 @@ const InRoom = () => {
 
     return (
         <>
-            <p role="status" className="flex items-center gap-2 text-[15px]">
-                <state.icon aria-hidden className="size-4 shrink-0" />
-                {state.long}
-                {!gone &&
-                    $status.lastSyncAt &&
-                    `, synced ${ago($status.lastSyncAt, Math.max(now, $status.lastSyncAt))}`}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+                <p
+                    role="status"
+                    className="flex min-w-0 items-center gap-2 text-[15px]"
+                >
+                    <state.icon aria-hidden className="size-4 shrink-0" />
+                    <span className="min-w-0">
+                        {state.long}
+                        {!gone &&
+                            $status.lastSyncAt &&
+                            `, synced ${ago($status.lastSyncAt, Math.max(now, $status.lastSyncAt))}`}
+                    </span>
+                </p>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 shrink-0"
+                    disabled={gone || $status.state === "syncing"}
+                    onClick={() => void syncNow()}
+                >
+                    <RefreshCw aria-hidden />
+                    Sync
+                </Button>
+            </div>
             {!gone && <Invite />}
+            {!gone && <NewRoundButton />}
             <div>
                 <h3 className="text-[15px] font-semibold">Seekers</h3>
                 {seekers.length > 0 && (
@@ -329,32 +370,21 @@ const InRoom = () => {
                 <PlayerList title="Hiders" list={hiders} now={serverNow} />
                 <Note>Hiders never share their location.</Note>
             </div>
+            <PrepareAreaButton />
             <KeepScreenOn />
             <Note>
                 Keep the app open, or location and updates stop. Change role at
                 the top of the map.
             </Note>
-            <div className="grid grid-cols-2 gap-2">
-                <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11"
-                    disabled={gone || $status.state === "syncing"}
-                    onClick={() => void syncNow()}
-                >
-                    <RefreshCw aria-hidden />
-                    Sync now
-                </Button>
-                <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11"
-                    onClick={leaveRoom}
-                >
-                    <LogOut aria-hidden />
-                    Leave room
-                </Button>
-            </div>
+            <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                onClick={leaveRoom}
+            >
+                <LogOut aria-hidden />
+                Leave room
+            </Button>
             <Note>Leaving keeps the map as it is now.</Note>
         </>
     );

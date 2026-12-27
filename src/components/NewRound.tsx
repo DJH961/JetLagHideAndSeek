@@ -1,0 +1,146 @@
+import { useStore } from "@nanostores/react";
+import { Flag } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { panel, panelSize } from "@/lib/appearance";
+import { questions } from "@/lib/context";
+import { hider } from "@/lib/hider";
+import { setHiderEnabled } from "@/lib/hiderController";
+import { roundNews } from "@/lib/share/gameEvents";
+import { type Role, shareLocation } from "@/lib/share/gameRoom";
+import { room, startNewRound } from "@/lib/share/roomSession";
+import { cn } from "@/lib/utils";
+
+import { Note, Sheet } from "./share/parts";
+import { RoleButtons } from "./share/RoomSection";
+
+const currentRole = (): Role => (hider.get().enabled ? "hider" : "seeker");
+
+/** Takes the role for the round, and opens what it starts with. */
+const begin = (role: Role) => {
+    if (role !== currentRole()) setHiderEnabled(role === "hider");
+    panelSize.set("half");
+    panel.set(role === "hider" ? "hider" : "map");
+};
+
+/** A hider who becomes a seeker has to know that the location now counts. */
+const ShareAsSeeker = () => {
+    const sharing = useStore(shareLocation);
+    if (!useStore(room)) return null;
+    return (
+        <label className="flex min-h-11 items-center gap-3 text-[15px]">
+            <Checkbox
+                className="size-5"
+                checked={sharing}
+                onCheckedChange={(on) => shareLocation.set(on === true)}
+            />
+            Share my live location
+        </label>
+    );
+};
+
+const RoleForRound = ({
+    role,
+    onChange,
+}: {
+    role: Role;
+    onChange: (role: Role) => void;
+}) => (
+    <div className="flex flex-col gap-1">
+        <p className="text-[15px]">In the new round I am</p>
+        <RoleButtons role={role} onChoose={onChange} />
+        {role === "seeker" && <ShareAsSeeker />}
+    </div>
+);
+
+const ConfirmSheet = ({ onClose }: { onClose: () => void }) => {
+    const count = useStore(questions).length;
+    const inRoom = !!useStore(room);
+    const [role, setRole] = useState(currentRole);
+    return (
+        <Sheet label="New round" onDismiss={onClose}>
+            <h2 className="text-[17px] font-semibold">
+                {inRoom ? "End this round for everyone?" : "Start a new round?"}
+            </h2>
+            <p className="text-[15px]">
+                {count > 0
+                    ? `${count === 1 ? "The question" : `All ${count} questions`}, the answers and the hiding place are deleted.`
+                    : "The questions, answers and hiding place are deleted."}{" "}
+                The game area
+                {inRoom ? ", stations and players" : " and stations"} stay.
+            </p>
+            <RoleForRound role={role} onChange={setRole} />
+            <Button
+                type="button"
+                className="h-11"
+                onClick={() => {
+                    startNewRound();
+                    begin(role);
+                    onClose();
+                }}
+            >
+                <Flag aria-hidden />
+                Start new round
+            </Button>
+            <Button
+                type="button"
+                variant="ghost"
+                className="h-11"
+                onClick={onClose}
+            >
+                Cancel
+            </Button>
+        </Sheet>
+    );
+};
+
+/** Ends the round and starts the next one, after asking. */
+export const NewRoundButton = ({ className }: { className?: string }) => {
+    const [asking, setAsking] = useState(false);
+    return (
+        <>
+            <Button
+                type="button"
+                variant="outline"
+                className={cn("h-11", className)}
+                onClick={() => setAsking(true)}
+            >
+                <Flag aria-hidden />
+                New round
+            </Button>
+            {asking && <ConfirmSheet onClose={() => setAsking(false)} />}
+        </>
+    );
+};
+
+const NewsSheet = ({ by }: { by: string }) => {
+    const [role, setRole] = useState(currentRole);
+    const close = () => roundNews.set(null);
+    return (
+        <Sheet label="New round" onDismiss={close}>
+            <h2 className="text-[17px] font-semibold">
+                {by ? `${by} started a new round` : "A new round has started"}
+            </h2>
+            <Note>The questions and the hiding place are cleared.</Note>
+            <RoleForRound role={role} onChange={setRole} />
+            <Button
+                type="button"
+                className="h-11"
+                onClick={() => {
+                    begin(role);
+                    close();
+                }}
+            >
+                Ready
+            </Button>
+        </Sheet>
+    );
+};
+
+/** Tells about a round another player started, and asks for the role. */
+export const NewRoundNews = () => {
+    const news = useStore(roundNews);
+    return news && <NewsSheet by={news.by} />;
+};

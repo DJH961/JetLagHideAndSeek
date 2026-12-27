@@ -60,13 +60,23 @@ export const ZoneLevel = ({
     disabled?: boolean;
 }) => {
     const local = inLuxembourg(at.lat, at.lng) ? LUXEMBOURG_LEVELS : null;
+    const name = local ? "Zone type" : "OSM zone level";
+    // One line where nothing can be chosen
+    if (disabled) {
+        return (
+            <p className="text-[13px]">
+                <span className="text-muted-foreground">{name}: </span>
+                {local?.find((x) => x.level === level)?.label ??
+                    `Level ${level}`}
+            </p>
+        );
+    }
     return (
         <label className="flex flex-col gap-1 text-[13px]">
-            {local ? "Zone type" : "OSM zone level"}
+            {name}
             <select
                 className="min-h-11 rounded-md border border-input bg-card px-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 value={level}
-                disabled={disabled}
                 onChange={(e) => onChange(Number(e.target.value))}
             >
                 {local && !local.some((x) => x.level === level) && (

@@ -11,6 +11,7 @@ import {
 } from "@/lib/mapOverlays";
 import { PATTERN_SVG } from "@/lib/patterns";
 import type { Pattern } from "@/lib/questionStyle";
+import { stationSearch } from "@/lib/searchStation";
 import type { SeekerPoint } from "@/lib/seekersOnMap";
 
 import { findLabelSpot, labelWidth, screenRings } from "./labels";
@@ -330,6 +331,13 @@ export const attachOverlays = (map: L.Map) => {
         for (const [feature, overlays] of Object.entries(all)) {
             // Possible answers would cover the areas being compared
             if (feature === "answers" && all.compare?.length) continue;
+            // While one station is searched, only its zone matters
+            if (
+                stationSearch.get() &&
+                (feature === "answers" || feature === "references")
+            ) {
+                continue;
+            }
             for (const overlay of overlays ?? []) {
                 wanted.set(`${feature}/${overlay.id}`, overlay);
             }
@@ -421,6 +429,7 @@ export const attachOverlays = (map: L.Map) => {
     };
     const stops = [
         mapOverlays.listen(draw),
+        stationSearch.listen(draw),
         panel.listen(relabel),
         panelSize.listen(relabel),
         questions.listen(relabel),

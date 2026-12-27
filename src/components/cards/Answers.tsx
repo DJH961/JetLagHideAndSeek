@@ -81,6 +81,8 @@ export const Answers = ({
     const onMap = useOnMap(question.key);
     const options = answerOptions(question);
     const { inRoom, infoOnly } = useAnswerMode(question);
+    // Big only while there is still a choice to make
+    const compact = infoOnly || current !== null;
 
     return (
         <div className="flex flex-col gap-1">
@@ -115,7 +117,10 @@ export const Answers = ({
                             }
                             className={cn(
                                 BUTTON,
-                                "min-h-14 flex-col gap-0 border-2 py-1 text-[17px]",
+                                "flex-col gap-0 border-2",
+                                compact
+                                    ? "py-0.5 text-[15px] leading-tight"
+                                    : "min-h-14 py-1 text-[17px]",
                                 selected && BUTTON_SELECTED,
                                 infoOnly && ANSWER_INFO,
                             )}

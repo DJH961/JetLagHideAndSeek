@@ -13,6 +13,7 @@ import {
     customStations,
     disabledStations,
     displayHidingZonesOptions,
+    disregardedStations,
     hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations,
@@ -60,6 +61,8 @@ export interface MapState {
     stations: StationSettings;
     presets: CustomPreset[];
     overlay: FeatureCollection | null;
+    /** Only kept on this phone and among seekers; never in links or files. */
+    disregarded?: string[];
 }
 
 export class MapDataError extends Error {
@@ -291,14 +294,17 @@ export const readStations = (): StationSettings => ({
     disabledStations: disabledStations.get(),
 });
 
-export const readMapState = (): MapState =>
-    structuredClone({
+export const readMapState = (): MapState => {
+    const disregarded = disregardedStations.get();
+    return structuredClone({
         area: readGameArea(),
         questions: questions.get(),
         stations: readStations(),
         presets: customPresets.get(),
         overlay: permanentOverlay.get(),
+        ...(disregarded.length > 0 && { disregarded }),
     });
+};
 
 /** The export format the app has always used, so older versions open it. */
 export function serializeMapState(state: MapState): string {
@@ -395,6 +401,7 @@ export function applyMapState(state: MapState) {
     questions.set(structuredClone(state.questions));
     applyGameArea(state.area);
     applyStations(state.stations);
+    disregardedStations.set([...(state.disregarded ?? [])]);
     if (state.presets.length) {
         customPresets.set(structuredClone(state.presets));
     }

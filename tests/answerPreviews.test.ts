@@ -130,6 +130,19 @@ describe("answer previews", () => {
         focusedQuestion.set(null);
     });
 
+    test("an answered question draws nothing, even in focus", async () => {
+        const { focusedQuestion } = await import("@/lib/appearance");
+        focusedQuestion.set(1);
+        await settle();
+        expect(mapOverlays.get().answers).toHaveLength(2);
+        pickAnswer(1, "no");
+        await settle();
+        expect(mapOverlays.get().answers).toHaveLength(0);
+        // The card keeps its percentages
+        expect(state().answers[1].share).toBeCloseTo(0.5, 3);
+        focusedQuestion.set(null);
+    });
+
     test("picking works before the previews are ready", async () => {
         pickAnswer(1, "yes");
         await settle();

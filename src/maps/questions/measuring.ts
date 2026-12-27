@@ -1,5 +1,5 @@
 import * as turf from "@turf/turf";
-import type { Feature, MultiPolygon } from "geojson";
+import type { Feature, MultiLineString, MultiPolygon } from "geojson";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
@@ -314,6 +314,39 @@ export const determineMeasuringBoundary = async (
     }
 };
 
+/** How far outside the play area borders still count, for zones on its edge. */
+const BORDER_MARGIN_KM = 5;
+
+/**
+ * Leaves out borders too far from the play area to matter. Without this, every
+ * border of the country is worked out, which froze phones for many seconds.
+ */
+export const bordersNearArea = (
+    borders: Feature<MultiLineString>,
+    area: any,
+    lat: number,
+    lng: number,
+): Feature<MultiLineString> => {
+    const distances = borders.geometry.coordinates.map((line) =>
+        turf.pointToLineDistance([lng, lat], turf.lineString(line)),
+    );
+    const nearest = Math.min(...distances);
+    const [west, south, east, north] = turf.bbox(
+        turf.buffer(
+            turf.bboxPolygon(turf.bbox(area)),
+            nearest * 1.05 + BORDER_MARGIN_KM,
+        )!,
+    );
+    return turf.multiLineString(
+        borders.geometry.coordinates.filter((line, i) => {
+            // The nearest one sets the distance, even for a pin far outside
+            if (distances[i] <= nearest * 1.01) return true;
+            const [w, s, e, n] = turf.bbox(turf.lineString(line));
+            return w <= east && e >= west && s <= north && n >= south;
+        }),
+    );
+};
+
 const buffers = createMemo<any>();
 
 const bufferedDeterminer = async (
@@ -331,7 +364,11 @@ const bufferedDeterminer = async (
             additionalMapGeoLocations.get(),
         ],
         bbox:
-            question.type === "coastline" && area ? turf.bbox(area) : undefined,
+            (question.type === "coastline" ||
+                question.type === "admin-measure") &&
+            area
+                ? turf.bbox(area)
+                : undefined,
         geo: (question as any).geo,
         adminLevel: (question as any).cat?.adminLevel,
     });
@@ -344,8 +381,16 @@ const bufferedDeterminer = async (
 
         if (placeData === false || placeData === undefined) return false;
 
+        const [first] = placeData;
+        const near =
+            question.type === "admin-measure" &&
+            area &&
+            first.geometry.type === "MultiLineString"
+                ? [bordersNearArea(first, area, question.lat, question.lng)]
+                : placeData;
+
         return arcBufferToPoint(
-            turf.featureCollection(placeData as any),
+            turf.featureCollection(near as any),
             question.lat,
             question.lng,
         );

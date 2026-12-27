@@ -4,10 +4,11 @@ import { toast } from "react-toastify";
 
 import { Button } from "@/components/ui/button";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
-import { questions, updateQuestionData } from "@/lib/context";
+import { questions, showTutorial, updateQuestionData } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { copyQuestion } from "@/lib/share/compare";
 import { startComparison } from "@/lib/share/compareSession";
+import type { Role } from "@/lib/share/gameRoom";
 import { dismissIncoming, incoming } from "@/lib/share/incoming";
 import type { AnswerLinkData, OpenedLink } from "@/lib/share/links";
 import { type MapState, replaceMap } from "@/lib/share/mapState";
@@ -18,7 +19,7 @@ import { questionHash } from "@/maps/hiderAnswer";
 import type { Question } from "@/maps/schema";
 
 import { Note, Problem, Sheet } from "./parts";
-import { RoomFields, useRoomChoice } from "./RoomSection";
+import { LocationField, NameField, useRoomChoice } from "./RoomSection";
 
 /** A join under way changes the map, so it can't be dismissed. */
 let joining = false;
@@ -188,6 +189,11 @@ const AnswerOffer = ({ answer }: { answer: AnswerLinkData }) => {
     );
 };
 
+const JOIN: [Role, string, string][] = [
+    ["seeker", "Join as seeker", "I search"],
+    ["hider", "Join as hider", "I hide"],
+];
+
 const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
     const $room = useStore(room);
     const $status = useStore(roomStatus);
@@ -205,60 +211,80 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
         );
     }
 
+    const named = !!choice.name.trim();
+    const join = async (role: Role) => {
+        setState("busy");
+        joining = true;
+        const before = incoming.get();
+        // From the tap itself, so that the browser may ask for the location
+        const undo = choice.apply(role);
+        try {
+            await joinRoom(id, roomKey, choice.name.trim());
+            joining = false;
+            // Whoever was invited wants to play now; Settings has the tour
+            showTutorial.set(false);
+            // Not if it was cancelled or another link came meanwhile
+            if (incoming.get() === before) dismissIncoming();
+            panelSize.set("half");
+            panel.set(role === "hider" ? "hider" : "map");
+        } catch {
+            joining = false;
+            undo();
+            setState("failed");
+        }
+    };
+
+    if (state === "busy") {
+        return (
+            <p role="status" className="py-4 text-center text-[17px]">
+                Joining…
+            </p>
+        );
+    }
+
     return (
-        <form
-            className="flex flex-col gap-3"
-            onSubmit={async (event) => {
-                event.preventDefault();
-                setState("busy");
-                joining = true;
-                const before = incoming.get();
-                const undo = choice.apply();
-                try {
-                    await joinRoom(id, roomKey, choice.name.trim());
-                    joining = false;
-                    // Not if it was cancelled or another link came meanwhile
-                    if (incoming.get() === before) dismissIncoming();
-                    panelSize.set("half");
-                    panel.set(choice.role === "hider" ? "hider" : "questions");
-                } catch {
-                    joining = false;
-                    undo();
-                    setState("failed");
-                }
-            }}
-        >
-            <Title>Join the live room?</Title>
-            {hadQuestions && (
-                <p className="text-[15px]">
-                    Your map is replaced by the room&apos;s map. Yours is kept
-                    as a backup and you can restore it under Room.
-                </p>
-            )}
-            <RoomFields choice={choice} />
+        <>
+            <Title>Join the game</Title>
+            <NameField choice={choice} />
+            <LocationField
+                choice={choice}
+                label="As a seeker, share my live location"
+            />
             {state === "failed" && (
                 <Problem>
                     Could not join. The room may have expired, or you are
                     offline. Your map is unchanged.
                 </Problem>
             )}
-            <Button
-                type="submit"
-                className="h-11"
-                disabled={
-                    !choice.name.trim() || !choice.role || state === "busy"
-                }
-            >
-                {state === "busy"
-                    ? "Joining…"
-                    : !choice.role
-                      ? "Choose seeker or hider"
-                      : choice.shares
-                        ? "Join and share location"
-                        : "Join room"}
-            </Button>
-            {state !== "busy" && <Cancel />}
-        </form>
+            <div className="grid grid-cols-2 gap-2">
+                {JOIN.map(([role, label, task]) => (
+                    <Button
+                        key={role}
+                        type="button"
+                        className="h-16 flex-col gap-0"
+                        disabled={!named}
+                        onClick={() => void join(role)}
+                    >
+                        <span className="text-[17px] font-semibold">
+                            {label}
+                        </span>
+                        <span className="text-[13px]">{task}</span>
+                    </Button>
+                ))}
+            </div>
+            <Note>
+                {named
+                    ? "Hiders never share their location."
+                    : "Enter your name, then tap your role to join."}
+            </Note>
+            {hadQuestions && (
+                <Note>
+                    The room&apos;s map replaces yours. You can restore yours
+                    under Room.
+                </Note>
+            )}
+            <Cancel />
+        </>
     );
 };
 

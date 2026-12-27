@@ -7,7 +7,6 @@ import {
     Download,
     ExternalLink,
     GraduationCap,
-    Trash2,
     Upload,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -29,7 +28,6 @@ import {
     overpassCustomHost,
     overpassHost,
     permanentOverlay,
-    questions,
     showTutorial,
     thunderforestApiKey,
     tutorialStep,
@@ -45,6 +43,7 @@ import {
 import { cn } from "@/lib/utils";
 import { CARTO_API_KEY, OVERPASS_HOSTS } from "@/maps/api/constants";
 
+import { NewRoundButton } from "./NewRound";
 import { PrepareAreaButton } from "./PrepareAreaButton";
 import PresetsDialog from "./PresetsDialog";
 import { Button } from "./ui/button";
@@ -234,19 +233,6 @@ const copyMap = async () => {
     }
 };
 
-const clearQuestions = () => {
-    const before = questions.get();
-    if (!before.length) return;
-    questions.set([]);
-    toast.info(
-        <UndoMessage
-            text="Questions cleared"
-            undo={() => questions.set([...before, ...questions.get()])}
-        />,
-        { autoClose: 8000, toastId: "questions-cleared" },
-    );
-};
-
 const quietRow =
     "flex min-h-12 w-full items-center gap-2 text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
@@ -267,7 +253,6 @@ export const SettingsPanel = () => {
     const $defaultCustom = useStore(defaultCustomQuestions);
     const $plusCodes = useStore(allowGooglePlusCodes);
     const $autoSave = useStore(autoSave);
-    const questionCount = useStore(questions).length;
     const fileInput = useRef<HTMLInputElement>(null);
 
     return (
@@ -311,15 +296,9 @@ export const SettingsPanel = () => {
                     </Button>
                 </Row>
                 <PrepareAreaButton />
-                <button
-                    type="button"
-                    className={cn(quietRow, "text-destructive")}
-                    disabled={questionCount === 0}
-                    onClick={clearQuestions}
-                >
-                    <Trash2 className="size-4" aria-hidden />
-                    Clear all questions
-                </button>
+                <Row label="Next game">
+                    <NewRoundButton />
+                </Row>
             </Section>
 
             <Section title="Appearance">

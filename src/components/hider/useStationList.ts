@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import {
     customStations,
+    disabledStations,
     displayHidingZonesOptions,
     hidingRadius,
     hidingRadiusUnits,
@@ -17,7 +18,7 @@ import {
 import type { HiderState } from "@/lib/hider";
 import type { StationPlace } from "@/maps/api";
 import { extractStationName } from "@/maps/geo-utils";
-import { loadStations } from "@/maps/stations";
+import { loadAllStations, loadStations } from "@/maps/stations";
 
 export const kindOf = ({ properties: p }: StationPlace) =>
     p.railway === "tram_stop" || p.tram === "yes"
@@ -77,8 +78,11 @@ export const nearestStation = (
               turf.distance([at.lng, at.lat], [stop.lng, stop.lat]),
           )!;
 
-/** All stations for the current station settings; null while loading. */
-export const useStationList = () => {
+/** Stations for the current station settings; null while loading. */
+const useStations = (
+    load: (signal: AbortSignal) => Promise<StationPlace[]>,
+    disabled: string[] | null,
+) => {
     const settings = [
         useStore(useCustomStations),
         useStore(includeDefaultStations),
@@ -89,16 +93,19 @@ export const useStationList = () => {
         useStore(hidingRadiusUnits),
         useStore(polyGeoJSON),
         useStore(mapGeoLocation),
+        disabled,
     ];
     const [stations, setStations] = useState<StationPlace[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
 
+    // Another set of settings starts over, a switched off station doesn't
+    useEffect(() => setStations(null), [...settings.slice(0, -1), attempt]);
+
     useEffect(() => {
         const controller = new AbortController();
-        setStations(null);
         setError(null);
-        loadStations(controller.signal)
+        load(controller.signal)
             .then((found) => {
                 if (!controller.signal.aborted) setStations(found);
             })
@@ -111,3 +118,10 @@ export const useStationList = () => {
 
     return { stations, error, reload: () => setAttempt((n) => n + 1) };
 };
+
+/** The stations of the game, without the switched off ones. */
+export const useStationList = () =>
+    useStations(loadStations, useStore(disabledStations));
+
+/** Every station for the settings, switched off ones included. */
+export const useAllStations = () => useStations(loadAllStations, null);
