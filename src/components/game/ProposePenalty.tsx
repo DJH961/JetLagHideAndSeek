@@ -1,7 +1,8 @@
 import { useStore } from "@nanostores/react";
+import { Ban, Send, Timer, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "react-toastify";
 
+import { noticeToast } from "@/components/game/NoticeToast";
 import {
     actionClass,
     boxClass,
@@ -132,11 +133,8 @@ const ReportSheet = ({
                 disabled={minutes === 0}
                 onClick={() => {
                     proposePenalty({ askKey, reason: chosen, minutes });
-                    toast.info(
-                        inRoom
-                            ? "Sent to the other side"
-                            : `${minutes} min deducted`,
-                    );
+                    if (inRoom) noticeToast(Send, "Sent");
+                    else noticeToast(Timer, `${minutes} min off`);
                     onClose();
                 }}
             >
@@ -184,7 +182,7 @@ export const ProposePenalty = ({
 
 const decline = (penalty: Penalty) => {
     removePenalty(penalty.id);
-    toast.info("Declined. No time is taken off.");
+    noticeToast(X, "Declined", { detail: "No time off" });
 };
 
 /** Agree and Decline for a deduction the other side asked for. */
@@ -219,7 +217,9 @@ export const PenaltyPrompt = () => {
     useEffect(() => {
         const ids = new Set(all.map((p) => p.id));
         for (const [id, reason] of asked.current) {
-            if (!ids.has(id)) toast.info(`Deduction dropped: ${reason}`);
+            if (!ids.has(id)) {
+                noticeToast(Ban, "Dropped", { detail: reason });
+            }
         }
         asked.current = new Map(
             all

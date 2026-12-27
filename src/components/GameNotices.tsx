@@ -1,12 +1,13 @@
 import { useStore } from "@nanostores/react";
-import { ChevronDown, MapPinOff, X } from "lucide-react";
+import { MapPinOff, Undo2, X } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
 
+import { showGameToast } from "@/components/game/GameToast";
+import { noticeToast } from "@/components/game/NoticeToast";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
-import { formatDistance } from "@/lib/edition";
 import {
     askOf,
     asks,
@@ -16,10 +17,12 @@ import {
     queue,
     replies,
     replyOf,
+    unasked,
+    undone,
 } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
+import { questionNumber } from "@/lib/numbering";
 import { notifyRoom } from "@/lib/share/api";
-import { endgame } from "@/lib/share/endgame";
 import { type GameEvent, gameEvent } from "@/lib/share/gameEvents";
 import { locationState, stageOf } from "@/lib/share/gameRoom";
 import {
@@ -36,6 +39,7 @@ import {
     revealedNews,
     showSystemNotice,
     syncPush,
+    undoNotice,
 } from "@/lib/share/notify";
 import { room, syncNow } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
@@ -44,81 +48,6 @@ import type { NotifyRequest } from "@/lib/share/types";
 
 const ring =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-/** Whom the hider has seen; the banner stays slim for them. */
-const acknowledged = atom<string[]>([]);
-
-const distanceText = (value: number) =>
-    value < 1000
-        ? formatDistance({ value: Math.round(value), unit: "meters" })
-        : formatDistance({ value: value / 1000, unit: "kilometers" });
-
-/** For hiders: seekers are in the hiding zone. Silent, as sound gives away. */
-export function EndgameBanner() {
-    const inside = useStore(endgame);
-    const seen = useStore(acknowledged);
-    const active = inside.length > 0;
-    const expanded = inside.some((s) => !seen.includes(s.clientId));
-
-    useEffect(() => {
-        // Whoever left counts as new when they come back
-        const ids = inside.map((s) => s.clientId);
-        const kept = acknowledged.get().filter((id) => ids.includes(id));
-        if (kept.length !== acknowledged.get().length) acknowledged.set(kept);
-    }, [inside]);
-
-    useEffect(() => {
-        if (!active) return;
-        // Only the map is shown in fullscreen, which would hide the banner
-        if (document.fullscreenElement) void document.exitFullscreen();
-        navigator.vibrate?.([400, 150, 400, 150, 800]);
-    }, [active]);
-
-    return (
-        <>
-            {/* Always there, so that it is read out once, when it starts */}
-            <div role="alert" className="sr-only">
-                {active && "Endgame. Seekers in your hiding zone."}
-            </div>
-            {active && (
-                <div className="relative z-[1040] shrink-0 bg-destructive pt-[env(safe-area-inset-top)] text-destructive-foreground">
-                    <button
-                        type="button"
-                        aria-expanded={expanded}
-                        className={`mx-auto flex min-h-11 w-full max-w-2xl items-center gap-3 px-4 text-left ${expanded ? "py-3" : "py-1"} ${ring}`}
-                        onClick={() =>
-                            acknowledged.set(
-                                expanded ? inside.map((s) => s.clientId) : [],
-                            )
-                        }
-                    >
-                        <span className="min-w-0 flex-1 break-words">
-                            <span
-                                className={`block font-bold leading-tight ${expanded ? "text-[22px]" : "text-[15px]"}`}
-                            >
-                                Endgame: seekers in your hiding zone
-                            </span>
-                            {expanded &&
-                                inside.map((s) => (
-                                    <span
-                                        key={s.clientId}
-                                        className="mt-1 block text-[15px] tabular-nums"
-                                    >
-                                        {s.name}, {distanceText(s.metres)} from
-                                        your station
-                                    </span>
-                                ))}
-                        </span>
-                        <ChevronDown
-                            className={`size-5 shrink-0 ${expanded ? "rotate-180" : ""}`}
-                            aria-hidden
-                        />
-                    </button>
-                </div>
-            )}
-        </>
-    );
-}
 
 const HIDE_MS = 15 * 60_000;
 const stripHidden = atom(false);
@@ -182,14 +111,13 @@ const notice = (event: GameEvent, told: Set<string>) => {
     const now = gameNow();
     if (isStale(event.type, ask, reply, now)) return;
     const list = questions.get();
-    const index = isPhotoKey(event.key)
-        ? -1
-        : list.findIndex((q) => q.key === event.key);
-    const question = index < 0 ? null : list[index];
+    const photo = isPhotoKey(event.key);
+    const question = photo ? null : list.find((q) => q.key === event.key);
     if (!question && !ask) return;
     const found = noticeFor(event.type, {
         hiding,
-        number: question ? index + 1 : null,
+        number: questionNumber(list, event.key) || null,
+        photo,
         label: question ? questionTitle(question) : ask!.label,
         answer:
             question && stageOf(question) === "answered"
@@ -202,21 +130,67 @@ const notice = (event: GameEvent, told: Set<string>) => {
     told.add(id);
     void showSystemNotice(found, event.key);
     navigator.vibrate?.(200);
-    toast(
-        <button
-            type="button"
-            className={`min-h-11 w-full text-left text-[15px] font-semibold ${ring}`}
-            onClick={() => openQuestion(event.key)}
-        >
-            {found.toast}
-        </button>,
-        { toastId: `game-${id}`, autoClose: 8000 },
-    );
+    showGameToast(event.type, {
+        question,
+        ask,
+        reply,
+        number: questionNumber(list, event.key),
+        sentence: found.toast,
+        onOpen: () => openQuestion(event.key),
+        toastId: `game-${id}`,
+    });
 };
 
 const openQuestion = (key: number) => {
     panelSize.set("half");
     showQuestion(key, "questions");
+};
+
+/** What the other side took back within its few seconds. */
+const watchUndos = () => {
+    const seen = new Set<string>();
+    const run = (announce: boolean) => {
+        const hiding = hider.get().enabled;
+        const list = [
+            ...unasked.get().map((u) => ({ ...u, by: "seeker" as const })),
+            ...undone.get().map((u) => ({ ...u, by: "hider" as const })),
+        ];
+        for (const item of list) {
+            const { key, asked } = item;
+            const id = `${item.by}-${key}-${item.at}`;
+            if (seen.has(id)) continue;
+            seen.add(id);
+            // What it undoes is no longer news
+            toast.dismiss(`game-submitted-${key}-${asked}`);
+            toast.dismiss(`game-minute-${key}-${asked}`);
+            toast.dismiss(`game-queued-${key}-${asked}`);
+            if ("reply" in item) {
+                toast.dismiss(`game-answered-${key}-${item.reply}`);
+                toast.dismiss(`no-cards-${key}`);
+                // A held back answer they never saw stays unknown
+                if (!item.shown) continue;
+            }
+            const other = item.by === "seeker" ? hiding : !hiding;
+            if (!announce || !other || gameNow() - item.at > 2 * 60_000) {
+                continue;
+            }
+            const found = undoNotice(item.by, item.number);
+            void showSystemNotice(found, key);
+            noticeToast(Undo2, "Taken back", {
+                detail: item.number ? `Question ${item.number}` : undefined,
+                sentence: found.toast,
+                onOpen: () => openQuestion(key),
+                toastId: `game-${id}`,
+                autoClose: 8000,
+            });
+        }
+    };
+    run(false);
+    const stops = [
+        unasked.listen(() => run(true)),
+        undone.listen(() => run(true)),
+    ];
+    return () => stops.forEach((stop) => stop());
 };
 
 /** Replies which change no question, and photos held back until the deadline. */
@@ -362,6 +336,7 @@ const startNotices = () => {
         gameEvent.listen((event) => event && notice(event, told)),
         replies.listen(announce),
         watchQueue(),
+        watchUndos(),
         watchOwnActs(),
         watchMembership(),
         watchTaps(),

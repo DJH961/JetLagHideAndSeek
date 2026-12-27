@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
 
 import { OpenQuestions } from "@/components/game/OpenQuestions";
+import { PhotoGalleryButton } from "@/components/photo/PhotoGallery";
 import { PhotoPicker } from "@/components/photo/PhotoPicker";
 import {
     Dialog,
@@ -411,7 +412,7 @@ export const AddQuestionButton = () => {
         adding.set(true);
     };
     return (
-        <div className={`flex gap-1 px-2 py-1 ${inRoom ? "" : "flex-col"}`}>
+        <div className="flex gap-1 px-2 py-1">
             <button
                 type="button"
                 className={`${BUTTON} ${BUTTON_SELECTED} min-h-[52px] flex-1 text-base`}
@@ -422,12 +423,13 @@ export const AddQuestionButton = () => {
             </button>
             <button
                 type="button"
-                className={`${BUTTON} shrink-0`}
+                className={`${BUTTON} shrink-0 flex-col gap-0.5 px-2 text-[13px]`}
                 onClick={() => show("left")}
             >
                 <ListChecks aria-hidden className="size-4" />
                 What is left
             </button>
+            {inRoom && <PhotoGalleryButton />}
         </div>
     );
 };

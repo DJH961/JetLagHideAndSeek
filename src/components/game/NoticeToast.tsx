@@ -1,0 +1,87 @@
+/**
+ * The look of the toasts in the app: a picture at the left, one or two bold
+ * words and at most one short line. The full sentence is what is read out.
+ */
+import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { toast, type ToastOptions } from "react-toastify";
+
+export interface NoticeLook {
+    lead: ReactNode;
+    title: ReactNode;
+    detail?: ReactNode;
+    /** The whole sentence, for screen readers. */
+    sentence: string;
+    /** Makes the toast a button. */
+    onOpen?: () => void;
+}
+
+export const NoticeBody = ({
+    lead,
+    title,
+    detail,
+    sentence,
+    onOpen,
+}: NoticeLook) => {
+    const content = (
+        <span aria-hidden className="flex w-full items-center gap-2">
+            <span className="flex shrink-0 items-center gap-1">{lead}</span>
+            <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 break-words text-[17px] font-bold leading-tight tabular-nums">
+                    {title}
+                </span>
+                {detail && (
+                    <span className="block truncate text-[13px] leading-tight text-muted-foreground">
+                        {detail}
+                    </span>
+                )}
+            </span>
+        </span>
+    );
+    const box = "flex min-h-11 w-full items-center text-left";
+    return onOpen ? (
+        <button
+            type="button"
+            aria-label={sentence}
+            className={`${box} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+            onClick={onOpen}
+        >
+            {content}
+        </button>
+    ) : (
+        <div className={box}>
+            <span className="sr-only">{sentence}</span>
+            {content}
+        </div>
+    );
+};
+
+/** A toast in this look. `toastId` and `autoClose` are those of react-toastify. */
+export const showNotice = (look: NoticeLook, options?: ToastOptions) =>
+    toast(<NoticeBody {...look} />, { ...options, icon: false });
+
+/** The short form: an icon and a few words. */
+export const noticeToast = (
+    Icon: LucideIcon,
+    title: string,
+    {
+        detail,
+        sentence,
+        onOpen,
+        ...options
+    }: ToastOptions & {
+        detail?: string;
+        sentence?: string;
+        onOpen?: () => void;
+    } = {},
+) =>
+    showNotice(
+        {
+            lead: <Icon className="size-6 shrink-0" />,
+            title,
+            detail,
+            sentence: sentence ?? (detail ? `${title}. ${detail}` : title),
+            onOpen,
+        },
+        options,
+    );

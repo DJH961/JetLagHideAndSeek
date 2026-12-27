@@ -151,8 +151,18 @@ export const Answers = ({
                                     <Check aria-hidden className="size-4" />
                                 )}
                             </span>
+                            {!preview && previews?.state === "loading" && (
+                                <span className="text-xs font-normal">…</span>
+                            )}
                             {preview && (
-                                <span className="text-xs font-normal tabular-nums">
+                                <span
+                                    className={cn(
+                                        "text-xs font-normal tabular-nums transition-opacity duration-300 motion-reduce:transition-none",
+                                        previews?.state === "ready" &&
+                                            previews.updating &&
+                                            "opacity-50",
+                                    )}
+                                >
                                     {leftText(preview, affectsArea(question))}
                                 </span>
                             )}

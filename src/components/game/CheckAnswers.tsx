@@ -7,8 +7,7 @@ import {
     boxClass,
     checkClass,
     inputClass,
-    primaryClass,
-} from "@/components/hider/styles";
+pairedClass,    primaryClass } from "@/components/hider/styles";
 import { Note, Rows } from "@/components/share/parts";
 import { showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
@@ -27,6 +26,7 @@ import {
 } from "@/lib/game/check";
 import { replies } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
+import { numbers } from "@/lib/numbering";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { answerText, questionTitle } from "@/lib/share/send";
@@ -123,8 +123,8 @@ const HiderCheck = ({ pending }: { pending: boolean }) => {
     useEffect(() => () => running.current?.abort(), []);
 
     const list = checkable($questions, $replies);
-    const number = (key: number) =>
-        $questions.findIndex((q) => q.key === key) + 1;
+    const $numbers = useStore(numbers);
+    const number = (key: number) => $numbers.get(key) ?? 0;
 
     const cancel = () => {
         running.current?.abort();
@@ -253,6 +253,7 @@ const HiderCheck = ({ pending }: { pending: boolean }) => {
 
 const Corrected = () => {
     const $questions = useStore(questions);
+    const $numbers = useStore(numbers);
     const result = useStore(checkResult);
     const seen = useStore(seenAnswers);
     const corrected = (result?.answers ?? []).filter(
@@ -262,14 +263,13 @@ const Corrected = () => {
     return (
         <Rows>
             {corrected.map(({ key }) => {
-                const index = $questions.findIndex((q) => q.key === key);
-                if (index < 0) return null;
-                const question = $questions[index];
+                const question = $questions.find((q) => q.key === key);
+                if (!question) return null;
                 const was = seen[key]?.was;
                 return (
-                    <li key={key} className="flex flex-col gap-2 py-3">
+                    <li key={key} className={`${pairedClass} py-3`}>
                         <p className="text-[15px] font-semibold">
-                            Question {index + 1}: {answerText(question)}
+                            Question {$numbers.get(key)}: {answerText(question)}
                             {was ? `, was ${was}` : " (corrected)"}
                         </p>
                         <Note>{questionTitle(question)}</Note>
@@ -304,7 +304,7 @@ export const CheckAnswers = () => {
     if (total === 0 || (!$room && !$hider.enabled)) return null;
 
     return (
-        <div className="flex flex-col gap-3">
+        <div className={pairedClass}>
             <h3 className="text-[15px] font-semibold">Check answers</h3>
             {result && (
                 <p role="status" className="text-[15px] tabular-nums">
@@ -321,7 +321,7 @@ export const CheckAnswers = () => {
                     )}
                     <button
                         type="button"
-                        className={pending ? actionClass : primaryClass}
+                        className={actionClass}
                         onClick={() =>
                             requestCheck(
                                 $players.find((p) => p.isMe)?.name ?? "",

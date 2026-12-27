@@ -26,7 +26,9 @@ import {
     polyGeoJSON,
     questions,
 } from "@/lib/context";
+import { clearQuestions } from "@/lib/game/requests";
 import { drawArea } from "@/lib/mapOverlays";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import {
     CacheType,
@@ -83,6 +85,7 @@ export const PlacePicker = ({
         };
     }, [debouncedValue]);
 
+    const inRoom = !!useStore(room);
     const unit = useStore(defaultUnit) === "miles" ? "miles" : "kilometers";
     const fullLabel = (r: OpenStreetMap) =>
         `${r.properties.name}, ${placeKind(r)}, ${placeDetail(r, unit)}`;
@@ -135,7 +138,7 @@ export const PlacePicker = ({
                 className="max-h-[var(--radix-popover-content-available-height)] w-[min(340px,calc(100vw-1rem))] overflow-y-auto p-0"
                 data-tutorial-id="place-picker-content"
             >
-                <div className="flex flex-col gap-1 border-b p-1">
+                <div className="flex gap-1 border-b p-1 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:whitespace-normal">
                     {$polyGeoJSON && (
                         <Button
                             variant="outline"
@@ -337,11 +340,13 @@ export const PlacePicker = ({
                         onClick={() => {
                             mapGeoJSON.set(null);
                             polyGeoJSON.set(null);
-                            questions.set([]);
+                            clearQuestions();
                             clearCache(CacheType.ZONE_CACHE);
                         }}
                     >
-                        Clear questions and cache
+                        {inRoom
+                            ? "Clear drafts and cache"
+                            : "Clear questions and cache"}
                     </Button>
                 </Command>
             </PopoverContent>

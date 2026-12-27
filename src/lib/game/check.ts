@@ -9,10 +9,10 @@
  * listed like the others, so that leaving one out says nothing either.
  */
 import { persistentAtom } from "@nanostores/persistent";
+import { GitCompare } from "lucide-react";
 import { computed } from "nanostores";
-import { createElement } from "react";
-import { toast } from "react-toastify";
 
+import { noticeToast } from "@/components/game/NoticeToast";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel, panelSize } from "@/lib/appearance";
 import { hidingRadius, hidingRadiusUnits, questions } from "@/lib/context";
@@ -305,21 +305,15 @@ const NEWS_MS = 10 * 60_000;
 
 const notice = (id: string, text: string) => {
     navigator.vibrate?.(200);
-    toast(
-        createElement(
-            "button",
-            {
-                type: "button",
-                className: "min-h-11 w-full text-left text-[15px] font-semibold",
-                onClick: () => {
-                    panelSize.set("half");
-                    panel.set("share");
-                },
-            },
-            text,
-        ),
-        { toastId: id, autoClose: 8000 },
-    );
+    noticeToast(GitCompare, "Answer check", {
+        detail: text,
+        onOpen: () => {
+            panelSize.set("half");
+            panel.set("share");
+        },
+        toastId: id,
+        autoClose: 8000,
+    });
 };
 
 /** Toasts for the other side; returns how to stop. */

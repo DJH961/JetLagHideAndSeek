@@ -347,7 +347,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 {
                     heading: "Randomize",
                     text: [
-                        "Played instead of answering: the seekers get a random other question of the same category, not asked yet. The hiders answer that one as usual.",
+                        "Played instead of answering: a random open question of the same category is asked instead, with the full time to answer. In the app it may be the same one again; the printed rules draw a different one.",
                         "The original question does not count as asked and gives no cards.",
                     ],
                 },

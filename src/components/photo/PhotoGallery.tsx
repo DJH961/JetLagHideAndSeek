@@ -3,11 +3,14 @@ import { useStore } from "@nanostores/react";
 import { Images, RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Disc } from "@/components/cards/Disc";
 import { BUTTON } from "@/components/cards/shared";
 import { asks, gameNow, replies, second } from "@/lib/game/ledger";
 import { type PhotoRef, sentPhotos } from "@/lib/game/model";
-import { ruleOfSubject } from "@/lib/game/photoRules";
+import { nameOfAsk } from "@/lib/game/photoRules";
 import { loadPhoto } from "@/lib/game/photos";
+import { numbers } from "@/lib/numbering";
+import { cn } from "@/lib/utils";
 
 import { PhotoViewer } from "./PhotoViewer";
 import { useObjectUrl } from "./Pictures";
@@ -15,13 +18,18 @@ import { clockTime } from "./util";
 
 const Tile = ({
     photo,
+    number,
     caption,
+    part,
     time,
     onLoaded,
     onOpen,
 }: {
     photo: PhotoRef;
+    number: number;
     caption: string;
+    /** "1 of 2" for a question with several pictures. */
+    part: string;
     time: string;
     onLoaded: (id: string, blob: Blob) => void;
     onOpen: () => void;
@@ -51,11 +59,16 @@ const Tile = ({
     }, [photo.id, attempt]);
 
     return (
-        <li className="min-w-0">
+        <li className="relative min-w-0">
+            <span className="pointer-events-none absolute left-1 top-1">
+                <Disc number={number} />
+            </span>
             <button
                 type="button"
                 aria-label={
-                    failed ? `Load again: ${caption}` : `${caption}, show large`
+                    failed
+                        ? `Load again: question ${number}, ${caption}`
+                        : `Question ${number}, ${caption} ${part}, show large`
                 }
                 disabled={!url && !failed}
                 onClick={failed ? () => setAttempt((n) => n + 1) : onOpen}
@@ -81,13 +94,32 @@ const Tile = ({
             <p className="break-words pt-1 text-[13px] font-semibold leading-tight">
                 {caption}
             </p>
-            <p className="text-xs text-muted-foreground">{time}</p>
+            <p className="text-xs text-muted-foreground">
+                {[time, part].filter(Boolean).join(", ")}
+            </p>
         </li>
     );
 };
 
-const Gallery = ({ onClose }: { onClose: () => void }) => {
+export const PhotoGallery = ({ onClose }: { onClose: () => void }) => {
     const sent = useSent();
+    const $numbers = useStore(numbers);
+    const captionOf = (ask: (typeof sent)[number]["ask"]) =>
+        `Question ${$numbers.get(ask.key)}: ${nameOfAsk(ask)}`;
+    const partOf = ({ photo, ask }: (typeof sent)[number]) => {
+        const same = sent.filter((x) => x.ask.key === ask.key);
+        const at = same.findIndex((x) => x.photo.id === photo.id);
+        return same.length > 1 ? `${at + 1} of ${same.length}` : "";
+    };
+    // One large, then two side by side, three across once there are many
+    const columns =
+        sent.length === 1
+            ? "mx-auto max-w-sm grid-cols-1"
+            : sent.length === 2
+              ? "mx-auto max-w-2xl grid-cols-2"
+              : sent.length < 9
+                ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+                : "grid-cols-2 min-[360px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-6";
     const dialog = useRef<HTMLDialogElement>(null);
     const [blobs, setBlobs] = useState<Record<string, Blob>>({});
     const [shown, setShown] = useState<
@@ -112,7 +144,7 @@ const Gallery = ({ onClose }: { onClose: () => void }) => {
                 id: photo.id,
                 blob: blobs[photo.id],
                 url: URL.createObjectURL(blobs[photo.id]),
-                caption: nameOf(ask),
+                caption: captionOf(ask),
             }));
         setFirst(ready.findIndex((x) => x.id === id));
         setShown(ready);
@@ -138,19 +170,29 @@ const Gallery = ({ onClose }: { onClose: () => void }) => {
                         Close
                     </button>
                 </div>
-                <ul className="grid grid-cols-2 gap-3 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:grid-cols-3 lg:grid-cols-5">
-                    {sent.map(({ photo, ask, at }) => (
-                        <Tile
-                            key={photo.id}
-                            photo={photo}
-                            caption={nameOf(ask)}
-                            time={clockTime(at)}
-                            onLoaded={(id, blob) =>
-                                setBlobs((old) => ({ ...old, [id]: blob }))
-                            }
-                            onOpen={() => open(photo.id)}
-                        />
-                    ))}
+                <ul
+                    className={cn(
+                        "grid gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+                        columns,
+                    )}
+                >
+                    {sent.map((item) => {
+                        const { photo, ask, at } = item;
+                        return (
+                            <Tile
+                                key={photo.id}
+                                photo={photo}
+                                number={$numbers.get(ask.key) ?? 0}
+                                caption={nameOfAsk(ask)}
+                                part={partOf(item)}
+                                time={clockTime(at)}
+                                onLoaded={(id, blob) =>
+                                    setBlobs((old) => ({ ...old, [id]: blob }))
+                                }
+                                onOpen={() => open(photo.id)}
+                            />
+                        );
+                    })}
                 </ul>
             </dialog>
             {shown && (
@@ -163,9 +205,6 @@ const Gallery = ({ onClose }: { onClose: () => void }) => {
         </>
     );
 };
-
-const nameOf = (ask: { subject: string; label: string }) =>
-    ruleOfSubject(ask.subject)?.name ?? ask.label;
 
 /** Only what the seekers may see by now. */
 const useSent = () => {
@@ -183,16 +222,16 @@ export const PhotoGalleryButton = () => {
     const [open, setOpen] = useState(false);
     if (count === 0) return null;
     return (
-        <div className="px-2 pb-1">
+        <>
             <button
                 type="button"
-                className={`${BUTTON} w-full`}
+                className={`${BUTTON} shrink-0 flex-col gap-0.5 px-2 text-[13px]`}
                 onClick={() => setOpen(true)}
             >
                 <Images aria-hidden className="size-4" />
-                All photos ({count})
+                Photos ({count})
             </button>
-            {open && <Gallery onClose={() => setOpen(false)} />}
-        </div>
+            {open && <PhotoGallery onClose={() => setOpen(false)} />}
+        </>
     );
 };

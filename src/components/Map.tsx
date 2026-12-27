@@ -15,14 +15,16 @@ import {
 } from "react-leaflet";
 import { toast } from "react-toastify";
 
-import { startAnswerPreviews } from "@/lib/answerPreviews";
+import { zoneStatus } from "@/components/hider/stationsController";
+import { fadeIn, fadeOut, openSoftly } from "@/components/map/fade";
+import { answerPreviews, startAnswerPreviews } from "@/lib/answerPreviews";
 import { isDark } from "@/lib/appearance";
 import {
     additionalMapGeoLocations,
     animateMapMovements,
     autoZoom,
     baseTileLayer,
-    followMe,
+displayHidingZones,     followMe,
     leafletMapContext,
     mapGeoJSON,
     mapGeoLocation,
@@ -30,8 +32,7 @@ import {
     polyGeoJSON,
     questionFinishedMapData,
     questions,
-    thunderforestApiKey,
-} from "@/lib/context";
+    thunderforestApiKey, trainStations} from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
 import { breathe, movingPin } from "@/lib/pinMove";
@@ -64,6 +65,9 @@ import { SearchBar } from "./stations/SearchBar";
 import { Button } from "./ui/button";
 
 /** Shade over what is ruled out: unlike water, with a border of 3:1. */
+/** How long a change of the map may wait for the rest of it. */
+const LONGEST_WAIT = 2000;
+
 const ELIMINATED = {
     light: { color: "#1B2633", fillColor: "#34414F", fillOpacity: 0.45 },
     dark: { color: "#AFC3DA", fillColor: "#55677D", fillOpacity: 0.42 },
@@ -392,10 +396,27 @@ export const Map = ({ className }: { className?: string }) => {
                     .filter((q) => !q.data.hidden && q.data.answered !== false),
             ]);
 
-        const draw = ({ area, pending, revision }: MapSnapshot) => {
+        let waiting: ReturnType<typeof setTimeout> | undefined;
+        /** Until all answers are worked out, for a moment, the map stays. */
+        const draw = (snapshot: MapSnapshot) => {
+            clearTimeout(waiting);
+            waitingSince ??= Date.now();
+            const left = LONGEST_WAIT - (Date.now() - waitingSince);
+            if (snapshot.pending > 0 && left > 0) {
+                waiting = setTimeout(() => drawNow(snapshot), left);
+                return;
+            }
+            waitingSince = null;
+            drawNow(snapshot);
+        };
+        let waitingSince: number | null = null;
+        const drawNow = ({ area, pending, revision }: MapSnapshot) => {
             const state = revision === drawnRevision ? "" : stateOfMap(area);
             // Moving a draft changes nothing yet, and stations take a while
-            if (state && state === drawnState) drawnRevision = revision;
+            if (state && state === drawnState) {
+                drawnRevision = revision;
+                zoomWhenSettled.current = false;
+            }
             if (revision !== drawnRevision) {
                 drawnState = state;
                 // Nothing left: shade everything
@@ -410,8 +431,11 @@ export const Map = ({ className }: { className?: string }) => {
                 };
 
                 const next = shadeOf(maskData);
-                if (!search) next.addTo(map);
-                shade?.remove();
+                if (!search) {
+                    next.addTo(map);
+                    if (shade) fadeIn(next);
+                }
+                if (shade) fadeOut(shade);
                 shade = next;
                 drawnRevision = revision;
 
@@ -461,6 +485,17 @@ export const Map = ({ className }: { className?: string }) => {
             },
         );
         controllerRef.current = controller;
+        const showNow = openSoftly(
+            map,
+            () =>
+                drawnRevision !== null &&
+                !Object.values(answerPreviews.get()).some(
+                    (x) => x?.state === "loading",
+                ) &&
+                (!displayHidingZones.get() ||
+                    trainStations.get().length > 0 ||
+                    zoneStatus.get().state === "error"),
+        );
         drawSearch();
         const stopSearchState = searchState.listen(drawSearch);
         const stopSearchMode = stationSearch.listen((mode) => {
@@ -483,6 +518,8 @@ export const Map = ({ className }: { className?: string }) => {
             stopRoom();
             stopHider();
             stopPreviews();
+            showNow();
+            clearTimeout(waiting);
             detachOverlays();
             detachLines();
             stopDark();

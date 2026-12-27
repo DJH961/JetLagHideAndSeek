@@ -10,6 +10,7 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { nextTask } from "@/lib/nextTask";
 import { throwIfAborted } from "@/maps/api/abort";
 
 export interface PinMove {
@@ -246,7 +247,7 @@ const settled = (signal?: AbortSignal) =>
  */
 export const breathe = async (signal?: AbortSignal) => {
     if (typeof window !== "undefined") {
-        await new Promise((resolve) => setTimeout(resolve));
+        await nextTask();
     }
     while (isPinMoving() && !signal?.aborted) await settled(signal);
     throwIfAborted(signal);

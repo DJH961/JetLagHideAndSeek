@@ -4,6 +4,7 @@ import * as L from "leaflet";
 import { Fragment, useEffect, useMemo, useRef } from "react";
 import { Circle, Marker, Polyline, useMap } from "react-leaflet";
 
+import { answerPreviews } from "@/lib/answerPreviews";
 import {
     colorblindMode,
     focusedQuestion,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/appearance";
 import { questions, triggerLocalRefresh } from "@/lib/context";
 import { mapPick } from "@/lib/mapOverlays";
+import { numbers } from "@/lib/numbering";
 import {
     dragPin,
     endPinMove,
@@ -21,24 +23,21 @@ import {
     releasePinMove,
     startPinMove,
 } from "@/lib/pinMove";
-import {
-    type PinColor,
-    pinStyle,
-    QUESTION_LABELS,
-    questionNumber,
-} from "@/lib/questionStyle";
+import { type PinColor, pinStyle, QUESTION_LABELS } from "@/lib/questionStyle";
 import type { Question } from "@/maps/schema";
 
 import { DARK_INK, pinIcon } from "./map/pinIcon";
 
 const QuestionPin = ({
     question,
+    number,
     latitude,
     longitude,
     color,
     pin,
 }: {
     question: Question;
+    number: number;
     latitude: number;
     longitude: number;
     color: PinColor;
@@ -46,7 +45,6 @@ const QuestionPin = ({
 }) => {
     const $colorblind = useStore(colorblindMode);
     const focused = useStore(focusedQuestion) === question.key;
-    const number = questionNumber(questions.get(), question.key);
     const locked = !question.data.drag;
     const style = pinStyle(color, $colorblind);
     const label = `${number}${pin ?? ""}`;
@@ -212,8 +210,19 @@ const Reach = ({
 export const DraggableMarkers = () => {
     useStore(triggerLocalRefresh);
     const $questions = useStore(questions);
+    const $numbers = useStore(numbers);
     const moving = useStore(movingPin);
     const held = useStore(heldPins);
+    const previews = useStore(answerPreviews);
+    /** The circle stays until the real areas take its place. */
+    const isComing = ({ key, data }: Question) => {
+        const preview = previews[key];
+        return (
+            data.answered === false &&
+            (preview?.state === "loading" ||
+                (preview?.state === "ready" && !!preview.updating))
+        );
+    };
     /** Where a pin is shown: where it was dropped, even before it is saved. */
     const shown = (
         key: number,
@@ -228,7 +237,12 @@ export const DraggableMarkers = () => {
     return (
         <Fragment>
             {$questions.map((question) => {
-                if (!question.data || question.data.hidden) return null;
+                if (
+                    !question.data ||
+                    question.data.hidden ||
+                    question.data.pinHidden
+                )
+                    return null;
                 if (
                     question.id === "matching" &&
                     question.data.type === "custom-zone"
@@ -244,14 +258,18 @@ export const DraggableMarkers = () => {
                     );
                     return (
                         <Fragment key={question.key}>
-                            {pendingPosition(
+                            {(pendingPosition(
                                 question.key,
                                 undefined,
                                 moving,
                                 held,
-                            ) && <Reach question={question} center={at} />}
+                            ) ||
+                                isComing(question)) && (
+                                <Reach question={question} center={at} />
+                            )}
                             <QuestionPin
                                 question={question}
+                                number={$numbers.get(question.key) ?? 0}
                                 color={question.data.color}
                                 latitude={at[0]}
                                 longitude={at[1]}
@@ -267,6 +285,7 @@ export const DraggableMarkers = () => {
                         <ThermometerLink from={from} to={to} />
                         <QuestionPin
                             question={question}
+                            number={$numbers.get(key) ?? 0}
                             color={data.colorA}
                             pin="A"
                             latitude={from[0]}
@@ -274,6 +293,7 @@ export const DraggableMarkers = () => {
                         />
                         <QuestionPin
                             question={question}
+                            number={$numbers.get(key) ?? 0}
                             color={data.colorB}
                             pin="B"
                             latitude={to[0]}

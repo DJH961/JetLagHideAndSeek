@@ -59,6 +59,7 @@ const COSMETIC = new Set([
     "colorA",
     "colorB",
     "collapsed",
+    "pinHidden",
     "zoneName",
     "drag",
 ]);

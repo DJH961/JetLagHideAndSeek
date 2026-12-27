@@ -7,16 +7,23 @@ import {
     EyeOff,
     Lock,
     LockOpen,
+    MapPin,
+    MapPinOff,
     MoreHorizontal,
-    Trash2,
 } from "lucide-react";
 import { atom, computed } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "react-toastify";
 
-import { seekersPoint, startEntry } from "@/components/AddQuestionDialog";
+import { askOrExplain, objectToBlock } from "@/components/game/AskSheet";
 import { Countdown } from "@/components/game/Countdown";
+import { DeleteQuestion } from "@/components/game/DeleteQuestion";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
+import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
+import {
+    isPlayed,
+    PlayedStamp,
+    PlayedWord,
+} from "@/components/game/VetoStamp";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
 import { formatCoordinates } from "@/components/LatLngPicker";
@@ -25,66 +32,52 @@ import { openRulebook } from "@/components/rulebook/Rulebook";
 import { SendQuestionButton } from "@/components/SendQuestionButton";
 import { TypeIcon } from "@/components/TypeIcon";
 import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import {
     colorblindMode,
     focusedQuestion,
     panel,
     showQuestion,
 } from "@/lib/appearance";
-import { questions, triggerLocalRefresh } from "@/lib/context";
+import {
+    questions,
+    triggerLocalRefresh,
+    updateQuestionData,
+} from "@/lib/context";
 import {
     askWhen,
-    catalog,
-    drawRandom,
-    listQuestions,
     queuedText,
     stateOf,
     useAsked,
 } from "@/lib/game/catalog";
 import {
-    ask,
     asks,
     blockedNow,
     gameClock,
     gameNow,
     hold,
+    houseRules,
     queue,
     replies,
     second,
-    sizeNow,
     unqueue,
 } from "@/lib/game/ledger";
 import { deadlineOf, isRevealed } from "@/lib/game/model";
 import { subjectOf } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
+import { numbers } from "@/lib/numbering";
 import {
     cancelQuestion,
     questionStatus,
     retryQuestion,
 } from "@/lib/questionStatus";
-import {
-    type PinColor,
-    pinStyle,
-    QUESTION_LABELS,
-    questionNumber,
-} from "@/lib/questionStyle";
+import { type PinColor, pinStyle, QUESTION_LABELS } from "@/lib/questionStyle";
 import { stageOf, visibleTo } from "@/lib/share/gameRoom";
-import { room, takeBackQuestion } from "@/lib/share/roomSession";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
-import { BUTTON, useEdition } from "./shared";
+import { Disc } from "./Disc";
+import { BUTTON, } from "./shared";
 
 /** The one expanded card; undefined until chosen, which means the newest. */
 const openCard = atom<number | null | undefined>(undefined);
@@ -95,29 +88,6 @@ const FOOTER_BUTTON =
 /** Makes the shared send button look like the other footer buttons. */
 const SEND_LIKE_FOOTER =
     "flex flex-1 [&>button]:h-auto [&>button]:min-h-10 [&>button]:w-full [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs [&>button]:font-normal [&>button]:text-muted-foreground";
-
-/** The question's number as in its pin, on a white disc. */
-const Disc = ({ number, color }: { number: number; color?: PinColor }) => {
-    const colorblind = useStore(colorblindMode);
-    const style = color ? pinStyle(color, colorblind) : null;
-    return (
-        <span
-            className="relative inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-input"
-            style={{ backgroundColor: style?.fill }}
-        >
-            {style && (
-                <PatternFill
-                    pattern={style.pattern}
-                    ink={style.ink}
-                    opacity={0.8}
-                />
-            )}
-            <span className="relative inline-flex size-7 items-center justify-center rounded-full bg-white text-[15px] font-semibold tabular-nums text-black">
-                {number || ""}
-            </span>
-        </span>
-    );
-};
 
 const sentAt = (question?: Question) => {
     const at = (question?.data as { submittedAt?: number })?.submittedAt;
@@ -166,11 +136,14 @@ const LateNote = ({ askKey }: { askKey: number }) => {
             [askKey],
         ),
     );
-    return late ? (
-        <p className="text-[13px]">
-            Time is up. The hiders&apos; clock stands still.
-        </p>
-    ) : null;
+    const rules = useStore(houseRules);
+    const effect =
+        rules.clockStops !== false
+            ? " The hiders' clock stands still."
+            : rules.noCards !== false
+              ? " No cards for the hiders."
+              : "";
+    return late ? <p className="text-[13px]">Time is up.{effect}</p> : null;
 };
 
 /** Submits a draft, or lets it wait until asking is allowed. */
@@ -184,22 +157,29 @@ const DraftActions = ({
     const now = useStore(second) || gameNow();
     const game = useAsked();
     const waiting = useStore(queue);
-    const $questions = useStore(questions);
     useStore(gameClock);
     useStore(hold);
-    const blocked = blockedNow(now);
+    const blocked = blockedNow(now, question.key);
     const state = stateOf(subjectOf(question), game);
+    const $numbers = useStore(numbers);
     const number =
-        blocked?.why === "waiting"
-            ? questionNumber($questions, blocked.key)
-            : 0;
+        blocked?.why === "waiting" ? ($numbers.get(blocked.key) ?? 0) : 0;
 
     if (waiting?.key === question.key && !state.blocked) {
         return (
-            <div className="flex items-center justify-between gap-2">
-                <p className="min-w-0 text-[15px] font-semibold tabular-nums">
+            <div className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 text-[15px] font-semibold tabular-nums">
                     {queuedText(blocked, now, number)}
                 </p>
+                {blocked && blocked.why !== "found" && (
+                    <button
+                        type="button"
+                        className={cn(actionClass, "shrink-0 font-normal")}
+                        onClick={() => objectToBlock({ key: question.key })}
+                    >
+                        Wrong?
+                    </button>
+                )}
                 <button
                     type="button"
                     className={cn(actionClass, "shrink-0 font-normal")}
@@ -223,7 +203,7 @@ const DraftActions = ({
                 disabled={
                     lineMissing || state.blocked || blocked?.why === "found"
                 }
-                onClick={() => ask({ key: question.key })}
+                onClick={() => askOrExplain({ key: question.key })}
             >
                 {state.blocked
                     ? CLOSED_TEXT.veto
@@ -234,35 +214,6 @@ const DraftActions = ({
                         : "Submit to hiders"}
             </button>
         </>
-    );
-};
-
-/** After Randomize: draws the question which takes this one's place. */
-const RandomDraw = ({ question }: { question: Question }) => {
-    const chosen = useEdition();
-    const size = useStore(sizeNow);
-    const game = useAsked();
-    const $questions = useStore(questions);
-    // Worked out from the old key, so that every seeker sees it was drawn
-    const drawnKey = (question.key + 0.618034) % 1;
-    const drawn = questionNumber($questions, drawnKey);
-    if (drawn) {
-        return <p className="text-[13px]">Drawn: question {drawn}.</p>;
-    }
-    const draw = () => {
-        const entries = catalog(chosen, size, seekersPoint());
-        const next = drawRandom(
-            question.id,
-            listQuestions(entries, game),
-            subjectOf(question),
-        );
-        if (next) startEntry(next, drawnKey);
-        else toast.info("No open question of this kind is left.");
-    };
-    return (
-        <button type="button" className={primaryClass} onClick={draw}>
-            Draw a random question
-        </button>
     );
 };
 
@@ -324,9 +275,11 @@ export const QuestionCard = ({
     const root = useRef<HTMLElement>(null);
     const closed = useClosed(questionKey);
 
-    const number = questionNumber($questions, questionKey);
+    const number = useStore(numbers).get(questionKey) ?? 0;
     const style = color ? pinStyle(color, colorblind) : null;
     const question = $questions.find((q) => q.key === questionKey);
+    /** Only the pin; an ignored question does not count on the map at all. */
+    const pinHidden = !!question?.data.pinHidden;
     const stage = inRoom && question ? stageOf(question) : null;
     const hiding = inRoom && $hider.enabled;
     const lineMissing =
@@ -387,6 +340,8 @@ export const QuestionCard = ({
                 clearTimeout(timer);
                 timer = setTimeout(() => setHighlighted(false), 1600);
                 scrollHere();
+                // Other cards close at the same time, which moves this one
+                later = setTimeout(scrollHere, 400);
             });
         };
         react(focusedQuestion.get());
@@ -408,9 +363,10 @@ export const QuestionCard = ({
         ? { backgroundColor: style.fill, color: style.ink }
         : undefined;
     const showOnMap = () => showQuestion(questionKey, "map");
-    const flags = [hidden && "Hidden", locked && !fixed && "Locked"].filter(
-        Boolean,
-    );
+    const flags = [
+        hidden ? "Ignored" : pinHidden && "Pin hidden",
+        locked && !fixed && "Locked",
+    ].filter(Boolean);
     const line = pickers.map((x) => x.label).join(" ");
     const open = picking === null ? undefined : pickers[picking];
 
@@ -449,16 +405,32 @@ export const QuestionCard = ({
             </button>
             <button
                 type="button"
+                aria-pressed={pinHidden}
+                disabled={hidden}
+                className={cn(FOOTER_BUTTON, "disabled:opacity-50")}
+                onClick={() =>
+                    updateQuestionData(questionKey, { pinHidden: !pinHidden })
+                }
+            >
+                {pinHidden ? (
+                    <MapPin aria-hidden className="size-4" />
+                ) : (
+                    <MapPinOff aria-hidden className="size-4" />
+                )}
+                {pinHidden ? "Show pin" : "Hide pin"}
+            </button>
+            <button
+                type="button"
                 aria-pressed={hidden}
                 className={FOOTER_BUTTON}
                 onClick={() => setHidden(!hidden)}
             >
                 {hidden ? (
-                    <EyeOff aria-hidden className="size-4" />
-                ) : (
                     <Eye aria-hidden className="size-4" />
+                ) : (
+                    <EyeOff aria-hidden className="size-4" />
                 )}
-                {hidden ? "Hidden" : "Hide"}
+                {hidden ? "Include" : "Ignore"}
             </button>
             {question &&
                 number > 0 &&
@@ -468,43 +440,14 @@ export const QuestionCard = ({
                         reason={`Question ${number}: ${title}`}
                     />
                 )}
-            {/* Deleting a vetoed question would make it askable again */}
-            {!hiding && closed !== "veto" && (
-                <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                        <button type="button" className={FOOTER_BUTTON}>
-                            <Trash2 aria-hidden className="size-4" />
-                            Delete
-                        </button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                        <AlertDialogHeader>
-                            <AlertDialogTitle>
-                                Delete question {number || ""}?
-                            </AlertDialogTitle>
-                            <AlertDialogDescription>
-                                This cannot be undone.
-                            </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                                className="mb-2 sm:mb-0"
-                                onClick={() =>
-                                    questions.set(
-                                        questions
-                                            .get()
-                                            .filter(
-                                                (q) => q.key !== questionKey,
-                                            ),
-                                    )
-                                }
-                            >
-                                Delete question
-                            </AlertDialogAction>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
+            {/* Deleting a vetoed question makes it askable again, so without a
+                room to agree in it stays */}
+            {(inRoom || closed !== "veto") && (
+                <DeleteQuestion
+                    questionKey={questionKey}
+                    name={`question ${number || ""}`.trim()}
+                    className={FOOTER_BUTTON}
+                />
             )}
         </div>
     );
@@ -533,9 +476,15 @@ export const QuestionCard = ({
                                 {title}: {line}
                             </span>
                             <span className="block text-xs text-muted-foreground">
+                                {isPlayed(closed) && (
+                                    <PlayedWord outcome={closed} />
+                                )}
+                                {isPlayed(closed) && flags.length > 0 && " · "}
                                 {[
                                     closed
-                                        ? CLOSED_TEXT[closed]
+                                        ? isPlayed(closed)
+                                            ? ""
+                                            : CLOSED_TEXT[closed]
                                         : stage === "draft"
                                           ? "Draft"
                                           : stage === "submitted"
@@ -725,32 +674,35 @@ export const QuestionCard = ({
                 {stage === "submitted" && !closed && (
                     <LateNote askKey={questionKey} />
                 )}
-                {closed && (
+                {closed === "cannot" && (
                     <p className="text-[15px] font-semibold">
-                        {CLOSED_TEXT[closed]}
-                        {closed === "randomize"
-                            ? ". Another question takes its place."
-                            : ". The map stays as it is."}
+                        {CLOSED_TEXT.cannot}. The map stays as it is.
                     </p>
                 )}
+                {isPlayed(closed) && question && (
+                    <PlayedStamp
+                        askKey={questionKey}
+                        outcome={closed}
+                        subject={subjectOf(question)}
+                    />
+                )}
+                {$hider.enabled && closed === "randomize" && (
+                    <DrawnLine askKey={questionKey} />
+                )}
                 {!$hider.enabled && closed === "randomize" && question && (
-                    <RandomDraw question={question} />
+                    <RandomDraw askKey={questionKey} />
                 )}
                 {!$hider.enabled && stage === "submitted" && !closed && (
                     <div className="flex items-center justify-between gap-2">
                         <p className="min-w-0 text-[15px] font-semibold">
                             Waiting for the hiders{sentAt(question)}
                         </p>
-                        <button
-                            type="button"
+                        <DeleteQuestion
+                            questionKey={questionKey}
+                            name={`question ${number}`}
+                            back="draft"
                             className={cn(actionClass, "shrink-0 font-normal")}
-                            onClick={() => {
-                                takeBackQuestion(questionKey);
-                                setLocked(false);
-                            }}
-                        >
-                            Take back
-                        </button>
+                        />
                     </div>
                 )}
                 {$hider.enabled && number > 0 && (

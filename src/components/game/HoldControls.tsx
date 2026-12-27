@@ -51,7 +51,7 @@ function BlockForm({ onDone }: { onDone: () => void }) {
                 onChange={(e) => setLabel(e.target.value)}
             />
             <p className="text-[15px]">Block questions for how long?</p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-5 gap-1 [&>button]:px-1 [&>button]:text-[13px]">
                 {LENGTHS.map((minutes) => (
                     <button
                         key={minutes}
@@ -88,16 +88,18 @@ function BlockForm({ onDone }: { onDone: () => void }) {
                     Block
                 </button>
             </form>
-            <button
-                type="button"
-                className={primaryClass}
-                onClick={() => start(null)}
-            >
-                Until I lift it
-            </button>
-            <button type="button" className={actionClass} onClick={onDone}>
-                Cancel
-            </button>
+            <div className="flex gap-2 [&>button]:flex-1">
+                <button
+                    type="button"
+                    className={primaryClass}
+                    onClick={() => start(null)}
+                >
+                    Until I lift it
+                </button>
+                <button type="button" className={actionClass} onClick={onDone}>
+                    Cancel
+                </button>
+            </div>
         </div>
     );
 }

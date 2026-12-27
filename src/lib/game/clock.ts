@@ -11,6 +11,7 @@ import {
     asks,
     gameClock,
     gameNow,
+    houseRules,
     penalties,
     replies,
     results,
@@ -27,7 +28,7 @@ import {
     type Result,
     type Span,
 } from "./model";
-import { MINUTE } from "./rules";
+import { type AnswerTimes, MINUTE, QUESTION_MINUTES } from "./rules";
 
 type Hider = GameClock["hiders"][number];
 
@@ -71,9 +72,7 @@ const writeClock = (clock: GameClock) =>
     writeRecords({ "q:game": clock }, soon);
 
 const closed = (pauses: Span[], at: number) =>
-    pauses.map((p) =>
-        p.to === null ? { ...p, to: Math.max(p.from, at) } : p,
-    );
+    pauses.map((p) => (p.to === null ? { ...p, to: Math.max(p.from, at) } : p));
 
 /** False when a clock runs already, such as one another phone just started. */
 export const startHiding = ({
@@ -162,6 +161,7 @@ export const resultTimes = (clock: GameClock, bonusMinutes: number) => {
         replies.get(),
         penalties.get(),
         gameNow(),
+        houseRules.get(),
     );
     const bonus = Math.max(0, bonusMinutes) * MINUTE;
     return {
@@ -264,3 +264,21 @@ export const removePenalty = (id: string) =>
 
 export const setHouseRules = (rules: HouseRules) =>
     writeRecords({ "q:rules": rules }, soon);
+
+/** Read fresh, as others in the room may change the other rules meanwhile. */
+export const changeHouseRules = (change: Partial<HouseRules>) =>
+    setHouseRules({ ...houseRules.get(), ...change });
+
+/** For new questions only: what was asked keeps the time it had. */
+export const setAnswerTimes = (times: AnswerTimes) => {
+    const rules = houseRules.get();
+    const next = { ...rules, ...times };
+    const was = rules.minutes ?? QUESTION_MINUTES;
+    if ((next.minutes ?? QUESTION_MINUTES) !== was) {
+        next.minutesBefore = [
+            ...(rules.minutesBefore ?? []),
+            { until: stamp(), minutes: was },
+        ].slice(-100);
+    }
+    setHouseRules(next);
+};

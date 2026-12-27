@@ -1,12 +1,14 @@
 /** The photo questions of the rulebook, to ask for one. */
 import { useStore } from "@nanostores/react";
-import { Camera, ChevronDown, ChevronUp, Copy } from "lucide-react";
+import { Camera, ClipboardCheck, Info, ListPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
-import { primaryClass } from "@/components/hider/styles";
+import { askOrExplain } from "@/components/game/AskSheet";
+import { choosePhotos } from "@/components/game/HouseRules";
+import { noticeToast } from "@/components/game/NoticeToast";
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
-    askPhoto,
     asks,
     blockedNow,
     houseRules,
@@ -19,7 +21,7 @@ import { isVetoed, timesAsked } from "@/lib/game/model";
 import {
     photoLabel,
     type PhotoRule,
-    photoRulesFor,
+    photosInPlay,
     photoSubject,
     requestText,
 } from "@/lib/game/photoRules";
@@ -33,7 +35,8 @@ import { Conditions } from "./Conditions";
 const copy = async (text: string) => {
     try {
         await navigator.clipboard.writeText(text);
-        toast.success("Copied. Send it to the hiders.", {
+        noticeToast(ClipboardCheck, "Copied", {
+            detail: "Send it to the hiders",
             toastId: "photo-copy",
         });
     } catch {
@@ -62,7 +65,8 @@ const Row = ({
     const inRoom = !!useStore(room);
     const hiding = useStore(hider).enabled;
     const times = timesAsked(subject, $asks, $replies);
-    const vetoed = isVetoed(subject, $asks, $replies, useStore(houseRules));
+    const rules = useStore(houseRules);
+    const vetoed = isVetoed(subject, $asks, $replies, rules);
     const waiting = $queue?.photo?.subject === subject;
     const state = vetoed
         ? "Vetoed, not again this round"
@@ -71,72 +75,68 @@ const Row = ({
           : times > 0
             ? `Asked, again costs ${times + 1}x`
             : null;
-    const request = requestText(rule, answerMinutes("photo", size));
+    const request = requestText(rule, answerMinutes("photo", size, rules));
 
     const ask = () => {
-        if (askPhoto(subject, photoLabel(rule)) === "queued") {
-            toast.info(
-                `${rule.name}: cannot be asked yet. It is sent as soon as allowed.`,
-            );
-        }
+        askOrExplain({
+            key: Math.random(),
+            photo: { subject, label: photoLabel(rule) },
+        });
         onClose();
     };
 
+    /** One tap asks; only a repeat, which costs more, asks to be sure. */
+    const pick = () => {
+        if (!inRoom) {
+            void copy(request);
+            onClose();
+        } else if (hiding || vetoed || waiting || times > 0) onToggle();
+        else ask();
+    };
+
     return (
-        <li className="py-1">
-            <button
-                type="button"
-                aria-expanded={open}
-                onClick={onToggle}
-                className="flex min-h-11 w-full items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-                <span
-                    className={cn(
-                        "min-w-0 flex-1 break-words",
-                        state && "text-muted-foreground",
-                    )}
+        <li>
+            <div className="flex items-center">
+                <button
+                    type="button"
+                    onClick={pick}
+                    className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
-                    <span className="block text-[15px] font-semibold">
+                    <span
+                        className={cn(
+                            "break-words text-[15px] font-semibold",
+                            state && "text-muted-foreground",
+                        )}
+                    >
                         {rule.name}
                     </span>
                     {state && (
-                        <span className="block text-[13px]">{state}</span>
+                        <span className="text-[13px] text-muted-foreground">
+                            {state}
+                        </span>
                     )}
-                </span>
-                {open ? (
-                    <ChevronUp aria-hidden className="size-5 shrink-0" />
-                ) : (
-                    <ChevronDown aria-hidden className="size-5 shrink-0" />
-                )}
-            </button>
+                </button>
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-label={`Rules for ${rule.name}`}
+                    onClick={onToggle}
+                    className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                    <Info aria-hidden className="size-5" />
+                </button>
+            </div>
             {open && (
                 <div className="flex flex-col gap-2 pb-2">
                     <Conditions rule={rule} />
-                    {!inRoom ? (
-                        <>
-                            <p className="whitespace-pre-line rounded-md bg-muted p-2 text-[13px]">
-                                {request}
-                            </p>
-                            <button
-                                type="button"
-                                className={primaryClass}
-                                onClick={() => void copy(request)}
-                            >
-                                <Copy aria-hidden className="size-4" />
-                                Copy request
-                            </button>
-                        </>
-                    ) : hiding ? (
-                        <p className="text-[13px]">Only the seekers ask.</p>
-                    ) : (
+                    {inRoom && !hiding && times > 0 && !vetoed && !waiting && (
                         <button
                             type="button"
                             className={primaryClass}
-                            disabled={vetoed || waiting}
                             onClick={ask}
                         >
                             <Camera aria-hidden className="size-4" />
-                            Ask for this photo
+                            Ask again, hiders draw {times + 1}x
                         </button>
                     )}
                 </div>
@@ -149,6 +149,7 @@ export const PhotoPicker = ({ onClose }: { onClose: () => void }) => {
     const size = useStore(sizeNow);
     const inRoom = !!useStore(room);
     const hiding = useStore(hider).enabled;
+    const rules = useStore(houseRules);
     const [open, setOpen] = useState<string | null>(null);
     // What keeps them from asking changes with time
     useStore(second);
@@ -156,18 +157,34 @@ export const PhotoPicker = ({ onClose }: { onClose: () => void }) => {
 
     return (
         <div className="flex flex-col gap-2 text-foreground">
-            <p className="text-[13px] text-muted-foreground">
-                Hiders have {answerMinutes("photo", size)} minutes. Tap one for
-                what it must show.
-            </p>
+            <div className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 text-[13px] text-muted-foreground">
+                    {!inRoom
+                        ? "Tap one to copy the request for the hiders."
+                        : hiding
+                          ? "Only the seekers ask."
+                          : `Tap one to ask for it. Hiders have ${answerMinutes("photo", size, rules)} minutes.`}
+                </p>
+                <button
+                    type="button"
+                    className={cn(actionClass, "shrink-0 text-[13px]")}
+                    onClick={() => {
+                        onClose();
+                        choosePhotos();
+                    }}
+                >
+                    <ListPlus aria-hidden className="size-4" />
+                    Edit list
+                </button>
+            </div>
             {blocked && (
                 <p className="text-[13px]">
-                    You cannot ask right now. What you pick is sent as soon as
-                    allowed, and takes the place of anything already waiting.
+                    You cannot ask right now, but what you pick can wait in
+                    line.
                 </p>
             )}
             <ul className="flex flex-col divide-y divide-border">
-                {photoRulesFor(size).map((rule) => (
+                {photosInPlay(size, rules.photos).map((rule) => (
                     <Row
                         key={rule.id}
                         rule={rule}

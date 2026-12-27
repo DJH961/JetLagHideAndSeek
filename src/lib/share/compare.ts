@@ -54,6 +54,7 @@ const IGNORED = new Set([
     "colorA",
     "colorB",
     "collapsed",
+    "pinHidden",
     "drag",
     "hidden",
     "submittedAt",
@@ -257,6 +258,7 @@ export function copyQuestion(theirs: Question, key = theirs.key) {
     Object.assign(copy.data, {
         collapsed: mine?.collapsed ?? false,
         hidden: mine?.hidden ?? false,
+        ...(mine?.pinHidden && { pinHidden: true }),
         drag: mine?.drag ?? copy.data.drag,
     });
     if (key !== theirs.key && mine) {

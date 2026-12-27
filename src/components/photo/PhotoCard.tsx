@@ -1,27 +1,34 @@
 /** One photo question in the question list, for both sides. */
 import { useStore } from "@nanostores/react";
-import { Camera, ChevronDown, ChevronUp, Dices } from "lucide-react";
-import { useEffect, useState } from "react";
-import { toast } from "react-toastify";
+import {
+    Camera,
+    ChevronDown,
+    ChevronUp,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
+import { Disc } from "@/components/cards/Disc";
 import { CardsLine } from "@/components/game/CardReminder";
 import { Countdown } from "@/components/game/Countdown";
+import { DeleteQuestion } from "@/components/game/DeleteQuestion";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
+import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
 import { ReplyActions } from "@/components/game/ReplyActions";
-import { actionClass, primaryClass } from "@/components/hider/styles";
-import { RulebookButton } from "@/components/rulebook/Rulebook";
-import { catalog, drawRandom, listQuestions } from "@/lib/game/catalog";
+import { UndoReply, useReplyUndo } from "@/components/game/Undo";
 import {
-    askPhoto,
+    isPlayed,
+    PlayedStamp,
+    PlayedWord,
+} from "@/components/game/VetoStamp";
+import { actionClass, } from "@/components/hider/styles";
+import { focusedQuestion, panel } from "@/lib/appearance";
+import {
     asks,
     gameClock,
     gameNow,
     houseRules,
-    queue,
     replies,
     second,
-    sizeNow,
-    takeBackPhoto,
     withdrawReply,
 } from "@/lib/game/ledger";
 import {
@@ -30,14 +37,16 @@ import {
     isRevealed,
     type Outcome,
     type Reply,
+    undoMs,
 } from "@/lib/game/model";
-import { ruleOfSubject } from "@/lib/game/photoRules";
+import { nameOfAsk, ruleOfSubject } from "@/lib/game/photoRules";
 import { clearDrafts } from "@/lib/game/photos";
 import { hider } from "@/lib/hider";
+import { numbers } from "@/lib/numbering";
 import { cn } from "@/lib/utils";
 
 import { Compose } from "./Compose";
-import { Conditions } from "./Conditions";
+import { Musts, RulesRow } from "./Conditions";
 import { Pictures } from "./Pictures";
 import { clockTime } from "./util";
 
@@ -54,61 +63,22 @@ const headline = (reply: Reply, sent: string) =>
         ? (reply.label ?? sent)
         : OUTCOME[reply.outcome];
 
-const Folded = ({ ask }: { ask: Ask }) => {
-    const rule = ruleOfSubject(ask.subject);
-    if (!rule) return null;
+const DeletePhoto = ({ askKey }: { askKey: number }) => {
+    const number = useStore(numbers).get(askKey);
     return (
-        <details>
-            <summary className="flex min-h-11 cursor-pointer items-center text-[15px] underline underline-offset-4">
-                What the photo must show
-            </summary>
-            <Conditions rule={rule} />
-        </details>
-    );
-};
-
-/** Seekers, after a randomize: another photo question takes its place. */
-const Redraw = ({ ask, reply }: { ask: Ask; reply: Reply }) => {
-    const $asks = useStore(asks);
-    const $queue = useStore(queue);
-    const drawn =
-        !!$queue?.photo ||
-        $asks.some((a) => a.type === "photo" && a.at >= reply.at);
-    if (drawn) return null;
-    const draw = () => {
-        const drawn = drawRandom(
-            "photo",
-            // Which photos there are does not depend on the edition
-            listQuestions(catalog("metric", sizeNow.get()), {
-                asks: asks.get(),
-                replies: replies.get(),
-                rules: houseRules.get(),
-                now: gameNow(),
-            }),
-            ask.subject,
-        );
-        if (!drawn) {
-            toast.info("No other photo question is left.");
-            return;
-        }
-        const done = askPhoto(drawn.subject, drawn.label);
-        toast.info(
-            done === "queued"
-                ? `${drawn.name}: will be asked as soon as allowed.`
-                : `Asked: ${drawn.name}`,
-        );
-    };
-    return (
-        <button type="button" className={primaryClass} onClick={draw}>
-            <Dices aria-hidden className="size-5" />
-            Draw a random photo question
-        </button>
+        <DeleteQuestion
+            questionKey={askKey}
+            name={`photo question ${number ?? ""}`.trim()}
+            className={cn(actionClass, "text-[13px] font-normal")}
+        />
     );
 };
 
 const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
     const rules = useStore(houseRules);
+    const rule = ruleOfSubject(ask.subject, rules.photos);
     const clock = useStore(gameClock);
+    const number = useStore(numbers).get(ask.key);
 
     if (!reply) {
         return (
@@ -119,45 +89,48 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
                     </p>
                     <Countdown askKey={ask.key} />
                 </div>
-                <Folded ask={ask} />
-                <button
-                    type="button"
-                    className={cn(actionClass, "self-start font-normal")}
-                    onClick={() => takeBackPhoto(ask.key)}
-                >
-                    Take back
-                </button>
+                <RulesRow rule={rule}>
+                    <DeleteQuestion
+                        questionKey={ask.key}
+                        name="this photo question"
+                        back="photo"
+                        className={cn(actionClass, "text-[13px]")}
+                    />
+                </RulesRow>
             </>
         );
     }
     return (
         <>
-            <p className="text-[15px] font-semibold">
-                {headline(reply, OUTCOME.answered)}
-            </p>
+            {isPlayed(reply.outcome) ? (
+                <PlayedStamp
+                    askKey={ask.key}
+                    outcome={reply.outcome}
+                    subject={ask.subject}
+                />
+            ) : (
+                <p className="text-[15px] font-semibold">
+                    {headline(reply, OUTCOME.answered)}
+                </p>
+            )}
             {isLate(ask, reply, clock, reply.at) && (
                 <p className="text-[13px]">
-                    Answered late: no cards for the hiders.
+                    {rules.noCards !== false
+                        ? "Answered late: no cards for the hiders."
+                        : "Answered late."}
                 </p>
             )}
-            {reply.outcome === "veto" && (
-                <p className="text-[13px]">
-                    {rules.veto === "block"
-                        ? "This question is blocked for the rest of the round."
-                        : "You may ask it again, at twice the cost."}
-                </p>
-            )}
-            {reply.outcome === "randomize" && (
-                <Redraw ask={ask} reply={reply} />
-            )}
+            {reply.outcome === "randomize" && <RandomDraw askKey={ask.key} />}
             {!!reply.photos?.length && <Pictures photos={reply.photos} />}
-            <Folded ask={ask} />
-            {reply.outcome === "answered" && (
-                <ProposePenalty
-                    askKey={ask.key}
-                    reason="Photo does not follow the rules"
-                />
-            )}
+            <RulesRow rule={rule}>
+                {reply.outcome === "answered" && (
+                    <ProposePenalty
+                        askKey={ask.key}
+                        reason={`Question ${number}: photo does not follow the rules`}
+                    />
+                )}
+                <DeletePhoto askKey={ask.key} />
+            </RulesRow>
         </>
     );
 };
@@ -172,7 +145,9 @@ const Hiders = ({
     revealed: boolean;
 }) => {
     const [changing, setChanging] = useState(false);
-    const rule = ruleOfSubject(ask.subject);
+    const { photos } = useStore(houseRules);
+    const rule = ruleOfSubject(ask.subject, photos);
+    const undo = useReplyUndo(ask.key);
 
     if (!reply || (changing && !revealed)) {
         return (
@@ -184,13 +159,14 @@ const Hiders = ({
                     </p>
                     <Countdown askKey={ask.key} />
                 </div>
-                {rule && <Conditions rule={rule} />}
+                {rule && <Musts rule={rule} />}
                 <Compose
                     askKey={ask.key}
                     selfie={rule?.id === "you"}
                     onSent={() => setChanging(false)}
                 />
                 <ReplyActions askKey={ask.key} />
+                <RulesRow rule={rule} />
             </>
         );
     }
@@ -205,15 +181,27 @@ const Hiders = ({
                           randomize: "You played randomize",
                       }[reply.outcome]}
             </p>
+            {reply.outcome === "randomize" && <DrawnLine askKey={ask.key} />}
             {!!reply.photos?.length && <Pictures photos={reply.photos} />}
             {!revealed && (
-                <>
-                    <p className="text-[13px]">
-                        The seekers see it at {clockTime(reply.revealAt)}.
-                    </p>
+                <p className="text-[13px]">
+                    The seekers see it at the deadline,{" "}
+                    {clockTime(reply.revealAt)}.
+                </p>
+            )}
+            <div className="flex gap-2 empty:hidden">
+                {undo > 0 && (
+                    <UndoReply
+                        askKey={ask.key}
+                        seconds={undo}
+                        className={actionClass}
+                    />
+                )}
+                {revealed && <DeletePhoto askKey={ask.key} />}
+                {!revealed && !undo && (
                     <button
                         type="button"
-                        className={cn(actionClass, "self-start font-normal")}
+                        className={cn(actionClass, "font-normal")}
                         onClick={() => {
                             if (reply.outcome === "answered") {
                                 setChanging(true);
@@ -224,8 +212,8 @@ const Hiders = ({
                     >
                         Change
                     </button>
-                </>
-            )}
+                )}
+            </div>
         </>
     );
 };
@@ -237,18 +225,55 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
     const now = useStore(second);
     const [chosen, setChosen] = useState<boolean | null>(null);
     const ask = all.find((a) => a.key === askKey);
+    const number = useStore(numbers).get(askKey) ?? 0;
+    const [highlighted, setHighlighted] = useState(false);
+    const root = useRef<HTMLElement>(null);
     const revealed = isRevealed(reply, Math.max(now, gameNow()));
+
+    const rules = useStore(houseRules);
+    // The chosen pictures stay while the reply can still be taken back
+    const final =
+        revealed &&
+        !!reply &&
+        Math.max(now, gameNow()) >= reply.at + undoMs(rules);
 
     useEffect(() => {
         // Nothing can be changed any more
-        if (hiding && revealed) clearDrafts(askKey);
-    }, [hiding, revealed, askKey]);
+        if (hiding && final) clearDrafts(askKey);
+    }, [hiding, final, askKey]);
+
+    // Set by tapping its chip on the map, its timer or a notice
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout>;
+        let later: ReturnType<typeof setTimeout>;
+        const react = (key: number | null) => {
+            if (key !== askKey) return;
+            // `showQuestion` sets the panel right after the question
+            later = setTimeout(() => {
+                if (panel.get() === "map") return;
+                setChosen(true);
+                setHighlighted(true);
+                clearTimeout(timer);
+                timer = setTimeout(() => setHighlighted(false), 1600);
+                requestAnimationFrame(() =>
+                    root.current?.scrollIntoView({ block: "start" }),
+                );
+            });
+        };
+        react(focusedQuestion.get());
+        const unlisten = focusedQuestion.listen(react);
+        return () => {
+            unlisten();
+            clearTimeout(timer);
+            clearTimeout(later);
+        };
+    }, [askKey]);
 
     if (!ask || ask.type !== "photo") return null;
 
     // Seekers learn nothing of a held back reply
     const known = hiding || revealed ? reply : undefined;
-    const name = ruleOfSubject(ask.subject)?.name ?? ask.label;
+    const name = nameOfAsk(ask);
     const collapsed = !!known && !(chosen ?? all.at(-1)?.key === askKey);
     const status = known
         ? headline(known, hiding ? "Photo sent" : OUTCOME.answered)
@@ -256,9 +281,11 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
 
     return (
         <section
+            ref={root}
             className={cn(
-                "relative mx-2 overflow-hidden rounded-md border border-border bg-card text-left text-foreground",
+                "relative mx-2 scroll-mt-2 overflow-hidden rounded-md border border-border bg-card text-left text-foreground",
                 collapsed ? "my-1" : "my-1.5",
+                highlighted && "ring-2 ring-ring",
             )}
         >
             <button
@@ -268,6 +295,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                 onClick={() => setChosen(collapsed)}
                 className="flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
+                <Disc number={number} />
                 <Camera aria-hidden className="size-5 shrink-0" />
                 <span className="min-w-0 flex-1 break-words">
                     <span className="block text-[15px] font-semibold leading-tight">
@@ -275,7 +303,11 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                     </span>
                     {collapsed && (
                         <span className="block text-[13px] text-muted-foreground">
-                            {status}
+                            {known && isPlayed(known.outcome) ? (
+                                <PlayedWord outcome={known.outcome} />
+                            ) : (
+                                status
+                            )}
                         </span>
                     )}
                 </span>
@@ -298,10 +330,6 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                     ) : (
                         <Seekers ask={ask} reply={known} />
                     )}
-                    <RulebookButton
-                        section="photo"
-                        className="self-start font-normal"
-                    />
                 </div>
             )}
         </section>

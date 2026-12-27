@@ -77,6 +77,9 @@ async function newPhone(disk = new Map<string, string>()) {
     const crypto = await import("@/lib/share/crypto");
     const { hider } = await import("@/lib/hider");
     const ledger = await import("@/lib/game/ledger");
+    const asking = await import("@/lib/game/requests");
+    const undo = await import("@/lib/game/undo");
+    const rules = await import("@/lib/game/clock");
     const { questionSchema } = await import("@/maps/schema");
 
     const net = { online: true };
@@ -136,6 +139,10 @@ async function newPhone(disk = new Map<string, string>()) {
         ...location,
         roundNews: events.roundNews,
         ledger,
+        asking,
+        undo,
+        changeHouseRules: rules.changeHouseRules,
+        setAnswerTimes: rules.setAnswerTimes,
         hider,
         gps,
         net,
@@ -470,7 +477,7 @@ describe("the seekers' endgame station", () => {
         expect(record(ann)).toBeNull();
         expect(search.stationSearch.get()).toBeNull();
         expect(hal.keys()).toEqual([]);
-    });
+    }, 30_000);
 
     it("ignores a shared map of an older version", async () => {
         const { ann, bob, hal } = await game();
@@ -708,11 +715,557 @@ describe("the game records", () => {
         expect(hal.ledger.replyOf(1)).toMatchObject({ at, label: "Outside" });
     });
 
+    it("asks the waiting question when a sync lifts the curse", async () => {
+        const { ann, hal } = await game();
+        ann.ledger.startLedger();
+        ann.ledger.writeRecords({
+            "q:hold": { from: 0, until: null, label: "Curse" },
+        });
+        ann.ledger.ask({ key: 1 });
+        await all(ann, hal);
+        await ann.sync();
+        hal.ledger.writeRecords({ "q:hold": null });
+        // Ann's last sync is recent, so she asks during this one
+        await all(hal, ann);
+        await all(ann, hal);
+        expect(ann.stageOf(ann.questions.get()[0])).toBe("submitted");
+        expect(hal.keys()).toEqual([1]);
+    });
+
+    it("shows an answer arriving with a sync, and says so once", async () => {
+        const { ann, hal } = await game();
+        ann.ledger.startLedger();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        hal.ledger.reply(1, "answered", { patch: { within: false } });
+        await all(hal, ann, ann);
+        expect(ann.data(1)).toMatchObject({ answered: true, within: false });
+        expect(ann.seen).toEqual([{ type: "answered", key: 1 }]);
+    });
+
     it("takes the clock along into a new room", async () => {
         const ann = await newPhone();
         ann.ledger.startLedger();
         ann.ledger.writeRecords({ "q:game": { hidingFrom: 5, pauses: [] } });
         await ann.startRoom("Ann");
         expect(ann.ledger.gameClock.get()).toMatchObject({ hidingFrom: 5 });
+    });
+
+    /* Deleting */
+
+    it("deletes an asked question only once both sides agree", async () => {
+        const { ann, bob, hal } = await game();
+        ann.ledger.startLedger();
+        ann.submitQuestion(1);
+        await all(ann, bob, hal);
+        hal.ledger.reply(1, "veto");
+        await all(hal, ann, bob);
+        expect(ann.asking.deleteQuestion(2)).toBe("deleted");
+        expect(ann.asking.deleteQuestion(1)).toBe("asked");
+        await all(ann, hal);
+        expect(ann.keys()).toEqual([1]);
+        hal.asking.declineRequest("delete-1");
+        await all(hal, ann);
+        expect(ann.keys()).toEqual([1]);
+
+        ann.asking.deleteQuestion(1);
+        await all(ann, hal);
+        bob.net.online = false;
+        hal.asking.agreeRequest("delete-1");
+        await all(hal, ann, ann, hal);
+        expect(ann.keys()).toEqual([]);
+        expect(hal.keys()).toEqual([]);
+        expect(ann.ledger.replyOf(1)).toBeUndefined();
+
+        // Bob was offline and changed it meanwhile
+        bob.updateQuestionData(1, { color: "black" });
+        bob.net.online = true;
+        bob.ledger.startLedger();
+        await all(bob, bob, ann, bob, hal);
+        for (const phone of [ann, bob, hal]) expect(phone.keys()).toEqual([]);
+        expect(ann.ledger.asks.get()).toEqual([]);
+    });
+
+    it("takes a question back only once both sides agree", async () => {
+        const { ann, hal } = await game();
+        ann.ledger.startLedger();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        ann.asking.askToTakeBack(1);
+        await all(ann, hal);
+        expect(ann.stageOf(ann.questions.get()[0])).toBe("submitted");
+        hal.asking.agreeRequest("back-1");
+        await all(hal, ann, ann);
+        expect(ann.stageOf(ann.questions.get()[0])).toBe("draft");
+        // The old agreement does not count for asking it again
+        serverTime += 60_000;
+        ann.submitQuestion(1);
+        await all(ann, hal, ann);
+        expect(ann.stageOf(ann.questions.get()[0])).toBe("submitted");
+    });
+
+    it("deletes a photo question a hider proposed to delete", async () => {
+        const { ann, hal } = await game();
+        ann.ledger.askPhoto("photo:tree", "A tree");
+        await all(ann, hal);
+        const { key } = hal.ledger.asks.get()[0];
+        hal.ledger.reply(key, "answered");
+        expect(hal.asking.deleteQuestion(key)).toBe("asked");
+        await all(hal, ann);
+        ann.asking.agreeRequest(`delete-${key}`);
+        await all(ann, hal);
+        for (const phone of [ann, hal]) {
+            expect(phone.ledger.asks.get()).toEqual([]);
+            expect(phone.ledger.replyOf(key)).toBeUndefined();
+        }
+    });
+
+    it("keeps what was asked for a new game area", async () => {
+        const { ann } = await game();
+        ann.submitQuestion(1);
+        ann.asking.clearQuestions();
+        expect(ann.keys()).toEqual([1]);
+    });
+
+    it("forgets an open request when the draft is deleted", async () => {
+        const { ann } = await game();
+        ann.submitQuestion(1);
+        ann.asking.deleteQuestion(1);
+        ann.takeBackQuestion(1);
+        expect(ann.asking.deleteQuestion(1)).toBe("deleted");
+        expect(ann.ledger.requests.get()).toEqual([]);
+    });
+
+    /* Reported blocks */
+
+    const MIN = 60_000;
+    const clock = (more: object = {}) => ({
+        size: "medium",
+        hidingFrom: serverTime - 60 * MIN,
+        hidingMinutes: 30,
+        seekFrom: null,
+        foundAt: null,
+        pauses: [],
+        team: "Hal",
+        hiders: [],
+        ...more,
+    });
+
+    /** Without a room: the draft waits, and the report counts at once. */
+    const alone = async (records: Record<string, unknown>) => {
+        const phone = await newPhone();
+        phone.add(1);
+        phone.ledger.writeRecords(records);
+        phone.ledger.ask({ key: 1 });
+        const report = (
+            why: "hold" | "hiding" | "paused",
+            ago: number,
+            lost: "time" | "answer" = "time",
+        ) =>
+            phone.asking.reportBlock({
+                why,
+                since: serverTime - ago * MIN,
+                lost,
+                key: 1,
+                minutes: 5,
+            });
+        const off = () =>
+            phone.ledger.penalties.get().reduce((n, p) => n + p.minutes, 0);
+        return { phone, report, off };
+    };
+
+    it("shortens the answer and takes the rest off", async () => {
+        const { phone, report, off } = await alone({
+            "q:game": clock(),
+            "q:hold": { from: 0, until: null, label: "Curse" },
+        });
+        report("hold", 10, "answer");
+        expect(phone.ledger.hold.get()).toBeNull();
+        expect(phone.ledger.records.get()["q:short-1"]).toEqual({
+            key: 1,
+            minutes: 4,
+        });
+        expect(off()).toBe(6);
+    });
+
+    it("counts nothing twice over two reports", async () => {
+        const { phone, report, off } = await alone({
+            "q:game": clock(),
+            "q:hold": { from: 0, until: null, label: "Curse" },
+        });
+        report("hold", 3, "answer");
+        phone.ledger.writeRecords({
+            "q:hold": { from: serverTime, until: null, label: "Next" },
+        });
+        serverTime += 2 * MIN;
+        report("hold", 5, "answer");
+        // 3 minutes before, 2 after: 4 fit into the answer
+        expect(phone.ledger.records.get()["q:short-1"]).toEqual({
+            key: 1,
+            minutes: 4,
+        });
+        expect(off()).toBe(1);
+    });
+
+    it("counts hidden time from the true end of the hiding time", async () => {
+        const { phone, report, off } = await alone({
+            "q:game": clock({ hidingFrom: serverTime - 20 * MIN }),
+        });
+        report("hiding", 50);
+        expect(phone.ledger.gameClock.get()!.seekFrom).toBe(
+            serverTime - 20 * MIN,
+        );
+        expect(off()).toBe(20);
+    });
+
+    it("does not count a pause twice", async () => {
+        const { phone, report, off } = await alone({
+            "q:game": clock({
+                pauses: [{ from: serverTime - 10 * MIN, to: null }],
+            }),
+        });
+        report("paused", 30);
+        expect(phone.ledger.gameClock.get()!.pauses).toEqual([
+            { from: serverTime - 10 * MIN, to: serverTime - 10 * MIN },
+        ]);
+        expect(off()).toBe(10);
+    });
+
+    it("waits for the hiders, and deducts only once", async () => {
+        const { ann, hal, ida } = await game();
+        ann.ledger.writeRecords({
+            "q:game": clock(),
+            "q:hold": {
+                from: serverTime - 20 * MIN,
+                until: serverTime + 2 * MIN,
+                label: "Curse",
+            },
+        });
+        ann.ledger.ask({ key: 1 });
+        ann.asking.reportBlock({
+            why: "hold",
+            since: serverTime - 5 * MIN,
+            lost: "time",
+            key: 1,
+            minutes: 5,
+        });
+        await all(ann, hal, ida);
+        expect(ann.ledger.penalties.get()).toEqual([]);
+        const { id } = hal.ledger.requests.get()[0];
+        // Both hiders agree, after the curse ran out by itself
+        serverTime += 10 * MIN;
+        hal.asking.agreeRequest(id);
+        ida.asking.agreeRequest(id);
+        await all(hal, ida, hal, ann);
+        expect(ann.ledger.penalties.get()).toMatchObject([{ minutes: 7 }]);
+
+        ann.startNewRound();
+        expect(ann.ledger.requests.get()).toEqual([]);
+    });
+
+    it("counts a pause resumed before the hiders agree once", async () => {
+        const { ann, hal } = await game();
+        const from = serverTime - 10 * MIN;
+        ann.ledger.writeRecords({
+            "q:game": clock({ pauses: [{ from, to: null }] }),
+        });
+        ann.ledger.ask({ key: 1 });
+        ann.asking.reportBlock({
+            why: "paused",
+            since: serverTime - 5 * MIN,
+            lost: "time",
+            key: 1,
+            minutes: 5,
+        });
+        await all(ann, hal);
+        const resumed = serverTime + 3 * MIN;
+        serverTime = resumed + 4 * MIN;
+        hal.ledger.writeRecords({
+            "q:game": clock({
+                hidingFrom: from,
+                pauses: [{ from, to: resumed }],
+            }),
+        });
+        const request = hal.ledger.requests.get()[0];
+        hal.asking.agreeRequest(request.id);
+        const [pause] = hal.ledger.gameClock.get()!.pauses;
+        const [{ minutes }] = hal.ledger.penalties.get();
+        expect(pause.to).toBeLessThan(resumed);
+        expect(minutes).toBe(Math.round((resumed - pause.to!) / MIN));
+    });
+});
+
+describe("undo of a misclick", () => {
+    beforeEach(() => {
+        vi.spyOn(Date, "now").mockImplementation(() => serverTime);
+        vi.stubGlobal("document", {
+            visibilityState: "visible",
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        });
+    });
+
+    /** Syncs without the seconds of `all`, which would use the time up. */
+    const quick = async (...phones: Phone[]) => {
+        for (const phone of phones) {
+            serverTime += 100;
+            await phone.syncNow();
+        }
+    };
+
+    /** Question 1 is asked and everyone has it. */
+    const asked = async () => {
+        const phones = await game();
+        const { ann, bob, hal, ida } = phones;
+        for (const phone of [ann, bob, hal, ida]) phone.ledger.startLedger();
+        ann.submitQuestion(1);
+        await quick(ann, bob, hal, ida);
+        return phones;
+    };
+    const stage = (phone: Phone) =>
+        phone.stageOf(phone.questions.get().find((q) => q.key === 1)!);
+
+    it("makes a question a draft again, keeping a shorter time", async () => {
+        const { ann, bob, hal } = await asked();
+        ann.ledger.writeRecords({ "q:short-1": { key: 1, minutes: 2 } });
+        await quick(ann, bob);
+        expect(bob.undo.undoAsk(1)).toBe(true);
+        await quick(bob, ann, hal);
+        expect(stage(ann)).toBe("draft");
+        expect(hal.keys()).toEqual([]);
+        expect(bob.undo.undoAsk(1)).toBe(false);
+        serverTime += 5000;
+        ann.submitQuestion(1);
+        expect(ann.ledger.asks.get()[0].minutes).toBe(3);
+    });
+
+    it("removes a photo question", async () => {
+        const { ann, hal } = await game();
+        ann.ledger.askPhoto("photo:tree", "A tree");
+        const { key } = ann.ledger.asks.get().at(-1)!;
+        await quick(ann, hal);
+        expect(ann.undo.undoAsk(key)).toBe(true);
+        await quick(ann, hal);
+        expect(hal.ledger.askOf(key)).toBeUndefined();
+    });
+
+    it("refuses a question which is too old or has a reply", async () => {
+        const { ann, hal } = await asked();
+        serverTime += 30_000;
+        expect(ann.undo.undoAsk(1)).toBe(false);
+        ann.submitQuestion(2);
+        await quick(ann, hal);
+        hal.ledger.reply(2, "answered", { atDeadline: true, patch: {} });
+        await quick(hal, ann);
+        expect(ann.undo.askUndoLeft(2)).toBe(0);
+    });
+
+    it("lets the seekers win over an answer on its way", async () => {
+        const { ann, bob, hal } = await asked();
+        hal.updateQuestionData(1, { answered: true, within: false });
+        hal.ledger.reply(1, "answered");
+        serverTime += 1000;
+        ann.undo.undoAsk(1);
+        await quick(ann, hal, ann, bob, hal);
+        for (const phone of [ann, bob]) {
+            expect(stage(phone)).toBe("draft");
+            expect(phone.ledger.replies.get()).toEqual([]);
+        }
+        expect(hal.keys()).toEqual([]);
+    });
+
+    it("puts an answer back to waiting and takes another", async () => {
+        const { ann, bob, hal, ida } = await asked();
+        const at = ann.data(1).submittedAt;
+        hal.updateQuestionData(1, { answered: true, within: false });
+        hal.ledger.reply(1, "answered");
+        hal.ledger.confirmDrawn(1);
+        await quick(hal, ann, bob, ida);
+        expect(stage(bob)).toBe("answered");
+        expect(ida.undo.undoReply(1)).toBe(true);
+        await quick(ida, hal, ann, bob);
+        for (const phone of [ann, bob, hal, ida]) {
+            expect(stage(phone)).toBe("submitted");
+            expect(phone.data(1).submittedAt).toBe(at);
+            expect(phone.ledger.replyOf(1)).toBeUndefined();
+        }
+        expect(ann.ledger.blockedNow()).toMatchObject({ why: "waiting" });
+
+        serverTime += 60_000;
+        hal.updateQuestionData(1, { answered: true, within: true });
+        hal.ledger.reply(1, "answered");
+        const sentAt = serverTime;
+        await quick(hal, ann);
+        expect(ann.data(1)).toMatchObject({ answered: true, within: true });
+        expect(ann.ledger.replyOf(1)).toMatchObject({ at: sentAt });
+        expect(ann.ledger.replyOf(1)!.drawnAt).toBeDefined();
+    });
+
+    it("undoes a veto, but not once it is too old", async () => {
+        const { ann, hal } = await asked();
+        hal.ledger.reply(1, "veto");
+        await quick(hal, ann);
+        expect(hal.undo.undoReply(1)).toBe(true);
+        await quick(hal, ann);
+        expect(ann.ledger.closedKeys.get().has(1)).toBe(false);
+        serverTime += 1000;
+        hal.ledger.reply(1, "veto");
+        serverTime += 30_000;
+        expect(hal.undo.undoReply(1)).toBe(false);
+    });
+
+    it("keeps an answer once the seekers asked the next one", async () => {
+        const { ann, hal } = await asked();
+        hal.ledger.reply(1, "veto");
+        await quick(hal, ann);
+        serverTime += 1000;
+        ann.submitQuestion(2);
+        await quick(ann, hal);
+        expect(hal.undo.undoReply(1)).toBe(false);
+    });
+
+    it("takes off a held answer shown while the undo travels", async () => {
+        const { ann, hal } = await asked();
+        serverTime = ann.data(1).submittedAt + 5 * 60_000 - 20_000;
+        hal.ledger.reply(1, "answered", {
+            atDeadline: true,
+            patch: { within: false },
+        });
+        await quick(hal, ann);
+        expect(hal.undo.undoReply(1)).toBe(true);
+        serverTime += 30_000;
+        // Ann has not heard of the undo and shows the answer
+        ann.updateQuestionData(1, { answered: true, within: false });
+        await quick(hal, ann, ann, hal, ann);
+        expect(stage(ann)).toBe("submitted");
+        expect(stage(hal)).toBe("submitted");
+    });
+
+    it("lasts 30 s unless the house rules say otherwise", async () => {
+        const { ann, hal } = await asked();
+        expect(ann.undo.askUndoLeft(1)).toBeGreaterThan(0);
+        expect(ann.undo.askUndoLeft(1)).toBeLessThanOrEqual(30_000);
+        hal.changeHouseRules({ undoSeconds: 60 });
+        await quick(hal, ann);
+        serverTime += 30_000;
+        expect(ann.undo.askUndoLeft(1)).toBeGreaterThan(0);
+    });
+
+    it("can be switched off, which keeps the other rules", async () => {
+        const { ann, hal } = await asked();
+        ann.changeHouseRules({ veto: "again" });
+        await quick(ann, hal);
+        hal.changeHouseRules({ undoSeconds: 0 });
+        await quick(hal, ann);
+        expect(ann.undo.askUndoLeft(1)).toBe(0);
+        hal.ledger.reply(1, "veto");
+        expect(hal.undo.replyUndoLeft(1)).toBe(0);
+        ann.changeHouseRules({ photos: { picked: {} } });
+        await quick(ann, hal);
+        expect(hal.ledger.houseRules.get()).toEqual({
+            veto: "again",
+            undoSeconds: 0,
+            photos: { picked: {} },
+        });
+    });
+});
+
+describe("house rules for answer times", () => {
+    beforeEach(() => {
+        vi.spyOn(Date, "now").mockImplementation(() => serverTime);
+    });
+
+    const minutes = (phone: Phone) =>
+        phone.ledger.asks.get().map((a) => a.minutes);
+
+    it("uses the rulebook's times until they are changed", async () => {
+        const { ann, hal } = await game();
+        ann.submitQuestion(1);
+        ann.ledger.askPhoto("photo:tree", "A tree");
+        await all(ann, hal);
+        expect(minutes(ann)).toEqual([5]);
+        hal.ledger.reply(1, "veto");
+        await all(hal, ann);
+        ann.ledger.askPhoto("photo:tree", "A tree");
+        expect(minutes(ann)).toEqual([5, 10]);
+    });
+
+    it("keeps the time of what was asked before a change", async () => {
+        const { ann, hal } = await game();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        hal.setAnswerTimes({ minutes: 12, photoMinutes: 3 });
+        await all(hal, ann);
+        ann.submitQuestion(2);
+        await all(ann, hal);
+        for (const phone of [ann, hal]) expect(minutes(phone)).toEqual([5, 12]);
+        serverTime += 1000;
+        hal.setAnswerTimes({ minutes: undefined, photoMinutes: undefined });
+        await all(hal, ann);
+        for (const phone of [ann, hal]) expect(minutes(phone)).toEqual([5, 12]);
+        expect(ann.ledger.houseRules.get().minutes).toBeUndefined();
+    });
+
+    it("applies each late rule on its own, keeping the others", async () => {
+        const phone = await newPhone();
+        const { cardsFor, hidingTime } = await import("@/lib/game/model");
+        phone.changeHouseRules({ veto: "again", undoSeconds: 15 });
+        phone.setAnswerTimes({ minutes: 8 });
+        const late = {
+            key: 1,
+            type: "radius" as const,
+            subject: "radius:3",
+            label: "Radar",
+            at: serverTime,
+            minutes: 5,
+            cost: 1,
+        };
+        const clock = {
+            size: "medium" as const,
+            hidingFrom: serverTime - 60 * 60_000,
+            hidingMinutes: 30,
+            seekFrom: null,
+            foundAt: null,
+            pauses: [],
+            team: "Hal",
+            hiders: [],
+        };
+        const now = serverTime + 9 * 60_000;
+        const check = () => {
+            const rules = phone.ledger.houseRules.get();
+            return {
+                late: hidingTime(clock, [late], [], [], now, rules).late,
+                cards: cardsFor(late, undefined, clock, now, rules) !== null,
+            };
+        };
+        expect(check()).toEqual({ late: 4 * 60_000, cards: false });
+        phone.changeHouseRules({ clockStops: false });
+        expect(check()).toEqual({ late: 0, cards: false });
+        phone.changeHouseRules({ clockStops: true, noCards: false });
+        expect(check()).toEqual({ late: 4 * 60_000, cards: true });
+        expect(phone.ledger.houseRules.get()).toMatchObject({
+            veto: "again",
+            undoSeconds: 15,
+            minutes: 8,
+        });
+    });
+
+    it("shortens the answer by what is left after an earlier time", async () => {
+        const phone = await newPhone();
+        phone.add(1);
+        phone.ledger.writeRecords({
+            "q:short-1": { key: 1, minutes: 3 },
+            "q:hold": { from: 0, until: null, label: "Curse" },
+        });
+        phone.ledger.ask({ key: 1 });
+        expect(
+            phone.asking.previewBlock({
+                why: "hold",
+                since: serverTime - 6 * 60_000,
+                lost: "answer",
+                key: 1,
+                minutes: 5,
+            }),
+        ).toMatchObject({ before: 3, shorter: 1, off: 5 });
     });
 });

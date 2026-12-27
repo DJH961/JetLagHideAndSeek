@@ -1,11 +1,18 @@
 import { useStore } from "@nanostores/react";
-import { CirclePause, Flag, Hourglass, Timer, TriangleAlert } from "lucide-react";
+import {
+    CirclePause,
+    Flag,
+    Hourglass,
+    Timer,
+    TriangleAlert,
+} from "lucide-react";
 
 import { panel, panelSize } from "@/lib/appearance";
 import {
     asks,
     gameClock,
     gameNow,
+    houseRules,
     penalties,
     replies,
     second,
@@ -32,12 +39,21 @@ export const useClockText = (clock: GameClock) => {
     const $asks = useStore(asks);
     const $replies = useStore(replies);
     const $penalties = useStore(penalties);
+    const rules = useStore(houseRules);
     const now = gameNow();
     const phase = phaseOf(clock, now);
     const paused = isPaused(clock) && phase !== "found";
-    const { hidden } = hidingTime(clock, $asks, $replies, $penalties, now);
+    const { hidden } = hidingTime(
+        clock,
+        $asks,
+        $replies,
+        $penalties,
+        now,
+        rules,
+    );
     // A held back answer was sent in time, so it never counts as late here
     const late =
+        rules.clockStops !== false &&
         phase === "seeking" &&
         !paused &&
         $asks.some(

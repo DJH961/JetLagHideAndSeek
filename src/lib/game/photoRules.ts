@@ -1,6 +1,8 @@
 /** The photo questions of the rulebook, in our own words. */
 import type { GameSize } from "@/lib/edition";
 
+import type { CustomPhoto, PhotoSettings } from "./model";
+
 export interface PhotoRule {
     id: string;
     /** Reads after "Photo of". */
@@ -181,21 +183,55 @@ export const PHOTO_GENERAL = [
 
 export const photoSubject = (id: string) => `photo:${id}`;
 
-export const ruleOfSubject = (subject: string) =>
-    PHOTO_RULES.find((rule) => photoSubject(rule.id) === subject);
+export const MAX_CUSTOM_PHOTOS = 40;
 
-export const photoRulesFor = (size: GameSize) =>
-    PHOTO_RULES.filter((rule) => rule.sizes.includes(size));
+export const customPhoto = (name: string, must = ""): CustomPhoto => ({
+    id: `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    name: name.trim().slice(0, 80),
+    ...(must.trim() && { must: must.trim().slice(0, 300) }),
+});
+
+/** The questions the players made up, like those of the rulebook. */
+export const ownPhotos = (photos?: PhotoSettings): PhotoRule[] =>
+    (photos?.custom ?? []).map(({ id, name, must }) => ({
+        id,
+        name,
+        sizes: ALL,
+        must: must ? [must] : [],
+    }));
+
+/** Also finds those which are not in play any more. */
+export const ruleOfSubject = (subject: string, photos?: PhotoSettings) =>
+    [...PHOTO_RULES, ...ownPhotos(photos)].find(
+        (rule) => photoSubject(rule.id) === subject,
+    );
+
+export const isInPlay = (
+    rule: PhotoRule,
+    size: GameSize,
+    photos?: PhotoSettings,
+) => photos?.picked?.[rule.id] ?? rule.sizes.includes(size);
+
+/** What may be asked: the players' own first, then the rulebook's. */
+export const photosInPlay = (size: GameSize, photos?: PhotoSettings) =>
+    [...ownPhotos(photos), ...PHOTO_RULES].filter((rule) =>
+        isInPlay(rule, size, photos),
+    );
 
 /** How the question is named in lists. */
 export const photoLabel = (rule: PhotoRule) => `Photo: ${rule.name}`;
+
+/** Also of a question of the players which was deleted since. */
+export const nameOfAsk = (ask: { subject: string; label: string }) =>
+    ruleOfSubject(ask.subject)?.name ?? ask.label.replace(/^Photo: /, "");
 
 /** For games without a room: what to send the hiders by another way. */
 export const requestText = (rule: PhotoRule, minutes: number) =>
     [
         `Photo question: ${rule.name}.`,
-        "It must meet this:",
-        ...rule.must.map((item) => `- ${item}`),
+        ...(rule.must.length > 0
+            ? ["It must meet this:", ...rule.must.map((item) => `- ${item}`)]
+            : []),
         ...(rule.note ? [rule.note] : []),
         `You have ${minutes} minutes.`,
     ].join("\n");

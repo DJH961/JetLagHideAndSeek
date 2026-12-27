@@ -7,7 +7,8 @@ import * as turf from "@turf/turf";
 import * as L from "leaflet";
 import { Flag, X } from "lucide-react";
 import { atom } from "nanostores";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { selectedStation } from "@/components/hider/stationsController";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,44 @@ import { room } from "@/lib/share/roomSession";
 import { extractStationLabel } from "@/maps/geo-utils";
 
 const dismissed = atom<string[]>([]);
-roundCount.listen(() => dismissed.set([]));
+/** The running endgame whose bar was hidden on this phone. */
+const hiddenBar = atom<string | null>(null);
+roundCount.listen(() => {
+    dismissed.set([]);
+    hiddenBar.set(null);
+});
+stationSearch.listen((search) => {
+    if (!search) hiddenBar.set(null);
+});
+
+const slot = atom<HTMLDivElement | null>(null);
+
+/** Where the bar goes: below the other rows at the top of the map. */
+export const EndgameSlot = () => (
+    <div ref={(element) => slot.set(element)} className="contents" />
+);
+
+/** The top rows are not shown in fullscreen, where the map has to have it. */
+const useFullscreen = () => {
+    const [full, setFull] = useState(false);
+    useEffect(() => {
+        const update = () => setFull(!!document.fullscreenElement);
+        document.addEventListener("fullscreenchange", update);
+        return () => document.removeEventListener("fullscreenchange", update);
+    }, []);
+    return full;
+};
+
+const HideButton = ({ onClick }: { onClick: () => void }) => (
+    <Button
+        variant="ghost"
+        className="size-11 shrink-0"
+        aria-label="Hide"
+        onClick={onClick}
+    >
+        <X aria-hidden />
+    </Button>
+);
 
 const useSuggestion = () => {
     const search = useStore(stationSearch);
@@ -87,95 +125,142 @@ function Offer({ offer, name }: { offer: Suggestion; name: string }) {
     const myName = useStore(room)?.name;
     const { kind, id, stopId, by, key } = offer;
     const who = by && by !== myName ? by : by ? "You" : "A seeker";
+    const text =
+        kind === "join"
+            ? `${who} started the endgame at ${name}`
+            : kind === "selected"
+              ? name
+              : `Are you at ${name}?`;
     return (
-        <div className="flex w-full flex-wrap items-center justify-end gap-2">
-            <span className="min-w-0 grow basis-full break-words">
-                {kind === "join"
-                    ? `${who} started the endgame at ${name}`
-                    : kind === "selected"
-                      ? name
-                      : `Are you at ${name}?`}
+        <>
+            <span className="line-clamp-3 min-w-0 flex-1 break-words leading-tight">
+                {text}
             </span>
-            <Button className="h-11" onClick={() => startSearch(id, stopId)}>
+            <Button
+                className="h-11 shrink-0 px-3"
+                aria-label={
+                    kind === "join"
+                        ? `Join the endgame at ${name}`
+                        : `Start the endgame at ${name}`
+                }
+                onClick={() => startSearch(id, stopId)}
+            >
                 <Flag aria-hidden />
                 {kind === "join"
                     ? "Join"
                     : kind === "selected"
-                      ? "Endgame here"
-                      : "Start the endgame here"}
+                      ? "Endgame"
+                      : "Start"}
             </Button>
-            <Button
-                variant="outline"
-                className="size-11 shrink-0"
-                aria-label="Dismiss"
+            <HideButton
                 onClick={() =>
                     // A tapped station is offered again when tapped again
                     kind === "selected"
                         ? selectedStation.set("")
                         : dismissed.set([...dismissed.get(), key])
                 }
-            >
-                <X aria-hidden />
-            </Button>
-        </div>
+            />
+        </>
     );
 }
 
 export const EndgameBar = () => {
     const search = useStore(stationSearch);
     const found = useStore(searchState);
+    const shared = useStore(sharedEndgame);
+    const hidden = useStore(hiddenBar);
     const { pick } = useStore(mapPick);
     const drawing = useStore(drawArea);
     const drawingKey = useStore(drawingQuestionKey);
+    const target = useStore(slot);
+    const full = useFullscreen();
     const { offer, nameOf } = useSuggestion();
     const ref = useRef<HTMLDivElement>(null);
     // The bar of MapBar takes the same place
     const shown =
         (!!search || !!offer) && !pick && !drawing && drawingKey === -1;
+    const inMap = full || !target;
+    // Another station, or somebody starting anew, shows it again
+    const event =
+        search &&
+        (search.hider
+            ? search.stationId
+            : `${search.stationId}:${shared?.id}:${shared?.at}`);
+    const folded = !offer && !!search && hidden === event;
 
     useEffect(() => {
         if (!ref.current) return;
         L.DomEvent.disableClickPropagation(ref.current);
         L.DomEvent.disableScrollPropagation(ref.current);
-    }, [shown]);
+    }, [shown, inMap, folded]);
 
     if (!shown) return null;
 
     const ready = found?.state === "ready" ? found : null;
     const name = ready ? ready.name : "…";
-    return (
-        <div ref={ref} className="jl-bar flex-wrap" role="status">
-            {search && (
-                <div className="flex w-full items-center justify-between gap-2">
-                    <span className="min-w-0 break-words">
-                        {search.hider ? "Your zone: " : "Endgame at "}
-                        <b>{name}</b>
-                        {ready && !search.hider && (
-                            <span className="block text-[13px] tabular-nums">
-                                {shareText(
-                                    turf.area(ready.remaining) /
-                                        turf.area(ready.zone),
-                                )}{" "}
-                                of the zone left (
-                                {areaText(turf.area(ready.remaining))})
-                            </span>
-                        )}
-                        {ready && ready.problems.length > 0 && (
+    const look = inMap
+        ? "jl-bar"
+        : "jl-endgame pointer-events-auto flex w-[calc(100%-3.5rem)] max-w-[420px] items-center gap-1 self-start rounded-md border border-input bg-card py-0.5 pl-3 pr-0.5 text-[15px] text-card-foreground shadow-md";
+
+    const bar = folded ? (
+        <div
+            ref={ref}
+            className={
+                inMap
+                    ? "jl-bar jl-bar-pill"
+                    : "jl-endgame pointer-events-auto self-start"
+            }
+        >
+            <button
+                type="button"
+                aria-label={`Show the endgame at ${name}`}
+                onClick={() => hiddenBar.set(null)}
+                className="flex h-10 items-center gap-1.5 rounded-full border border-input bg-card px-3 text-[13px] font-semibold text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+                <Flag aria-hidden className="size-4" />
+                {search!.hider ? "Your zone" : "Endgame"}
+            </button>
+        </div>
+    ) : (
+        <div ref={ref} className={look} role="status">
+            {offer ? (
+                // One row only; hiding it brings the running endgame back
+                <Offer offer={offer} name={nameOf(offer.id)} />
+            ) : (
+                <>
+                    <span className="min-w-0 flex-1 leading-tight">
+                        <span className="line-clamp-2 break-words">
+                            {search!.hider ? "Your zone: " : "Endgame at "}
+                            <b>{name}</b>
+                        </span>
+                        {ready && ready.problems.length > 0 ? (
                             <span className="block text-[13px] text-destructive">
                                 {ready.problems[0]}
                             </span>
+                        ) : (
+                            ready &&
+                            !search!.hider && (
+                                <span className="block text-[13px] tabular-nums">
+                                    {shareText(
+                                        turf.area(ready.remaining) /
+                                            turf.area(ready.zone),
+                                    )}{" "}
+                                    left, {areaText(turf.area(ready.remaining))}
+                                </span>
+                            )
                         )}
                     </span>
                     <Button
                         variant="outline"
-                        className="h-11 shrink-0"
-                        onClick={search.hider ? stopSearch : endSearch}
+                        className="h-11 shrink-0 px-3"
+                        onClick={search!.hider ? stopSearch : endSearch}
                     >
-                        {search.hider ? "Stop" : "End"}
+                        {search!.hider ? "Stop" : "End"}
                     </Button>
-                </div>
+                    <HideButton onClick={() => hiddenBar.set(event)} />
+                </>
             )}
-            {offer && <Offer offer={offer} name={nameOf(offer.id)} />}
         </div>
     );
+    return inMap ? bar : createPortal(bar, target);
 };

@@ -1,7 +1,9 @@
 import * as turf from "@turf/turf";
 import type * as L from "leaflet";
+import { LocateFixed, MapPin } from "lucide-react";
 import { toast } from "react-toastify";
 
+import { noticeToast } from "@/components/game/NoticeToast";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { edition, EDITIONS } from "@/lib/edition";
 import { hider } from "@/lib/hider";
@@ -36,7 +38,10 @@ const setStation = ({ lat, lng }: Spot) => {
         };
     }
     hider.set({ ...hider.get(), station });
-    toast.success(`Your station: ${station.name}`, { autoClose: 2000 });
+    noticeToast(MapPin, "Your station", {
+        detail: String(station.name),
+        autoClose: 2000,
+    });
 };
 
 const copyCoordinates = ({ lat, lng }: Spot) => {
@@ -107,7 +112,10 @@ export const fillContextMenu = (map: L.Map) => {
                 ...hider.get(),
                 spot: { ...spot, updatedAt: Date.now() },
             });
-            toast.success("Your spot is set", { autoClose: 2000 });
+            noticeToast(LocateFixed, "Spot set", {
+                sentence: "Your spot is set",
+                autoClose: 2000,
+            });
         });
     }
 

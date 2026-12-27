@@ -1,8 +1,9 @@
 import { useStore } from "@nanostores/react";
+import { Pencil } from "lucide-react";
 import * as React from "react";
-import { toast } from "react-toastify";
 
 import CustomInitDialog from "@/components/CustomInitDialog";
+import { noticeToast } from "@/components/game/NoticeToast";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { lineReach } from "@/components/map/lineOverlay";
 import { PlaceIcon } from "@/components/PlaceIcon";
@@ -81,10 +82,10 @@ export const MatchingQuestionComponent = ({
             adminLevel: defaultZoneLevel(data.lat, data.lng, 3),
         };
         const blank = () => {
-            toast.info(
-                type === "custom-zone"
-                    ? "Please draw the zone on the map."
-                    : "Please draw the points on the map.",
+            noticeToast(
+                Pencil,
+                type === "custom-zone" ? "Draw the zone" : "Draw the points",
+                { detail: "on the map" },
             );
             return type === "custom-zone" ? undefined : [];
         };

@@ -18,6 +18,7 @@ import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { inLuxembourg, LUXEMBOURG_LEVELS } from "@/maps/luxembourg";
 import type { APILocations } from "@/maps/schema";
 
+import { pickIndex, randomSeed } from "./drawPick";
 import { asks, gameNow, houseRules, replies } from "./ledger";
 import {
     type Ask,
@@ -25,16 +26,12 @@ import {
     formatClock,
     type HouseRules,
     isVetoed,
+    type PhotoSettings,
     type Reply,
     timesAsked,
 } from "./model";
-import { PHOTO_RULES } from "./photoRules";
-import {
-    type AskType,
-    CARDS,
-    DIVISIONS,
-    thermometerDistances,
-} from "./rules";
+import { photosInPlay } from "./photoRules";
+import { type AskType, CARDS, DIVISIONS, thermometerDistances } from "./rules";
 
 export interface Entry {
     /** As in `subjectOf`, or "photo:<id>". */
@@ -143,13 +140,14 @@ export const catalog = (
     size: GameSize,
     /** Decides which admin divisions there are. */
     at?: { lat: number; lng: number },
+    photos?: PhotoSettings,
 ): Entry[] => [
     ...distances("radius", EDITIONS[edition].radar),
     ...distances("thermometer", thermometerDistances(edition, size)),
     ...(size === "small" ? [] : tentacles(edition)),
     ...places("matching", at),
     ...places("measuring", at),
-    ...PHOTO_RULES.filter((rule) => rule.sizes.includes(size)).map(
+    ...photosInPlay(size, photos).map(
         (rule): Entry => ({
             type: "photo",
             subject: `photo:${rule.id}`,
@@ -208,24 +206,22 @@ export const stateText = (state: QuestionState) => {
 export const cardLine = (type: AskType) =>
     `Hiders draw ${CARDS[type].draw}, keep ${CARDS[type].keep}`;
 
-/** By chance one of the open questions of a type; for Randomize. */
-export const drawRandom = (
+/**
+ * One of the open questions of a type, for Randomize; each has the same chance,
+ * and the same seed gives the same one.
+ */
+export const drawRandom = <T extends Listed>(
     type: AskType,
-    states: Listed[],
-    except: string,
-    random = Math.random,
-): Listed | undefined => {
+    states: T[],
+    seed = randomSeed(),
+): T | undefined => {
     const open = states.filter(
-        (x) =>
-            x.type === type &&
-            x.subject !== except &&
-            x.state.status === "open",
+        (x) => x.type === type && x.state.status === "open",
     );
-    return open[Math.floor(random() * open.length)];
+    return open.length ? open[pickIndex(seed, open.length)] : undefined;
 };
 
-const afterText = (number: number) =>
-    number ? `after question ${number}` : "after the photo question";
+const afterText = (number: number) => `after question ${number}`;
 
 /** The submit button while asking is not possible. */
 export const askWhen = (blocked: Blocked, number = 0) => {
@@ -240,6 +236,26 @@ export const askWhen = (blocked: Blocked, number = 0) => {
             return `Ask ${afterText(number)}`;
         case "found":
             return "The round is over";
+    }
+};
+
+/** What keeps the seekers from asking. */
+export const reasonText = (blocked: Blocked, now: number, number: number) => {
+    switch (blocked.why) {
+        case "hiding":
+            return `Hiding time, ${formatClock(blocked.until - now)} left`;
+        case "hold":
+            return `${blocked.label === "Curse" ? "Curse" : `Curse: ${blocked.label}`}, ${
+                blocked.until === null
+                    ? "until lifted"
+                    : `${formatClock(blocked.until - now)} left`
+            }`;
+        case "paused":
+            return "Game paused";
+        case "found":
+            return "The round is over";
+        case "waiting":
+            return `Waiting for question ${number}`;
     }
 };
 

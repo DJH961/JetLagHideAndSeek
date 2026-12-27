@@ -193,6 +193,7 @@ const toRecord = (question: Question) => {
     const data: any = { ...question.data };
     delete data.collapsed;
     delete data.hidden;
+    delete data.pinHidden;
     delete data.drag;
     if (data.cat) {
         // Derived while evaluating
@@ -362,8 +363,14 @@ function showRecords(before: RoomRecords, after: RoomRecords, role: Role) {
                 next.push(question);
                 continue;
             }
-            const { collapsed, hidden, drag } = question.data as any;
-            Object.assign(remote.data, { collapsed, hidden, drag });
+            const { collapsed, hidden, pinHidden, drag } =
+                question.data as any;
+            Object.assign(remote.data, {
+                collapsed,
+                hidden,
+                ...(pinHidden && { pinHidden }),
+                drag,
+            });
             const wasSubmitted = submittedAt(question) !== undefined;
             if (wasSubmitted !== (submittedAt(remote) !== undefined)) {
                 (remote.data as any).drag = wasSubmitted;

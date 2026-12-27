@@ -8,9 +8,23 @@ export type AskType = Question["id"] | "photo";
 
 export const MINUTE = 60_000;
 
+/** House rules for the time to answer; absent: as in the rulebook. */
+export interface AnswerTimes {
+    minutes?: number;
+    photoMinutes?: number;
+}
+
+export const QUESTION_MINUTES = 5;
+
 /** How long the hiders have to answer. */
-export const answerMinutes = (type: AskType, size: GameSize) =>
-    type !== "photo" ? 5 : size === "large" ? 20 : 10;
+export const answerMinutes = (
+    type: AskType,
+    size: GameSize,
+    times: AnswerTimes = {},
+) =>
+    type !== "photo"
+        ? (times.minutes ?? QUESTION_MINUTES)
+        : (times.photoMinutes ?? (size === "large" ? 20 : 10));
 
 export const HIDING_MINUTES: Record<GameSize, number> = {
     small: 30,

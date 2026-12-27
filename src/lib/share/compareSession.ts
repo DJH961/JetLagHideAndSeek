@@ -9,7 +9,8 @@ import {
     questions,
 } from "@/lib/context";
 import { mapOverlays, type Overlay, type OverlayArea } from "@/lib/mapOverlays";
-import { type Pattern, questionNumber } from "@/lib/questionStyle";
+import { questionNumber } from "@/lib/numbering";
+import type { Pattern } from "@/lib/questionStyle";
 import type { Question } from "@/maps/schema";
 
 import {

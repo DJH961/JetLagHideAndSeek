@@ -80,7 +80,8 @@ main.fullscreen div.leaflet-control-easyPrint {
     }
 }
 
-/* Toasts lie on the map, left of its buttons and clear of any panel */
+/* Toasts lie on the map, left of its buttons, clear of any panel and below
+   the row with the time left to answer */
 .Toastify .Toastify__toast-container {
     --toastify-color-light: hsl(var(--card));
     --toastify-color-dark: hsl(var(--card));
@@ -89,7 +90,7 @@ main.fullscreen div.leaflet-control-easyPrint {
     --toastify-font-family: inherit;
     --toastify-toast-min-height: 48px;
     position: absolute;
-    top: 64px;
+    top: 116px;
     bottom: auto;
     left: 0;
     right: 60px;

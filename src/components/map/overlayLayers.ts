@@ -13,6 +13,7 @@ import { PATTERN_SVG } from "@/lib/patterns";
 import type { Pattern } from "@/lib/questionStyle";
 import type { SeekerPoint } from "@/lib/seekersOnMap";
 
+import { fadeIn, fadeOut } from "./fade";
 import { findLabelSpot, labelWidth, screenRings } from "./labels";
 import { coveredHeight, TOP_INSET } from "./view";
 
@@ -274,10 +275,11 @@ export const attachOverlays = (map: L.Map) => {
         marker.setTooltipContent(escapeHtml(point.label));
     };
 
-    const remove = (record: Drawn) => {
+    const remove = (record: Drawn, softly = false) => {
         if (record.popup && map.hasLayer(record.popup)) map.closePopup();
-        record.label?.remove();
-        record.layers.forEach((layer) => layer.remove());
+        const take = softly ? fadeOut : (layer: L.Layer) => layer.remove();
+        if (record.label) take(record.label);
+        record.layers.forEach(take);
     };
 
     /** Pins, markers and controls which labels must not cover. */
@@ -306,8 +308,6 @@ export const attachOverlays = (map: L.Map) => {
         );
         const taken = obstacles();
         const areas = [...drawn.values()].flatMap((record) => {
-            record.label?.remove();
-            record.label = undefined;
             const { overlay } = record;
             return overlay.type === "area" && overlay.label
                 ? [{ record, overlay, rings: screenRings(map, overlay.area) }]
@@ -320,6 +320,7 @@ export const attachOverlays = (map: L.Map) => {
         };
         areas.sort((a, b) => extent(a.rings) - extent(b.rings));
 
+        const kept = new Set<Drawn>();
         for (const { record, overlay, rings } of areas) {
             for (const text of [overlay.label!, overlay.short]) {
                 if (!text) continue;
@@ -332,7 +333,9 @@ export const attachOverlays = (map: L.Map) => {
                         spot.add([width / 2, 11]),
                     ),
                 );
-                record.label = L.marker(map.containerPointToLatLng(spot), {
+                const previous = record.label;
+                const at = map.containerPointToLatLng(spot);
+                record.label = L.marker(at, {
                     pane: "jl-points",
                     interactive: false,
                     keyboard: false,
@@ -343,8 +346,22 @@ export const attachOverlays = (map: L.Map) => {
                         html: `<span>${escapeHtml(text)}</span>`,
                     }),
                 }).addTo(map);
+                kept.add(record);
+                if (!previous) fadeIn(record.label);
+                else if (previous.getLatLng().distanceTo(at) < 1) {
+                    previous.remove();
+                } else {
+                    fadeIn(record.label);
+                    fadeOut(previous);
+                }
                 break;
             }
+        }
+        // No room for the name any more
+        for (const record of drawn.values()) {
+            if (kept.has(record) || !record.label) continue;
+            fadeOut(record.label);
+            record.label = undefined;
         }
     };
 
@@ -360,7 +377,7 @@ export const attachOverlays = (map: L.Map) => {
         }
         for (const [id, record] of drawn) {
             if (!wanted.has(id)) {
-                remove(record);
+                remove(record, record.overlay.type === "area");
                 drawn.delete(id);
             }
         }
@@ -398,11 +415,17 @@ export const attachOverlays = (map: L.Map) => {
                 if (overlay.type === "area") createArea(record, overlay);
                 else createPoint(record, overlay);
                 record.layers.forEach((layer) => layer.addTo(map));
+                if (overlay.type === "area") record.layers.forEach(fadeIn);
             } catch (error) {
                 console.log(error);
             }
             // Only now, so that the old one stays until the new one is there
-            if (old) remove(old);
+            if (old) {
+                // The name stays until its new place is known
+                record.label = old.label;
+                old.label = undefined;
+                remove(old, overlay.type === "area");
+            }
             drawn.set(id, record);
         }
         relabel();
@@ -459,7 +482,7 @@ export const attachOverlays = (map: L.Map) => {
         map.off("moveend resize", relabel);
         container.removeEventListener("pointerdown", onDown, true);
         container.removeEventListener("click", onClick, true);
-        drawn.forEach(remove);
+        drawn.forEach((record) => remove(record));
         drawn.clear();
         renderer.remove();
         defsRoot.remove();

@@ -1,7 +1,6 @@
 import { useStore } from "@nanostores/react";
 import {
     BookOpen,
-    Check,
     ChevronDown,
     ClipboardCopy,
     ClipboardPaste,
@@ -10,7 +9,7 @@ import {
     GraduationCap,
     Upload,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 import { colorblindMode, panel, theme } from "@/lib/appearance";
@@ -46,7 +45,6 @@ import {
 } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
-import { cn } from "@/lib/utils";
 import { CARTO_API_KEY, OVERPASS_HOSTS } from "@/maps/api/constants";
 
 import { HouseRules } from "./game/HouseRules";
@@ -54,91 +52,12 @@ import { NotificationSettings } from "./game/NotificationSettings";
 import { PrepareAreaButton } from "./PrepareAreaButton";
 import PresetsDialog from "./PresetsDialog";
 import { openRulebook } from "./rulebook/Rulebook";
+import { Row, Section, Switch } from "./settingsParts";
 import { Button } from "./ui/button";
 import { Input, RawInput } from "./ui/input";
 import { Segmented } from "./ui/segmented";
 import { Select } from "./ui/select";
 import { UnitSelect } from "./UnitSelect";
-
-const Section = ({
-    title,
-    children,
-}: {
-    title: string;
-    children: ReactNode;
-}) => (
-    <section className="border-b px-4 pb-2 pt-5">
-        <h3 className="text-[17px] font-semibold">{title}</h3>
-        <div className="flex flex-col divide-y">{children}</div>
-    </section>
-);
-
-const Row = ({
-    label,
-    hint,
-    children,
-}: {
-    label: string;
-    hint?: string;
-    children: ReactNode;
-}) => (
-    <div className="flex min-h-12 items-center justify-between gap-2 py-1">
-        <div className="min-w-0">
-            <p className="text-[15px]">{label}</p>
-            {hint && (
-                <p className="text-[13px] text-muted-foreground">{hint}</p>
-            )}
-        </div>
-        {children}
-    </div>
-);
-
-const Switch = ({
-    label,
-    hint,
-    checked,
-    onChange,
-}: {
-    label: string;
-    hint?: string;
-    checked: boolean;
-    onChange: (checked: boolean) => void;
-}) => (
-    <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className="flex min-h-12 w-full items-center justify-between gap-3 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-        <span className="min-w-0">
-            <span className="block text-[15px]">{label}</span>
-            {hint && (
-                <span className="block text-[13px] text-muted-foreground">
-                    {hint}
-                </span>
-            )}
-        </span>
-        <span
-            aria-hidden
-            className={cn(
-                "flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition-colors motion-reduce:transition-none",
-                checked ? "border-primary bg-primary" : "border-input bg-muted",
-            )}
-        >
-            <span
-                className={cn(
-                    "flex size-5 items-center justify-center rounded-full transition-transform motion-reduce:transition-none",
-                    checked
-                        ? "translate-x-5 bg-primary-foreground text-primary"
-                        : "bg-muted-foreground",
-                )}
-            >
-                {checked && <Check className="size-3.5" />}
-            </span>
-        </span>
-    </button>
-);
 
 const RadiusInput = () => {
     const $radius = useStore(hidingRadius);
@@ -357,7 +276,9 @@ export const SettingsPanel = () => {
     return (
         <div className="pb-6">
             <LiveLocation />
-            <NotificationSettings />
+            <Section title="Notifications">
+                <NotificationSettings />
+            </Section>
             <Section title="Game">
                 <Row label="Edition">
                     <Segmented
@@ -400,16 +321,6 @@ export const SettingsPanel = () => {
             </Section>
 
             <HouseRules />
-            <div className="border-b px-4">
-                <button
-                    type="button"
-                    className={quietRow}
-                    onClick={() => openRulebook()}
-                >
-                    <BookOpen className="size-4" aria-hidden />
-                    Rules
-                </button>
-            </div>
 
             <Section title="Appearance">
                 <Row label="Theme">
@@ -432,7 +343,7 @@ export const SettingsPanel = () => {
                     onChange={colorblindMode.set}
                 />
                 <Row label="Map style">
-                    <div className="w-44 shrink-0">
+                    <div className="w-44">
                         <Select
                             trigger="Map style"
                             options={{
@@ -517,6 +428,14 @@ export const SettingsPanel = () => {
                 <button
                     type="button"
                     className={quietRow}
+                    onClick={() => openRulebook()}
+                >
+                    <BookOpen className="size-4" aria-hidden />
+                    Rulebook
+                </button>
+                <button
+                    type="button"
+                    className={quietRow}
                     onClick={() => {
                         tutorialStep.set(0);
                         showTutorial.set(true);
@@ -550,7 +469,7 @@ export const SettingsPanel = () => {
                 </summary>
                 <div className="flex flex-col divide-y pb-4">
                     <Row label="Overpass server">
-                        <div className="w-52">
+                        <div className="w-44">
                             <Select
                                 trigger="Overpass server"
                                 options={{
@@ -576,7 +495,19 @@ export const SettingsPanel = () => {
                             placeholder="https://example.org/api/interpreter"
                         />
                     )}
-                    <Row label="Thunderforest key">
+                    <div className="flex flex-col gap-1 py-2">
+                        <span className="flex items-center justify-between gap-3">
+                            <span className="text-[15px]">Thunderforest key</span>
+                            <a
+                                href="https://manage.thunderforest.com/users/sign_up?price=hobby-project-usd"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex min-h-10 items-center gap-1.5 text-[13px] underline underline-offset-4"
+                            >
+                                Get a free key
+                                <ExternalLink className="size-3.5" aria-hidden />
+                            </a>
+                        </span>
                         <Input
                             aria-label="Thunderforest key"
                             value={$thunderforestKey}
@@ -585,16 +516,7 @@ export const SettingsPanel = () => {
                             }
                             placeholder="Preset, or paste your own"
                         />
-                        <a
-                            href="https://manage.thunderforest.com/users/sign_up?price=hobby-project-usd"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex min-h-10 items-center gap-1.5 text-[13px] underline underline-offset-4"
-                        >
-                            Get a free key
-                            <ExternalLink className="size-3.5" aria-hidden />
-                        </a>
-                    </Row>
+                    </div>
                     <Row
                         label="Map overlay"
                         hint={$overlay ? "An overlay is shown" : "None"}
@@ -628,7 +550,7 @@ export const SettingsPanel = () => {
                         </div>
                     </Row>
                     <Row label="New custom questions">
-                        <div className="w-52">
+                        <div className="w-44">
                             <Select
                                 trigger="New custom questions"
                                 options={{

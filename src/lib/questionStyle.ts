@@ -71,9 +71,19 @@ export const pinStyle = (color: PinColor, colorblind: boolean): PinStyle =>
               name: COLORBLIND[color].name,
           };
 
-/** Position in the list, shown on the card and inside its pins. */
-export const questionNumber = (questions: Questions, key: number) =>
+type NumberOf = (questions: Questions, key: number) => number;
+
+let numberOf: NumberOf = (questions, key) =>
     questions.findIndex((x) => x.key === key) + 1;
+
+/** `numbering.ts` needs the ledger, which needs this file, so it hands it in. */
+export const numberWith = (next: NumberOf) => {
+    numberOf = next;
+};
+
+/** Shown on the card and inside its pins; see `numbering.ts`. */
+export const questionNumber: NumberOf = (questions, key) =>
+    numberOf(questions, key);
 
 export const QUESTION_LABELS: Record<Question["id"], string> = {
     radius: "Radar",

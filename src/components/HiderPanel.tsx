@@ -16,6 +16,7 @@ import {
     questions,
 } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
+import { asks, replies } from "@/lib/game/ledger";
 import { hider, type HiderState } from "@/lib/hider";
 import {
     basisSentence,
@@ -32,11 +33,13 @@ import {
     spotQuestions,
 } from "@/lib/hiderController";
 import { parseCoordinates } from "@/lib/parseCoordinates";
-import { clockTick, serverNow } from "@/lib/share/endgame";
+import { isHiderEndgame } from "@/lib/searchStation";
+import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { LOCATION_FRESH_MS, players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
+import { AnswerTimer } from "./game/AnswerTimer";
 import { CardsLine } from "./game/CardReminder";
 import { HoldControls } from "./game/HoldControls";
 import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
@@ -50,13 +53,14 @@ import {
 } from "./hider/useStationList";
 import { KeepScreenOn } from "./KeepScreenOn";
 import { ShowMyZone } from "./stations/ShowMyZone";
+import { Segmented } from "./ui/segmented";
 
 ensureHiderController();
 
-const ENDGAME: [HiderState["endgame"], string, string][] = [
-    ["auto", "Auto", "Spot only when seekers ask inside your zone."],
-    ["on", "On", "Always answer from your spot."],
-    ["off", "Off", "Always answer from your station."],
+const ENDGAME: { value: HiderState["endgame"]; label: string }[] = [
+    { value: "auto", label: "Auto" },
+    { value: "on", label: "Always" },
+    { value: "off", label: "Never" },
 ];
 
 const ago = (time: number) => {
@@ -543,6 +547,51 @@ function RoomNotes() {
     );
 }
 
+type View = "place" | "play" | "endgame";
+
+/** The parts of a round, in order; each shows only what it needs. */
+const VIEWS: { value: View; label: string }[] = [
+    { value: "place", label: "Hiding place" },
+    { value: "play", label: "Hiding" },
+    { value: "endgame", label: "Endgame" },
+];
+
+/** Questions waiting for an answer; one tap opens them. */
+function ToAnswer() {
+    const waiting = useStore(asks).length > useStore(replies).length;
+    return waiting ? (
+        <AnswerTimer />
+    ) : (
+        <p className="text-[15px] text-muted-foreground">
+            No question to answer right now.
+        </p>
+    );
+}
+
+/** Which location answers; the right one is chosen by itself. */
+function EndgameChoice({
+    state,
+    basis,
+}: {
+    state: HiderState;
+    basis: string;
+}) {
+    return (
+        <section className="flex flex-col gap-1">
+            <h3 className="text-[15px] font-semibold">
+                Answer from your exact spot
+            </h3>
+            <Segmented
+                label="Answer from your exact spot"
+                value={state.endgame}
+                options={ENDGAME}
+                onChange={setEndgame}
+            />
+            <p className="text-[13px]" role="status">{basis}</p>
+        </section>
+    );
+}
+
 export function HiderPanel() {
     const inRoom = !!useStore(room);
     const state = useStore(hider);
@@ -550,6 +599,7 @@ export function HiderPanel() {
     const radius = useStore(hidingRadius);
     const unit = useStore(hidingRadiusUnits);
     const mask = useStore(questionFinishedMapData);
+    const seekers = useStore(endgame);
 
     const eliminated = useMemo(
         () =>
@@ -569,6 +619,42 @@ export function HiderPanel() {
             ? rulingOutQuestions(state.station, list, radius, unit)
             : [];
 
+    const wanted = useStore(spotWanted);
+    const near = isHiderEndgame(state, list, radius, unit, seekers.length);
+    // Also after choosing the station, until the spot is set or put off
+    const settingUp =
+        !state.station ||
+        (wanted !== null && !(state.spot && state.spot.updatedAt >= wanted));
+    /** What is needed now; the hider may look at the rest any time. */
+    const due: View = settingUp ? "place" : near ? "endgame" : "play";
+    const [view, setView] = useState<View>(due);
+    useEffect(() => setView(due), [due]);
+
+    const warnings = (
+        <>
+            {outside > 0 && (
+                <Warning>
+                    Your spot is {distanceText(outside)} outside your hiding
+                    zone.
+                </Warning>
+            )}
+            {needsSpot && (
+                <Warning>
+                    Endgame needs your exact spot. Set it under{" "}
+                    {view === "play" ? "Hiding place" : "Your spot"}.
+                </Warning>
+            )}
+            {eliminated && (
+                <Warning>
+                    {culprits.length > 0
+                        ? `The answer to ${culprits.join(" and ")} rules out your station.`
+                        : "The answers so far rule out your station."}{" "}
+                    Check the answers you gave.
+                </Warning>
+            )}
+        </>
+    );
+
     return (
         <div
             data-tutorial-id="hider-panel"
@@ -581,80 +667,50 @@ export function HiderPanel() {
                 </p>
             ) : (
                 <>
-                    <CardsLine />
-                    <ShowMyZone />
-                    <StationSection state={state} inRoom={inRoom} />
-                    {(state.station || state.endgame === "on") && (
-                        <p className="text-[15px]" role="status">
-                            {basisSentence(list, state, radius, unit)}
-                        </p>
+                    <Segmented
+                        label="Part of the game"
+                        value={view}
+                        options={VIEWS}
+                        onChange={setView}
+                    />
+                    {warnings}
+                    {view === "place" && (
+                        <>
+                            <StationSection state={state} inRoom={inRoom} />
+                            {state.station && (
+                                <>
+                                    <SpotSection state={state} />
+                                    <KeepScreenOn />
+                                </>
+                            )}
+                            <p className="text-[13px] text-muted-foreground">
+                                Your station and spot stay on this phone.
+                            </p>
+                        </>
                     )}
-                    {outside > 0 && (
-                        <Warning>
-                            Your spot is {distanceText(outside)} outside your
-                            hiding zone.
-                        </Warning>
+                    {view === "play" && (
+                        <>
+                            <ToAnswer />
+                            <CardsLine />
+                            <HoldControls />
+                        </>
                     )}
-                    {needsSpot && (
-                        <Warning>
-                            Endgame needs your exact spot. Set it below.
-                        </Warning>
+                    {view === "endgame" && (
+                        <>
+                            <ShowMyZone />
+                            {!near && (
+                                <p className="text-[15px]">
+                                    The endgame starts once seekers are in your
+                                    zone. You then stay where you are.
+                                </p>
+                            )}
+                            <SpotSection state={state} />
+                            <EndgameChoice
+ state={state}
+ basis={basisSentence(list, state, radius, unit)} />
+                            {inRoom && <RoomNotes />}
+                        </>
                     )}
-                    {eliminated && (
-                        <Warning>
-                            {culprits.length > 0
-                                ? `The answer to ${culprits.join(" and ")} rules out your station.`
-                                : "The answers so far rule out your station."}{" "}
-                            Check the answers you gave.
-                        </Warning>
-                    )}
-
-                    <SpotSection state={state} />
-
-                    <HoldControls />
-
-                    <details>
-                        <summary className="min-h-11 cursor-pointer content-center text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                            Endgame answers:{" "}
-                            <b>
-                                {
-                                    ENDGAME.find(
-                                        ([value]) => value === state.endgame,
-                                    )![1]
-                                }
-                            </b>
-                        </summary>
-                        <fieldset className="flex flex-col">
-                            <legend className="sr-only">
-                                Which location answers
-                            </legend>
-                            {ENDGAME.map(([value, name, explanation]) => (
-                                <label key={value} className={checkClass}>
-                                    <input
-                                        type="radio"
-                                        name="hider-endgame"
-                                        className={boxClass}
-                                        checked={state.endgame === value}
-                                        onChange={() => setEndgame(value)}
-                                    />
-                                    <span>
-                                        <b>{name}</b>
-                                        <span className="block text-[13px] text-muted-foreground">
-                                            {explanation}
-                                        </span>
-                                    </span>
-                                </label>
-                            ))}
-                        </fieldset>
-                    </details>
-
-                    <div className="flex flex-col gap-2">
-                        {inRoom && <RoomNotes />}
-                        <p className="text-[13px] text-muted-foreground">
-                            Your station and spot stay on this phone.
-                        </p>
-                        <KeepScreenOn />
-                    </div>
                 </>
             )}
         </div>

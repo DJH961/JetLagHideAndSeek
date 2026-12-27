@@ -130,18 +130,17 @@ describe("state", () => {
         ).toBe("asked");
     });
 
-    it("draws an open question of the same type, not the original", () => {
+    it("draws an open question of the same type", () => {
         const list = listQuestions(
             catalog("metric", "medium", here),
             game({ asks: [ask(1, "radius:1kilometers")] }),
         );
-        const except = "radius:0.5kilometers";
-        for (const value of [0, 0.5, 0.999]) {
-            const drawn = drawRandom("radius", list, except, () => value)!;
+        for (let seed = 0; seed < 50; seed++) {
+            const drawn = drawRandom("radius", list, seed)!;
             expect(drawn.type).toBe("radius");
-            expect([except, "radius:1kilometers"]).not.toContain(drawn.subject);
+            expect(drawn.subject).not.toBe("radius:1kilometers");
         }
-        expect(drawRandom("radius", [], except)).toBeUndefined();
+        expect(drawRandom("radius", [])).toBeUndefined();
         expect(openFirst(list, (x) => x.state).at(-1)!.state.status).toBe(
             "asked",
         );

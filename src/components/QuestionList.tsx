@@ -3,10 +3,10 @@ import { computed } from "nanostores";
 
 import { QueueNotice } from "@/components/game/QueueNotice";
 import { PhotoCard } from "@/components/photo/PhotoCard";
-import { PhotoGalleryButton } from "@/components/photo/PhotoGallery";
 import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
 import { asks, gameNow, replies, second } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
+import { numbers } from "@/lib/numbering";
 import { type Stage, stageOf, visibleTo } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import type { Question } from "@/maps/schema";
@@ -130,6 +130,7 @@ const grouped = (list: Item[], isHider: boolean) => {
 export const QuestionList = () => {
     useStore(triggerLocalRefresh);
     const $questions = useStore(questions);
+    const $numbers = useStore(numbers);
     const $autoSave = useStore(autoSave);
     const inRoom = !!useStore(room);
     const isHider = useStore(hider).enabled;
@@ -173,7 +174,6 @@ export const QuestionList = () => {
             >
                 {!isHider && <QueueNotice />}
                 <AddQuestionButton />
-                {inRoom && !isHider && <PhotoGalleryButton />}
                 {items.length === 0 && (
                     <p className="p-4 text-[15px]">
                         {hiding
@@ -184,7 +184,11 @@ export const QuestionList = () => {
                 {inRoom
                     ? grouped(items, isHider)
                     : [...items]
-                          .sort((a, b) => (a.at && b.at ? a.at - b.at : 0))
+                          .sort(
+                              (a, b) =>
+                                  ($numbers.get(a.key) ?? 0) -
+                                  ($numbers.get(b.key) ?? 0),
+                          )
                           .map((x) => x.node)}
                 {!$autoSave && (
                     <div className="px-2 py-1">

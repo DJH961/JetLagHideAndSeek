@@ -19,6 +19,8 @@ import {
     questions,
     useCustomStations as useCustomStationsAtom,
 } from "@/lib/context";
+import { nextTask } from "@/lib/nextTask";
+import { questionNumber } from "@/lib/numbering";
 import {
     BLANK_GEOJSON,
     findPlacesSpecificInZone,
@@ -48,8 +50,8 @@ import {
 export const errorText = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
 
-const questionLabel = (question: any, index: number) =>
-    `question ${index + 1} (${question.id}${question.data.type ? `, ${question.data.type}` : ""})`;
+const questionLabel = (question: any) =>
+    `question ${questionNumber(questions.get(), question.key)} (${question.id}${question.data.type ? `, ${question.data.type}` : ""})`;
 
 /** Unanswered questions don't filter. */
 const isSkipped = (question: any) => question.data.answered === false;
@@ -94,7 +96,7 @@ export const unionInSteps = async (
         const joined: typeof parts = [];
         for (const some of _.chunk(parts, UNION_AT_ONCE)) {
             joined.push(safeUnion(turf.featureCollection(some)));
-            await new Promise((resolve) => setTimeout(resolve));
+            await nextTask();
             signal.throwIfAborted();
         }
         parts = joined;
@@ -158,7 +160,7 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
     let start = Date.now();
     for (const place of allStops(places)) {
         if (Date.now() - start > SLICE_MS) {
-            await new Promise((resolve) => setTimeout(resolve));
+            await nextTask();
             signal.throwIfAborted();
             start = Date.now();
         }
@@ -170,11 +172,11 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
         if (!turf.booleanWithin(circle, unionized)) circles.push(circle);
     }
 
-    for (const [index, question] of questions.get().entries()) {
+    for (const question of questions.get()) {
         if (isSkipped(question)) continue;
         if (circles.length === 0) break;
 
-        const label = questionLabel(question, index);
+        const label = questionLabel(question);
         try {
             circles = await filterZones(
                 question,
@@ -621,7 +623,7 @@ export async function selectionProcess(
         ),
     ]);
 
-    for (const [index, question] of questions.get().entries()) {
+    for (const question of questions.get()) {
         if (isSkipped(question)) continue;
 
         const previousMapData = mapData;
@@ -638,7 +640,7 @@ export async function selectionProcess(
             signal.throwIfAborted();
             mapData = previousMapData;
             notices.push(
-                `Could not apply ${questionLabel(question, index)} to this zone: ${errorText(error)}`,
+                `Could not apply ${questionLabel(question)} to this zone: ${errorText(error)}`,
             );
         }
         signal.throwIfAborted();

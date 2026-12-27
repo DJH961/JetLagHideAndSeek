@@ -28,8 +28,9 @@ export interface Notice {
 
 export interface NoticeContext {
     hiding: boolean;
-    /** Place in the question list; null for photo questions. */
+    /** As in `numbering.ts`; null when the question has none. */
     number: number | null;
+    photo?: boolean;
     label: string;
     /** For questions on the map which have their answer. */
     answer: string | null;
@@ -39,16 +40,19 @@ export interface NoticeContext {
 const OUTCOMES = {
     veto: "vetoed",
     cannot: "cannot answer",
-    randomize: "randomized, another one is asked instead",
+    randomize: "randomized",
 };
 
 /** Null when this side is not to be told. */
 export function noticeFor(
     type: GameEvent["type"],
-    { hiding, number, label, answer, reply }: NoticeContext,
+    { hiding, number, photo, label, answer, reply }: NoticeContext,
 ): Notice | null {
     if (hiding !== (type === "submitted" || type === "minute")) return null;
-    const name = number === null ? label : `Question ${number}`;
+    const name =
+        number === null
+            ? label
+            : `Question ${number}${photo ? " (photo)" : ""}`;
     if (type === "submitted") {
         const text =
             number === null
@@ -61,7 +65,7 @@ export function noticeFor(
         return { toast: text, body: text, tag: "jetlag-minute" };
     }
     if (type === "queued") {
-        const text = `Your waiting question was asked: ${label}`;
+        const text = `Asked: ${label}`;
         return { toast: text, body: text, tag: "jetlag-queued" };
     }
     const tag = "jetlag-answer";
@@ -76,6 +80,18 @@ export function noticeFor(
         body: `${name} is answered`,
         tag,
     };
+}
+
+/** For the side which did not take it back. */
+export function undoNotice(by: Role, number: number | undefined): Notice {
+    const name = number ? `question ${number}` : "a question";
+    const text =
+        by === "seeker"
+            ? `${name[0].toUpperCase()}${name.slice(1)} was taken back`
+            : `The hiders took back their answer to ${name}`;
+    // The same tags, so that the notice it undoes is replaced
+    const tag = by === "seeker" ? "jetlag-question" : "jetlag-answer";
+    return { toast: text, body: text, tag };
 }
 
 /** Whether an event is too old to be news, as after joining a room. */
@@ -183,7 +199,13 @@ export function ownSends(
             const data = value.data ?? {};
             if (data.submittedAt === undefined) continue;
             const id = `${key}-${data.submittedAt}`;
-            if (role === "seeker" && data.answered === false) {
+            // Taking a crossed answer off again is not asking
+            const undo = after[`q:undo-${key.slice(2)}`]?.value as any;
+            if (
+                role === "seeker" &&
+                data.answered === false &&
+                undo?.asked !== data.submittedAt
+            ) {
                 once(id, "hider");
             }
             // With a reply record, that one has told the seekers
@@ -236,10 +258,16 @@ export function refreshNotifyState() {
 export const shouldShowSystem = (state: NotifyState, visible: boolean) =>
     state === "on" && !visible;
 
-const registration = async () =>
-    typeof navigator === "undefined"
-        ? undefined
-        : navigator.serviceWorker?.getRegistration();
+/** Waits for a worker that is just starting, as on the first visit. */
+const registration = async () => {
+    if (typeof navigator === "undefined" || !navigator.serviceWorker) return;
+    const found = await navigator.serviceWorker.getRegistration();
+    if (found?.active) return found;
+    return Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<undefined>((done) => setTimeout(done, 10_000)),
+    ]);
+};
 
 const show = async (
     { body, tag }: Pick<Notice, "body" | "tag">,

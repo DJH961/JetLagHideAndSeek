@@ -71,6 +71,8 @@ export interface Reply {
     drawnAt?: number;
     /** A hider is correcting what the seekers already saw. */
     reopened?: boolean;
+    /** For a randomize: what decides the draw. */
+    seed?: number;
 }
 
 /** Record `q:hold`: a curse which keeps the seekers from asking. */
@@ -92,6 +94,42 @@ export interface Penalty {
     seekersAgree: boolean;
     hidersAgree: boolean;
 }
+
+/**
+ * Record `q:request-<id>`: what one side asks for and the other agrees to.
+ * Stays once settled, so that a phone which was offline learns of it too.
+ */
+export type Request = {
+    id: string;
+    label: string;
+    by: "seekers" | "hiders";
+    at: number;
+    state: "open" | "agreed" | "declined";
+} & (
+    | {
+          type: "delete";
+          key: number;
+          /** Only makes it a draft again, to be changed or dropped. */
+          back?: boolean;
+      }
+    | {
+          type: "block";
+          why: "hold" | "hiding" | "paused" | "waiting";
+          /** When asking should have been possible again. */
+          since: number;
+          /** When the block ends by itself, if it does. */
+          until: number | null;
+          /** What makes up for it: time off the total, or less to answer. */
+          lost: "time" | "answer";
+          /** The question that waits, and the minutes to answer it. */
+          key: number;
+          minutes: number;
+          /** For "waiting": the question whose answer is missing. */
+          open?: number;
+          /** Set on agreement: up to when the lost time was made good. */
+          to?: number;
+      }
+);
 
 /** Record `q:result-<id>`; kept over all rounds of a room. */
 export interface Result {
@@ -117,9 +155,46 @@ export interface Queue {
 export interface HouseRules {
     /** "block": out for the round. "again": as in the rulebook, at extra cost. */
     veto: "block" | "again";
+    /** Absent: the photo questions of the rulebook for the size of the game. */
+    photos?: PhotoSettings;
+    /** How long a misclick can be taken back alone; 0 for never. */
+    undoSeconds?: number;
+    /** Time to answer; absent: as in the rulebook. */
+    minutes?: number;
+    photoMinutes?: number;
+    /**
+     * What `minutes` was before each change, so that a question keeps the time
+     * it was asked with.
+     */
+    minutesBefore?: { until: number; minutes: number }[];
+    /** Late answers; both count unless switched off. */
+    clockStops?: boolean;
+    noCards?: boolean;
+}
+
+/** The minutes which held for a map question asked at `at`. */
+export const minutesAt = (rules: HouseRules, at: number) =>
+    rules.minutesBefore?.find((b) => at < b.until)?.minutes ?? rules.minutes;
+
+export interface PhotoSettings {
+    /** Ids switched on or off, whatever the size of the game. */
+    picked?: Record<string, boolean>;
+    custom?: CustomPhoto[];
+}
+
+export interface CustomPhoto {
+    id: string;
+    name: string;
+    must?: string;
 }
 
 export const DEFAULT_RULES: HouseRules = { veto: "block" };
+
+export const UNDO_SECONDS = 30;
+
+/** How long a tap can be taken back without asking the other side. */
+export const undoMs = (rules: HouseRules) =>
+    (rules.undoSeconds ?? UNDO_SECONDS) * 1000;
 
 export type Phase = "none" | "hiding" | "seeking" | "found";
 
@@ -174,6 +249,38 @@ export const deadlineOf = (ask: Ask, clock: GameClock | null) =>
         ? Infinity
         : after(ask.at, ask.minutes * MINUTE, clock?.pauses ?? []);
 
+/** Record `q:drawdone-<key>`: the question drawn for it has been made. */
+export interface DrawMark {
+    /** When the randomize was sent. */
+    reply: number;
+    /** None if nothing was left to draw. */
+    key?: number;
+    /** The seekers still have to submit it. */
+    draft?: boolean;
+}
+
+/** The hiders took a reply back. */
+export interface Undone {
+    key: number;
+    /** When the question was asked, and when the reply was sent. */
+    asked: number;
+    reply: number;
+    at: number;
+    /** Whether the seekers could see it, so that they may be told. */
+    shown: boolean;
+    number?: number;
+    /** Cards drawn for it are not drawn again. */
+    drawnAt?: number;
+}
+
+/** The seekers took a question back. */
+export interface Unasked {
+    key: number;
+    asked: number;
+    at: number;
+    number?: number;
+}
+
 /** What the seekers may know of a reply at this time. */
 export const isRevealed = (reply: Reply | undefined, now: number) =>
     !!reply && now >= reply.revealAt;
@@ -207,11 +314,12 @@ export const cardsFor = (
     reply: Reply | undefined,
     clock: GameClock | null,
     now: number,
+    rules: HouseRules = DEFAULT_RULES,
 ): { draw: number; keep: number; times: number } | null => {
     if (reply?.outcome === "veto" || reply?.outcome === "randomize") {
         return null;
     }
-    if (isLate(ask, reply, clock, now)) return null;
+    if (rules.noCards !== false && isLate(ask, reply, clock, now)) return null;
     return { ...CARDS[ask.type], times: ask.cost };
 };
 
@@ -231,6 +339,7 @@ export const hidingTime = (
     replies: Reply[],
     penalties: Penalty[],
     now: number,
+    rules: HouseRules = DEFAULT_RULES,
 ): HidingTime => {
     const from = seekingFrom(clock);
     const to = Math.max(from, clock.foundAt ?? now);
@@ -238,7 +347,8 @@ export const hidingTime = (
         return { hidden: 0, late: 0, penalty: 0, total: 0 };
     }
     const byKey = new Map(replies.map((r) => [r.key, r]));
-    const lateSpans = asks.flatMap((ask): Span[] => {
+    const stops = rules.clockStops !== false;
+    const lateSpans = (stops ? asks : []).flatMap((ask): Span[] => {
         const deadline = deadlineOf(ask, clock);
         return Number.isFinite(deadline)
             ? [{ from: deadline, to: byKey.get(ask.key)?.at ?? null }]
