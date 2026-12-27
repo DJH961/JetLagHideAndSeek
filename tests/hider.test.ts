@@ -46,7 +46,8 @@ describe("hider", () => {
             determineBasis(question, state(patch), 0.5, "kilometers");
 
         expect(basis(radius())).toBe("station");
-        expect(basis(radius({ lng: 8.001 }))).toBe("spot");
+        // Asking from inside the zone starts nothing by itself
+        expect(basis(radius({ lng: 8.001 }))).toBe("station");
         expect(basis(radius(), { endgame: "on" })).toBe("spot");
         expect(basis(radius({ lng: 8.001 }), { endgame: "off" })).toBe(
             "station",
@@ -64,8 +65,14 @@ describe("hider", () => {
                 id: "thermometer",
                 data: { latA: 50, lngA: 8, latB, lngB: 8 },
             });
-        expect(basis(thermometer(50.001))).toBe("spot");
-        expect(basis(thermometer(50.1))).toBe("station");
+        // Forward only, from when it began
+        const on = {
+            endgameSpans: [{ from: 1000, to: null, by: "auto" as const }],
+        };
+        expect(basis(radius({ submittedAt: 999 }), on)).toBe("station");
+        expect(basis(radius({ submittedAt: 1000 }), on)).toBe("spot");
+        expect(basis(thermometer(50.1), on)).toBe("spot");
+        expect(basis(radius(), { ...on, seenAt: { 7: 999 } })).toBe("station");
     });
 
     it("answers from the station or spot, with numbers", async () => {

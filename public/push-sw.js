@@ -13,26 +13,56 @@ const pushRole = async () => {
     }
 };
 
+/* For a server which says what happened. The present one sends nothing. */
+const KINDS = {
+    curse: "New curse",
+    lifted: "Curse lifted",
+    freed: "Curse no longer blocks questions",
+    done: "Curse done: lift it?",
+    travel: "Thermometer started",
+};
+
+const kindOf = (data) => {
+    try {
+        return KINDS[data?.json().kind] ?? null;
+    } catch {
+        return null;
+    }
+};
+
 const windows = () =>
     self.clients.matchAll({ type: "window", includeUncontrolled: true });
 
-/* A push has no content. Every one must show something. */
-const showPush = async () => {
+/* A push without content still has to show something. */
+const showPush = async (data) => {
     const role = await pushRole();
-    const tag = role === "hider" ? "jetlag-question" : "jetlag-answer";
-    const body =
-        role === "hider"
-            ? "New question"
-            : role === "seeker"
-              ? "New answer"
-              : "News from your game";
-    const icon = new URL("android-chrome-192x192.png", self.registration.scope)
+    const said = kindOf(data);
+    const icon = new URL("icon-192.png", self.registration.scope)
         .href;
     const visible = (await windows()).some(
         (c) => c.visibilityState === "visible",
     );
-    const [old] = await self.registration.getNotifications({ tag });
     // The app itself may have said it already, with more detail
+    const [own] = (await self.registration.getNotifications())
+        .filter(
+            (n) =>
+                n.tag.startsWith("jetlag-") &&
+                !n.data?.push &&
+                Date.now() - (n.data?.at ?? 0) < 30000,
+        )
+        .sort((a, b) => b.data.at - a.data.at);
+    const tag =
+        own?.tag ?? (role === "hider" ? "jetlag-question" : "jetlag-answer");
+    const [old] = own
+        ? [own]
+        : await self.registration.getNotifications({ tag });
+    const body =
+        said ??
+        (role === "hider"
+            ? "New question or news from the seekers"
+            : role === "seeker"
+              ? "New answer or news from the hiders"
+              : "News from your game");
     const told = old && Date.now() - (old.data?.at ?? 0) < 30000;
     await self.registration.showNotification(
         told ? old.title : "Hide and Seek",
@@ -40,6 +70,7 @@ const showPush = async () => {
             body: told ? old.body : body,
             tag,
             icon,
+            badge: new URL("badge-96.png", self.registration.scope).href,
             renotify: !told && !visible,
             silent: visible,
             data: told ? old.data : { at: Date.now(), push: true },
@@ -52,7 +83,7 @@ const showPush = async () => {
     }
 };
 
-self.addEventListener("push", (event) => event.waitUntil(showPush()));
+self.addEventListener("push", (event) => event.waitUntil(showPush(event.data)));
 
 const open = async (key) => {
     const [client] = await windows();

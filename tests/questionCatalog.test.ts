@@ -11,9 +11,16 @@ import {
     openFirst,
     stateOf,
     stateText,
+    withAsked,
 } from "@/lib/game/catalog";
 import type { Ask, Reply } from "@/lib/game/model";
-import { subjectOf } from "@/lib/game/rules";
+import {
+    distanceProblem,
+    freeDistance,
+    measure,
+    offeredDistances,
+    subjectOf,
+} from "@/lib/game/rules";
 import { questionSchema } from "@/maps/schema";
 
 const here = { lat: 49.61, lng: 6.13 };
@@ -144,5 +151,109 @@ describe("state", () => {
         expect(openFirst(list, (x) => x.state).at(-1)!.state.status).toBe(
             "asked",
         );
+    });
+});
+
+describe("distances of the house rules", () => {
+    const rules = {
+        veto: "block" as const,
+        distances: {
+            radius: [
+                { value: 700, unit: "meters" as const },
+                { value: 0.5, unit: "kilometers" as const },
+                { value: 500, unit: "meters" as const },
+            ],
+        },
+    };
+    const radars = (entries: Entry[]) =>
+        entries.filter((x) => x.type === "radius").map((x) => x.subject);
+    const thermometer = (value: number) =>
+        subjectOf(
+            questionSchema.parse({
+                id: "thermometer",
+                key: 0.5,
+                data: {
+                    latA: here.lat,
+                    lngA: here.lng,
+                    latB: here.lat,
+                    lngB: here.lng,
+                    distance: { value, unit: "kilometers" },
+                },
+            }),
+        );
+
+    it("lists them instead of the standard ones, each once", () => {
+        const listed = catalog("metric", "small", here, undefined, rules);
+        expect(radars(listed)).toEqual([
+            "radius:0.5kilometers",
+            "radius:0.7kilometers",
+        ]);
+        expect(
+            offeredDistances("thermometer", "metric", "small", rules),
+        ).toHaveLength(2);
+    });
+
+    it("takes the same distance in another unit as the same", () => {
+        expect(measure({ value: 500, unit: "meters" })).toBe(
+            measure({ value: 0.5, unit: "kilometers" }),
+        );
+        expect(measure({ value: 1.609344, unit: "kilometers" })).toBe(
+            measure({ value: 1, unit: "miles" }),
+        );
+    });
+
+    it("keeps a chosen thermometer distance, with veto and cost", () => {
+        const subject = thermometer(2.5);
+        expect(subject).toBe("thermometer:2.5kilometers");
+        const asks = [ask(1, subject)];
+        expect(stateOf(subject, game({ asks })).cost).toBe(2);
+        expect(
+            stateOf(subject, game({ asks, replies: [reply(1, "veto")] }))
+                .blocked,
+        ).toBe(true);
+    });
+
+    it("lists asked own distances among the others, sorted", () => {
+        const listed = withAsked(catalog("metric", "small", here), [
+            ask(1, "radius:0.7kilometers"),
+            ask(2, "radius:1kilometers"),
+            ask(3, "thermometer:2.5kilometers"),
+        ]);
+        expect(radars(listed).slice(0, 3)).toEqual([
+            "radius:0.5kilometers",
+            "radius:0.7kilometers",
+            "radius:1kilometers",
+        ]);
+        expect(listed.map((x) => x.subject)).toContain(
+            "thermometer:2.5kilometers",
+        );
+    });
+
+    it("allows own distances only where the house rules do", () => {
+        expect(freeDistance("radius", { veto: "block" } as never)).toBe(true);
+        expect(freeDistance("radius", rules)).toBe(false);
+        expect(freeDistance("thermometer", rules)).toBe(false);
+        const own = { value: 2.5, unit: "kilometers" as const };
+        const why = (freeThermometer: boolean) =>
+            distanceProblem("thermometer", own, {
+                edition: "metric",
+                size: "small",
+                rules: { veto: "block", freeThermometer },
+            });
+        expect(why(false)).toMatch(/house rules/);
+        expect(why(true)).toBeNull();
+    });
+
+    it("blocks radars longer than the area is wide", () => {
+        const long = { value: 40, unit: "kilometers" as const };
+        const why = (longRadars: boolean) =>
+            distanceProblem("radius", long, {
+                edition: "metric",
+                size: "small",
+                rules: { veto: "block", longRadars },
+                areaKm: 30,
+            });
+        expect(why(false)).toMatch(/wide/);
+        expect(why(true)).toBeNull();
     });
 });

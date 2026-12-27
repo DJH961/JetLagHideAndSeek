@@ -7,12 +7,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { panel, panelSize } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { savedResult } from "@/lib/game/clock";
-import { gameClock, results } from "@/lib/game/ledger";
+import { newRound, planRole } from "@/lib/game/flow";
+import { gameClock, results, roundPlan } from "@/lib/game/ledger";
+import { replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { roundNews } from "@/lib/share/gameEvents";
 import { type Role, shareLocation } from "@/lib/share/gameRoom";
-import { room, startNewRound } from "@/lib/share/roomSession";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
 import { Note, Sheet } from "./share/parts";
@@ -58,7 +60,8 @@ const RoleForRound = ({
 );
 
 const ConfirmSheet = ({ onClose }: { onClose: () => void }) => {
-    const count = useStore(questions).length;
+    const gone = useStore(replaced);
+    const count = useStore(questions).filter((q) => !gone.has(q.key)).length;
     const inRoom = !!useStore(room);
     const [role, setRole] = useState(currentRole);
     const clock = useStore(gameClock);
@@ -83,26 +86,22 @@ const ConfirmSheet = ({ onClose }: { onClose: () => void }) => {
                 </p>
             )}
             <RoleForRound role={role} onChange={setRole} />
-            <Button
-                type="button"
-                className="h-11"
-                onClick={() => {
-                    startNewRound();
-                    begin(role);
-                    onClose();
-                }}
-            >
-                <Flag aria-hidden />
-                Start new round
-            </Button>
-            <Button
-                type="button"
-                variant="ghost"
-                className="h-11"
-                onClick={onClose}
-            >
-                Cancel
-            </Button>
+            <div className="flex gap-2 [&>button]:h-11 [&>button]:min-w-0 [&>button]:flex-1">
+                <Button type="button" variant="outline" onClick={onClose}>
+                    Cancel
+                </Button>
+                <Button
+                    type="button"
+                    onClick={() => {
+                        newRound();
+                        begin(role);
+                        onClose();
+                    }}
+                >
+                    <Flag aria-hidden />
+                    Start new round
+                </Button>
+            </div>
         </Sheet>
     );
 };
@@ -127,7 +126,12 @@ export const NewRoundButton = ({ className }: { className?: string }) => {
 };
 
 const NewsSheet = ({ by }: { by: string }) => {
-    const [role, setRole] = useState(currentRole);
+    const planned = planRole(
+        useStore(roundPlan),
+        useStore(room)?.clientId ?? "",
+    );
+    const [picked, setRole] = useState<Role | null>(null);
+    const role = picked ?? planned ?? currentRole();
     const close = () => roundNews.set(null);
     return (
         <Sheet label="New round" onDismiss={close}>

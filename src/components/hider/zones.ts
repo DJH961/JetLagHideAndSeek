@@ -13,14 +13,16 @@ import { toast } from "react-toastify";
 import {
     animateMapMovements,
     autoZoom,
-    hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations as includeDefaultStationsAtom,
+    mapGeoJSON,
     questions,
     useCustomStations as useCustomStationsAtom,
 } from "@/lib/context";
+import { houseRules } from "@/lib/game/ledger";
 import { nextTask } from "@/lib/nextTask";
 import { questionNumber } from "@/lib/numbering";
+import { zoneRadius } from "@/lib/zoneRadius";
 import {
     BLANK_GEOJSON,
     findPlacesSpecificInZone,
@@ -31,6 +33,7 @@ import {
     type StationPlace,
     trainLineNodeFinder,
 } from "@/maps/api";
+import type { MapArea } from "@/maps/engine";
 import {
     allStops,
     arcDistance,
@@ -141,18 +144,26 @@ const regroup = (places: StationPlace[], circles: StationCircle[]) => {
 };
 
 export async function computeZones(mapData: any, signal: AbortSignal) {
-    const radius = hidingRadius.get();
+    const radius = zoneRadius.get();
     const unit = hidingRadiusUnits.get();
     assertRadius(radius);
 
     const places = await loadStations(signal);
     const notices: string[] = [];
 
-    const unionized = safeUnion(
+    let unionized = safeUnion(
         turf.simplify(mapData, {
             tolerance: 0.001,
         }),
     );
+    const game = mapGeoJSON.get() as MapArea | null;
+    // Off the map counts as open, so a zone across the edge stays
+    if (houseRules.get().edge === "zone" && game) {
+        unionized =
+            (turf.intersect(
+                turf.featureCollection([unionized, safeUnion(game)]),
+            ) as typeof unionized) ?? unionized;
+    }
 
     // Each location of a station is checked on its own: seekers don't know at
     // which one the hiders arrived
@@ -595,13 +606,13 @@ export async function selectionProcess(
     stations: any[],
     showGeoJSON: (geoJSONData: any) => void,
     $questionFinishedMapData: any,
-    $hidingRadius: number,
+    $zoneRadius: number,
     $hidingRadiusUnits: Units,
     signal: AbortSignal,
     /** Keeps the zone within the part of the map which is not covered. */
     visible: L.FitBoundsOptions = {},
 ): Promise<string[]> {
-    assertRadius($hidingRadius);
+    assertRadius($zoneRadius);
     const notices: string[] = [];
 
     const points = allStops(stations.map((x) => x.properties));
@@ -632,7 +643,7 @@ export async function selectionProcess(
                 station,
                 points,
                 spread,
-                radius: $hidingRadius,
+                radius: $zoneRadius,
                 unit: $hidingRadiusUnits,
                 signal,
             });

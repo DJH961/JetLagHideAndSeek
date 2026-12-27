@@ -8,7 +8,7 @@ export const Section = ({
     title,
     children,
 }: {
-    title: string;
+    title: ReactNode;
     children: ReactNode;
 }) => (
     <section className="border-b px-4 pb-2 pt-5">

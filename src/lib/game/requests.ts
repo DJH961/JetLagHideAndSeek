@@ -2,26 +2,30 @@
  * What one side asks of the other in a room, and what happens once they agree:
  * deleting a question, or putting right a block that should have ended.
  */
-import { questions } from "@/lib/context";
+import { disabledStations, questions } from "@/lib/context";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 
-import { mySide } from "./clock";
+import { changeHouseRules, mySide, setAnswerTimes } from "./clock";
+import { liftBlocking } from "./curses";
 import {
     askOf,
     gameClock,
     gameNow,
     hold,
+    isLocked,
     isPhotoKey,
     queue,
     records,
     replyOf,
     requests,
+    travels,
     writeRecords,
 } from "./ledger";
 import {
     deadlineOf,
     type GameClock,
+    type HouseRules,
     overlap,
     type Penalty,
     type Request,
@@ -93,8 +97,16 @@ export const askToTakeBack = (key: number) =>
     });
 
 /** For a new game area. In a room, what was asked stays. */
-export const clearQuestions = () =>
+export const clearQuestions = () => {
+    const gone = travels.get().filter((t) => canDeleteAlone(t.key));
+    if (gone.length) {
+        writeRecords(
+            Object.fromEntries(gone.map((t) => [`q:travel-${t.key}`, null])),
+            soon,
+        );
+    }
     questions.set(questions.get().filter((q) => !canDeleteAlone(q.key)));
+};
 
 type Report = Pick<
     BlockRequest,
@@ -224,7 +236,7 @@ const agreeBlock = (request: BlockRequest) => {
     if (shorter > 0) {
         changes[`q:short-${key}`] = { key, minutes: before + shorter };
     }
-    if (why === "hold" && reportedHold(at)) changes["q:hold"] = null;
+    if (why === "hold") Object.assign(changes, liftBlocking(at));
     // Also when it ended meanwhile: hidden time counts from `since`, and the
     // deduction takes that time off again
     if (why === "hiding" && clock && since < seekingFrom(clock)) {
@@ -255,6 +267,76 @@ const agreeBlock = (request: BlockRequest) => {
     write({ ...request, state: "agreed", to: end }, changes);
 };
 
+/* Rules and stations: free before and after a game, by agreement during it */
+
+const switchStations = (on: string[], off: string[]) =>
+    disabledStations.set([
+        ...new Set([
+            ...disabledStations.get().filter((id) => !on.includes(id)),
+            ...off,
+        ]),
+    ]);
+
+const applyRules = (change: Partial<HouseRules>) => {
+    // Answer times keep what held for earlier questions
+    if ("minutes" in change || "photoMinutes" in change) setAnswerTimes(change);
+    else changeHouseRules(change);
+};
+
+/** Records travel as JSON, which drops undefined: null stands for it. */
+const swap = (change: object, from: unknown, to: unknown) =>
+    Object.fromEntries(
+        Object.entries(change).map(([k, v]) => [k, v === from ? to : v]),
+    ) as Partial<HouseRules>;
+
+/** Changes house rules at once, or asks the other side during a game. */
+export const requestRules = (
+    change: Partial<HouseRules>,
+    /** For people: "Time to answer: 10 min". */
+    label: string,
+): "changed" | "asked" => {
+    if (!isLocked.get()) {
+        applyRules(change);
+        return "changed";
+    }
+    const at = stamp();
+    write({
+        id: `rules-${at}`,
+        type: "rules",
+        name: room.get()?.name,
+        change: swap(change, undefined, null),
+        label,
+        by: mySide(),
+        at,
+        state: "open",
+    });
+    return "asked";
+};
+
+/** Uses or leaves out stations at once, or asks during a game. */
+export const requestStations = (
+    { on = [], off = [] }: { on?: string[]; off?: string[] },
+    label: string,
+): "changed" | "asked" => {
+    if (!isLocked.get()) {
+        switchStations(on, off);
+        return "changed";
+    }
+    const at = stamp();
+    write({
+        id: `stations-${at}`,
+        type: "stations",
+        name: room.get()?.name,
+        on,
+        off,
+        label,
+        by: mySide(),
+        at,
+        state: "open",
+    });
+    return "asked";
+};
+
 const find = (id: string) =>
     requests.get().find((r) => r.id === id && r.state === "open");
 
@@ -262,6 +344,11 @@ export const agreeRequest = (id: string) => {
     const request = find(id);
     if (!request) return;
     if (request.type === "block") return agreeBlock(request);
+    if (request.type === "rules") {
+        applyRules(swap(request.change, null, undefined));
+    }
+    if (request.type === "stations") switchStations(request.on, request.off);
+    if (request.type !== "delete") return write({ ...request, state: "agreed" });
     // A question on the map is the seekers' to remove, see `ledger.ts`
     write({ ...request, state: "agreed" }, photoRecords(request.key));
 };

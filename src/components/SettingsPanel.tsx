@@ -33,6 +33,7 @@ import {
     tutorialStep,
 } from "@/lib/context";
 import { edition, gameSize } from "@/lib/edition";
+import { isLocked } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { followGps, gpsError } from "@/lib/hiderController";
 import { locationState, shareLocation } from "@/lib/share/gameRoom";
@@ -47,12 +48,14 @@ import { room } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
 import { CARTO_API_KEY, OVERPASS_HOSTS } from "@/maps/api/constants";
 
+import { Resets } from "./flow/Resets";
 import { HouseRules } from "./game/HouseRules";
 import { NotificationSettings } from "./game/NotificationSettings";
 import { PrepareAreaButton } from "./PrepareAreaButton";
 import PresetsDialog from "./PresetsDialog";
 import { openRulebook } from "./rulebook/Rulebook";
 import { Row, Section, Switch } from "./settingsParts";
+import { HiderStations } from "./stations/HiderStations";
 import { Button } from "./ui/button";
 import { Input, RawInput } from "./ui/input";
 import { Segmented } from "./ui/segmented";
@@ -64,7 +67,9 @@ const RadiusInput = () => {
     const $unit = useStore(hidingRadiusUnits);
     const [draft, setDraft] = useState(String($radius));
 
-    useEffect(() => setDraft(String($radius)), [$radius]);
+    useEffect(() => {
+        setDraft(String($radius));
+    }, [$radius]);
 
     const commit = () => {
         const value = Number(draft.replace(",", "."));
@@ -107,6 +112,10 @@ const errorText = (error: unknown) =>
 
 /** Swaps the whole map for the given data, with a way back. */
 const loadMap = (text: string) => {
+    if (isLocked.get()) {
+        toast.error("The area is locked during a game");
+        return;
+    }
     try {
         replaceMap(parseMapState(text));
     } catch (error) {
@@ -256,6 +265,7 @@ const LiveLocation = () => {
 };
 
 export const SettingsPanel = () => {
+    const locked = useStore(isLocked);
     const $edition = useStore(edition);
     const $size = useStore(gameSize);
     const $theme = useStore(theme);
@@ -280,34 +290,45 @@ export const SettingsPanel = () => {
                 <NotificationSettings />
             </Section>
             <Section title="Game">
-                <Row label="Edition">
-                    <Segmented
-                        label="Edition"
-                        value={$edition}
-                        options={[
-                            { value: "metric", label: "Metric" },
-                            { value: "imperial", label: "Imperial" },
-                        ]}
-                        onChange={applyEdition}
-                        className="shrink-0"
-                    />
-                </Row>
-                <Row label="Game size">
-                    <Segmented
-                        label="Game size"
-                        value={$size}
-                        options={[
-                            { value: "small", label: "Small" },
-                            { value: "medium", label: "Medium" },
-                            { value: "large", label: "Large" },
-                        ]}
-                        onChange={applyGameSize}
-                        className="shrink-0"
-                    />
-                </Row>
-                <Row label="Hiding zone radius">
-                    <RadiusInput />
-                </Row>
+                {locked && (
+                    <p className="py-2 text-[13px] text-muted-foreground">
+                        Edition, size and zone radius are locked while a game
+                        runs.
+                    </p>
+                )}
+                <fieldset
+                    disabled={locked}
+                    className="divide-y disabled:opacity-50"
+                >
+                    <Row label="Edition">
+                        <Segmented
+                            label="Edition"
+                            value={$edition}
+                            options={[
+                                { value: "metric", label: "Metric" },
+                                { value: "imperial", label: "Imperial" },
+                            ]}
+                            onChange={applyEdition}
+                            className="shrink-0"
+                        />
+                    </Row>
+                    <Row label="Game size">
+                        <Segmented
+                            label="Game size"
+                            value={$size}
+                            options={[
+                                { value: "small", label: "Small" },
+                                { value: "medium", label: "Medium" },
+                                { value: "large", label: "Large" },
+                            ]}
+                            onChange={applyGameSize}
+                            className="shrink-0"
+                        />
+                    </Row>
+                    <Row label="Hiding zone radius">
+                        <RadiusInput />
+                    </Row>
+                </fieldset>
                 <Row label="Stations">
                     <Button
                         variant="outline"
@@ -317,6 +338,7 @@ export const SettingsPanel = () => {
                         Choose
                     </Button>
                 </Row>
+                <HiderStations />
                 <PrepareAreaButton />
             </Section>
 
@@ -371,6 +393,12 @@ export const SettingsPanel = () => {
                     checked={$autoZoom}
                     onChange={autoZoom.set}
                 />
+            </Section>
+
+            <Section title="Start over">
+                <div className="py-2">
+                    <Resets />
+                </div>
             </Section>
 
             <Section title="Files and help">
@@ -497,7 +525,9 @@ export const SettingsPanel = () => {
                     )}
                     <div className="flex flex-col gap-1 py-2">
                         <span className="flex items-center justify-between gap-3">
-                            <span className="text-[15px]">Thunderforest key</span>
+                            <span className="text-[15px]">
+                                Thunderforest key
+                            </span>
                             <a
                                 href="https://manage.thunderforest.com/users/sign_up?price=hobby-project-usd"
                                 target="_blank"
@@ -505,7 +535,10 @@ export const SettingsPanel = () => {
                                 className="flex min-h-10 items-center gap-1.5 text-[13px] underline underline-offset-4"
                             >
                                 Get a free key
-                                <ExternalLink className="size-3.5" aria-hidden />
+                                <ExternalLink
+                                    className="size-3.5"
+                                    aria-hidden
+                                />
                             </a>
                         </span>
                         <Input

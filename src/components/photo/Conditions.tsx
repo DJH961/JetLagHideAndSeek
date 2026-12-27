@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { actionClass } from "@/components/hider/styles";
+import { TEXT_BUTTON } from "@/components/cards/shared";
 import { RulebookButton } from "@/components/rulebook/Rulebook";
 import { PHOTO_GENERAL, type PhotoRule } from "@/lib/game/photoRules";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,7 @@ export const Conditions = ({ rule }: { rule: PhotoRule }) => (
     </div>
 );
 
-/** A row of buttons ending in "Rules", which opens them below. */
+/** A row of buttons, and below it a link which opens the rules. */
 export const RulesRow = ({
     rule,
     children,
@@ -33,17 +33,17 @@ export const RulesRow = ({
     const [open, setOpen] = useState(false);
     return (
         <>
-            <div className="flex flex-wrap gap-2 [&>button]:flex-1">
+            <div className="flex flex-wrap gap-2 empty:hidden [&>button]:flex-1">
                 {children}
-                <button
-                    type="button"
-                    aria-expanded={open}
-                    className={cn(actionClass, "text-[13px]")}
-                    onClick={() => setOpen(!open)}
-                >
-                    {open ? "Hide rules" : "Photo rules"}
-                </button>
             </div>
+            <button
+                type="button"
+                aria-expanded={open}
+                className={cn(TEXT_BUTTON, "min-h-11")}
+                onClick={() => setOpen(!open)}
+            >
+                {open ? "Hide rules" : "Photo rules"}
+            </button>
             {open && (
                 <>
                     {rule && <Conditions rule={rule} />}

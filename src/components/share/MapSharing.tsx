@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 
 import { pairedClass } from "@/components/hider/styles";
 import { Button } from "@/components/ui/button";
+import { isLocked } from "@/lib/game/ledger";
 import { comparedMap, showComparison } from "@/lib/share/compareSession";
 import { mapBackup, undoReplace } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
@@ -41,7 +42,11 @@ export const MapSharing = () => {
                             variant="outline"
                             className="h-auto min-h-11 whitespace-normal"
                             onClick={() => {
-                                if (undoReplace()) {
+                                if (isLocked.get()) {
+                                    toast.error(
+                                        "The area is locked during a game",
+                                    );
+                                } else if (undoReplace()) {
                                     toast.success("Your map is back.");
                                 }
                             }}

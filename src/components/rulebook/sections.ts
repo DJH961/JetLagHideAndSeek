@@ -8,7 +8,7 @@ import {
     formatDistance,
     type GameSize,
 } from "@/lib/edition";
-import { DEFAULT_RULES } from "@/lib/game/model";
+import { DEFAULT_RULES, UNDO_SECONDS } from "@/lib/game/model";
 import { PHOTO_GENERAL, PHOTO_RULES } from "@/lib/game/photoRules";
 import {
     answerMinutes,
@@ -22,6 +22,8 @@ export interface Part {
     heading?: string;
     text?: string[];
     list?: string[];
+    /** Shown as a picture with the time and the cards, not as text. */
+    picture?: AskType;
 }
 
 export interface RuleSection {
@@ -90,6 +92,21 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     ],
                 },
                 {
+                    heading: "Set-up and agreement",
+                    list: [
+                        "In a room, set the area, stations, zone radius, game size, hiding time, house rules and curse cards, and choose who hides.",
+                        "At least one hider and one seeker agree, then the hiding time can start.",
+                        "A change to the set-up makes agreements invalid and says what changed. Who hides is not part of it.",
+                    ],
+                },
+                {
+                    heading: "Locked during a game",
+                    list: [
+                        "House rules and stations only change when the other side agrees.",
+                        "The area, game size, edition and zone radius cannot be changed.",
+                    ],
+                },
+                {
                     heading: "Pause",
                     text: [
                         "Anyone may pause for safety or comfort. All timers stop. Carry on from the same places.",
@@ -108,9 +125,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 },
                 {
                     heading: "Hiding zone radius",
-                    list: bySize((s) =>
-                        formatDistance(chosen.hidingRadius[s]),
-                    ),
+                    list: bySize((s) => formatDistance(chosen.hidingRadius[s])),
                 },
                 {
                     text: [
@@ -130,7 +145,15 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                         `${answerMinutes("radius", "medium")} minutes to answer. Photos, in minutes: ${photoTime()}.`,
                         "Answer truthfully. The internet is allowed, Street View and the like are not.",
                         "The same question may be asked again. The hiders then draw twice, as two separate draws; three times for the third time, and so on.",
+                        "The same distance counts as the same question, whatever the unit and whether it is a card size or your own.",
+                        "What is left, under new questions, shows what has not been used yet.",
                         '"I cannot answer" counts as an answer and gives cards.',
+                    ],
+                },
+                {
+                    heading: "Undo",
+                    text: [
+                        `A misclick can be taken back alone for ${UNDO_SECONDS} seconds, set in the house rules. An answer held until the deadline can be taken back until then.`,
                     ],
                 },
                 {
@@ -147,18 +170,21 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Radar",
             parts: [
                 {
+                    picture: "radius",
+                    text: [within("radius"), cards("radius")],
+                },
+                {
                     text: [
                         "Are you within this distance of me? Yes or no.",
                         "It is about where the hider is (the station before the endgame), not about the whole zone.",
-                        within("radius"),
-                        cards("radius"),
                     ],
                 },
                 {
                     heading: "Distances",
-                    list: [
-                        ...chosen.radar.map(formatDistance),
-                        "Any distance you choose",
+                    list: [...chosen.radar.map(formatDistance)],
+                    text: [
+                        "You may also type your own distance. House rules can list the sizes instead, standard ones on or off and own ones added. Then only those count.",
+                        "A radar longer than the game area is wide is blocked, unless the house rules allow it.",
                     ],
                 },
             ],
@@ -168,11 +194,14 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Thermometer",
             parts: [
                 {
+                    picture: "thermometer",
+                    text: [within("thermometer"), cards("thermometer")],
+                },
+                {
                     text: [
-                        "Tell the hiders you start and send your location. Travel at least the distance in a straight line, then send your new location.",
-                        "Hotter if you ended up closer to the hider than you started, otherwise colder.",
-                        within("thermometer"),
-                        cards("thermometer"),
+                        "First send the start: choose the distance and send your location. Travel at least that far in a straight line, then send the end.",
+                        "If you have not gone far enough, the app says how much is short before you send the end.",
+                        "Warmer if you ended up closer to the hider than you started, otherwise colder.",
                     ],
                 },
                 {
@@ -183,6 +212,9 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                             .map(formatDistance)
                             .join(", "),
                     ),
+                    text: [
+                        "House rules can switch these sizes on or off, add own ones, or allow any distance. Any distance is off at first.",
+                    ],
                 },
             ],
         },
@@ -191,11 +223,13 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Tentacles",
             parts: [
                 {
+                    picture: "tentacles",
+                    text: [within("tentacles"), cards("tentacles")],
+                },
+                {
                     text: [
                         "Of all places of one kind within reach of the seekers: which one is nearest to you? The hiders name it. If the hider is not within that reach, they say so.",
                         "Not in small games.",
-                        within("tentacles"),
-                        cards("tentacles"),
                     ],
                 },
                 {
@@ -218,11 +252,13 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Matching",
             parts: [
                 {
+                    picture: "matching",
+                    text: [within("matching"), cards("matching")],
+                },
+                {
                     text: [
                         "Is your nearest one the same as mine? Yes or no.",
                         "If there is none in the game area, that is the answer, and it still gives cards.",
-                        within("matching"),
-                        cards("matching"),
                     ],
                 },
                 {
@@ -249,11 +285,13 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Measuring",
             parts: [
                 {
+                    picture: "measuring",
+                    text: [within("measuring"), cards("measuring")],
+                },
+                {
                     text: [
                         "Compared to me, are you closer to it or further from it?",
                         "If there is none in the game area, that is the answer, and it still gives cards.",
-                        within("measuring"),
-                        cards("measuring"),
                     ],
                 },
                 {
@@ -304,7 +342,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                             `${name}: draw ${CARDS[type].draw}, keep ${CARDS[type].keep}`,
                     ),
                     text: [
-                        "No cards for a late answer, a veto or the question which was randomized away.",
+                        "No cards for a late answer or a veto. Randomize: you draw cards once, for the answer to the new question.",
                         "Hand limit is 6 cards. Above that, play or discard at once.",
                     ],
                 },
@@ -326,7 +364,9 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 },
                 {
                     heading: "Curses",
-                    text: ["Hinder the seekers, at a cost printed on the card."],
+                    text: [
+                        "Hinder the seekers, at a cost printed on the card.",
+                    ],
                 },
             ],
         },
@@ -347,9 +387,9 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 {
                     heading: "Randomize",
                     text: [
-                        "Played instead of answering: a random open question of the same category is asked instead.",
-                        "The printed rules draw a different one. Our usual setting may draw the same one again, and gives the full time to answer anew; instead only the time left can run on. Both can be changed in the settings.",
-                        "The original question does not count as asked and gives no cards.",
+                        "Played instead of answering: a random open question of the same category is asked instead. It keeps the number of the original.",
+                        "The printed rules draw a different one. House rules: whether the same one may be drawn again (usually yes), and whether the time to answer starts anew (usual) or only the rest runs on.",
+                        "The original question does not count as asked. You draw cards once, for the answer to the new question.",
                     ],
                 },
             ],
@@ -359,11 +399,28 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Curses",
             parts: [
                 {
+                    heading: "Playing one",
+                    list: [
+                        "Hiders pick the curse from the searchable list, or type its name or the number on the card.",
+                        "Add a photo of the card as proof. It can be sent without one.",
+                        "Own curses can be saved before a game or typed during it.",
+                        "Numbered cards: in the set-up, say what each number stands for, by hand or from a file.",
+                    ],
+                },
+                {
+                    heading: "While it lasts",
                     list: [
                         "Some curses stop the seekers from asking, for a time or until a task is done.",
                         "Only one curse which blocks questions or transit at a time.",
-                        "Seekers tell the hiders when they have cleared a curse.",
+                        'Seekers tap "We are done", and the hiders lift the curse or say not yet. Timed ones end by themselves.',
                         "What each curse does is written on its card.",
+                    ],
+                },
+                {
+                    heading: "Curses the app applies",
+                    list: [
+                        "Prosperous Home: the hiding zone grows by half.",
+                        "Tiny Home: the zone is halved and time bonus cards count one and a half times. Not in the endgame.",
                     ],
                 },
             ],
@@ -373,19 +430,37 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             title: "Endgame and Found",
             parts: [
                 {
-                    heading: "Endgame",
+                    heading: "For hiders",
                     list: [
-                        "Starts when the seekers are in the hiding zone and off transit.",
-                        "The hider stays in one spot, where they are at that moment.",
+                        "The endgame starts when seekers are in the zone and off transit. The app starts it from their location, and you can start or stop it yourself.",
+                        "It can come and go: seekers may only be passing through.",
+                        "What counts is the moment a question was asked: during the endgame it is answered from your spot, otherwise from your station.",
+                        "In the endgame you stay in one spot.",
                         `The spot is open to the public and within ${metric ? "3 m" : "10 feet"} of a road or path on the map.`,
-                        "Answers now count from the exact spot, before from the station.",
                         'A question which has become impossible gets "I cannot answer", with cards.',
+                    ],
+                },
+                {
+                    heading: "For seekers",
+                    list: [
+                        "You never know for sure. Your endgame is a guess at a station, and the hiders are not told.",
+                        '"Check" shows whether the answers so far fit the guess.',
+                        "Stop it at any time, at no cost.",
+                    ],
+                },
+                {
+                    heading: "Edge of the map",
+                    text: [
+                        DEFAULT_RULES.edge === "zone"
+                            ? "Our usual setting: the full zone counts, also outside the game area. House rules can limit hiding to inside."
+                            : "Our usual setting: hide only inside the game area. House rules can allow the full zone, also outside it.",
                     ],
                 },
                 {
                     heading: "Found",
                     text: [
-                        `The seekers have spotted the hider and are within ${metric ? "1.5 m" : "5 feet"}. The clock stops and time bonus cards in hand are added.`,
+                        `The seekers have spotted the hider and are within ${metric ? "1.5 m" : "5 feet"}. Either side taps it, and the clock stops at that tap.`,
+                        '"Not found after all" takes it back until the result is saved.',
                     ],
                 },
             ],
@@ -417,6 +492,21 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                         "Hiding time, without pauses and late time, plus bonuses, minus agreed deductions.",
                         "The longest single run wins. Several rounds are not added up.",
                         "Usually every team hides equally often.",
+                    ],
+                },
+                {
+                    heading: "End screen and next round",
+                    list: [
+                        "The hiders enter their bonus cards, then the result is saved for everyone and the leaderboard opens.",
+                        "Hiders may show where they hid. Nobody sees it without that tap.",
+                        "Next round: choose the next hiders. Results stay.",
+                    ],
+                },
+                {
+                    heading: "Resets",
+                    list: [
+                        "Reset games: questions, clock, results, curses and agreements go. Area, stations, house rules, curse cards, settings and players stay.",
+                        "Reset everything: all of this phone's saved data goes and it leaves the room.",
                     ],
                 },
             ],

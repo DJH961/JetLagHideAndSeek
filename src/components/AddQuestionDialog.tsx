@@ -13,6 +13,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
 
+import { PlayingCards } from "@/components/game/CardCount";
 import { OpenQuestions } from "@/components/game/OpenQuestions";
 import { PhotoGalleryButton } from "@/components/photo/PhotoGallery";
 import { PhotoPicker } from "@/components/photo/PhotoPicker";
@@ -27,7 +28,9 @@ import { focusedQuestion, panel } from "@/lib/appearance";
 import { addQuestion, leafletMapContext } from "@/lib/context";
 import {
     type Distance,
+    type Edition,
     edition,
+    EDITIONS,
     formatDistance,
     tentacleDistance,
 } from "@/lib/edition";
@@ -35,24 +38,39 @@ import {
     cardLine,
     catalog,
     type Entry,
+    entryProblem,
     openFirst,
+    problemOf,
     type QuestionState,
     stateOf,
     stateText,
     useAsked,
+    withAsked,
 } from "@/lib/game/catalog";
-import { sizeNow } from "@/lib/game/ledger";
+import {
+    blockedNow,
+    gameClock,
+    gameNow,
+    hold,
+    houseRules,
+    second,
+    sizeNow,
+} from "@/lib/game/ledger";
+import { CARDS } from "@/lib/game/rules";
+import { freeDistance, measure } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { currentFix } from "@/lib/share/seekerLocation";
 import { defaultZoneLevel } from "@/maps/luxembourg";
-import type { APILocations, Question } from "@/maps/schema";
+import type { APILocations, Question, Units } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
 import { CategoryGrid, ConfirmAgain } from "./cards/CategoryGrid";
-import { BUTTON, BUTTON_SELECTED, useEdition } from "./cards/shared";
+import { NumberInput } from "./cards/NumberInput";
+import { RulesIcon } from "./cards/RulesIcon";
+import { BUTTON, BUTTON_SELECTED, FIELD, useEdition } from "./cards/shared";
 import { coveredHeight, TOP_INSET } from "./map/view";
 import { headerSlot } from "./PanelSheet";
 import { TypeIcon } from "./TypeIcon";
@@ -167,7 +185,7 @@ export const startEntry = (entry: Entry, key?: number) => {
             90,
             { units: distance!.unit },
         ).geometry.coordinates;
-        add({ latA: centre.lat, lngA: centre.lng, latB, lngB });
+        add({ latA: centre.lat, lngA: centre.lng, latB, lngB, distance });
     } else {
         rememberCategory(type, value!);
         const reach = tentacleDistance(
@@ -204,12 +222,73 @@ const TITLES = { ...QUESTION_LABELS, photo: "Photo", left: "What is left" };
 
 const TYPE_BUTTON = `${BUTTON} min-h-20 flex-col py-1 text-center`;
 
+/** A distance typed by the seekers, ready to be added. */
+const OwnDistance = ({
+    type,
+    value,
+    edition,
+    blocked,
+    onChange,
+    onAdd,
+}: {
+    type: "radius" | "thermometer";
+    value: Distance;
+    edition: Edition;
+    blocked: boolean;
+    onChange: (value: Distance) => void;
+    onAdd: () => void;
+}) => {
+    const problem = !(value.value > 0)
+        ? "Type a distance"
+        : blocked
+          ? "Vetoed"
+          : problemOf(type, value, edition);
+    return (
+        <div className="flex flex-col gap-1">
+            <div className="flex gap-1">
+                <NumberInput
+                    autoFocus
+                    aria-label="Own distance, number"
+                    className={`${FIELD} min-w-0 flex-1`}
+                    value={value.value}
+                    min={0}
+                    onChange={(next) => onChange({ ...value, value: next })}
+                />
+                <select
+                    aria-label="Own distance, unit"
+                    className={FIELD}
+                    value={value.unit}
+                    onChange={(e) =>
+                        onChange({ ...value, unit: e.target.value as Units })
+                    }
+                >
+                    <option value="meters">m</option>
+                    <option value="kilometers">km</option>
+                    <option value="miles">mi</option>
+                </select>
+                <button
+                    type="button"
+                    className={`${BUTTON} ${BUTTON_SELECTED}`}
+                    disabled={!!problem}
+                    onClick={onAdd}
+                >
+                    Add
+                </button>
+            </div>
+            {problem && <p className="text-[13px] font-semibold">{problem}</p>}
+        </div>
+    );
+};
+
 /** Pick a type, then its category or distance. */
 export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
     const [view, setView] = React.useState<View>(() => startView.get());
     const chosen = useEdition();
     const size = useStore(sizeNow);
     const game = useAsked();
+    const rules = useStore(houseRules);
+    const [own, setOwn] = React.useState(false);
+    const [typed, setTyped] = React.useState<Distance | null>(null);
     const top = React.useRef<HTMLDivElement>(null);
     const [again, setAgain] = React.useState<{
         entry: Entry;
@@ -233,10 +312,20 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
     const distances =
         view === "radius" || view === "thermometer"
             ? openFirst(
-                  catalog(chosen, size).filter((x) => x.type === view),
+                  withAsked(
+                      catalog(chosen, size, undefined, undefined, rules),
+                      game.asks,
+                  ).filter((x) => x.type === view),
                   (x) => stateOf(x.subject, game),
               )
             : [];
+    const free =
+        (view === "radius" || view === "thermometer") &&
+        freeDistance(view, rules);
+    const typedDistance = typed ?? {
+        value: 1,
+        unit: EDITIONS[chosen].defaultUnit,
+    };
     const types = TYPES.filter((id) => id !== "tentacles" || size !== "small");
 
     return (
@@ -246,7 +335,10 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                     <button
                         type="button"
                         className={BUTTON}
-                        onClick={() => setView(null)}
+                        onClick={() => {
+                            setOwn(false);
+                            setView(null);
+                        }}
                     >
                         <ArrowLeft aria-hidden className="size-4" />
                         Back
@@ -255,6 +347,7 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                 <h2 className="min-w-0 flex-1 text-[15px] font-semibold">
                     {view ? TITLES[view] : "Add question"}
                 </h2>
+                {view && view !== "left" && <RulesIcon section={view} />}
                 <button
                     type="button"
                     aria-label="Close"
@@ -282,8 +375,11 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                             <span className="text-[15px] font-semibold">
                                 {TITLES[id]}
                             </span>
-                            <span className="text-[13px] leading-tight text-muted-foreground">
-                                {cardLine(id)}
+                            <span className="sr-only">{cardLine(id)}</span>
+                            <span className="-my-2 scale-[0.75]">
+                                <PlayingCards
+                                    cards={{ ...CARDS[id], times: 1 }}
+                                />
                             </span>
                         </button>
                     ))}
@@ -324,12 +420,13 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                     <div className="grid grid-cols-3 gap-1">
                         {distances.map((entry) => {
                             const state = stateOf(entry.subject, game);
-                            const note = stateText(state);
+                            const problem = entryProblem(entry, chosen);
+                            const note = problem ?? stateText(state);
                             return (
                                 <button
                                     key={entry.subject}
                                     type="button"
-                                    disabled={state.blocked}
+                                    disabled={state.blocked || !!problem}
                                     className={`${BUTTON} flex-col tabular-nums ${note ? "border-dashed bg-muted text-muted-foreground" : ""}`}
                                     onClick={() =>
                                         note
@@ -346,7 +443,44 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                                 </button>
                             );
                         })}
+                        {free && (
+                            <button
+                                type="button"
+                                aria-expanded={own}
+                                className={BUTTON}
+                                onClick={() => setOwn(!own)}
+                            >
+                                Own distance
+                            </button>
+                        )}
                     </div>
+                    {free && own && (
+                        <OwnDistance
+                            type={view}
+                            value={typedDistance}
+                            edition={chosen}
+                            blocked={
+                                stateOf(
+                                    `${view}:${measure(typedDistance)}`,
+                                    game,
+                                ).blocked
+                            }
+                            onChange={setTyped}
+                            onAdd={() => {
+                                const entry: Entry = {
+                                    type: view,
+                                    distance: typedDistance,
+                                    subject: `${view}:${measure(typedDistance)}`,
+                                    label: "",
+                                    name: "",
+                                };
+                                const state = stateOf(entry.subject, game);
+                                if (stateText(state)) {
+                                    setAgain({ entry, state });
+                                } else start(entry);
+                            }}
+                        />
+                    )}
                 </>
             )}
 
@@ -384,7 +518,14 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
             {view === "photo" && <PhotoPicker onClose={onClose} />}
 
             {view === "left" && (
-                <OpenQuestions at={seekersPoint()} onStart={start} />
+                <OpenQuestions
+                    at={seekersPoint()}
+                    onStart={start}
+                    onOwn={(type) => {
+                        setOwn(true);
+                        setView(type);
+                    }}
+                />
             )}
 
             <ConfirmAgain
@@ -406,6 +547,10 @@ export const AddQuestionButton = () => {
     const open = useStore(adding);
     const inRoom = !!useStore(room);
     const isHider = useStore(hider).enabled;
+    const now = useStore(second) || gameNow();
+    useStore(gameClock);
+    useStore(hold);
+    const cursed = blockedNow(now)?.why === "hold";
     if (open || (inRoom && isHider)) return null;
     const show = (view: View) => {
         startView.set(view);
@@ -418,8 +563,15 @@ export const AddQuestionButton = () => {
                 className={`${BUTTON} ${BUTTON_SELECTED} min-h-[52px] flex-1 text-base`}
                 onClick={() => show(null)}
             >
-                <Plus aria-hidden className="size-5" />
-                New question
+                <Plus aria-hidden className="size-5 shrink-0" />
+                <span className="flex flex-col text-left leading-tight">
+                    New question
+                    {cursed && (
+                        <span className="text-[13px] font-normal">
+                            Asking is blocked, you can prepare one
+                        </span>
+                    )}
+                </span>
             </button>
             <button
                 type="button"
@@ -442,27 +594,32 @@ export const AddQuestion = () => {
     const inRoom = !!useStore(room);
     const isHider = useStore(hider).enabled;
     // Questions are the seekers' to ask
-    if (inRoom && isHider) return null;
+    const asking = !(inRoom && isHider);
     return (
         <>
             {slot &&
                 shown &&
-                !open &&
+                !(open && asking) &&
                 createPortal(
-                    <button
-                        data-no-drag
-                        data-tutorial-id="add-question"
-                        type="button"
-                        aria-label="Add question"
-                        onClick={() => adding.set(true)}
-                        className={`${BUTTON} min-h-11 text-[15px]`}
-                    >
-                        <Plus aria-hidden className="size-4" />
-                        Add
-                    </button>,
+                    <div className="flex gap-1">
+                        <RulesIcon section="asking" />
+                        {asking && (
+                            <button
+                                data-no-drag
+                                data-tutorial-id="add-question"
+                                type="button"
+                                aria-label="Add question"
+                                onClick={() => adding.set(true)}
+                                className={`${BUTTON} min-h-11 text-[15px]`}
+                            >
+                                <Plus aria-hidden className="size-4" />
+                                Add
+                            </button>
+                        )}
+                    </div>,
                     slot,
                 )}
-            {open && (
+            {open && asking && (
                 <div className="px-2 pb-2">
                     <AddQuestionPicker onClose={() => adding.set(false)} />
                 </div>

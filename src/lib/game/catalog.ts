@@ -1,15 +1,16 @@
 /** Every question of the book, and how far each one is used up this round. */
 import { useStore } from "@nanostores/react";
+import * as turf from "@turf/turf";
 
 import {
     askedLine,
     CATEGORIES,
     type CategoryKind,
 } from "@/components/cards/categories";
+import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
 import {
     type Distance,
     type Edition,
-    EDITIONS,
     formatDistance,
     type GameSize,
     tentacleDistance,
@@ -18,8 +19,9 @@ import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { inLuxembourg, LUXEMBOURG_LEVELS } from "@/maps/luxembourg";
 import type { APILocations } from "@/maps/schema";
 
+import { bannedBy } from "./curseEffects";
 import { pickIndex, randomSeed } from "./drawPick";
-import { asks, gameNow, houseRules, replies } from "./ledger";
+import { asks, curses, gameNow, houseRules, replies, sizeNow } from "./ledger";
 import {
     type Ask,
     type Blocked,
@@ -31,7 +33,16 @@ import {
     timesAsked,
 } from "./model";
 import { photosInPlay } from "./photoRules";
-import { type AskType, CARDS, DIVISIONS, thermometerDistances } from "./rules";
+import {
+    type AskType,
+    CARDS,
+    distanceProblem,
+    type DistanceType,
+    DIVISIONS,
+    measure,
+    offeredDistances,
+    sortedDistances,
+} from "./rules";
 
 export interface Entry {
     /** As in `subjectOf`, or "photo:<id>". */
@@ -55,6 +66,8 @@ export interface QuestionState {
     cost: number;
     /** May not be asked any more in this round. */
     blocked: boolean;
+    /** The curse which keeps it from being asked. */
+    curse?: string;
 }
 
 export type Listed = Entry & { state: QuestionState };
@@ -71,10 +84,6 @@ const levelsAt = (at?: { lat: number; lng: number }) =>
     at && inLuxembourg(at.lat, at.lng)
         ? LUXEMBOURG_LEVELS.map((x) => x.level)
         : [2, 3, 4, 5, 6, 7, 8, 9, 10];
-
-/** As `subjectOf` writes distances. */
-const measure = ({ value, unit }: Distance) =>
-    unit === "meters" ? `${value / 1000}kilometers` : `${value}${unit}`;
 
 const distances = (
     type: "radius" | "thermometer",
@@ -141,9 +150,13 @@ export const catalog = (
     /** Decides which admin divisions there are. */
     at?: { lat: number; lng: number },
     photos?: PhotoSettings,
+    rules: HouseRules = { veto: "block" },
 ): Entry[] => [
-    ...distances("radius", EDITIONS[edition].radar),
-    ...distances("thermometer", thermometerDistances(edition, size)),
+    ...distances("radius", offeredDistances("radius", edition, size, rules)),
+    ...distances(
+        "thermometer",
+        offeredDistances("thermometer", edition, size, rules),
+    ),
     ...(size === "small" ? [] : tentacles(edition)),
     ...places("matching", at),
     ...places("measuring", at),
@@ -157,6 +170,74 @@ export const catalog = (
     ),
 ];
 
+const OWN = /^(radius|thermometer):([\d.]+)(miles|kilometers)$/;
+
+/**
+ * With a row for every distance which was asked and is not listed, among the
+ * others of its kind by length.
+ */
+export const withAsked = (entries: Entry[], asked: Ask[]): Entry[] => {
+    const own = asked.flatMap((ask) => {
+        const found = OWN.exec(ask.subject);
+        return found
+            ? [
+                  {
+                      type: found[1] as DistanceType,
+                      distance: {
+                          value: Number(found[2]),
+                          unit: found[3] as Distance["unit"],
+                      },
+                  },
+              ]
+            : [];
+    });
+    return (["radius", "thermometer"] as const)
+        .flatMap((type) =>
+            distances(
+                type,
+                sortedDistances(
+                    [...own, ...entries]
+                        .filter((x) => x.type === type)
+                        .map((x) => x.distance!),
+                ),
+            ),
+        )
+        .concat(
+            entries.filter(
+                (x) => x.type !== "radius" && x.type !== "thermometer",
+            ),
+        );
+};
+
+/** How far apart two places of the game area can be, in km. */
+export const areaWidthKm = () => {
+    const area = mapGeoJSON.get() ?? polyGeoJSON.get();
+    if (!area?.features.length) return Infinity;
+    const [west, south, east, north] = turf.bbox(area);
+    return turf.distance([west, south], [east, north], {
+        units: "kilometers",
+    });
+};
+
+/** Why this distance cannot be asked in the game of now; null when it can. */
+export const problemOf = (
+    type: DistanceType,
+    wanted: Distance,
+    edition: Edition,
+) =>
+    distanceProblem(type, wanted, {
+        edition,
+        size: sizeNow.get(),
+        rules: houseRules.get(),
+        areaKm: areaWidthKm(),
+    });
+
+/** The same for a listed question; null for those without a distance. */
+export const entryProblem = (entry: Entry, edition: Edition) =>
+    entry.type === "radius" || entry.type === "thermometer"
+        ? problemOf(entry.type, entry.distance!, edition)
+        : null;
+
 export const stateOf = (
     subject: string,
     { asks, replies, rules, now }: Asked,
@@ -164,6 +245,16 @@ export const stateOf = (
     const known = replies.filter((r) => r.revealAt <= now);
     const times = timesAsked(subject, asks, known);
     const vetoed = isVetoed(subject, asks, known, { veto: "block" });
+    const curse = bannedBy(subject);
+    if (curse) {
+        return {
+            status: "vetoed",
+            times,
+            cost: times + 1,
+            blocked: true,
+            curse,
+        };
+    }
     return {
         status: vetoed ? "vetoed" : times > 0 ? "asked" : "open",
         times,
@@ -197,6 +288,7 @@ export const bestOf = (states: QuestionState[]) =>
 
 /** What to say beside a question; empty while it is open. */
 export const stateText = (state: QuestionState) => {
+    if (state.curse) return "Cursed off";
     if (state.status === "open") return "";
     if (state.blocked) return "Vetoed";
     const word = state.status === "vetoed" ? "Vetoed" : "Asked";
@@ -229,7 +321,7 @@ export const askWhen = (blocked: Blocked, number = 0) => {
         case "hiding":
             return "Ask when the hiding time ends";
         case "hold":
-            return "Ask after the curse";
+            return `Ask after the curse${blocked.count ? "s" : ""}`;
         case "paused":
             return "Ask when the game resumes";
         case "waiting":
@@ -245,7 +337,7 @@ export const reasonText = (blocked: Blocked, now: number, number: number) => {
         case "hiding":
             return `Hiding time, ${formatClock(blocked.until - now)} left`;
         case "hold":
-            return `${blocked.label === "Curse" ? "Curse" : `Curse: ${blocked.label}`}, ${
+            return `${blocked.count ? `${blocked.count} curses block questions` : blocked.label === "Curse" ? "Curse" : `Curse: ${blocked.label}`}, ${
                 blocked.until === null
                     ? "until lifted"
                     : `${formatClock(blocked.until - now)} left`
@@ -273,15 +365,19 @@ export const queuedText = (
             : blocked.why === "paused"
               ? "when the game resumes"
               : blocked.until === null
-                ? "as soon as the curse is lifted"
+                ? `as soon as the ${"count" in blocked && blocked.count ? "curses are" : "curse is"} lifted`
                 : `in ${formatClock(blocked.until - now)}`;
     return `Asked automatically ${when}`;
 };
 
 /** What has been asked, for `stateOf`. */
-export const useAsked = (): Asked => ({
-    asks: useStore(asks),
-    replies: useStore(replies),
-    rules: useStore(houseRules),
-    now: gameNow(),
-});
+export const useAsked = (): Asked => {
+    // Some curses keep questions from being asked
+    useStore(curses);
+    return {
+        asks: useStore(asks),
+        replies: useStore(replies),
+        rules: useStore(houseRules),
+        now: gameNow(),
+    };
+};

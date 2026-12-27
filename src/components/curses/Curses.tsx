@@ -1,0 +1,465 @@
+/** What a curse shows on every phone: a pop-up once, then a line on top. */
+import { useStore } from "@nanostores/react";
+import { Ban, Check, ChevronRight, Skull, X } from "lucide-react";
+import { useState } from "react";
+
+import { CardFace } from "@/components/game/CardCount";
+import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Pictures } from "@/components/photo/Pictures";
+import { Sheet } from "@/components/share/parts";
+import { hidingRadiusUnits } from "@/lib/context";
+import { type Distance, formatDistance } from "@/lib/edition";
+import {
+    isSpent,
+    offType,
+    questionsLeft,
+    secrets,
+    setSecret,
+    zoneText,
+} from "@/lib/game/curseEffects";
+import {
+    addProof,
+    canBeDone,
+    CURSE_LIST,
+    curseCard,
+    extend,
+    fail,
+    lift,
+    markDone,
+    notYet,
+    onlyUnblocks,
+    openCurses,
+    openedCurse,
+    popups,
+} from "@/lib/game/curses";
+import { asks, gameClock, gameNow, replies, second } from "@/lib/game/ledger";
+import {
+    type Curse,
+    endOf,
+    formatClock,
+    isActive,
+    isPaused,
+} from "@/lib/game/model";
+import { hider } from "@/lib/hider";
+import { QUESTION_LABELS } from "@/lib/questionStyle";
+import { cn } from "@/lib/utils";
+import { zoneRadius } from "@/lib/zoneRadius";
+
+import { PlaceStatus, PlaceWatch } from "./Place";
+import { ProofPicker } from "./ProofPicker";
+import { QuestionSelect, SECRET } from "./QuestionSelect";
+import { RulesIcon } from "./RulesIcon";
+import { CurseTools } from "./Tools";
+
+/** Those still to be followed; none once the round is over. */
+const useActive = () => {
+    const all = useStore(openCurses);
+    // What was asked and answered counts for some curses
+    useStore(asks);
+    useStore(replies);
+    const clock = useStore(gameClock);
+    const now = useStore(second) || gameNow();
+    const pauses = clock?.pauses;
+    const list =
+        clock?.foundAt != null
+            ? []
+            : all.filter((c) => isActive(c, now, pauses) && !isSpent(c));
+    return { list, now };
+};
+
+const OFF_NAMES = { ...QUESTION_LABELS, photo: "Photo" };
+
+const Numbered = ({ curse }: { curse: Curse }) =>
+    curse.number ? (
+        <span className="mr-1.5 whitespace-nowrap rounded border border-current px-1 text-[13px]">
+            No. {curse.number}
+        </span>
+    ) : null;
+
+const timeText = (curse: Curse, now: number) => {
+    if (curse.card === "spotty-memory") {
+        const off = offType(curse, gameClock.get()?.size === "small");
+        return `${OFF_NAMES[off]} off`;
+    }
+    const left = questionsLeft(curse);
+    if (left !== null) return `${left} of ${curse.questions} left`;
+    if (curse.until === null) {
+        return canBeDone(curse) ? "Until done" : "Until lifted";
+    }
+    const clock = gameClock.get();
+    return isPaused(clock)
+        ? "Paused"
+        : formatClock(endOf(curse, clock?.pauses) - now);
+};
+
+const small = "px-2 text-[13px] shrink-0";
+
+const Answer = ({ curse }: { curse: Curse }) => (
+    <>
+        <button
+            type="button"
+            className={cn(primaryClass, small)}
+            onClick={() => lift(curse.id)}
+        >
+            {onlyUnblocks(curse) ? "Unblock" : "Lift"}
+        </button>
+        <button
+            type="button"
+            className={cn(actionClass, small)}
+            onClick={() => notYet(curse.id)}
+        >
+            Not yet
+        </button>
+    </>
+);
+
+/** One the hiders have to decide on, as the seekers say they are done. */
+const useDone = (list: Curse[]) => {
+    const hiding = useStore(hider).enabled;
+    return hiding ? list.find((c) => c.doneAt) : undefined;
+};
+
+/** Whether the line of the running curses is to be shown. */
+export const useCurseLine = () => {
+    const { list } = useActive();
+    const done = useDone(list);
+    return list.length > 0 && !done;
+};
+
+/** The running curses in one line, there until they end. A tap opens them. */
+export const CurseLine = ({ className }: { className?: string }) => {
+    const { list, now } = useActive();
+    const one = list.length === 1 ? list[0] : undefined;
+    return (
+        <button
+            type="button"
+            className={cn(
+                "flex h-11 min-w-0 items-center gap-2 bg-primary px-3 text-left text-[15px] text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                className,
+            )}
+            onClick={() => openedCurse.set(one?.id ?? CURSE_LIST)}
+        >
+            <Skull aria-hidden className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate font-semibold">
+                {one ? one.name : `${list.length} curses`}
+            </span>
+            {list.some((c) => c.blocks) && (
+                <Ban
+                    role="img"
+                    aria-label="No questions"
+                    className="size-4 shrink-0"
+                />
+            )}
+            {one?.until != null && (
+                <span className="shrink-0 tabular-nums">
+                    {timeText(one, now)}
+                </span>
+            )}
+            <ChevronRight aria-hidden className="size-4 shrink-0" />
+        </button>
+    );
+};
+
+/** For hiders: the seekers say they are done. Without a clock also the line. */
+export const CurseBanner = () => {
+    const { list } = useActive();
+    const clock = useStore(gameClock);
+    const done = useDone(list);
+    if (list.length === 0) return null;
+    if (!done) {
+        return clock ? null : (
+            <CurseLine className="relative z-[1040] w-full shrink-0" />
+        );
+    }
+    return (
+        <div className="relative z-[1040] shrink-0 border-b-2 border-primary bg-card text-card-foreground">
+            <div className="mx-auto flex w-full max-w-2xl items-center gap-2 px-3">
+                <button
+                    type="button"
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    onClick={() => openedCurse.set(done.id)}
+                >
+                    <Skull aria-hidden className="size-5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+                        <Numbered curse={done} />
+                        {done.name}
+                        {done.blocks && (
+                            <span className="sr-only">, no questions</span>
+                        )}
+                    </span>
+                    <span className="shrink-0 text-[15px]">Done?</span>
+                </button>
+                <Answer curse={done} />
+                {list.length > 1 && (
+                    <button
+                        type="button"
+                        aria-label={`All ${list.length} curses`}
+                        className={cn(actionClass, small, "min-w-11")}
+                        onClick={() => openedCurse.set(CURSE_LIST)}
+                    >
+                        {list.length - 1} more
+                    </button>
+                )}
+            </div>
+        </div>
+    );
+};
+
+const Head = ({
+    curse,
+    title,
+    onClose,
+}: {
+    curse?: Curse;
+    title: string;
+    onClose: () => void;
+}) => (
+    <div className="flex items-start gap-1">
+        {curse && (
+            <CardFace
+                icon={Skull}
+                name={curse.number && `No. ${curse.number}`}
+                className="mr-2 h-[84px] w-[60px] p-1"
+            />
+        )}
+        <h2 className="min-w-0 flex-1 self-center break-words text-[22px] font-bold leading-tight">
+            {title}
+        </h2>
+        <RulesIcon section="curses" />
+        <button
+            type="button"
+            aria-label="Close"
+            className="-mr-2 -mt-2 flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={onClose}
+        >
+            <X aria-hidden className="size-5" />
+        </button>
+    </div>
+);
+
+/** What a curse such as Tiny Home changes for the seekers. */
+const ZoneChange = ({ curse }: { curse: Curse }) => {
+    const { list } = useActive();
+    const factor = curse.zoneFactor;
+    const others = list.filter(
+        (c) => c.id !== curse.id && (c.zoneFactor ?? 1) !== 1,
+    ).length;
+    const radius = useStore(zoneRadius);
+    const unit = useStore(hidingRadiusUnits);
+    if (!factor || factor === 1) return null;
+    return (
+        <p className="rounded-md border-2 border-primary px-2 py-1 text-[17px] font-semibold">
+            {zoneText(
+                factor,
+                others,
+                formatDistance({
+                    value: +radius.toFixed(3),
+                    unit: unit as Distance["unit"],
+                }),
+            )}
+        </p>
+    );
+};
+
+const Details = ({
+    curse,
+    now,
+    hiding,
+    onClose,
+}: {
+    curse: Curse;
+    now: number;
+    hiding: boolean;
+    onClose: () => void;
+}) => {
+    const [sure, setSure] = useState(false);
+    const done = canBeDone(curse);
+    const stops = curseCard(curse.card)?.stops;
+    const chosen = useStore(secrets);
+    return (
+        <Sheet label={`Curse: ${curse.name}`} onDismiss={onClose}>
+            <Head curse={curse} title={curse.name} onClose={onClose} />
+            {curse.task && <p className="text-[17px]">{curse.task}</p>}
+            {!hiding && <ZoneChange curse={curse} />}
+            {hiding && SECRET[curse.card ?? ""] && !curse.prophecy && (
+                <QuestionSelect
+                    label={SECRET[curse.card!]}
+                    value={chosen[curse.id] ?? ""}
+                    onChange={(subject) => setSecret(curse.id, subject)}
+                />
+            )}
+            {curse.photo ? (
+                <Pictures photos={[curse.photo]} />
+            ) : (
+                curse.id !== "hold" &&
+                (hiding ? (
+                    <ProofPicker
+                        onPhoto={(photo) => photo && addProof(curse.id, photo)}
+                    />
+                ) : (
+                    <p className="text-[13px] text-muted-foreground">
+                        No photo of the card
+                    </p>
+                ))
+            )}
+            <div className="flex items-center justify-between gap-3">
+                <p
+                    className={cn(
+                        "flex items-center gap-2 rounded-md border px-2 py-1 text-[15px] font-semibold",
+                        curse.blocks
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border",
+                    )}
+                >
+                    {curse.blocks || stops ? (
+                        <Ban aria-hidden className="size-5 shrink-0" />
+                    ) : (
+                        <Check aria-hidden className="size-5 shrink-0" />
+                    )}
+                    {curse.blocks
+                        ? "No questions"
+                        : (stops ?? "Questions allowed")}
+                </p>
+                <p className="text-2xl font-bold tabular-nums">
+                    {timeText(curse, now)}
+                </p>
+            </div>
+            {!hiding && <PlaceStatus curse={curse} />}
+            {!hiding && <CurseTools curse={curse} />}
+            {hiding ? (
+                <div className="flex gap-2 [&>button]:flex-1">
+                    {curse.until !== null && curse.id !== "hold" && (
+                        <>
+                            <button
+                                type="button"
+                                className={actionClass}
+                                aria-label="5 minutes shorter"
+                                onClick={() => extend(curse.id, -5)}
+                            >
+                                -5 min
+                            </button>
+                            <button
+                                type="button"
+                                className={actionClass}
+                                aria-label="5 minutes longer"
+                                onClick={() => extend(curse.id, 5)}
+                            >
+                                +5 min
+                            </button>
+                        </>
+                    )}
+                    {curse.doneAt ? (
+                        <Answer curse={curse} />
+                    ) : (
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={() => lift(curse.id)}
+                        >
+                            {onlyUnblocks(curse) ? "Unblock" : "Lift"}
+                        </button>
+                    )}
+                </div>
+            ) : (
+                (done || !!curse.failMinutes) && (
+                    <div className="flex gap-2 [&>button]:flex-1">
+                        {done && (
+                            <button
+                                type="button"
+                                className={primaryClass}
+                                disabled={!!curse.doneAt}
+                                onClick={() => markDone(curse.id)}
+                            >
+                                {curse.doneAt ? "Sent" : "We are done"}
+                            </button>
+                        )}
+                        {!!curse.failMinutes && (
+                            <button
+                                type="button"
+                                className={actionClass}
+                                onClick={() => {
+                                    if (!sure) return setSure(true);
+                                    fail(curse.id, "seekers");
+                                    setSure(false);
+                                }}
+                            >
+                                {sure
+                                    ? `Sure? +${curse.failMinutes} min`
+                                    : "We failed"}
+                            </button>
+                        )}
+                    </div>
+                )
+            )}
+        </Sheet>
+    );
+};
+
+const Popup = () => {
+    const { list, now } = useActive();
+    const hiding = useStore(hider).enabled;
+    const arrived = useStore(popups);
+    const opened = useStore(openedCurse);
+
+    const fresh = hiding ? undefined : list.find((c) => arrived.includes(c.id));
+    const shown = fresh ?? list.find((c) => c.id === opened);
+    const close = () => {
+        if (fresh) popups.set(popups.get().filter((id) => id !== fresh.id));
+        openedCurse.set(null);
+    };
+    if (shown) {
+        return (
+            <Details
+                key={shown.id}
+                curse={shown}
+                now={now}
+                hiding={hiding}
+                onClose={close}
+            />
+        );
+    }
+    if (opened !== CURSE_LIST || list.length === 0) return null;
+    return (
+        <Sheet label="Curses" onDismiss={close}>
+            <Head title="Curses" onClose={close} />
+            <ul className="flex flex-col divide-y divide-border">
+                {list.map((curse) => (
+                    <li key={curse.id}>
+                        <button
+                            type="button"
+                            className="flex min-h-12 w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                            onClick={() => openedCurse.set(curse.id)}
+                        >
+                            <Skull aria-hidden className="size-5 shrink-0" />
+                            <span className="min-w-0 flex-1 truncate font-semibold">
+                                <Numbered curse={curse} />
+                                {curse.name}
+                            </span>
+                            {curse.blocks && (
+                                <Ban
+                                    role="img"
+                                    aria-label="No questions"
+                                    className="size-4 shrink-0"
+                                />
+                            )}
+                            <span className="shrink-0 text-[15px] tabular-nums">
+                                {curse.doneAt ? "Done?" : timeText(curse, now)}
+                            </span>
+                            <ChevronRight aria-hidden className="size-4" />
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </Sheet>
+    );
+};
+
+export const CursePopup = () => {
+    const { list } = useActive();
+    return (
+        <>
+            <PlaceWatch curses={list} />
+            <Popup />
+        </>
+    );
+};

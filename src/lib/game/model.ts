@@ -4,7 +4,7 @@
  *
  * All times are server milliseconds, so that every phone counts alike.
  */
-import type { GameSize } from "@/lib/edition";
+import type { Distance, GameSize } from "@/lib/edition";
 
 import { type AskType, CARDS, MINUTE } from "./rules";
 
@@ -19,6 +19,8 @@ export interface GameClock {
     size: GameSize;
     hidingFrom: number;
     hidingMinutes: number;
+    /** As agreed, without what was added later; the next round takes it. */
+    plannedMinutes?: number;
     /** Set when the seekers start before or after the planned time. */
     seekFrom: number | null;
     foundAt: number | null;
@@ -67,10 +69,12 @@ export interface Reply {
     patch?: Record<string, unknown>;
     label?: string;
     photos?: PhotoRef[];
+    /** The Veto or Randomize card which was played; may come later. */
+    proof?: PhotoRef;
     /** When a hider confirmed that the cards were drawn. */
     drawnAt?: number;
-    /** A hider is correcting what the seekers already saw. */
-    reopened?: boolean;
+    /** Cards given all the same, as by a Gilded Inquiry. */
+    reward?: { draw: number; keep: number };
     /** For a randomize: what decides the draw. */
     seed?: number;
 }
@@ -81,6 +85,125 @@ export interface Hold {
     /** Null until a hider lifts it. */
     until: number | null;
     label: string;
+    /** When each one ends, if several curses block at once. */
+    ends?: (number | null)[];
+}
+
+/**
+ * Record `q:curse-<id>`: a curse the hiders played, blocking or not. The texts
+ * go along, so that custom ones and other app versions work alike.
+ */
+export interface Curse {
+    id: string;
+    /** Id in `curses.ts`; absent for a custom one. */
+    card?: string;
+    name: string;
+    /** What the seekers must do or may not do. */
+    task: string;
+    at: number;
+    /** When it ends by itself; null: until the hiders lift it. */
+    until: number | null;
+    /** Whether the seekers may not ask while it lasts. */
+    blocks: boolean;
+    /** What it costs them to fail, in minutes for the hiders. */
+    failMinutes?: number;
+    /** It is about the next so many questions. */
+    questions?: number;
+    /** Whether the hiders foresaw the next question; for a Soothsayer. */
+    prophecy?: "right" | "wrong";
+    /** Subjects which may not be asked while it is on. */
+    banned?: string[];
+    /** The seekers say they are done and ask to have it lifted. */
+    doneAt?: number;
+    /** Lifted by the hiders. */
+    liftedAt?: number;
+    /** It stopped blocking questions, as what was asked for is done. */
+    freedAt?: number;
+    /** What is written on a numbered card, see `CurseDeck`. */
+    number?: string;
+    /** Proof: a photo of the card. */
+    photo?: PhotoRef;
+    /** While active, the radius of every hiding zone times this. */
+    zoneFactor?: number;
+    /** While active at the end, the time bonus cards times this. */
+    bonusFactor?: number;
+}
+
+/**
+ * Record `q:deck`: what the numbers on this group's own curse cards stand for.
+ * Part of the set-up both sides agree on; kept until it is replaced.
+ */
+export interface CurseDeck {
+    cards: {
+        number: string;
+        name: string;
+        task: string;
+        /** Absent: until lifted. */
+        minutes?: number;
+        blocks?: boolean;
+        /** Id in `curses.ts` if it is one of the known ones. */
+        card?: string;
+    }[];
+    by: string;
+    at: number;
+}
+
+/** When a curse runs out by itself; its time stands still while paused. */
+export const endOf = (
+    { at, until }: Pick<Curse, "at" | "until">,
+    pauses: Span[] = [],
+) => (until === null ? Infinity : after(at, until - at, pauses));
+
+/** Whether a curse still has to be followed. */
+export const isActive = (curse: Curse, now: number, pauses: Span[] = []) =>
+    curse.liftedAt === undefined && now < endOf(curse, pauses);
+
+/** By how much these curses change zones or bonuses, one applied after the other. */
+export const factorOf = (active: Curse[], key: "zoneFactor" | "bonusFactor") =>
+    active.reduce((product, c) => product * (c[key] ?? 1), 1);
+
+/** Record `q:plan`: who hides next and for how long; kept until the start. */
+export interface RoundPlan {
+    /** Client ids; empty while nobody is chosen. */
+    hiders: string[];
+    team?: string;
+    minutes: number;
+    by: string;
+    at: number;
+}
+
+/**
+ * Record `q:agree-<clientId>`: this player read the set-up and agrees. It only
+ * counts while `what` is still the set-up of now, see `setupText`.
+ */
+export interface Agreement {
+    clientId: string;
+    name: string;
+    what: string;
+    at: number;
+}
+
+/**
+ * Record `q:travel-<key>`: the seekers sent the start of a thermometer, whose
+ * question stays a draft until they send the end.
+ */
+export interface Travel {
+    key: number;
+    from: { lat: number; lng: number };
+    /** The distance they chose to travel at least. */
+    distance: Distance;
+    at: number;
+}
+
+/**
+ * Record `q:reveal-<clientId>`: where a hider hid. Written only by that hider,
+ * by hand, and only after the round is over.
+ */
+export interface Reveal {
+    name: string;
+    station: { name: string; lat: number; lng: number };
+    spot?: { lat: number; lng: number };
+    at: number;
 }
 
 /** Record `q:penalty-<id>`. Counts once both sides agreed. */
@@ -113,6 +236,20 @@ export type Request = {
           back?: boolean;
       }
     | {
+          /** A house rule to be changed during a game. */
+          type: "rules";
+          /** Who asks. */
+          name?: string;
+          change: Partial<HouseRules>;
+      }
+    | {
+          /** Stations to be used or left out during a game. */
+          type: "stations";
+          name?: string;
+          on: string[];
+          off: string[];
+      }
+    | {
           type: "block";
           why: "hold" | "hiding" | "paused" | "waiting";
           /** When asking should have been possible again. */
@@ -140,6 +277,10 @@ export interface Result {
     total: number;
     hidden: number;
     bonus: number;
+    /** Curses the seekers failed; their minutes are part of `bonus`. */
+    gains?: { reason: string; minutes: number }[];
+    /** By how much a curse raised the bonus; absent: not at all. */
+    factor?: number;
     penalty: number;
     at: number;
 }
@@ -174,6 +315,17 @@ export interface HouseRules {
     randomizeSame?: boolean;
     /** Time for the drawn question; absent: "new", the full time. */
     randomizeTime?: "new" | "rest";
+    /**
+     * Where hiding is allowed at the edge of the map. Absent: "inside", so only
+     * the part of a zone within the map; "zone": the full zone, also outside.
+     */
+    edge?: "inside" | "zone";
+    /** Distances to choose from, instead of those of the edition and size. */
+    distances?: Partial<Record<"radius" | "thermometer", Distance[]>>;
+    /** Radars longer than the game area is wide; blocked unless true. */
+    longRadars?: boolean;
+    /** Any thermometer distance, as for radars; off unless true. */
+    freeThermometer?: boolean;
 }
 
 /** The minutes which held for a map question asked at `at`. */
@@ -312,6 +464,16 @@ export const isLate = (
     now: number,
 ) => (reply?.at ?? now) > deadlineOf(ask, clock);
 
+/** How curses change what a question gives. */
+export interface CardEffect {
+    /** Cards more to draw. */
+    extra?: number;
+    keepAll?: boolean;
+    triple?: boolean;
+    /** Why there are none. */
+    none?: string;
+}
+
 /** No cards for a late answer, a veto or a randomized question. */
 export const cardsFor = (
     ask: Ask,
@@ -319,12 +481,21 @@ export const cardsFor = (
     clock: GameClock | null,
     now: number,
     rules: HouseRules = DEFAULT_RULES,
+    effect: CardEffect = {},
 ): { draw: number; keep: number; times: number } | null => {
+    if (reply?.reward) return { ...reply.reward, times: 1 };
     if (reply?.outcome === "veto" || reply?.outcome === "randomize") {
         return null;
     }
     if (rules.noCards !== false && isLate(ask, reply, clock, now)) return null;
-    return { ...CARDS[ask.type], times: ask.cost };
+    if (effect.none) return null;
+    const { draw, keep } = CARDS[ask.type];
+    const drawn = draw + (effect.extra ?? 0);
+    return {
+        draw: drawn,
+        keep: effect.keepAll ? drawn : keep,
+        times: ask.cost * (effect.triple ? 3 : 1),
+    };
 };
 
 export interface HidingTime {
@@ -336,6 +507,15 @@ export interface HidingTime {
     /** Hidden minus penalties; bonuses come at the end. */
     total: number;
 }
+
+/** The agreed gains of the hiders, such as for a failed curse. */
+export const gainsOf = (penalties: Penalty[]) =>
+    penalties
+        .filter((p) => p.seekersAgree && p.hidersAgree && p.minutes < 0)
+        .map((p) => ({ reason: p.reason, minutes: -p.minutes }));
+
+export const gainMs = (gains: { minutes: number }[] = []) =>
+    gains.reduce((sum, g) => sum + g.minutes * MINUTE, 0);
 
 export const hidingTime = (
     clock: GameClock,
@@ -361,8 +541,9 @@ export const hidingTime = (
     const paused = overlap(clock.pauses, from, to);
     const stopped = overlap([...clock.pauses, ...lateSpans], from, to);
     const hidden = to - from - stopped;
+    // Below zero is a gain of the hiders, which counts with the bonuses
     const penalty = penalties
-        .filter((p) => p.seekersAgree && p.hidersAgree)
+        .filter((p) => p.seekersAgree && p.hidersAgree && p.minutes > 0)
         .reduce((sum, p) => sum + p.minutes * MINUTE, 0);
     return {
         hidden,
@@ -371,6 +552,18 @@ export const hidingTime = (
         total: Math.max(0, hidden - penalty),
     };
 };
+
+/** How many questions were asked in a round. A randomized one never was. */
+export const askedInRound = (
+    asks: Ask[],
+    replies: Reply[],
+    clock: GameClock | null,
+) =>
+    asks.filter(
+        (a) =>
+            !isBeforeRound(a, clock) &&
+            !replies.some((r) => r.key === a.key && r.outcome === "randomize"),
+    ).length;
 
 /** How often a question was asked. Randomize takes the first one back. */
 export const timesAsked = (subject: string, asks: Ask[], replies: Reply[]) => {
@@ -399,7 +592,13 @@ export type Blocked =
     | { why: "paused" }
     | { why: "hiding"; until: number }
     | { why: "found" }
-    | { why: "hold"; until: number | null; label: string }
+    | {
+          why: "hold";
+          until: number | null;
+          label: string;
+          /** How many curses block, if more than one. */
+          count?: number;
+      }
     | { why: "waiting"; key: number };
 
 export const isHeld = (hold: Hold | null, now: number) =>
@@ -427,7 +626,9 @@ export const blockedBy = (
         return { why: "hiding", until: seekingFrom(clock!) };
     }
     if (isHeld(hold, now)) {
-        return { why: "hold", until: hold!.until, label: hold!.label };
+        const { until, label, ends = [] } = hold!;
+        const count = ends.filter((end) => end === null || now < end).length;
+        return { why: "hold", until, label, ...(count > 1 && { count }) };
     }
     const byKey = new Map(replies.map((r) => [r.key, r]));
     const open = asks.find(

@@ -8,17 +8,19 @@
  */
 import { computed } from "nanostores";
 
-import {
-    addQuestion,
-    questions,
-    updateQuestionData,
-} from "@/lib/context";
+import { addQuestion, questions, updateQuestionData } from "@/lib/context";
 import { type Edition, formatDistance } from "@/lib/edition";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { isLineQuestion } from "@/maps/lines";
 
-import { catalog, drawRandom, type Entry, listQuestions } from "./catalog";
+import {
+    catalog,
+    drawRandom,
+    type Entry,
+    entryProblem,
+    listQuestions,
+} from "./catalog";
 import { DRAW_MS } from "./drawPick";
 import {
     askOf,
@@ -41,7 +43,7 @@ import { MINUTE, subjectOf } from "./rules";
 
 export type DrawOption = Pick<
     Entry,
-    "subject" | "label" | "name" | "type" | "value"
+    "subject" | "label" | "name" | "type" | "value" | "distance" | "level"
 >;
 
 export interface Draw {
@@ -108,7 +110,13 @@ export const poolFor = (from: number, edition: Edition) => {
     if (!ask) return [];
     const same = houseRules.get().randomizeSame !== false;
     return listQuestions(
-        catalog(edition, sizeNow.get(), placeOf(from), houseRules.get().photos),
+        catalog(
+            edition,
+            sizeNow.get(),
+            placeOf(from),
+            houseRules.get().photos,
+            houseRules.get(),
+        ),
         {
             asks: asks.get(),
             replies: replies.get(),
@@ -119,6 +127,7 @@ export const poolFor = (from: number, edition: Edition) => {
         (x) =>
             x.type === ask.type &&
             x.state.status === "open" &&
+            !entryProblem(x, edition) &&
             (same || x.subject !== ask.subject),
     );
 };
@@ -135,12 +144,10 @@ const todoFor = (from: number, entry: Entry) => {
     // The same question again: all of it is known
     if (!original || subjectOf(original) === entry.subject) return undefined;
     if (entry.type === "thermometer") {
-        return `Travel ${formatDistance(entry.distance!)}, then submit`;
+        return `Send the start, then travel ${formatDistance(entry.distance!)}`;
     }
     const line = { id: entry.type, data: { type: entry.value } };
-    return isLineQuestion(line)
-        ? "Choose your line, then submit"
-        : undefined;
+    return isLineQuestion(line) ? "Choose your line, then submit" : undefined;
 };
 
 /**
@@ -182,7 +189,17 @@ export const makeDraw = (from: number, edition: Edition) => {
                 by,
                 key: newKey(from, entry.subject),
                 options: listed.map(
-                    ({ subject, label, name, type, value }) => ({
+                    ({
+                        subject,
+                        label,
+                        name,
+                        type,
+                        value,
+                        distance,
+                        level,
+                    }) => ({
+                        distance,
+                        level,
                         subject,
                         label,
                         name,
@@ -203,18 +220,20 @@ export const makeDraw = (from: number, edition: Edition) => {
 /** A map question of the drawn kind, at the place of the old one. */
 const addDrawn = (draw: Draw) => {
     const original = questionOf(draw.from)!;
-    const { subject, type, value } = draw.options[draw.index];
+    const { subject, type, value, distance, level } = draw.options[draw.index];
     const old = { ...(original.data as any) };
-    for (const field of ["submittedAt", "color", "colorA", "colorB"]) {
+    for (const field of [
+        "submittedAt",
+        "color",
+        "colorA",
+        "colorB",
+        "endAtStart",
+    ]) {
         delete old[field];
     }
     let data: Record<string, unknown> = old;
     if (subjectOf(original) !== subject) {
         const { lat, lng } = placeOf(draw.from)!;
-        const entry = catalog("metric", sizeNow.get(), { lat, lng })
-            .concat(catalog("imperial", sizeNow.get(), { lat, lng }))
-            .find((x) => x.subject === subject)!;
-        const { distance, level } = entry;
         if (type === "radius") {
             data = {
                 lat,
@@ -224,7 +243,13 @@ const addDrawn = (draw: Draw) => {
             };
         } else if (type === "thermometer") {
             // Where the seekers end up is for them to say
-            data = { latA: lat, lngA: lng, latB: lat, lngB: lng + 0.02 };
+            data = {
+                latA: lat,
+                lngA: lng,
+                latB: lat,
+                lngB: lng + 0.02,
+                distance,
+            };
         } else if (type === "tentacles") {
             data = {
                 lat,

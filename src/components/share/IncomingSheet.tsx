@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
 import { questions, showTutorial, updateQuestionData } from "@/lib/context";
+import { isLocked } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { copyQuestion } from "@/lib/share/compare";
 import { startComparison } from "@/lib/share/compareSession";
@@ -44,6 +45,7 @@ const Title = ({ children }: { children: string }) => (
 
 const MapChoice = ({ state }: { state: MapState }) => {
     const $room = useStore(room);
+    const locked = useStore(isLocked);
     const count = state.questions.length;
     return (
         <>
@@ -67,6 +69,7 @@ const MapChoice = ({ state }: { state: MapState }) => {
                 type="button"
                 variant="outline"
                 className="h-11"
+                disabled={locked}
                 onClick={() => {
                     replaceMap(state);
                     dismissIncoming();
@@ -75,7 +78,11 @@ const MapChoice = ({ state }: { state: MapState }) => {
             >
                 Replace mine
             </Button>
-            {$room && <Note>Replacing your map leaves the live room.</Note>}
+            {locked ? (
+                <Note>The area is locked during a game.</Note>
+            ) : (
+                $room && <Note>Replacing your map leaves the live room.</Note>
+            )}
             <Cancel />
         </>
     );
@@ -201,6 +208,9 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
     // Decided once: joining itself fills the map
     const [hadQuestions] = useState(() => questions.get().length > 0);
     const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+    // Another room's map would take over while a game runs here
+    const locked = useStore(isLocked);
+    const [leave, setLeave] = useState(false);
 
     if ($room?.id === id && $status.state !== "gone" && state !== "busy") {
         return (
@@ -262,7 +272,7 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
                         key={role}
                         type="button"
                         className="h-16 flex-col gap-0"
-                        disabled={!named}
+                        disabled={!named || (locked && !leave)}
                         onClick={() => void join(role)}
                     >
                         <span className="text-[17px] font-semibold">
@@ -277,6 +287,19 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
                     ? "Hiders never share their location."
                     : "Enter your name, then tap your role to join."}
             </Note>
+            {locked && !leave && (
+                <div className="flex items-center gap-2">
+                    <Note>A game is running in your room.</Note>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 shrink-0"
+                        onClick={() => setLeave(true)}
+                    >
+                        Leave it
+                    </Button>
+                </div>
+            )}
             {hadQuestions && (
                 <Note>
                     The room&apos;s map replaces yours. You can restore yours

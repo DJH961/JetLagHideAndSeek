@@ -4,16 +4,20 @@
  */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { TriangleAlert } from "lucide-react";
+import { BookOpen, Check, TriangleAlert } from "lucide-react";
+import { useState } from "react";
 
 import {
     actionClass,
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { openRulebook } from "@/components/rulebook/Rulebook";
 import type { HiderBasis } from "@/lib/hider";
 import {
+    againstText,
     areaText,
+    checkStation,
     endSearch,
     resetSearchBasis,
     searchState,
@@ -83,9 +87,15 @@ const place = (stop: ZoneStop | null) =>
 export function SearchView() {
     const search = useStore(stationSearch);
     const shown = useStore(searchState);
+    /** The station whose check is open. */
+    const [checked, setChecked] = useState<string | null>(null);
     if (!search) return null;
 
     const found = shown?.state === "ready" ? shown : null;
+    const check =
+        found && !search.hider && checked === search.stationId
+            ? checkStation(found)
+            : null;
 
     return (
         <div className="flex flex-col gap-2">
@@ -94,14 +104,74 @@ export function SearchView() {
                     {search.hider ? "Your zone: " : "Endgame at "}
                     {found?.name ?? "…"}
                 </h3>
-                <button
-                    type="button"
-                    className={cn(primaryClass, "shrink-0")}
-                    onClick={search.hider ? stopSearch : endSearch}
-                >
-                    {search.hider ? "Stop" : "End"}
-                </button>
+                <span className="flex shrink-0 items-center gap-1">
+                    {search.hider && (
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={stopSearch}
+                        >
+                            Close
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        aria-label="Rules"
+                        className="flex size-11 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => openRulebook("endgame")}
+                    >
+                        <BookOpen aria-hidden className="size-5" />
+                    </button>
+                </span>
             </div>
+            {!search.hider && (
+                <div className="grid grid-cols-2 gap-2">
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        disabled={!found}
+                        aria-expanded={!!check}
+                        onClick={() =>
+                            setChecked(check ? null : search.stationId)
+                        }
+                    >
+                        Check
+                    </button>
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={endSearch}
+                    >
+                        Stop endgame
+                    </button>
+                </div>
+            )}
+            {check && (
+                <div role="status" className="flex items-center gap-3">
+                    {check.fits ? (
+                        <Check
+                            aria-hidden
+                            strokeWidth={3}
+                            className="size-14 shrink-0 text-green-700 dark:text-green-400"
+                        />
+                    ) : (
+                        <TriangleAlert
+                            aria-hidden
+                            strokeWidth={2.5}
+                            className="size-14 shrink-0 text-destructive"
+                        />
+                    )}
+                    <p className="min-w-0 text-[17px] font-semibold">
+                        {!check.fits
+                            ? againstText(check.against)
+                            : found!.rows.length === 0
+                              ? "No answers to check yet"
+                              : found!.notices.length
+                                ? "Nothing speaks against it, see below"
+                                : "The answers fit"}
+                    </p>
+                </div>
+            )}
             {found && !search.hider && (
                 <p className="text-[15px] tabular-nums">
                     {shareText(

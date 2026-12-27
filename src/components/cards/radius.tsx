@@ -2,9 +2,10 @@ import { useStore } from "@nanostores/react";
 
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
-import { EDITIONS, formatDistance } from "@/lib/edition";
-import { stateOf, useAsked } from "@/lib/game/catalog";
-import { subjectOf } from "@/lib/game/rules";
+import { formatDistance } from "@/lib/edition";
+import { problemOf, stateOf, useAsked } from "@/lib/game/catalog";
+import { houseRules, sizeNow } from "@/lib/game/ledger";
+import { freeDistance, offeredDistances, subjectOf } from "@/lib/game/rules";
 import type { RadiusQuestion } from "@/maps/schema";
 
 import { answerText } from "./answerLabels";
@@ -27,6 +28,8 @@ export const RadiusQuestionComponent = ({
     useStore(triggerLocalRefresh);
     const chosen = useEdition();
     const game = useAsked();
+    const size = useStore(sizeNow);
+    const rules = useStore(houseRules);
     const update = (patch: Record<string, unknown>) =>
         updateQuestionData(questionKey, patch);
     const question = { id: "radius", key: questionKey, data } as const;
@@ -43,7 +46,16 @@ export const RadiusQuestionComponent = ({
                     content: (close) => (
                         <DistancePicker
                             label="Radar distance"
-                            presets={EDITIONS[chosen].radar}
+                            presets={offeredDistances(
+                                "radius",
+                                chosen,
+                                size,
+                                rules,
+                            )}
+                            free={freeDistance("radius", rules)}
+                            problemFor={(wanted) =>
+                                problemOf("radius", wanted, chosen)
+                            }
                             current={distance}
                             stateFor={({ value, unit }) =>
                                 stateOf(

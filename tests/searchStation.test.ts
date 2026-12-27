@@ -16,13 +16,17 @@ import { linesInView, switched } from "@/components/map/lineOverlay";
 import { questions } from "@/lib/context";
 import { hider, type HiderState, INITIAL_HIDER } from "@/lib/hider";
 import {
+    againstText,
     areaText,
+    checkStation,
     computeSearch,
+    endSearch,
     isHiderEndgame,
     parseEndgame,
     previewBasis,
     type SearchInput,
     searchState,
+    setSearchBasis,
     startSearch,
     startStationSearch,
     stationSearch,
@@ -166,13 +170,18 @@ describe("searching a station", () => {
         expect(turf.area(found.remaining)).toBeCloseTo(turf.area(found.zone));
     });
 
-    it("needs one location which fits every station answer", async () => {
+    it("speaks of no contradiction if a spot could explain it", async () => {
+        // Neither location fits both as the station, a spot in the zone does
         const found = await search({
             questions: [radar(1, 6.09, 1.2, true), radar(2, 6.13, 1.2, true)],
         });
-        expect(found.problems).toEqual([
-            "Question 2 rules out every location which fits the earlier answers.",
-        ]);
+        expect(found.problems).toEqual([]);
+        // Asked from inside, yet given from the station before the endgame
+        const early = await search({
+            stopId: "node/1",
+            questions: [radar(1, 6.1, 0.01, false)],
+        });
+        expect(early.problems).toEqual([]);
     });
 
     it("keeps the zone when spot answers leave nothing", async () => {
@@ -236,9 +245,15 @@ describe("the hider's own zone", () => {
         });
 
     it("takes what was sent over the automatic rule", async () => {
-        expect((await own(state)).rows[0].basis).toBe("spot");
+        expect((await own(state)).rows[0].basis).toBe("station");
+        const on: HiderState = {
+            ...state,
+            endgameSpans: [{ from: 1, to: null, by: "auto" }],
+        };
+        expect((await own(on)).rows[0].basis).toBe("spot");
         expect((await own(sent)).rows[0].basis).toBe("station");
-        expect(isHiderEndgame(state, [q], 500, "meters", 0)).toBe(true);
+        expect(isHiderEndgame(state, [q], 500, "meters", 0)).toBe(false);
+        expect(isHiderEndgame(on, [q], 500, "meters", 0)).toBe(true);
         expect(isHiderEndgame(sent, [q], 500, "meters", 0)).toBe(false);
     });
 
@@ -386,6 +401,55 @@ describe("lines on the map", () => {
         expect(
             linesInView(lines, ["a", "b"], position, view).map((x) => x.id),
         ).toEqual(["a"]);
+    });
+});
+
+describe("checking the seekers' guess", () => {
+    it("names the questions which speak against it", async () => {
+        const fits = await search({ questions: [radar(1, 6.101, 1, true)] });
+        expect(checkStation(fits)).toEqual({ fits: true, against: [] });
+        const not = await search({ questions: [radar(1, 6.3, 1, true)] });
+        expect(checkStation(not)).toEqual({ fits: false, against: [1] });
+        expect(againstText([1, 3])).toBe("Questions 1, 3 speak against it");
+    });
+});
+
+describe("the edge of the map", () => {
+    const small = turf.featureCollection([
+        turf.bboxPolygon([6.1, 49.4, 6.4, 49.8]),
+    ]) as any;
+
+    it("counts a zone only on the map, unless the rule says so", async () => {
+        const at = { stopId: "node/1", mapData: small };
+        const inner = await search(at);
+        const whole = await search({ ...at, edge: "zone" });
+        expect(inside(inner.zone, 6.097)).toBe(false);
+        expect(inside(whole.zone, 6.097)).toBe(true);
+        expect(turf.area(inner.zone) / turf.area(whole.zone)).toBeCloseTo(0.5, 1);
+    });
+
+    it("answers reach off the map with the full zone", async () => {
+        const found = await search({
+            stopId: "node/1",
+            mapData: small,
+            edge: "zone",
+            basis: { 1: "spot" },
+            questions: [radar(1, 6.095, 0.3, true)],
+        });
+        expect(inside(found.remaining, 6.097)).toBe(true);
+    });
+});
+
+describe("going back", () => {
+    it("loses nothing of the choices at a station", () => {
+        hider.set(INITIAL_HIDER);
+        startSearch("node/1");
+        setSearchBasis(1, "spot");
+        endSearch();
+        expect(stationSearch.get()).toBeNull();
+        startSearch("node/1");
+        expect(stationSearch.get()?.basis).toEqual({ 1: "spot" });
+        stopSearch();
     });
 });
 

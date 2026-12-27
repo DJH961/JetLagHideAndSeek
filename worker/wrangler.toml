@@ -13,5 +13,5 @@ new_sqlite_classes = ["ShareObject"]
 # Notifications on closed phones; see README.md. Empty: switched off.
 # The private key is a secret and must never be written here.
 [vars]
-VAPID_PUBLIC_KEY = ""
+VAPID_PUBLIC_KEY = "BCrq7gBRIFnWvadgebqSk23-y25_dQHy_zFRvi1CySaXq8pWIFlenGsRKu9WeiK8MmZ59wyBVEZ04TMCY1TZOnY"
 VAPID_SUBJECT = "https://djh961.github.io/JetLagHideAndSeek/"

@@ -5,8 +5,11 @@
 import * as turf from "@turf/turf";
 import { atom, onMount } from "nanostores";
 
-import { hidingRadius, hidingRadiusUnits } from "@/lib/context";
+import {
+    hidingRadiusUnits,
+} from "@/lib/context";
 import { hider, type HiderState } from "@/lib/hider";
+import { zoneRadius } from "@/lib/zoneRadius";
 
 import { LOCATION_FRESH_MS, type Player, players } from "./gameRoom";
 import { room } from "./roomSession";
@@ -88,7 +91,7 @@ onMount(endgame, () => {
                 ? seekersInZone({
                       players: players.get(),
                       station,
-                      radius: hidingRadius.get(),
+                      radius: zoneRadius.get(),
                       unit: hidingRadiusUnits.get(),
                       now: serverNow(),
                       inside,
@@ -99,7 +102,7 @@ onMount(endgame, () => {
     const stops = [
         players,
         hider,
-        hidingRadius,
+        zoneRadius,
         hidingRadiusUnits,
         room,
         clockTick,

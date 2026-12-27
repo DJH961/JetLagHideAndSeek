@@ -18,7 +18,10 @@ import {
     type RequestOptions,
     type StationPlace,
 } from "@/maps/api";
-import { mergeDuplicateStation } from "@/maps/geo-utils";
+import {
+    extractStationName,
+    mergeDuplicateStation,
+} from "@/maps/geo-utils";
 import type { Units } from "@/maps/schema";
 
 /** Converts a distance (e.g. the hiding radius) between the user's units. */
@@ -95,6 +98,48 @@ const customStationPlaces = (): StationPlace[] =>
             name: f.properties?.name,
         },
     }));
+
+/**
+ * OpenStreetMap names platforms and the tracks of a funicular "A" or "B". They
+ * take the name of the stop beside them, and a track beside one goes.
+ */
+export const tidyStations = (places: StationPlace[]): StationPlace[] => {
+    const isShort = (place: StationPlace) =>
+        (extractStationName(place)?.length ?? 3) <= 2;
+    const isTrack = ({ properties }: StationPlace) =>
+        properties.railway === "funicular" &&
+        String(properties.id).startsWith("way/");
+    const named = places.filter(
+        (x) => (extractStationName(x)?.length ?? 0) > 2 && !isTrack(x),
+    );
+    return places.flatMap((place): StationPlace[] => {
+        const track = isTrack(place);
+        if (!String(place.properties.id).includes("/")) return [place];
+        if (!track && !isShort(place)) return [place];
+        const near = _.minBy(
+            named.map((x) => ({
+                name: String(extractStationName(x)),
+                metres: turf.distance(place, x, { units: "meters" }),
+            })),
+            "metres",
+        );
+        const found = near && near.metres <= (track ? 300 : 150);
+        if (found && track) return [];
+        const name = found ? near.name : track ? "Funicular" : null;
+        return name
+            ? [
+                  {
+                      ...place,
+                      properties: {
+                          ...place.properties,
+                          name,
+                          "name:en": name,
+                      },
+                  },
+              ]
+            : [place];
+    });
+};
 
 /** Every type the Stations panel offers, without refinements of another one. */
 const SUPERSET_FILTERS = [
@@ -239,7 +284,9 @@ export const loadAllStations = async (
                   { signal, onData },
               );
         signal?.throwIfAborted();
-        places = osmtogeojson(data).features as unknown as StationPlace[];
+        places = tidyStations(
+            osmtogeojson(data).features as unknown as StationPlace[],
+        );
 
         if (custom.length > 0) {
             places = _.uniqBy([...places, ...custom], (station) => {

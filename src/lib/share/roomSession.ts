@@ -177,7 +177,12 @@ const DISREGARDED = "q:disregarded";
 const ROUND = "q:round";
 /** What a new round leaves alone, besides the game area; see `lib/game`. */
 const isLasting = (key: string) =>
-    key === PREPARED || key === "q:rules" || key.startsWith("q:result-");
+    key === PREPARED ||
+    key === "q:rules" ||
+    key === "q:plan" ||
+    key === "q:deck" ||
+    key === "q:size" ||
+    /^q:(result|agree)-/.test(key);
 /** All a hider may change about a question. */
 const ANSWER_FIELDS = [
     "answered",

@@ -4,6 +4,7 @@ import { Send } from "lucide-react";
 import { atom } from "nanostores";
 import { useState } from "react";
 
+import { startsTravel, startTravel } from "@/components/cards/travel";
 import { noticeToast } from "@/components/game/NoticeToast";
 import {
     actionClass,
@@ -14,6 +15,7 @@ import {
 import { Note, Sheet } from "@/components/share/parts";
 import { questions } from "@/lib/context";
 import { queuedText, reasonText } from "@/lib/game/catalog";
+import { closedAsk, inClosedCircle } from "@/lib/game/cursePlace";
 import {
     ask,
     blockedNow,
@@ -36,12 +38,22 @@ import { Minutes } from "./ProposePenalty";
 /** The question somebody tried to ask, and whether they object already. */
 const wanted = atom<{ question: Queue; report: boolean } | null>(null);
 
+/** Asks, or lets it wait; of a thermometer draft only the start goes out. */
+const put = (question: Queue) =>
+    !question.photo &&
+    startsTravel(question.key) &&
+    !blockedNow(undefined, question.key)
+        ? startTravel(question.key)
+        : ask(question);
+
 /** Asks at once, or says why not and what can be done about it. */
-export const askOrExplain = (question: Queue) => {
+export const askOrExplain = (question: Queue, anyway = false) => {
+    // A curse closes circles for asking; the seekers know if they are out
+    if (!anyway && inClosedCircle(question)) return closedAsk.set(question);
     const blocked = blockedNow(undefined, question.key);
     if (blocked && blocked.why !== "found") {
         wanted.set({ question, report: false });
-    } else ask(question);
+    } else put(question);
 };
 
 /** Opens the objection for a question that waits already. */
@@ -156,7 +168,7 @@ const Report = ({
                 disabled={ago === 0}
                 onClick={() => {
                     // Waits in line, so that it goes out once they agree
-                    if (queue.get()?.key !== question.key) ask(question);
+                    if (queue.get()?.key !== question.key) put(question);
                     reportBlock(report(lost));
                     if (inRoom) {
                         noticeToast(Send, "Sent", { detail: "to the hiders" });
@@ -223,7 +235,7 @@ export const AskSheet = () => {
                         type="button"
                         className={primaryClass}
                         onClick={() => {
-                            ask(question);
+                            put(question);
                             close();
                         }}
                     >

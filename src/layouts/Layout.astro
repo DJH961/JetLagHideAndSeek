@@ -84,7 +84,7 @@ const siteUrl = new URL(base, Astro.site).href;
         />
         <meta
             property="og:image"
-            content={`${siteUrl}JLIcon.png`}
+            content={`${siteUrl}preview.png`}
         />
 
         <!-- Twitter Meta Tags -->
@@ -104,7 +104,7 @@ const siteUrl = new URL(base, Astro.site).href;
         />
         <meta
             name="twitter:image"
-            content={`${siteUrl}JLIcon.png`}
+            content={`${siteUrl}preview.png`}
         />
 
         {pwaInfo && <Fragment set:html={pwaInfo.webManifest.linkTag} />}

@@ -1,18 +1,33 @@
 import { useStore } from "@nanostores/react";
 import {
+    Ban,
     BookOpen,
+    Camera,
     ChevronDown,
     ChevronUp,
     ExternalLink,
+    Flag,
+    Layers,
+    type LucideIcon,
+    MapPin,
+    MessageCircleQuestion,
+    Route,
+    Skull,
+    Timer,
+    Trophy,
     X,
 } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useRef, useState } from "react";
 
 import { useEdition } from "@/components/cards/shared";
+import { PlayingCards } from "@/components/game/CardCount";
 import { actionClass, inputClass } from "@/components/hider/styles";
+import { TYPE_ICONS } from "@/components/TypeIcon";
+import { type AskType, CARDS } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 
+import { Picture } from "./Picture";
 import { type RuleSection, ruleSections, searchSections } from "./sections";
 
 /** Id of the section to show, "" for the start, null while closed. */
@@ -38,9 +53,23 @@ export const RulebookButton = ({
     </button>
 );
 
+const ICONS: Record<string, LucideIcon> = {
+    ...TYPE_ICONS,
+    round: Route,
+    hiding: MapPin,
+    asking: MessageCircleQuestion,
+    photo: Camera,
+    cards: Layers,
+    veto: Ban,
+    curses: Skull,
+    endgame: Flag,
+    deductions: Timer,
+    results: Trophy,
+};
+
 const LINKS = [
-    ["Full rules online", "https://jetlag.denull.ru/en/rules/"],
-    ["Question list online", "https://jet-lag.pages.dev/docs/seeking"],
+    ["Full rules", "https://jetlag.denull.ru/en/rules/"],
+    ["Question list", "https://jet-lag.pages.dev/docs/seeking"],
 ];
 
 const Entry = ({
@@ -51,44 +80,65 @@ const Entry = ({
     section: RuleSection;
     open: boolean;
     onToggle: () => void;
-}) => (
-    <section data-rule={section.id} className="border-b border-border">
-        <h2>
-            <button
-                type="button"
-                aria-expanded={open}
-                onClick={onToggle}
-                className="flex min-h-12 w-full items-center gap-2 text-left text-[17px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-                <span className="min-w-0 flex-1">{section.title}</span>
-                {open ? (
-                    <ChevronUp aria-hidden className="size-5 shrink-0" />
-                ) : (
-                    <ChevronDown aria-hidden className="size-5 shrink-0" />
-                )}
-            </button>
-        </h2>
-        {open && (
-            <div className="flex flex-col gap-3 pb-4 text-base">
-                {section.parts.map((part, i) => (
-                    <div key={i} className="flex flex-col gap-1">
-                        {part.heading && (
-                            <h3 className="font-semibold">{part.heading}</h3>
-                        )}
-                        {part.text?.map((line) => <p key={line}>{line}</p>)}
-                        {part.list && (
-                            <ul className="list-disc pl-5">
-                                {part.list.map((line) => (
-                                    <li key={line}>{line}</li>
-                                ))}
-                            </ul>
-                        )}
-                    </div>
-                ))}
-            </div>
-        )}
-    </section>
-);
+}) => {
+    const Icon = ICONS[section.id] ?? BookOpen;
+    const cards = CARDS[section.id as AskType] as
+        | (typeof CARDS)[AskType]
+        | undefined;
+    return (
+        <section data-rule={section.id} className="border-b border-border">
+            <h2>
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={onToggle}
+                    className="flex min-h-12 w-full items-center gap-2 text-left text-[17px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                    <Icon
+                        aria-hidden
+                        className="mr-1 size-5 shrink-0 text-muted-foreground"
+                    />
+                    <span className="min-w-0 flex-1">{section.title}</span>
+                    {cards && !open && (
+                        <PlayingCards cards={{ ...cards, times: 1 }} />
+                    )}
+                    {open ? (
+                        <ChevronUp aria-hidden className="size-5 shrink-0" />
+                    ) : (
+                        <ChevronDown aria-hidden className="size-5 shrink-0" />
+                    )}
+                </button>
+            </h2>
+            {open && (
+                <div className="flex flex-col gap-3 pb-4 text-base">
+                    {section.parts.map((part, i) => (
+                        <div key={i} className="flex flex-col gap-1">
+                            {part.heading && (
+                                <h3 className="font-semibold">
+                                    {part.heading}
+                                </h3>
+                            )}
+                            {part.picture ? (
+                                <Picture type={part.picture} />
+                            ) : (
+                                part.text?.map((line) => (
+                                    <p key={line}>{line}</p>
+                                ))
+                            )}
+                            {part.list && (
+                                <ul className="list-disc pl-5">
+                                    {part.list.map((line) => (
+                                        <li key={line}>{line}</li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </section>
+    );
+};
 
 const Book = ({ at }: { at: string }) => {
     const dialog = useRef<HTMLDialogElement>(null);
@@ -145,14 +195,14 @@ const Book = ({ at }: { at: string }) => {
                     </button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
-                    <div className="flex flex-col gap-2 py-3">
+                    <div className="flex flex-wrap gap-2 py-3">
                         {LINKS.map(([label, href]) => (
                             <a
                                 key={href}
                                 href={href}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className={actionClass}
+                                className={cn(actionClass, "flex-1")}
                             >
                                 <ExternalLink aria-hidden className="size-4" />
                                 {label}

@@ -3,6 +3,7 @@
  * stay in the `hider` store: never log them or put them anywhere else.
  */
 import * as turf from "@turf/turf";
+import _ from "lodash";
 import { atom, map } from "nanostores";
 import { toast } from "react-toastify";
 
@@ -14,9 +15,9 @@ import {
     defaultUnit,
     disabledStations,
     displayHidingZonesOptions,
-    hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations,
+    mapGeoJSON,
     mapGeoLocation,
     mergeDuplicates,
     polyGeoJSON,
@@ -31,20 +32,36 @@ import {
     confirmDrawn,
     gameClock,
     gameNow,
+    houseRules,
     records,
     reply,
     replyOf,
     withdrawReply,
 } from "@/lib/game/ledger";
-import { type Ask, deadlineOf, type GameClock } from "@/lib/game/model";
+import {
+    type Ask,
+    deadlineOf,
+    type GameClock,
+    type HouseRules,
+    phaseOf,
+} from "@/lib/game/model";
 import { undoReply } from "@/lib/game/undo";
-import { hider, type HiderBasis, type HiderState } from "@/lib/hider";
+import {
+    hider,
+    type HiderBasis,
+    type HiderState,
+    runningEndgame,
+} from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { questionNumber } from "@/lib/numbering";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
-import { stageOf } from "@/lib/share/gameRoom";
+import { clockTick, seekersInZone, serverNow } from "@/lib/share/endgame";
+import { LOCATION_FRESH_MS, players, stageOf } from "@/lib/share/gameRoom";
+import { showSystemNotice } from "@/lib/share/notify";
 import { room } from "@/lib/share/roomSession";
+import { zoneRadius } from "@/lib/zoneRadius";
 import { answerChoices, currentAnswerId } from "@/maps/answers";
+import { leavesMap, type MapArea, withinEdge } from "@/maps/engine";
 import { holedMask } from "@/maps/geo-utils";
 import {
     determineBasis,
@@ -71,8 +88,14 @@ export const setHiderEnabled = (enabled: boolean) => {
     update({ enabled });
 };
 
-export const setStation = (station: HiderState["station"]) =>
+/** Another station starts without a running endgame. */
+export const setStation = (station: HiderState["station"]) => {
+    if (station?.id !== hider.get().station?.id) {
+        closeSpan();
+        update({ endgameStopped: false, endgameInside: {} });
+    }
     update({ station });
+};
 
 /** A position chosen by hand stops following GPS. */
 export const setSpot = (lat: number, lng: number) => {
@@ -80,8 +103,134 @@ export const setSpot = (lat: number, lng: number) => {
     update({ spot: { lat, lng, updatedAt: Date.now() } });
 };
 
-export const setEndgame = (endgame: HiderState["endgame"]) =>
-    update({ endgame });
+/* The endgame: only on this phone, nobody else ever learns of it */
+
+/** Gives questions without a time of asking the time they were first seen. */
+const stampSeen = () => {
+    const seenAt = { ...hider.get().seenAt };
+    const at = Math.round(gameNow()) - 1;
+    let fresh = false;
+    for (const question of questions.get()) {
+        const asked = (question.data as { submittedAt?: number }).submittedAt;
+        if (asked || question.key in seenAt) continue;
+        seenAt[question.key] = at;
+        fresh = true;
+    }
+    if (fresh) update({ seenAt });
+};
+
+const openSpan = (by: "auto" | "hand") => {
+    if (runningEndgame(hider.get())) return;
+    stampSeen();
+    const from = Math.round(gameNow());
+    update({
+        endgame: "auto",
+        endgameSpans: [
+            ...(hider.get().endgameSpans ?? []),
+            { from, to: null, by },
+        ],
+    });
+};
+
+const closeSpan = () => {
+    if (!runningEndgame(hider.get())) return;
+    stampSeen();
+    const to = Math.round(gameNow());
+    update({
+        endgameSpans: hider
+            .get()
+            .endgameSpans!.map((span) =>
+                span.to === null ? { ...span, to } : span,
+            ),
+    });
+};
+
+/** Lasts until stopped by hand, wherever the seekers are. */
+export const startEndgame = () => {
+    update({ endgameStopped: false });
+    openSpan("hand");
+};
+
+export const stopEndgame = () => {
+    closeSpan();
+    const inside = Object.keys(hider.get().endgameInside ?? {}).length > 0;
+    update({ endgameStopped: inside });
+};
+
+/** A seeker whose location went quiet still counts as inside this long. */
+export const LOST_AFTER_MS = 5 * 60_000;
+/** Another start this soon is not worth a notification. */
+const TELL_AGAIN_MS = 5 * 60_000;
+
+const tellOfStart = () => {
+    const now = gameNow();
+    if (now - (hider.get().endgameToldAt ?? 0) < TELL_AGAIN_MS) return;
+    update({ endgameToldAt: Math.round(now) });
+    if (typeof document === "undefined") return;
+    navigator.vibrate?.([400, 150, 400]);
+    const body = "Endgame: seekers are in your zone";
+    void showSystemNotice({ toast: body, body, tag: "jetlag-endgame" }, null);
+};
+
+/**
+ * Opens and closes the endgame as seekers come and go. `inside` are those in
+ * the zone, `located` all whose location is fresh, wherever they are.
+ */
+export const followSeekers = (
+    inside: readonly string[],
+    located: ReadonlySet<string>,
+) => {
+    const { enabled, station, endgameInside = {} } = hider.get();
+    if (!enabled || !station) return;
+    const now = Math.round(gameNow());
+    const next: Record<string, number> = {};
+    for (const [id, seen] of Object.entries(endgameInside)) {
+        // Seen elsewhere means they left; silence only after a while
+        if (!located.has(id) && now - seen < LOST_AFTER_MS) next[id] = seen;
+    }
+    for (const id of inside) {
+        const seen = endgameInside[id];
+        next[id] = seen && now - seen < 30_000 ? seen : now;
+    }
+    if (!_.isEqual(next, endgameInside)) update({ endgameInside: next });
+
+    if (Object.keys(next).length === 0) {
+        if (runningEndgame(hider.get())?.by === "auto") closeSpan();
+        if (hider.get().endgameStopped) update({ endgameStopped: false });
+        return;
+    }
+    const phase = phaseOf(gameClock.get(), gameNow());
+    if (phase === "hiding" || phase === "found") return;
+    if (hider.get().endgameStopped || runningEndgame(hider.get())) return;
+    openSpan("auto");
+    tellOfStart();
+};
+
+/** Looks where the seekers are and follows them. */
+const watchSeekers = () => {
+    const state = hider.get();
+    if (!room.get()) return;
+    const list = players.get();
+    const now = serverNow();
+    followSeekers(
+        seekersInZone({
+            players: list,
+            station: state.station,
+            radius: zoneRadius.get(),
+            unit: hidingRadiusUnits.get(),
+            now,
+            inside: new Set(Object.keys(state.endgameInside ?? {})),
+        }).map((x) => x.clientId),
+        new Set(
+            list
+                .filter(
+                    (x) =>
+                        x.location && now - x.location.at < LOCATION_FRESH_MS,
+                )
+                .map((x) => x.clientId),
+        ),
+    );
+};
 
 /** The hider's choice for one question; the automatic one is not stored. */
 export const setBasis = (question: Question, basis: HiderBasis) => {
@@ -91,7 +240,7 @@ export const setBasis = (question: Question, basis: HiderBasis) => {
     const automatic = determineBasis(
         question,
         { ...state, basisOverrides: overrides },
-        hidingRadius.get(),
+        zoneRadius.get(),
         hidingRadiusUnits.get(),
     );
     if (automatic !== basis) overrides[question.key] = basis;
@@ -148,7 +297,7 @@ const cache = new Map<string, HiderAnswer>();
 let revision = 0;
 
 const inputsOf = (question: Question, state: HiderState) => {
-    const radius = hidingRadius.get();
+    const radius = zoneRadius.get();
     const unit = hidingRadiusUnits.get();
     const basis = determineBasis(question, state, radius, unit);
     const point = basis === "spot" ? state.spot : state.station;
@@ -181,6 +330,22 @@ export const isSentCurrent = (question: Question, state: HiderState) =>
     state.sent[question.key]?.questionHash === questionHash(question);
 
 /**
+ * Sent answers a hider is correcting, by key, with the time of the reply. The
+ * sent one counts for everybody until the new one takes its place.
+ */
+export const changing = map<Record<number, number | undefined>>({});
+
+export const isChanging = (key: number) => {
+    const at = changing.get()[key];
+    return at !== undefined && replyOf(key)?.at === at;
+};
+
+export const cancelChange = (key: number) => {
+    changing.setKey(key, undefined);
+    recompute();
+};
+
+/**
  * Whether nothing is left to work out. In a room a sent answer which the
  * question no longer holds has to be sent again, unless the reply carries it
  * and is still to be put on the question.
@@ -189,6 +354,7 @@ const isDone = (question: Question, state: HiderState) => {
     const told = replyOf(question.key);
     // Vetoed, randomized or unanswerable
     if (told && told.outcome !== "answered") return true;
+    if (isChanging(question.key)) return false;
     return (
         isSentCurrent(question, state) &&
         !(room.get() && currentAnswerId(question) === null && !told?.patch)
@@ -273,6 +439,7 @@ const withdrawStale = (question: Question, state: HiderState) => {
 
 /** Brings `hiderAnswers` up to date. Newer inputs replace running work. */
 export const recompute = () => {
+    if (hider.get().enabled) stampSeen();
     const state = hider.get();
     const list: Questions = state.enabled ? questions.get() : [];
     const wanted = new Set<number>();
@@ -311,8 +478,10 @@ export const holdUntil = (
     return Number.isFinite(deadline) && deadline > now ? deadline : null;
 };
 
+/** What the seekers have seen already can't wait for the deadline. */
 const canHold = (key: number) =>
     keepsReplies() &&
+    !((replyOf(key)?.revealAt ?? Infinity) <= gameNow()) &&
     holdUntil(askOf(key), gameClock.get(), gameNow()) !== null;
 
 /** Questions whose cards were drawn for a reply which was then changed. */
@@ -334,7 +503,7 @@ const tellNow = (key: number, label: string) => {
     const told = replyOf(key);
     if (!keepsReplies()) return;
     if (told && told.revealAt <= gameNow()) {
-        amendReply(key, { label, patch: undefined, reopened: undefined });
+        amendReply(key, { label, patch: undefined });
         return;
     }
     tell(key, label);
@@ -379,6 +548,7 @@ export const sendAnswer = (
         previousAnswerId: currentAnswerId(question),
     };
     picking.delete(key);
+    changing.setKey(key, undefined);
     if (held) {
         tell(key, answer.label, answer.patch, true);
     } else {
@@ -395,6 +565,7 @@ const picking = new Map<number, HiderState["sent"][number]>();
 const holdChosen = async (
     question: Question,
     sent: HiderState["sent"][number],
+    before: HiderState["sent"][number] | undefined,
 ) => {
     const { key } = question;
     picking.set(key, sent);
@@ -409,7 +580,10 @@ const holdChosen = async (
         tell(key, sent.label, choice.patch, true);
     } catch {
         if (picking.get(key) !== sent) return;
-        undoSent(key);
+        picking.delete(key);
+        // A correction which failed leaves the answer sent before
+        if (before && replyOf(key)) remember(key, before);
+        else undoSent(key);
         toast.error("Could not send the answer. Try again.", {
             toastId: "hider-save",
         });
@@ -450,9 +624,11 @@ export const sendChosen = (
     const held =
         (atDeadline ?? (holdPicks.get()[key] || waiting)) && canHold(key);
     picking.delete(key);
+    changing.setKey(key, undefined);
     if (held) {
+        const before = state.sent[key];
         remember(key, sent);
-        void holdChosen(question, sent);
+        void holdChosen(question, sent, before);
         return;
     }
     pickAnswer(key, answerId);
@@ -476,9 +652,7 @@ export const undoSent = (key: number) => {
     if (told) {
         if (told.drawnAt) drawn.add(key);
         // First, or the held back answer would be put on the question again
-        if (told.outcome === "answered" && told.revealAt <= gameNow()) {
-            amendReply(key, { patch: undefined, reopened: true });
-        } else withdrawReply(key);
+        withdrawReply(key);
     }
     const sent = { ...hider.get().sent };
     const old = sent[key];
@@ -491,6 +665,17 @@ export const undoSent = (key: number) => {
     }
     delete sent[key];
     update({ sent });
+};
+
+/**
+ * To correct a sent answer, which stays in force meanwhile. Where nobody keeps
+ * replies, it is simply taken back.
+ */
+export const changeSent = (key: number) => {
+    const told = replyOf(key);
+    if (told?.outcome !== "answered") return undoSent(key);
+    changing.setKey(key, told.at);
+    recompute();
 };
 
 /** A misclick: the question waits for an answer again, on every phone. */
@@ -554,22 +739,31 @@ export const basisSentence = (
     radius: number,
     unit: Units,
 ) => {
-    if (state.endgame === "on") {
-        return "Answers use your exact spot, because endgame is on.";
-    }
     if (!state.station) return "Choose your station to get answers.";
-
+    if (state.endgame === "on" || runningEndgame(state)) {
+        return state.spot
+            ? "Questions asked now are answered from your spot."
+            : "Questions asked now need your exact spot.";
+    }
     const fromSpot = spotQuestions(list, state, radius, unit);
     const which = `question${fromSpot.length === 1 ? "" : "s"} ${fromSpot.join(", ")}`;
-    if (state.endgame === "off") {
-        return fromSpot.length === 0
-            ? "Answers use your station, because endgame is off."
-            : `Answers use your station, except ${which} where you chose your spot.`;
-    }
     return fromSpot.length === 0
-        ? "Answers use your station. Your spot counts only when the seekers ask from inside your zone."
-        : `Your exact spot answers ${which} (asked inside your zone, or your choice). Everything else uses your station.`;
+        ? "Questions asked now are answered from your station."
+        : `From your station, except ${which}${state.spot ? " answered from your spot" : ", which need your exact spot"}.`;
 };
+
+/** Whether the spot lies off the map, where only "zone" allows hiding. */
+export const isOffMap = (
+    point: LatLng | null,
+    gameArea: MapArea | null,
+    edge: HouseRules["edge"] = "inside",
+) =>
+    edge !== "zone" &&
+    !!point &&
+    !!gameArea?.features.length &&
+    !gameArea.features.some((part) =>
+        turf.booleanPointInPolygon([point.lng, point.lat], part),
+    );
 
 /**
  * Whether the answers on the map leave nothing of the hiding zone. `mask` is
@@ -580,9 +774,24 @@ export const isZoneEliminated = (
     mask: any,
     radius: number,
     unit: Units,
+    gameArea: MapArea | null = null,
+    edge: HouseRules["edge"] = "inside",
 ) => {
     if (!mask?.features?.length || !(radius > 0)) return false;
     try {
+        // The part off the map is never ruled out by the map
+        if (
+            edge === "zone" &&
+            gameArea &&
+            leavesMap(
+                turf.circle([station.lng, station.lat], radius, {
+                    units: unit,
+                }),
+                gameArea,
+            )
+        ) {
+            return false;
+        }
         return isStationRuledOut(station, holedMask(mask), radius, unit);
     } catch {
         return false;
@@ -638,6 +847,8 @@ export const hiderOverlays = (
     state: HiderState,
     radius: number,
     unit: Units,
+    gameArea: MapArea | null = null,
+    edge: HouseRules["edge"] = "inside",
 ): Overlay[] => {
     if (!state.enabled) return [];
     const overlays: Overlay[] = [];
@@ -649,10 +860,16 @@ export const hiderOverlays = (
             overlays.push({
                 type: "area",
                 id: "hider-zone",
-                area: turf.circle([station.lng, station.lat], radius, {
-                    units: unit,
-                    steps: 64,
-                }),
+                area: withinEdge(
+                    turf.circle([station.lng, station.lat], radius, {
+                        units: unit,
+                        steps: 64,
+                    }),
+                    gameArea,
+                    edge,
+                ),
+                // Its edge matters now
+                strong: !!runningEndgame(state),
                 fill: color,
                 fillOpacity: 0.08,
                 stroke: color,
@@ -684,8 +901,10 @@ export const hiderOverlays = (
 const draw = () => {
     const overlays = hiderOverlays(
         hider.get(),
-        hidingRadius.get(),
+        zoneRadius.get(),
         hidingRadiusUnits.get(),
+        mapGeoJSON.get() as MapArea | null,
+        houseRules.get().edge,
     );
     mapOverlays.setKey("hider", overlays.length > 0 ? overlays : undefined);
 };
@@ -751,7 +970,15 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
         ),
         // Replies of other hiders
         records.listen(schedule),
-        ...[hidingRadius, hidingRadiusUnits].map((store) =>
+        ...[players, clockTick, zoneRadius, gameClock, hider].map((store) =>
+            (store as { listen: (run: () => void) => () => void }).listen(
+                watchSeekers,
+            ),
+        ),
+        ...[mapGeoJSON, houseRules].map((store) =>
+            (store as { listen: (run: () => void) => () => void }).listen(draw),
+        ),
+        ...[zoneRadius, hidingRadiusUnits].map((store) =>
             store.listen(() => {
                 draw();
                 schedule();

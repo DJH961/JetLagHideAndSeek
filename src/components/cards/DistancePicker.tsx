@@ -23,6 +23,8 @@ export const DistancePicker = ({
     disabled,
     label = "Distance",
     stateFor,
+    problemFor,
+    free = true,
 }: {
     presets: readonly Distance[];
     /** Null while unknown. */
@@ -36,6 +38,10 @@ export const DistancePicker = ({
     label?: string;
     /** Greys out presets which were asked or vetoed. */
     stateFor?: (preset: Distance) => QuestionState;
+    /** Why a distance cannot be asked. */
+    problemFor?: (distance: Distance) => string | null;
+    /** Whether any other distance can be typed. */
+    free?: boolean;
 }) => {
     const [open, setOpen] = useState(false);
     const matches = (preset: Distance) =>
@@ -48,12 +54,13 @@ export const DistancePicker = ({
             <div className="grid grid-cols-4 gap-1">
                 {presets.map((preset) => {
                     const state = stateFor?.(preset);
-                    const note = state ? stateText(state) : "";
+                    const problem = problemFor?.(preset);
+                    const note = problem ?? (state ? stateText(state) : "");
                     return (
                         <button
                             key={`${preset.value}${preset.unit}`}
                             type="button"
-                            disabled={disabled || state?.blocked}
+                            disabled={disabled || state?.blocked || !!problem}
                             aria-pressed={matches(preset)}
                             onClick={() => {
                                 setOpen(false);
@@ -83,21 +90,28 @@ export const DistancePicker = ({
                         </button>
                     );
                 })}
-                <button
-                    type="button"
-                    disabled={disabled}
-                    aria-expanded={open}
-                    onClick={() => setOpen(!open)}
-                    className={cn(
-                        BUTTON,
-                        "tabular-nums",
-                        other && BUTTON_SELECTED,
-                    )}
-                >
-                    {other ? formatDistance(current) : "Other"}
-                </button>
+                {free && (
+                    <button
+                        type="button"
+                        disabled={disabled}
+                        aria-expanded={open}
+                        onClick={() => setOpen(!open)}
+                        className={cn(
+                            BUTTON,
+                            "tabular-nums",
+                            other && BUTTON_SELECTED,
+                        )}
+                    >
+                        {other ? formatDistance(current) : "Other"}
+                    </button>
+                )}
             </div>
-            {open && current && (
+            {current && problemFor?.(current) && (
+                <p role="status" className="text-[13px] font-semibold">
+                    {formatDistance(current)}: {problemFor(current)}
+                </p>
+            )}
+            {free && open && current && (
                 <div className="flex gap-2">
                     <NumberInput
                         aria-label={`${label}, number`}

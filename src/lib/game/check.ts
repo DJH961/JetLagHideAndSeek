@@ -15,11 +15,12 @@ import { computed } from "nanostores";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel, panelSize } from "@/lib/appearance";
-import { hidingRadius, hidingRadiusUnits, questions } from "@/lib/context";
+import { hidingRadiusUnits, questions } from "@/lib/context";
 import { hider, type HiderBasis, type HiderState } from "@/lib/hider";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { answerText, questionTitle } from "@/lib/share/send";
+import { zoneRadius } from "@/lib/zoneRadius";
 import { answerChoices, currentAnswerId } from "@/maps/answers";
 import { determineHiderAnswer, questionHash } from "@/maps/hiderAnswer";
 import type { Question, Questions } from "@/maps/schema";
@@ -132,7 +133,7 @@ export const reviewAnswer = async (
     signal?: AbortSignal,
 ): Promise<CheckItem> => {
     const sent = state.sent[question.key];
-    const radius = hidingRadius.get();
+    const radius = zoneRadius.get();
     const unit = hidingRadiusUnits.get();
     // What was answered from the station stays based on it, and so on
     const used = sent

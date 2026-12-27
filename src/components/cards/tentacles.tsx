@@ -25,6 +25,7 @@ import type {
 import { answerText } from "./answerLabels";
 import { answerLetter, leftText, Swatch } from "./Answers";
 import { QuestionCard } from "./base";
+import { ByHandHint, useAppAnswer } from "./ByHand";
 import { findCategory, rememberCategory } from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls } from "./CustomControls";
@@ -220,6 +221,7 @@ const PlaceList = ({
 
     const current = loaded?.request === request ? loaded : null;
     const selected = currentAnswerId(question);
+    const worked = useAppAnswer(question);
     const onMap = useOnMap(key);
     const category = findCategory("tentacles", data.locationType);
     const noun = category.name.toLowerCase();
@@ -244,7 +246,9 @@ const PlaceList = ({
     const shown =
         all || search
             ? found
-            : found.filter((x, i) => i < VISIBLE || x.id === selected);
+            : found.filter(
+                  (x, i) => i < VISIBLE || x.id === selected || x.id === worked,
+              );
     const missing =
         current?.places &&
         selected !== null &&
@@ -281,6 +285,9 @@ const PlaceList = ({
         >
             {content}
             <span className="ml-auto shrink-0 text-right text-xs font-normal tabular-nums">
+                {id === worked && selected === null && (
+                    <span className="block">App&apos;s answer</span>
+                )}
                 {preview && leftText(preview)}
             </span>
             {selected === id && (
@@ -291,6 +298,7 @@ const PlaceList = ({
 
     return (
         <div role="group" aria-label="Answer" className="flex flex-col gap-1">
+            <ByHandHint question={question} />
             {!current && (
                 <p className="text-[13px] text-muted-foreground" role="status">
                     Loading {noun}…

@@ -102,7 +102,9 @@ const useStations = (
     const [attempt, setAttempt] = useState(0);
 
     // Another set of settings starts over, a switched off station doesn't
-    useEffect(() => setStations(null), [...settings.slice(0, -1), attempt]);
+    useEffect(() => {
+        setStations(null);
+    }, [...settings.slice(0, -1), attempt]);
 
     useEffect(() => {
         const controller = new AbortController();

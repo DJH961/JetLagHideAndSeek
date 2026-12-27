@@ -101,11 +101,42 @@ main.fullscreen div.leaflet-control-easyPrint {
 }
 
 .Toastify .Toastify__toast {
+    /* Squeezed, the text of one would lie over the next */
+    flex: none;
     margin: 0 8px 6px;
     padding: 8px 32px 8px 12px;
     border: 1px solid hsl(var(--border));
     border-radius: var(--radius);
     font-size: 13px;
+}
+
+/* An open panel leaves only the top of the map. They stay within it, and over
+   a full panel there is one slim line, beside its close button */
+@media (max-width: 767px) {
+    [data-sheet="half"] main .Toastify .Toastify__toast-container {
+        top: 56px;
+        max-height: calc(45% - 58px);
+        overflow: hidden;
+    }
+    [data-sheet="full"] main .Toastify .Toastify__toast-container {
+        top: 2px;
+        right: auto;
+        max-width: calc(100% - 52px);
+    }
+    [data-sheet="full"] .Toastify__toast {
+        --toastify-toast-min-height: 38px;
+        min-height: 38px;
+        margin: 0 4px;
+        padding: 0 32px 0 10px;
+    }
+    [data-sheet="full"] .Toastify__toast:not(:last-child),
+    [data-sheet="full"] .Toastify__toast [data-detail] {
+        display: none;
+    }
+    [data-sheet="full"] .Toastify__toast [data-title] {
+        -webkit-line-clamp: 1;
+        font-size: 15px;
+    }
 }
 
 ::selection {

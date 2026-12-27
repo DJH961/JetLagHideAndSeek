@@ -247,8 +247,13 @@ export const attachOverlays = (map: L.Map) => {
         marker.bindTooltip(escapeHtml(point.label), {
             permanent:
                 !!point.permanent || !!point.from || point.kind === "seeker",
-            direction: "right",
-            offset: [14, 0],
+            direction: point.side ?? "right",
+            offset: {
+                right: [14, 0],
+                left: [-14, 0],
+                top: [0, -14],
+                bottom: [0, 14],
+            }[point.side ?? "right"] as [number, number],
         });
         marker.on("dragend", () => {
             const { lat, lng } = marker.getLatLng().wrap();

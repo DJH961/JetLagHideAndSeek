@@ -23,16 +23,26 @@ vi.mock("@/maps/hiderAnswer", async (original) => ({
 import { cardsDue, noCardsReason } from "@/components/game/CardReminder";
 import { hidingRadius, hidingRadiusUnits, questions } from "@/lib/context";
 import {
+    asks,
     confirmDrawn,
+    replies,
     replyOf,
     startLedger,
     writeRecords,
 } from "@/lib/game/ledger";
-import type { Ask, Reply } from "@/lib/game/model";
+import {
+    type Ask,
+    type GameClock,
+    hidingTime,
+    type Reply,
+} from "@/lib/game/model";
 import { MINUTE } from "@/lib/game/rules";
 import { hider, INITIAL_HIDER } from "@/lib/hider";
 import {
+    cancelChange,
+    changeSent,
     hiderAnswers,
+    isChanging,
     recompute,
     sendAnswer,
     sendChosen,
@@ -156,6 +166,77 @@ describe("replies of the hiders", () => {
         });
     });
 
+    it("keeps the sent answer in force until the corrected one is sent", async () => {
+        await open();
+        vi.setSystemTime(start + 8 * MINUTE);
+        sendAnswer(key);
+        questions.set([
+            {
+                ...questions.get()[0],
+                data: { ...data(), answered: true, within: false },
+            } as any,
+        ]);
+        const sent = replyOf(key);
+        const late = () =>
+            hidingTime(
+                clock as unknown as GameClock,
+                asks.get(),
+                replies.get(),
+                [],
+                Date.now(),
+            ).late;
+        expect(late()).toBe(3 * MINUTE);
+
+        vi.setSystemTime(start + 20 * MINUTE);
+        changeSent(key);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(isChanging(key)).toBe(true);
+        expect(hiderAnswers.get()[key].state).toBe("ready");
+        expect(replyOf(key)).toEqual(sent);
+        expect(data().answered).toBe(true);
+        expect(late()).toBe(3 * MINUTE);
+
+        cancelChange(key);
+        expect(isChanging(key)).toBe(false);
+        expect(hiderAnswers.get()[key]).toBeUndefined();
+        expect(replyOf(key)).toEqual(sent);
+        expect(picks).toEqual([[key, "no"]]);
+
+        changeSent(key);
+        // What was seen cannot be held back any more
+        sendChosen(key, {
+            answerId: "yes",
+            label: "Inside",
+            radius: 0.5,
+            unit: "kilometers",
+            atDeadline: true,
+        });
+        expect(isChanging(key)).toBe(false);
+        expect(picks.at(-1)).toEqual([key, "yes"]);
+        expect(replyOf(key)).toEqual({ ...sent, label: "Inside" });
+        expect(late()).toBe(3 * MINUTE);
+    });
+
+    it("keeps a held back answer while it is corrected", async () => {
+        await open();
+        sendAnswer(key, { atDeadline: true });
+        const sent = replyOf(key);
+        changeSent(key);
+        expect(replyOf(key)).toEqual(sent);
+        sendChosen(key, {
+            answerId: "yes",
+            label: "Inside",
+            radius: 0.5,
+            unit: "kilometers",
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(replyOf(key)).toMatchObject({
+            label: "Inside",
+            patch: { within: true },
+            revealAt: start + 5 * MINUTE,
+        });
+    });
+
     it("sends at once when the time is up", async () => {
         await open();
         vi.setSystemTime(start + 8 * MINUTE);
@@ -203,12 +284,24 @@ describe("the card reminder", () => {
     it("gives the reason when there are no cards", () => {
         for (const patch of [
             { outcome: "veto" as const },
-            { outcome: "randomize" as const },
             { at: 6 * MINUTE },
         ]) {
             expect(cardsDue([ask()], [reply(patch)], null)).toEqual([]);
             expect(noCardsReason(ask(), reply(patch), null)).not.toBeNull();
         }
         expect(noCardsReason(ask(), reply(), null)).toBeNull();
+    });
+
+    it("says nothing for a randomize, whose cards come with the new one", () => {
+        const drawn = ask({ key: 2, subject: "matching:museum" });
+        const away = reply({ outcome: "randomize" });
+        expect(noCardsReason(ask(), away, null)).toBeNull();
+        expect(cardsDue([ask(), drawn], [away], null)).toEqual([]);
+        const due = cardsDue(
+            [ask(), drawn],
+            [away, reply({ key: 2, at: 2 * MINUTE })],
+            null,
+        );
+        expect(due.map((d) => d.key)).toEqual([2]);
     });
 });

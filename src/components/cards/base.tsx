@@ -10,21 +10,22 @@ import {
     MapPin,
     MapPinOff,
     MoreHorizontal,
+    Trash2,
 } from "lucide-react";
 import { atom, computed } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { TrickMark } from "@/components/curses/TrickMark";
 import { askOrExplain, objectToBlock } from "@/components/game/AskSheet";
 import { Countdown } from "@/components/game/Countdown";
-import { DeleteQuestion } from "@/components/game/DeleteQuestion";
+import { DeleteQuestion, trashDraft } from "@/components/game/DeleteQuestion";
+import { EndgameFlag } from "@/components/game/EndgameFlag";
+import { DrawnTodo, Instead, RandomizedFlag } from "@/components/game/Instead";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
+import { ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
 import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
-import {
-    isPlayed,
-    PlayedStamp,
-    PlayedWord,
-} from "@/components/game/VetoStamp";
+import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
 import { formatCoordinates } from "@/components/LatLngPicker";
@@ -45,6 +46,7 @@ import {
 } from "@/lib/context";
 import {
     askWhen,
+    problemOf,
     queuedText,
     stateOf,
     useAsked,
@@ -78,7 +80,7 @@ import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 import { Disc } from "./Disc";
-import { BUTTON, } from "./shared";
+import { BUTTON, useEdition } from "./shared";
 
 /** The one expanded card; undefined until chosen, which means the newest. */
 const openCard = atom<number | null | undefined>(undefined);
@@ -151,9 +153,12 @@ const LateNote = ({ askKey }: { askKey: number }) => {
 const DraftActions = ({
     question,
     lineMissing,
+    start,
 }: {
     question: Question;
     lineMissing: boolean;
+    /** Only the start of a thermometer goes out. */
+    start?: boolean;
 }) => {
     const now = useStore(second) || gameNow();
     const game = useAsked();
@@ -163,6 +168,18 @@ const DraftActions = ({
     const blocked = blockedNow(now, question.key);
     const state = stateOf(subjectOf(question), game);
     const $numbers = useStore(numbers);
+    const chosen = useEdition();
+    useStore(houseRules);
+    const data = question.data as any;
+    const wanted =
+        question.id === "radius"
+            ? { value: data.radius, unit: data.unit }
+            : question.id === "thermometer"
+              ? data.distance
+              : undefined;
+    const problem = wanted
+        ? problemOf(question.id as "radius" | "thermometer", wanted, chosen)
+        : null;
     const number =
         blocked?.why === "waiting" ? ($numbers.get(blocked.key) ?? 0) : 0;
 
@@ -170,7 +187,12 @@ const DraftActions = ({
         return (
             <div className="flex items-center gap-2">
                 <p className="min-w-0 flex-1 text-[15px] font-semibold tabular-nums">
-                    {queuedText(blocked, now, number)}
+                    {start
+                        ? queuedText(blocked, now, number).replace(
+                              "Asked",
+                              "Start sent",
+                          )
+                        : queuedText(blocked, now, number)}
                 </p>
                 {blocked && blocked.why !== "found" && (
                     <button
@@ -202,17 +224,30 @@ const DraftActions = ({
                 type="button"
                 className={primaryClass}
                 disabled={
-                    lineMissing || state.blocked || blocked?.why === "found"
+                    lineMissing ||
+                    !!problem ||
+                    state.blocked ||
+                    blocked?.why === "found"
                 }
                 onClick={() => askOrExplain({ key: question.key })}
             >
                 {state.blocked
-                    ? CLOSED_TEXT.veto
+                    ? state.curse
+                        ? `Cursed off: ${state.curse}`
+                        : CLOSED_TEXT.veto
                     : lineMissing
                       ? "Choose your line below"
-                      : blocked
-                        ? askWhen(blocked, number)
-                        : "Submit to hiders"}
+                      : (problem ??
+                        (blocked
+                            ? start
+                                ? askWhen(blocked, number).replace(
+                                      /^Ask/,
+                                      "Send start",
+                                  )
+                                : askWhen(blocked, number)
+                            : start
+                              ? "Send start"
+                              : "Submit to hiders"))}
             </button>
         </>
     );
@@ -242,7 +277,13 @@ export const QuestionCard = ({
     hidden,
     setLocked,
     setHidden,
+    twoSteps,
+    running,
 }: {
+    /** A thermometer which is sent as start and end. */
+    twoSteps?: boolean;
+    /** Once its start was sent: the rest of it. */
+    running?: React.ReactNode;
     children: React.ReactNode;
     questionKey: number;
     type: Question["id"];
@@ -371,6 +412,17 @@ export const QuestionCard = ({
     ].filter(Boolean);
     const line = pickers.map((x) => x.label).join(" ");
     const open = picking === null ? undefined : pickers[picking];
+    const draft = inRoom && !hiding && stage === "draft" && !running;
+    const trash = draft && (
+        <button
+            type="button"
+            aria-label={`Delete draft ${number || ""}`.trim()}
+            onClick={() => trashDraft(questionKey)}
+            className="flex size-11 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+        >
+            <Trash2 aria-hidden className="size-5" />
+        </button>
+    );
 
     /** A row below the card, or in a room behind the "More" button. */
     const actions = (
@@ -381,7 +433,7 @@ export const QuestionCard = ({
                 </div>
             )}
             {/* In a room submitting locks; an earlier lock can still be undone */}
-            {!hiding && (!inRoom || (locked && !fixed)) && (
+            {!hiding && !running && (!inRoom || (locked && !fixed)) && (
                 <button
                     type="button"
                     aria-pressed={isLocked}
@@ -444,7 +496,7 @@ export const QuestionCard = ({
                 )}
             {/* Deleting a vetoed question makes it askable again, so without a
                 room to agree in it stays */}
-            {(inRoom || closed !== "veto") && (
+            {!draft && !running && (inRoom || closed !== "veto") && (
                 <DeleteQuestion
                     questionKey={questionKey}
                     name={`question ${number || ""}`.trim()}
@@ -478,6 +530,8 @@ export const QuestionCard = ({
                                 {title}: {line}
                             </span>
                             <span className="block text-xs text-muted-foreground">
+                                <EndgameFlag askKey={questionKey} />
+                                <RandomizedFlag askKey={questionKey} />
                                 {isPlayed(closed) && (
                                     <PlayedWord outcome={closed} />
                                 )}
@@ -488,7 +542,9 @@ export const QuestionCard = ({
                                             ? ""
                                             : CLOSED_TEXT[closed]
                                         : stage === "draft"
-                                          ? "Draft"
+                                          ? running
+                                              ? "Travelling, send the end"
+                                              : "Draft"
                                           : stage === "submitted"
                                             ? delivery === "unsent"
                                                 ? "Not sent yet, no connection"
@@ -506,6 +562,7 @@ export const QuestionCard = ({
                         </span>
                         <ChevronDown aria-hidden className="size-5 shrink-0" />
                     </button>
+                    {trash}
                 </div>
             </section>
         );
@@ -529,10 +586,11 @@ export const QuestionCard = ({
                     <TypeIcon type={type} className="size-6" />
                     <div className="min-w-0 flex-1">
                         <h2 className="break-words text-[15px] font-semibold leading-tight">
-                            {title}
+                            {title} <EndgameFlag askKey={questionKey} />
+                            <RandomizedFlag askKey={questionKey} />
                         </h2>
                         {/* What can't be changed needs no buttons */}
-                        {fixed && (
+                        {(fixed || running) && (
                             <p className="break-words text-[15px] font-semibold leading-tight">
                                 {line}
                             </p>
@@ -545,7 +603,8 @@ export const QuestionCard = ({
                                     formatCoordinates(pin.lat, pin.lng),
                                 colorblind && style && `${style.name} pin`,
                                 ...flags,
-                                stage === "draft" && "Draft",
+                                stage === "draft" &&
+                                    (running ? "Travelling" : "Draft"),
                                 !inRoom && answer === null && "Not answered",
                             ]
                                 .filter(Boolean)
@@ -558,15 +617,25 @@ export const QuestionCard = ({
                             />
                         )}
                     </div>
+                    {trash}
                     {inRoom && (
                         <button
                             type="button"
                             aria-expanded={more}
                             aria-label={`More actions for question ${number}`}
                             onClick={() => setMore(!more)}
-                            className="flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                            className={cn(
+                                "flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
+                                more && "bg-background text-foreground",
+                            )}
                         >
-                            <MoreHorizontal aria-hidden className="size-5" />
+                            <MoreHorizontal
+                                aria-hidden
+                                className={cn(
+                                    "size-5 transition-transform duration-200 motion-reduce:transition-none",
+                                    more && "rotate-90",
+                                )}
+                            />
                         </button>
                     )}
                     <button
@@ -579,7 +648,31 @@ export const QuestionCard = ({
                         <ChevronUp aria-hidden className="size-5" />
                     </button>
                 </div>
-                {!fixed && (
+                {/* Unfolds from under the dots */}
+                {inRoom && (
+                    <div
+                        className={cn(
+                            "relative grid transition-[grid-template-rows,visibility] duration-200 ease-out motion-reduce:transition-none",
+                            more
+                                ? "visible grid-rows-[1fr]"
+                                : "invisible grid-rows-[0fr]",
+                        )}
+                    >
+                        <div className="overflow-hidden">
+                            <div
+                                className={cn(
+                                    "origin-top-right border-y border-border bg-background pt-1 text-foreground transition duration-200 motion-reduce:transition-none",
+                                    more
+                                        ? "scale-100 opacity-100"
+                                        : "scale-75 opacity-0",
+                                )}
+                            >
+                                {actions}
+                            </div>
+                        </div>
+                    </div>
+                )}
+                {!fixed && !running && (
                     <div className={beside ? "flex items-center" : undefined}>
                         <div
                             className={cn(
@@ -629,8 +722,6 @@ export const QuestionCard = ({
                 )}
             </div>
 
-            {inRoom && more && <div className="border-b pt-1">{actions}</div>}
-
             {status && (
                 <div
                     className="flex flex-wrap items-center gap-2 px-2 pt-1 text-[13px]"
@@ -669,12 +760,17 @@ export const QuestionCard = ({
             )}
 
             <div className="flex flex-col gap-2 p-2">
-                {!$hider.enabled && stage === "draft" && question && (
-                    <DraftActions
-                        question={question}
-                        lineMissing={lineMissing}
-                    />
-                )}
+                {stage === "draft" && <DrawnTodo askKey={questionKey} />}
+                {!$hider.enabled &&
+                    stage === "draft" &&
+                    question &&
+                    (running || (
+                        <DraftActions
+                            question={question}
+                            lineMissing={lineMissing}
+                            start={twoSteps}
+                        />
+                    ))}
                 {stage === "submitted" && !closed && (
                     <LateNote askKey={questionKey} />
                 )}
@@ -683,12 +779,18 @@ export const QuestionCard = ({
                         {CLOSED_TEXT.cannot}. The map stays as it is.
                     </p>
                 )}
+                <TrickMark askKey={questionKey} />
                 {isPlayed(closed) && question && (
-                    <PlayedStamp
-                        askKey={questionKey}
-                        outcome={closed}
-                        subject={subjectOf(question)}
-                    />
+                    <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                            <PlayedStamp
+                                askKey={questionKey}
+                                outcome={closed}
+                                subject={subjectOf(question)}
+                            />
+                        </div>
+                        {!$hider.enabled && <ProofThumb askKey={questionKey} />}
+                    </div>
                 )}
                 {$hider.enabled && closed === "randomize" && (
                     <DrawnLine askKey={questionKey} />
@@ -714,12 +816,16 @@ export const QuestionCard = ({
                 {$hider.enabled && number > 0 && (
                     <HiderAnswerBox questionKey={questionKey} />
                 )}
-                {$hider.enabled && number > 0 ? (
+                {$hider.enabled && number > 0 && !closed ? (
                     <OtherAnswers questionKey={questionKey}>
                         {children}
+                        <Instead askKey={questionKey} />
                     </OtherAnswers>
                 ) : (
-                    !closed && children
+                    <>
+                        {!closed && children}
+                        <Instead askKey={questionKey} />
+                    </>
                 )}
             </div>
 

@@ -26,6 +26,7 @@ import {
     polyGeoJSON,
     questions,
 } from "@/lib/context";
+import { isLocked } from "@/lib/game/ledger";
 import { clearQuestions } from "@/lib/game/requests";
 import { drawArea } from "@/lib/mapOverlays";
 import { room } from "@/lib/share/roomSession";
@@ -110,6 +111,12 @@ export const PlacePicker = ({
                 .join("; ")
           : "Game area";
 
+    const locked = () => {
+        const is = isLocked.get();
+        if (is) toast.error("The area is locked during a game");
+        return is;
+    };
+
     const areaChanged = () => {
         mapGeoJSON.set(null);
         polyGeoJSON.set(null);
@@ -144,6 +151,7 @@ export const PlacePicker = ({
                             variant="outline"
                             className="h-11 font-normal"
                             onClick={() => {
+                                if (locked()) return;
                                 polyGeoJSON.set(null);
                                 mapGeoJSON.set(null);
                                 questions.set([...questions.get()]);
@@ -157,6 +165,7 @@ export const PlacePicker = ({
                         variant="outline"
                         className="h-11 font-normal"
                         onClick={() => {
+                            if (locked()) return;
                             drawArea.set(true);
                             setOpen(false);
                         }}
@@ -196,6 +205,7 @@ export const PlacePicker = ({
                                     type="button"
                                     aria-pressed={location.added}
                                     onClick={() => {
+                                        if (locked()) return;
                                         location.added = !location.added;
                                         additionalMapGeoLocations.set([
                                             ...$additionalMapGeoLocations,
@@ -218,6 +228,7 @@ export const PlacePicker = ({
                                     aria-label={`Remove ${location.location.properties.name}, ${placeKind(location.location)}`}
                                     className="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     onClick={() => {
+                                        if (locked()) return;
                                         if (location.base) {
                                             const addedLocations =
                                                 $additionalMapGeoLocations.filter(
@@ -288,6 +299,7 @@ export const PlacePicker = ({
                                 <CommandItem
                                     key={`${result.properties.osm_id}${result.properties.name}`}
                                     onSelect={() => {
+                                        if (locked()) return;
                                         additionalMapGeoLocations.set([
                                             ...additionalMapGeoLocations.get(),
                                             {
@@ -338,6 +350,7 @@ export const PlacePicker = ({
                         variant="outline"
                         className="m-1 font-normal text-destructive"
                         onClick={() => {
+                            if (locked()) return;
                             mapGeoJSON.set(null);
                             polyGeoJSON.set(null);
                             clearQuestions();

@@ -27,11 +27,17 @@ export const NoticeBody = ({
         <span aria-hidden className="flex w-full items-center gap-2">
             <span className="flex shrink-0 items-center gap-1">{lead}</span>
             <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 break-words text-[17px] font-bold leading-tight tabular-nums">
+                <span
+                    data-title
+                    className="line-clamp-2 break-words text-[17px] font-bold leading-tight tabular-nums"
+                >
                     {title}
                 </span>
                 {detail && (
-                    <span className="block truncate text-[13px] leading-tight text-muted-foreground">
+                    <span
+                        data-detail
+                        className="block truncate text-[13px] leading-tight text-muted-foreground"
+                    >
                         {detail}
                     </span>
                 )}

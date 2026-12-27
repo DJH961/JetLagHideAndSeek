@@ -12,6 +12,7 @@ import { Map } from "@/components/Map";
 import { QuestionList } from "@/components/QuestionList";
 import { Rulebook } from "@/components/rulebook/Rulebook";
 import { LinkOpener, SharePanel } from "@/components/SharePanel";
+import { StopStrip } from "@/components/stations/StopLines";
 import { StationsPanel } from "@/components/ZoneSidebar";
 import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
@@ -20,14 +21,15 @@ import { gameClock, startLedger } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
-import { endgame } from "@/lib/share/endgame";
 import { startRoomPrepare } from "@/lib/share/roomPrepare";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
 
 import { BottomBar } from "./BottomBar";
-import { EndgameBanner, EndgameChip } from "./EndgameBanner";
+import { CurseBanner, CursePopup } from "./curses/Curses";
+import { EndgameBanner, EndgameChip, endgameNews } from "./EndgameBanner";
+import { FlowScreens } from "./flow/FlowScreens";
 import { AnswerTimer } from "./game/AnswerTimer";
 import { PhotoChips } from "./game/PhotoChips";
 import { DrawShow } from "./game/RandomDraw";
@@ -87,7 +89,7 @@ const TopBar = () => {
     const inRoom = !!useStore(room);
     // A strip above the map already keeps clear of the notch
     const clock = useStore(gameClock);
-    const banner = useStore(endgame).length > 0;
+    const banner = useStore(endgameNews);
     const strip = !!clock || banner;
     const [confirming, setConfirming] = useState(false);
     const Icon = enabled ? EyeOff : Search;
@@ -205,6 +207,12 @@ export const AppShell = () => {
             <Safe>
                 <RequestPrompt />
             </Safe>
+            <Safe>
+                <CurseBanner />
+            </Safe>
+            <Safe>
+                <StopStrip />
+            </Safe>
             <div
                 className="relative min-h-0 flex-1 md:flex"
                 data-sheet={$panel === "map" ? "closed" : $size}
@@ -290,6 +298,12 @@ export const AppShell = () => {
                 <CardReminder />
                 <AskSheet />
                 <DrawShow />
+            </Safe>
+            <Safe>
+                <CursePopup />
+            </Safe>
+            <Safe name="the game screens">
+                <FlowScreens />
             </Safe>
             <Safe name="the rules">
                 <Rulebook />

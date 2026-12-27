@@ -79,7 +79,9 @@ async function newPhone(disk = new Map<string, string>()) {
     const ledger = await import("@/lib/game/ledger");
     const asking = await import("@/lib/game/requests");
     const undo = await import("@/lib/game/undo");
+    const proof = await import("@/lib/game/proof");
     const rules = await import("@/lib/game/clock");
+    const travel = await import("@/components/cards/travel");
     const { questionSchema } = await import("@/maps/schema");
 
     const net = { online: true };
@@ -141,6 +143,8 @@ async function newPhone(disk = new Map<string, string>()) {
         ledger,
         asking,
         undo,
+        proof,
+        travel,
         changeHouseRules: rules.changeHouseRules,
         setAnswerTimes: rules.setAnswerTimes,
         hider,
@@ -477,6 +481,31 @@ describe("the seekers' endgame station", () => {
         expect(record(ann)).toBeNull();
         expect(search.stationSearch.get()).toBeNull();
         expect(hal.keys()).toEqual([]);
+    }, 30_000);
+
+    it("goes on after a reload, without asking to join", async () => {
+        const { id, key } = await game();
+        const cal = await newPhone();
+        let search = await import("@/lib/searchStation");
+        cal.startRoomLoop();
+        await cal.joinRoom(id, key, "Cal");
+        search.startSearch("node/1");
+        await all(cal);
+
+        const again = await newPhone(cal.disk);
+        search = await import("@/lib/searchStation");
+        expect(search.stationSearch.get()).toBeNull();
+        search.resumeSearch();
+        expect(search.stationSearch.get()).toMatchObject({
+            stationId: "node/1",
+            hider: false,
+        });
+        search.endSearch();
+        await all(again);
+        await newPhone(cal.disk);
+        search = await import("@/lib/searchStation");
+        search.resumeSearch();
+        expect(search.stationSearch.get()).toBeNull();
     }, 30_000);
 
     it("ignores a shared map of an older version", async () => {
@@ -1101,6 +1130,85 @@ describe("undo of a misclick", () => {
         expect(ann.ledger.replyOf(1)!.drawnAt).toBeDefined();
     });
 
+    it("undoes a held answer until the deadline", async () => {
+        const { ann, hal } = await asked();
+        hal.ledger.reply(1, "answered", {
+            atDeadline: true,
+            patch: { within: false },
+        });
+        await quick(hal, ann);
+        serverTime += 3 * 60_000;
+        expect(hal.undo.replyUndoLeft(1)).toBeGreaterThan(60_000);
+        expect(hal.undo.undoReply(1)).toBe(true);
+        await quick(hal, ann);
+        expect(ann.ledger.replyOf(1)).toBeUndefined();
+    });
+
+    const card = { id: "p1", key: "k", width: 3, height: 4 };
+    const picture = { blob: {} as Blob, width: 3, height: 4 };
+
+    it("sends the photo of a veto along", async () => {
+        const { ann, hal } = await asked();
+        hal.proof.playWithProof(1, "veto", { label: "Vetoed" }, card);
+        await quick(hal, ann);
+        expect(ann.ledger.replyOf(1)).toMatchObject({
+            outcome: "veto",
+            proof: card,
+        });
+    });
+
+    it("plays a card without a photo as before", async () => {
+        const { ann, hal } = await asked();
+        hal.proof.playWithProof(1, "veto", { label: "Vetoed" });
+        await quick(hal, ann);
+        expect(ann.ledger.replyOf(1)).toMatchObject({ outcome: "veto" });
+        expect(ann.ledger.replyOf(1)).not.toHaveProperty("proof");
+        expect(hal.proof.lateProofs.get()[1]).toBeUndefined();
+    });
+
+    it("adds a photo which is up later, and nothing else changes", async () => {
+        const { ann, hal } = await asked();
+        let up: (photo: typeof card) => void = () => {};
+        const ref = new Promise<typeof card>((done) => (up = done));
+        const upload = { picture, ref };
+        hal.proof.playWithProof(1, "randomize", {}, undefined, upload);
+        await quick(hal, ann);
+        const before = ann.ledger.replyOf(1)!;
+        expect(before.outcome).toBe("randomize");
+        expect(before.proof).toBeUndefined();
+        up(card);
+        await ref;
+        await quick(hal, ann);
+        // The time and the seed decide the notice and the draw
+        expect(ann.ledger.replyOf(1)).toEqual({ ...before, proof: card });
+    });
+
+    it("keeps the card played when its photo fails", async () => {
+        const { ann, hal } = await asked();
+        const ref = Promise.reject(new Error("offline"));
+        const upload = { picture, ref };
+        hal.proof.playWithProof(1, "veto", {}, undefined, upload);
+        await ref.catch(() => {});
+        await quick(hal, ann);
+        expect(ann.ledger.replyOf(1)?.outcome).toBe("veto");
+        expect(hal.proof.lateProofs.get()[1].picture).toBe(picture);
+    });
+
+    it("takes the photo away with the veto, also a late one", async () => {
+        const { ann, hal } = await asked();
+        hal.proof.playWithProof(1, "veto", {}, card);
+        const { at } = hal.ledger.replyOf(1)!;
+        await quick(hal, ann);
+        expect(hal.undo.undoReply(1)).toBe(true);
+        hal.proof.addReplyProof(1, at, card);
+        await quick(hal, ann);
+        expect(ann.ledger.replyOf(1)).toBeUndefined();
+        serverTime += 1000;
+        hal.ledger.reply(1, "veto");
+        hal.proof.addReplyProof(1, at, card);
+        expect(hal.ledger.replyOf(1)!.proof).toBeUndefined();
+    });
+
     it("undoes a veto, but not once it is too old", async () => {
         const { ann, hal } = await asked();
         hal.ledger.reply(1, "veto");
@@ -1291,4 +1399,102 @@ describe("house rules for answer times", () => {
             }),
         ).toMatchObject({ before: 3, shorter: 1, off: 5 });
     });
+});
+
+describe("a thermometer in two sends", () => {
+    beforeEach(() => {
+        vi.spyOn(Date, "now").mockImplementation(() => serverTime);
+        vi.stubGlobal("document", {
+            visibilityState: "visible",
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        });
+    });
+
+    const begun = async () => {
+        const phones = await game();
+        const { ann } = phones;
+        ann.questions.set([
+            ...ann.questions.get(),
+            (await import("@/maps/schema")).questionSchema.parse({
+                id: "thermometer",
+                key: 3,
+                data: {
+                    latA: 49.6,
+                    lngA: 6.1,
+                    latB: 49.6,
+                    lngB: 6.12,
+                    distance: { value: 1, unit: "kilometers" },
+                    answered: false,
+                },
+            }),
+        ]);
+        expect(ann.travel.startTravel(3)).toBe(true);
+        await all(...[phones.ann, phones.hal]);
+        return phones;
+    };
+
+    it("tells the hiders of the start, without a question", async () => {
+        const { ann, hal } = await begun();
+        expect(hal.ledger.travels.get()).toMatchObject([
+            { key: 3, from: { lat: 49.6, lng: 6.1 } },
+        ]);
+        expect(hal.ledger.askOf(3)).toBeUndefined();
+        expect(ann.stageOf(ann.questions.get().at(-1)!)).toBe("draft");
+        // Shown although the hiders have no question for it
+        const { runningTravels } = await import(
+            "@/components/game/RunningThermometers"
+        );
+        const all3 = hal.ledger.travels.get();
+        expect(runningTravels(all3, hal.questions.get(), false)).toEqual(all3);
+        expect(runningTravels(all3, hal.questions.get(), true)).toEqual([]);
+        expect(runningTravels(all3, ann.questions.get(), false)).toEqual(all3);
+        ann.travel.cancelTravel(3);
+        expect(ann.ledger.travels.get()).toEqual([]);
+    });
+
+    it("says how much is missing and asks with the end", async () => {
+        const { ann, hal } = await begun();
+        const travel = ann.travel.travelOf(3)!;
+        const short = ann.travel.metersShort(travel, {
+            lat: 49.6,
+            lng: 6.105,
+        });
+        expect(short).toBeGreaterThan(500);
+        ann.updateQuestionData(3, { latB: 49.6, lngB: 6.12 });
+        serverTime += 600_000;
+        expect(ann.travel.sendEnd(3)).toBe(true);
+        await all(ann, hal);
+        expect(ann.ledger.travels.get()).toEqual([]);
+        expect(ann.data(3)).toMatchObject({ lngA: 6.1, lngB: 6.12 });
+        expect(hal.ledger.askOf(3)).toMatchObject({
+            subject: "thermometer:1kilometers",
+        });
+        expect(hal.ledger.askOf(3)!.at).toBeGreaterThanOrEqual(
+            serverTime - 30_000,
+        );
+    });
+});
+
+describe("stations during a game", () => {
+    it("only change once the other side agrees", async () => {
+        const { ann, hal } = await game();
+        ann.publishRecords({
+            "q:game": {
+                size: "medium",
+                hidingFrom: 0,
+                hidingMinutes: 1,
+                seekFrom: null,
+                foundAt: null,
+                pauses: [],
+                team: "Hal",
+                hiders: [],
+            },
+        });
+        await all(ann, hal);
+        expect(
+            ann.asking.requestStations({ off: ["node/1"] }, "Leave out"),
+        ).toBe("asked");
+        expect(ann.disabledStations.get()).toEqual([]);
+    }, 30_000);
 });

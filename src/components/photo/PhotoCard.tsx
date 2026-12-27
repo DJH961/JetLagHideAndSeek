@@ -1,27 +1,23 @@
 /** One photo question in the question list, for both sides. */
 import { useStore } from "@nanostores/react";
-import {
-    Camera,
-    ChevronDown,
-    ChevronUp,
-} from "lucide-react";
+import { Camera, ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Disc } from "@/components/cards/Disc";
+import { TrickMark } from "@/components/curses/TrickMark";
 import { CardsLine } from "@/components/game/CardReminder";
 import { Countdown } from "@/components/game/Countdown";
 import { DeleteQuestion } from "@/components/game/DeleteQuestion";
+import { PhotoEndgameFlag } from "@/components/game/EndgameFlag";
+import { Instead, RandomizedFlag } from "@/components/game/Instead";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
+import { LateProof, ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
 import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
 import { ReplyActions } from "@/components/game/ReplyActions";
 import { UndoReply, useReplyUndo } from "@/components/game/Undo";
-import {
-    isPlayed,
-    PlayedStamp,
-    PlayedWord,
-} from "@/components/game/VetoStamp";
-import { actionClass, } from "@/components/hider/styles";
+import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
+import { actionClass } from "@/components/hider/styles";
 import { focusedQuestion, panel } from "@/lib/appearance";
 import {
     asks,
@@ -105,12 +101,18 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
     }
     return (
         <>
+            <TrickMark askKey={ask.key} />
             {isPlayed(reply.outcome) ? (
-                <PlayedStamp
-                    askKey={ask.key}
-                    outcome={reply.outcome}
-                    subject={ask.subject}
-                />
+                <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                        <PlayedStamp
+                            askKey={ask.key}
+                            outcome={reply.outcome}
+                            subject={ask.subject}
+                        />
+                    </div>
+                    <ProofThumb askKey={ask.key} />
+                </div>
             ) : (
                 <p className="text-[15px] font-semibold">
                     {headline(reply, OUTCOME.answered)}
@@ -189,6 +191,8 @@ const Hiders = ({
                       }[reply.outcome]}
             </p>
             {reply.outcome === "randomize" && <DrawnLine askKey={ask.key} />}
+            <ProofThumb askKey={ask.key} />
+            <LateProof askKey={ask.key} />
             <NotSent keys={[`q:reply-${ask.key}`]} />
             {!!reply.photos?.length && <Pictures photos={reply.photos} />}
             {!revealed && (
@@ -312,10 +316,18 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                 <Camera aria-hidden className="size-5 shrink-0" />
                 <span className="min-w-0 flex-1 break-words">
                     <span className="block text-[15px] font-semibold leading-tight">
-                        Photo: {name}
+                        Photo: {name}{" "}
+                        {!collapsed && (
+                            <>
+                                <PhotoEndgameFlag askKey={askKey} />
+                                <RandomizedFlag askKey={askKey} />
+                            </>
+                        )}
                     </span>
                     {collapsed && (
                         <span className="block text-[13px] text-muted-foreground">
+                            <PhotoEndgameFlag askKey={askKey} />
+                            <RandomizedFlag askKey={askKey} />
                             {known && isPlayed(known.outcome) ? (
                                 <PlayedWord outcome={known.outcome} />
                             ) : (
@@ -343,6 +355,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                     ) : (
                         <Seekers ask={ask} reply={known} />
                     )}
+                    <Instead askKey={askKey} />
                 </div>
             )}
         </section>

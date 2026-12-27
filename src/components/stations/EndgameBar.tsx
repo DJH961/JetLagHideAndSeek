@@ -5,18 +5,18 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { Flag, X } from "lucide-react";
+import { BookOpen, Flag, X } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { selectedStation } from "@/components/hider/stationsController";
+import { openRulebook } from "@/components/rulebook/Rulebook";
 import { Button } from "@/components/ui/button";
 import {
     disabledStations,
     disregardedStations,
     drawingQuestionKey,
-    hidingRadius,
     hidingRadiusUnits,
     trainStations,
 } from "@/lib/context";
@@ -38,6 +38,7 @@ import { serverNow } from "@/lib/share/endgame";
 import { roundCount } from "@/lib/share/gameEvents";
 import { LOCATION_FRESH_MS, players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { zoneRadius } from "@/lib/zoneRadius";
 import { extractStationLabel } from "@/maps/geo-utils";
 
 const dismissed = atom<string[]>([]);
@@ -87,7 +88,7 @@ const useSuggestion = () => {
     const zones = useStore(trainStations);
     const disregarded = useStore(disregardedStations);
     const disabled = useStore(disabledStations);
-    const radius = useStore(hidingRadius);
+    const radius = useStore(zoneRadius);
     const unit = useStore(hidingRadiusUnits);
     const list = useStore(players);
     const closed = useStore(dismissed);
@@ -141,16 +142,12 @@ function Offer({ offer, name }: { offer: Suggestion; name: string }) {
                 aria-label={
                     kind === "join"
                         ? `Join the endgame at ${name}`
-                        : `Start the endgame at ${name}`
+                        : `Start endgame here: ${name}`
                 }
                 onClick={() => startSearch(id, stopId)}
             >
                 <Flag aria-hidden />
-                {kind === "join"
-                    ? "Join"
-                    : kind === "selected"
-                      ? "Endgame"
-                      : "Start"}
+                {kind === "join" ? "Join" : "Start endgame"}
             </Button>
             <HideButton
                 onClick={() =>
@@ -229,18 +226,20 @@ export const EndgameBar = () => {
             ) : (
                 <>
                     <span className="min-w-0 flex-1 leading-tight">
-                        <span className="line-clamp-2 break-words">
-                            {search!.hider ? "Your zone: " : "Endgame at "}
+                        <span className="block truncate">
+                            <span className="sr-only">
+                                {search!.hider ? "Your zone: " : "Endgame at "}
+                            </span>
                             <b>{name}</b>
                         </span>
                         {ready && ready.problems.length > 0 ? (
-                            <span className="block text-[13px] text-destructive">
+                            <span className="block truncate text-[13px] text-destructive">
                                 {ready.problems[0]}
                             </span>
                         ) : (
                             ready &&
                             !search!.hider && (
-                                <span className="block text-[13px] tabular-nums">
+                                <span className="block truncate text-[13px] tabular-nums">
                                     {shareText(
                                         turf.area(ready.remaining) /
                                             turf.area(ready.zone),
@@ -253,9 +252,18 @@ export const EndgameBar = () => {
                     <Button
                         variant="outline"
                         className="h-11 shrink-0 px-3"
+                        aria-label={search!.hider ? undefined : "Stop endgame"}
                         onClick={search!.hider ? stopSearch : endSearch}
                     >
-                        {search!.hider ? "Stop" : "End"}
+                        {search!.hider ? "Close" : "Stop"}
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        className="size-11 shrink-0 max-md:hidden"
+                        aria-label="Rules"
+                        onClick={() => openRulebook("endgame")}
+                    >
+                        <BookOpen aria-hidden />
                     </Button>
                     <HideButton onClick={() => hiddenBar.set(event)} />
                 </>

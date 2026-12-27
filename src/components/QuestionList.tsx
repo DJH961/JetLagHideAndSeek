@@ -1,10 +1,16 @@
 import { useStore } from "@nanostores/react";
 import { computed } from "nanostores";
+import { useEffect } from "react";
 
 import { QueueNotice } from "@/components/game/QueueNotice";
+import {
+    RunningThermometers,
+    useRunningThermometers,
+} from "@/components/game/RunningThermometers";
 import { PhotoCard } from "@/components/photo/PhotoCard";
 import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
 import { asks, gameNow, replies, second } from "@/lib/game/ledger";
+import { followReplaced, replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { type Stage, stageOf, visibleTo } from "@/lib/share/gameRoom";
@@ -85,8 +91,16 @@ interface Item {
     node: React.ReactNode;
 }
 
+/** The highest number first; 1 is the oldest. */
+const newestFirst = (numbering: Map<number, number>) => (a: Item, b: Item) =>
+    (numbering.get(b.key) ?? 0) - (numbering.get(a.key) ?? 0) || b.at - a.at;
+
 /** By stage, with headings when there is more than one. */
-const grouped = (list: Item[], isHider: boolean) => {
+const grouped = (
+    list: Item[],
+    isHider: boolean,
+    numbering: Map<number, number>,
+) => {
     const headings: [Stage, string][] = isHider
         ? [
               ["submitted", "To answer"],
@@ -115,15 +129,7 @@ const grouped = (list: Item[], isHider: boolean) => {
                 {heading}
             </h3>
         ),
-        ...[...list]
-            .sort((a, b) =>
-                stage === "submitted"
-                    ? b.at - a.at
-                    : stage === "answered"
-                      ? a.at - b.at
-                      : 0,
-            )
-            .map((x) => x.node),
+        ...[...list].sort(newestFirst(numbering)).map((x) => x.node),
     ]);
 };
 
@@ -148,7 +154,10 @@ export const QuestionList = () => {
             .filter((r) => r.outcome !== "answered" && shown.has(r.key))
             .map((r) => r.key),
     );
-    const items: Item[] = [
+    const running = useRunningThermometers();
+    const gone = useStore(replaced);
+    useEffect(followReplaced, []);
+    const everything: Item[] = [
         ...list.map((q) => ({
             key: q.key,
             at: submittedAt(q),
@@ -164,6 +173,8 @@ export const QuestionList = () => {
             node: <PhotoCard key={`photo-${a.key}`} askKey={a.key} />,
         })),
     ];
+    const there = new Set(everything.map((x) => x.key));
+    const items = everything.filter((x) => !there.has(gone.get(x.key)!));
 
     return (
         <div className="flex min-h-full flex-col bg-background text-foreground">
@@ -174,20 +185,22 @@ export const QuestionList = () => {
             >
                 {!isHider && <QueueNotice />}
                 <AddQuestionButton />
-                {items.length === 0 && (
+                {items.length === 0 && running.length === 0 && (
                     <p className="p-4 text-[15px]">
                         {hiding
                             ? "No questions yet. Questions appear here once the seekers submit them."
                             : "No questions yet. Add the first one, or press and hold on the map."}
                     </p>
                 )}
+                <RunningThermometers className="mx-2 my-1" />
                 {inRoom
-                    ? grouped(items, isHider)
+                    ? grouped(items, isHider, $numbers)
                     : [...items]
                           .sort(
                               (a, b) =>
-                                  ($numbers.get(a.key) ?? 0) -
-                                  ($numbers.get(b.key) ?? 0),
+                                  Number(b.stage === "draft") -
+                                      Number(a.stage === "draft") ||
+                                  newestFirst($numbers)(a, b),
                           )
                           .map((x) => x.node)}
                 {!$autoSave && (

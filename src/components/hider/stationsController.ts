@@ -2,6 +2,7 @@
  * Loads, filters and draws the possible stations. Runs outside React, so it
  * keeps working while the Stations panel is closed.
  */
+import { persistentAtom } from "@nanostores/persistent";
 import * as turf from "@turf/turf";
 import type { Feature } from "geojson";
 import * as L from "leaflet";
@@ -12,34 +13,40 @@ import { toast } from "react-toastify";
 import { fadeIn, fadeOut } from "@/components/map/fade";
 import { STATION_PANE, stationPane } from "@/components/map/lineOverlay";
 import { coveredHeight, TOP_INSET } from "@/components/map/view";
-import { isDark } from "@/lib/appearance";
+import { isDark, panel, panelSize } from "@/lib/appearance";
 import {
+    animateMapMovements,
     customStations,
     disabledStations,
     displayHidingZones,
     displayHidingZonesOptions,
     displayHidingZonesStyle,
     disregardedStations,
-    hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations,
     leafletMapContext,
+    mapGeoJSON,
     mergeDuplicates,
     questionFinishedMapData,
     trainStations,
     useCustomStations,
 } from "@/lib/context";
+import { houseRules } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
+import { mapPick } from "@/lib/mapOverlays";
 import {
     searchState,
     startStationSearch,
     stationSearch,
 } from "@/lib/searchStation";
 import { room } from "@/lib/share/roomSession";
+import { zoneRadius } from "@/lib/zoneRadius";
 import type { StationCircle, StationPlace } from "@/maps/api";
+import type { MapArea } from "@/maps/engine";
 import { extractStationLabel, lngLatToText, safeUnion } from "@/maps/geo-utils";
 import { loadLines } from "@/maps/lines";
+import { serviceNotes } from "@/maps/service";
 import { loadStations } from "@/maps/stations";
 
 import {
@@ -67,6 +74,60 @@ export const selectionStatus = atom<LoadStatus>(IDLE);
 export const selectionNotices = atom<string[]>([]);
 /** The station whose zone is looked at on its own; "" for all. */
 export const selectedStation = atom<string>("");
+/** Hiders see only their own station on the map unless this is on. */
+export const showOtherStations = persistentAtom<boolean>(
+    "showOtherStations",
+    false,
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+/** The station marked with its name on the map, also one left out. */
+export const shownStation = atom<{
+    id: string;
+    name: string;
+    lat: number;
+    lng: number;
+} | null>(null);
+
+let mark: L.Marker | null = null;
+
+/** Takes the map there, marks it and offers the way back to the list. */
+const showMark = () => {
+    mark?.remove();
+    mark = null;
+    const map = leafletMapContext.get();
+    const station = shownStation.get();
+    if (!map || !station) return;
+    const label = document.createElement("span");
+    const note = serviceNotes.get()[station.id];
+    label.textContent = [station.name, note, "\u2630"]
+        .filter(Boolean)
+        .join(" ");
+    mark = L.marker([station.lat, station.lng], {
+        icon: L.divIcon({
+            className: "jl-shown",
+            iconSize: [0, 0],
+            html: label,
+        }),
+        title: `${station.name}. Back to the list`,
+        zIndexOffset: 3000,
+    })
+        .on("click", () => {
+            panelSize.set("half");
+            panel.set("stations");
+        })
+        .addTo(map);
+    // After the panel took its size
+    setTimeout(() => {
+        const zoom = Math.max(map.getZoom(), 15);
+        // In the middle of what the panel leaves free
+        const at = map
+            .project([station.lat, station.lng], zoom)
+            .add([0, coveredHeight(map) / 2]);
+        map.setView(map.unproject(at, zoom), zoom, {
+            animate: animateMapMovements.get(),
+        });
+    }, 250);
+};
 
 let zoneRequest: AbortController | null = null;
 let selectionRequest: AbortController | null = null;
@@ -218,7 +279,7 @@ const drawOutline = (map: L.Map, circles: StationCircle[]) => {
         if (old) fadeOut(old);
     };
     const key = JSON.stringify([
-        hidingRadius.get(),
+        zoneRadius.get(),
         hidingRadiusUnits.get(),
         circles.map((x) => [
             x.properties.properties.id,
@@ -329,6 +390,18 @@ const drawZones = () => {
     const stations = trainStations.get();
     const selected = selectedStation.get();
 
+    const own = hider.get();
+    // While choosing, the others have to be there to tap
+    const onlyMine =
+        own.enabled &&
+        !!own.station &&
+        !showOtherStations.get() &&
+        !mapPick.get().pick;
+    if (onlyMine && !selected) {
+        removeHidingZones(map);
+        return;
+    }
+
     if (!selected) {
         const disabled = new Set(disabledStations.get());
         const out = new Set(hidesDisregard() ? [] : disregardedStations.get());
@@ -385,8 +458,8 @@ const drawZones = () => {
             removeHidingZones(map);
             showGeoJSON(map, data);
         },
-        mapData,
-        hidingRadius.get(),
+        offMapStaysOpen(mapData, station),
+        zoneRadius.get(),
         hidingRadiusUnits.get(),
         signal,
         // Between the bar at the top and the open panel
@@ -405,6 +478,20 @@ const drawZones = () => {
             console.log("Error in hiding zone selection:", error);
             selectionStatus.set({ state: "error", message: errorText(error) });
         });
+};
+
+/** With "zone" at the edge, the part of this zone off the map is not out. */
+const offMapStaysOpen = (mapData: any, station: StationCircle) => {
+    const game = mapGeoJSON.get() as MapArea | null;
+    if (houseRules.get().edge !== "zone" || !game) return mapData;
+    const off = turf.difference(
+        turf.featureCollection([station as any, safeUnion(game)]),
+    );
+    if (!off) return mapData;
+    const left = turf.difference(
+        turf.featureCollection([safeUnion(mapData), off]),
+    );
+    return turf.featureCollection(left ? [left] : []);
 };
 
 /** Several settings changing at once start one run. */
@@ -441,7 +528,7 @@ export const startStationsController = () => {
         questionFinishedMapData,
         displayHidingZones,
         displayHidingZonesOptions,
-        hidingRadius,
+        zoneRadius,
         hidingRadiusUnits,
         useCustomStations,
         includeDefaultStations,
@@ -449,12 +536,17 @@ export const startStationsController = () => {
         mergeDuplicates,
         disabledStations,
     ].forEach((store) => store.listen(reload));
+    let edge = houseRules.get().edge;
+    houseRules.listen((rules) => {
+        if (rules.edge !== edge) reload();
+        edge = rules.edge;
+    });
     [
         leafletMapContext,
         questionFinishedMapData,
         displayHidingZones,
         displayHidingZonesStyle,
-        hidingRadius,
+        zoneRadius,
         hidingRadiusUnits,
         disabledStations,
         disregardedStations,
@@ -463,11 +555,36 @@ export const startStationsController = () => {
         isDark,
         stationSearch,
         searchState,
+        showOtherStations,
+        mapPick,
     ].forEach((store) =>
         (store as { listen: (run: () => void) => () => void }).listen(redraw),
     );
     hider.listen((next, previous) => {
-        if (next.enabled !== previous?.enabled) redraw();
+        if (
+            next.enabled !== previous?.enabled ||
+            next.station?.id !== previous?.station?.id
+        ) {
+            redraw();
+        }
+        if (next.enabled !== previous?.enabled) shownStation.set(null);
+    });
+    selectedStation.listen((id) => {
+        const found = trainStations
+            .get()
+            .find((x) => x.properties.properties.id === id);
+        if (!found) {
+            shownStation.set(null);
+            return;
+        }
+        const [lng, lat] = found.properties.geometry.coordinates;
+        const name = String(extractStationLabel(found.properties));
+        shownStation.set({ id, name, lat, lng });
+    });
+    shownStation.listen(showMark);
+    leafletMapContext.listen(showMark);
+    stationSearch.listen((search) => {
+        if (search) shownStation.set(null);
     });
     // Only joining and leaving: the room itself changes with every sync
     room.listen((next, previous) => {

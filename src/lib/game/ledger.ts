@@ -22,16 +22,23 @@ import {
 } from "@/lib/share/roomSession";
 import { questionTitle } from "@/lib/share/send";
 
+import { bannedBy, rolledReplies, toldProphecies } from "./curseEffects";
 import { DRAW_MS, randomSeed } from "./drawPick";
 import {
+    type Agreement,
     type Ask,
     blockedBy,
+    type Curse,
+    type CurseDeck,
     deadlineOf,
     DEFAULT_RULES,
     type DrawMark,
+    endOf,
+    factorOf,
     type GameClock,
     type Hold,
     type HouseRules,
+    isActive,
     isBeforeRound,
     isVetoed,
     minutesAt,
@@ -41,7 +48,10 @@ import {
     type Reply,
     type Request,
     type Result,
+    type Reveal,
+    type RoundPlan,
     timesAsked,
+    type Travel,
     type Unasked,
     type Undone,
 } from "./model";
@@ -50,7 +60,7 @@ import { answerMinutes, MINUTE, subjectOf } from "./rules";
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|rules|ask-|reply-|penalty-|result-|request-|short-|undo-|unask-|draw|check|bonus)/;
+    /^q:(game|hold|queue|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|plan|agree-|travel-|reveal-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -106,11 +116,70 @@ const list = <T extends { at: number }>(prefix: string) =>
     );
 
 export const gameClock = single<GameClock | null>("q:game", null);
-export const hold = single<Hold | null>("q:hold", null);
+/** Every curse of the round, oldest first; also those which are over. */
+export const curses = list<Curse>("q:curse-");
+const oldHold = single<Hold | null>("q:hold", null);
+/** The curse which keeps the seekers from asking for longest. */
+export const hold = computed(
+    [curses, oldHold, gameClock],
+    (all, old, clock): Hold | null => {
+        const end = (h: Hold) => h.until ?? Infinity;
+        /** Later by the pauses; Infinity during one. */
+        const held = (from: number, until: number | null) =>
+            until === null ? null : endOf({ at: from, until }, clock?.pauses);
+        const found = all
+            .filter((c) => c.blocks && c.liftedAt === undefined)
+            .map(
+                (c): Hold => ({
+                    from: c.at,
+                    until: held(c.at, c.until),
+                    label: c.name,
+                }),
+            )
+            .concat(old ? [{ ...old, until: held(old.from, old.until) }] : []);
+        const longest = found.reduce<Hold | null>(
+            (a, b) => (a && end(a) >= end(b) ? a : b),
+            null,
+        );
+        return found.length > 1
+            ? { ...longest!, ends: found.map((h) => h.until) }
+            : longest;
+    },
+);
+/** Numbered curse cards of this group. */
+export const curseDeck = single<CurseDeck | null>("q:deck", null);
+/** Changes every second while shown somewhere. */
+export const second = atom(0);
+onMount(second, () => {
+    second.set(gameNow());
+    const timer = setInterval(() => second.set(gameNow()), 1000);
+    return () => clearInterval(timer);
+});
+
+/** By how much the curses of now change the hiding zones and time bonuses. */
+const curseFactor = (key: "zoneFactor" | "bonusFactor") =>
+    computed([curses, second, gameClock], (all, _, clock) =>
+        factorOf(
+            all.filter((c) => isActive(c, gameNow(), clock?.pauses)),
+            key,
+        ),
+    );
+export const zoneFactor = curseFactor("zoneFactor");
+export const bonusFactor = curseFactor("bonusFactor");
+export const roundPlan = single<RoundPlan | null>("q:plan", null);
+export const agreements = list<Agreement>("q:agree-");
+/** Thermometers under way, by the key of their question. */
+export const travels = list<Travel>("q:travel-");
+export const reveals = list<Reveal>("q:reveal-");
 /** For seekers only. Hiders must not be shown what is planned. */
 export const queue = single<Queue | null>("q:queue", null);
 export const houseRules = single<HouseRules>("q:rules", DEFAULT_RULES);
 export const penalties = list<Penalty>("q:penalty-");
+/** In a room, house rules and stations only change by agreement in a game. */
+export const isLocked = computed(
+    [room, gameClock],
+    (session, clock) => !!session && !!clock && clock.foundAt === null,
+);
 /** Bonus minutes typed after Found, for the round which began at `round`. */
 export const bonusEntry = single<{ round: number; minutes: number } | null>(
     "q:bonus",
@@ -279,14 +348,6 @@ export const blockedNow = (now = gameNow(), key?: number) => {
         : null;
 };
 
-/** Changes every second while shown somewhere. */
-export const second = atom(0);
-onMount(second, () => {
-    second.set(gameNow());
-    const timer = setInterval(() => second.set(gameNow()), 1000);
-    return () => clearInterval(timer);
-});
-
 /* Asking */
 
 export const isPhotoKey = (key: number) =>
@@ -365,7 +426,7 @@ export const reply = (
         ...rest
     }: { atDeadline?: boolean } & Pick<
         Reply,
-        "patch" | "label" | "photos"
+        "patch" | "label" | "photos" | "reward" | "proof"
     > = {},
 ) => {
     const at = Math.round(gameNow());
@@ -407,7 +468,7 @@ export const withdrawReply = (key: number) => {
  */
 export const amendReply = (
     key: number,
-    changes: Pick<Reply, "patch" | "label" | "reopened">,
+    changes: Pick<Reply, "patch" | "label">,
 ) => {
     const old = replyOf(key);
     if (!old) return;
@@ -533,6 +594,12 @@ const settle = () => {
             updateQuestionData(key, { ...patch, answered: true });
             if (seeking) gameEvent.set({ type: "answered", key });
         }
+        if (!seeking) {
+            const rolled = { ...rolledReplies(), ...toldProphecies() };
+            if (Object.keys(rolled).length) {
+                writeRecords(rolled, { soon: true });
+            }
+        }
         if (seeking) removeAgreed();
         // A drawn question goes before the waiting one
         if (seeking && isUpToDate() && gameClock.get()?.foundAt == null) {
@@ -544,7 +611,13 @@ const settle = () => {
             const subject = subjectOfQueue(next);
             const vetoed =
                 subject !== null &&
-                isVetoed(subject, asks.get(), replies.get(), houseRules.get());
+                (!!bannedBy(subject) ||
+                    isVetoed(
+                        subject,
+                        asks.get(),
+                        replies.get(),
+                        houseRules.get(),
+                    ));
             if (!vetoed) askNow(next);
         }
     } finally {
@@ -638,7 +711,7 @@ export const startLedger = () => {
             local.set(
                 Object.fromEntries(
                     Object.entries(local.get()).filter(([key]) =>
-                        /^q:(rules|result-)/.test(key),
+                        /^q:(rules|result-|size|plan|deck)/.test(key),
                     ),
                 ),
             );

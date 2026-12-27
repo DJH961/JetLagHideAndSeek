@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { correctBonus } from "@/lib/game/clock";
 import type { Result } from "@/lib/game/model";
+import { gainMs } from "@/lib/game/model";
 import { MINUTE } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +26,13 @@ export const BonusFix = ({
                     type="button"
                     className={cn(actionClass, "text-[13px]")}
                     onClick={() =>
-                        setMinutes(Math.round(result.bonus / MINUTE))
+                        setMinutes(
+                            Math.round(
+                                (result.bonus - gainMs(result.gains)) /
+                                    MINUTE /
+                                    (result.factor ?? 1),
+                            ),
+                        )
                     }
                 >
                     Change bonus

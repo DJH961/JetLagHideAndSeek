@@ -1,0 +1,90 @@
+/** Full screens of a game in order: set-up, kick-off, the end, what is next. */
+import { useStore } from "@nanostores/react";
+import { ClipboardCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { primaryClass } from "@/components/hider/styles";
+import { savedResult } from "@/lib/game/clock";
+import {
+    endKey,
+    endScreen,
+    seenFlow,
+    setupKey,
+    setupNow,
+    setupScreen,
+    startSetupSync,
+} from "@/lib/game/flow";
+import { gameClock, gameNow, results, roundPlan } from "@/lib/game/ledger";
+import { type GameClock, phaseOf } from "@/lib/game/model";
+import { roundNews } from "@/lib/share/gameEvents";
+import { room } from "@/lib/share/roomSession";
+import { cn } from "@/lib/utils";
+
+import { EndScreen } from "./EndScreen";
+import { Kickoff } from "./Kickoff";
+import { SetupScreen } from "./SetupScreen";
+
+/** A phone which opens later than this has missed the start. */
+const KICKOFF_MS = 2 * 60_000;
+
+export const FlowScreens = () => {
+    const inRoom = !!useStore(room);
+    const clock = useStore(gameClock);
+    const plan = useStore(roundPlan);
+    const what = useStore(setupNow);
+    const seen = useStore(seenFlow);
+    const setup = useStore(setupScreen);
+    const end = useStore(endScreen);
+    const news = useStore(roundNews);
+    const saved = !!savedResult(clock, useStore(results));
+    const [kickoff, setKickoff] = useState<GameClock | null>(null);
+
+    useEffect(startSetupSync, []);
+
+    const fresh =
+        inRoom &&
+        !!clock &&
+        phaseOf(clock, gameNow()) === "hiding" &&
+        gameNow() - clock.hidingFrom < KICKOFF_MS &&
+        seen.kickoff !== clock.hidingFrom;
+    useEffect(() => {
+        if (fresh) setKickoff(clock);
+    }, [fresh, clock]);
+
+    // Everyone sees the set-up once somebody chose who hides
+    const offer =
+        inRoom &&
+        !clock &&
+        !news &&
+        !!plan?.hiders.length &&
+        seen.setup !== setupKey(what, plan.hiders);
+    useEffect(() => {
+        if (offer && setup === "off") setupScreen.set("open");
+    }, [offer, setup]);
+    useEffect(() => {
+        if (clock || !inRoom) setupScreen.set("off");
+    }, [clock, inRoom]);
+
+    if (clock && clock.foundAt !== null) {
+        const open = end !== "off" || seen.end !== endKey(clock.foundAt, saved);
+        return open ? <EndScreen key={clock.foundAt} clock={clock} /> : null;
+    }
+    if (kickoff && clock?.hidingFrom === kickoff.hidingFrom) {
+        return <Kickoff clock={clock} onClose={() => setKickoff(null)} />;
+    }
+    if (!inRoom || clock) return null;
+    if (setup === "open") return <SetupScreen />;
+    return setup === "closed" ? (
+        <button
+            type="button"
+            className={cn(
+                primaryClass,
+                "fixed bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] left-1/2 z-[1100] -translate-x-1/2 whitespace-nowrap rounded-full px-5 shadow-lg",
+            )}
+            onClick={() => setupScreen.set("open")}
+        >
+            <ClipboardCheck aria-hidden className="size-4" />
+            Back to set-up
+        </button>
+    ) : null;
+};

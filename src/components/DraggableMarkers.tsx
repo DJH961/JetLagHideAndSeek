@@ -11,6 +11,8 @@ import {
     showQuestion,
 } from "@/lib/appearance";
 import { questions, triggerLocalRefresh } from "@/lib/context";
+import { travels } from "@/lib/game/ledger";
+import { replaced } from "@/lib/game/replaced";
 import { mapPick } from "@/lib/mapOverlays";
 import { numbers } from "@/lib/numbering";
 import {
@@ -35,6 +37,7 @@ const QuestionPin = ({
     longitude,
     color,
     pin,
+    fixed,
 }: {
     question: Question;
     number: number;
@@ -42,10 +45,12 @@ const QuestionPin = ({
     longitude: number;
     color: PinColor;
     pin?: "A" | "B";
+    /** Such as the start of a thermometer which was already sent. */
+    fixed?: boolean;
 }) => {
     const $colorblind = useStore(colorblindMode);
     const focused = useStore(focusedQuestion) === question.key;
-    const locked = !question.data.drag;
+    const locked = fixed || !question.data.drag;
     const style = pinStyle(color, $colorblind);
     const label = `${number}${pin ?? ""}`;
     // Stable identities, so an unrelated render never interrupts a drag.
@@ -214,6 +219,9 @@ export const DraggableMarkers = () => {
     const moving = useStore(movingPin);
     const held = useStore(heldPins);
     const previews = useStore(answerPreviews);
+    const started = useStore(travels);
+    /** Randomized and replaced: the drawn one carries the number now. */
+    const gone = useStore(replaced);
     /** The circle stays until the real areas take its place. */
     const isComing = ({ key, data }: Question) => {
         const preview = previews[key];
@@ -240,7 +248,8 @@ export const DraggableMarkers = () => {
                 if (
                     !question.data ||
                     question.data.hidden ||
-                    question.data.pinHidden
+                    question.data.pinHidden ||
+                    gone.has(question.key)
                 )
                     return null;
                 if (
@@ -288,6 +297,7 @@ export const DraggableMarkers = () => {
                             number={$numbers.get(key) ?? 0}
                             color={data.colorA}
                             pin="A"
+                            fixed={started.some((x) => x.key === key)}
                             latitude={from[0]}
                             longitude={from[1]}
                         />

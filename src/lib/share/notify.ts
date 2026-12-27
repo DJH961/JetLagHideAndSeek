@@ -44,11 +44,34 @@ const OUTCOMES = {
 };
 
 /** Null when this side is not to be told. */
+export function curseNotice(
+    what: "played" | "done" | "lifted" | "freed",
+    name: string,
+    hiding: boolean,
+): Notice | null {
+    if (hiding !== (what === "done")) return null;
+    const text = {
+        played: `Curse: ${name}`,
+        done: `Seekers are done: ${name}`,
+        lifted: `Curse lifted: ${name}`,
+        freed: `No longer blocks questions: ${name}`,
+    }[what];
+    return { toast: text, body: text, tag: "jetlag-curse" };
+}
+
+/** Null when this side is not to be told. */
 export function noticeFor(
     type: GameEvent["type"],
     { hiding, number, photo, label, answer, reply }: NoticeContext,
 ): Notice | null {
-    if (hiding !== (type === "submitted" || type === "minute")) return null;
+    if (type === "curse") return null;
+    const forHiders =
+        type === "submitted" || type === "minute" || type === "travel";
+    if (hiding !== forHiders) return null;
+    if (type === "travel") {
+        const text = `Thermometer started, at least ${label}`;
+        return { toast: text, body: text, tag: "jetlag-travel" };
+    }
     const name =
         number === null
             ? label
@@ -94,6 +117,19 @@ export function undoNotice(by: Role, number: number | undefined): Notice {
     return { toast: text, body: text, tag };
 }
 
+/** For seekers: a hider corrected an answer they already had. */
+export function correctionNotice(
+    number: number | undefined,
+    label: string,
+): Notice {
+    const name = number ? `question ${number}` : "a question";
+    return {
+        toast: `The hiders corrected the answer to ${name}: ${label}`,
+        body: `The hiders corrected the answer to ${name}`,
+        tag: "jetlag-answer",
+    };
+}
+
 /** Whether an event is too old to be news, as after joining a room. */
 export const isStale = (
     type: GameEvent["type"],
@@ -113,9 +149,11 @@ export const eventId = (
     ask: Ask | undefined,
     reply: Reply | undefined,
 ) =>
-    `${event.type}-${event.key}-${
-        event.type === "answered" ? (reply?.at ?? "") : (ask?.at ?? "")
-    }`;
+    event.type === "curse"
+        ? `curse-${event.id}-${event.what}`
+        : `${event.type}-${event.key}-${
+              event.type === "answered" ? (reply?.at ?? "") : (ask?.at ?? "")
+          }`;
 
 /** Replies the seekers may now see; `seen` collects those already handled. */
 export function revealedNews(
@@ -129,6 +167,29 @@ export function revealedNews(
         seen.add(id);
         return true;
     });
+}
+
+/**
+ * Answers which are not what the seekers saw before. `known` holds the label
+ * last seen of each reply; a corrected one keeps its time.
+ */
+export function correctedAnswers(
+    replies: Reply[],
+    known: Record<string, string>,
+    now: number,
+) {
+    const next: Record<string, string> = {};
+    const news: Reply[] = [];
+    for (const reply of replies) {
+        const { key, at, outcome, label } = reply;
+        if (outcome !== "answered" || !label || !isRevealed(reply, now)) {
+            continue;
+        }
+        const id = `${key}-${at}`;
+        next[id] = label;
+        if (known[id] !== undefined && known[id] !== label) news.push(reply);
+    }
+    return { next, news };
 }
 
 /** Open questions with less than a minute left, each once. */
@@ -190,9 +251,31 @@ export function ownSends(
             // Confirming the cards changes the record, but not the reply
             const id = `reply-${reply[1]}-${value.at}`;
             const later = value.revealAt > now ? value.revealAt : undefined;
-            once(id, "seeker", later);
+            // A corrected answer is news of its own
+            const said = `${id}-${value.label ?? ""}`;
+            if (told.has(id) && later === undefined) {
+                once(said, "seeker");
+            } else {
+                told.add(said);
+                once(id, "seeker", later);
+            }
         } else if (value === null) {
             continue;
+        } else if (key.startsWith("q:travel-")) {
+            if (role === "seeker") once(`${key}-${value.at}`, "hider");
+        } else if (key.startsWith("q:curse-")) {
+            const recent = (at: number) => now - at < 15 * 60_000;
+            if (role === "seeker") {
+                if (value.doneAt && !value.liftedAt && recent(value.doneAt)) {
+                    once(`${key}-done-${value.doneAt}`, "hider");
+                }
+            } else if (value.liftedAt) {
+                if (recent(value.liftedAt)) once(`${key}-lifted`, "seeker");
+            } else if (value.freedAt) {
+                if (recent(value.freedAt)) once(`${key}-freed`, "seeker");
+            } else if (!value.doneAt && recent(value.at)) {
+                once(`${key}-played`, "seeker");
+            }
         } else if (key.startsWith("q:ask-")) {
             if (role === "seeker") once(`${key}-${value.at}`, "hider");
         } else if (/^q:-?[\d.e+-]+$/.test(key)) {
@@ -281,14 +364,15 @@ const show = async (
         tag,
         // Not twice when push was here first
         renotify: !old.some((n) => n.data?.push),
-        icon: `${worker.scope}android-chrome-192x192.png`,
+        icon: `${worker.scope}icon-192.png`,
+        badge: `${worker.scope}badge-96.png`,
         data: { key, at: Date.now() },
     } as NotificationOptions);
     return true;
 };
 
 /** A system notification, only while the app is not on screen. */
-export async function showSystemNotice(notice: Notice, key: number) {
+export async function showSystemNotice(notice: Notice, key: number | null) {
     refreshNotifyState();
     const visible = document.visibilityState === "visible";
     if (!shouldShowSystem(notifyState.get(), visible)) return;
