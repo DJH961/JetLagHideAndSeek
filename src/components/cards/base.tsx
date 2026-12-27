@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react";
 import {
+    BookOpen,
     ChevronDown,
     ChevronUp,
     Eye,
@@ -9,13 +10,18 @@ import {
     MoreHorizontal,
     Trash2,
 } from "lucide-react";
-import { atom } from "nanostores";
-import { useEffect, useRef, useState } from "react";
+import { atom, computed } from "nanostores";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "react-toastify";
 
+import { seekersPoint, startEntry } from "@/components/AddQuestionDialog";
+import { Countdown } from "@/components/game/Countdown";
+import { ProposePenalty } from "@/components/game/ProposePenalty";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
 import { formatCoordinates } from "@/components/LatLngPicker";
 import { PatternFill } from "@/components/PatternFill";
+import { openRulebook } from "@/components/rulebook/Rulebook";
 import { SendQuestionButton } from "@/components/SendQuestionButton";
 import { TypeIcon } from "@/components/TypeIcon";
 import {
@@ -36,6 +42,30 @@ import {
     showQuestion,
 } from "@/lib/appearance";
 import { questions, triggerLocalRefresh } from "@/lib/context";
+import {
+    askWhen,
+    catalog,
+    drawRandom,
+    listQuestions,
+    queuedText,
+    stateOf,
+    useAsked,
+} from "@/lib/game/catalog";
+import {
+    ask,
+    asks,
+    blockedNow,
+    gameClock,
+    gameNow,
+    hold,
+    queue,
+    replies,
+    second,
+    sizeNow,
+    unqueue,
+} from "@/lib/game/ledger";
+import { deadlineOf, isRevealed } from "@/lib/game/model";
+import { subjectOf } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import {
     cancelQuestion,
@@ -49,16 +79,12 @@ import {
     questionNumber,
 } from "@/lib/questionStyle";
 import { stageOf, visibleTo } from "@/lib/share/gameRoom";
-import {
-    room,
-    submitQuestion,
-    takeBackQuestion,
-} from "@/lib/share/roomSession";
+import { room, takeBackQuestion } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
-import { BUTTON } from "./shared";
+import { BUTTON, useEdition } from "./shared";
 
 /** The one expanded card; undefined until chosen, which means the newest. */
 const openCard = atom<number | null | undefined>(undefined);
@@ -101,6 +127,143 @@ const sentAt = (question?: Question) => {
         minute: "2-digit",
     });
     return `, sent ${time}`;
+};
+
+/** How a question ended without an answer, once it may be known; else null. */
+const useClosed = (key: number) =>
+    useStore(
+        useMemo(
+            () =>
+                computed([replies, second], (all, now) => {
+                    const reply = all.find((r) => r.key === key);
+                    return reply &&
+                        reply.outcome !== "answered" &&
+                        isRevealed(reply, now || gameNow())
+                        ? reply.outcome
+                        : null;
+                }),
+            [key],
+        ),
+    );
+
+const CLOSED_TEXT = {
+    veto: "Vetoed by the hiders",
+    cannot: "The hiders cannot answer",
+    randomize: "Randomized by the hiders",
+};
+
+/** Says so once the time to answer is over. */
+const LateNote = ({ askKey }: { askKey: number }) => {
+    const late = useStore(
+        useMemo(
+            () =>
+                computed([second, asks, gameClock], (now, all, clock) => {
+                    const asked = all.find((a) => a.key === askKey);
+                    return (
+                        !!clock && !!asked?.at && now > deadlineOf(asked, clock)
+                    );
+                }),
+            [askKey],
+        ),
+    );
+    return late ? (
+        <p className="text-[13px]">
+            Time is up. The hiders&apos; clock stands still.
+        </p>
+    ) : null;
+};
+
+/** Submits a draft, or lets it wait until asking is allowed. */
+const DraftActions = ({
+    question,
+    lineMissing,
+}: {
+    question: Question;
+    lineMissing: boolean;
+}) => {
+    const now = useStore(second) || gameNow();
+    const game = useAsked();
+    const waiting = useStore(queue);
+    const $questions = useStore(questions);
+    useStore(gameClock);
+    useStore(hold);
+    const blocked = blockedNow(now);
+    const state = stateOf(subjectOf(question), game);
+    const number =
+        blocked?.why === "waiting"
+            ? questionNumber($questions, blocked.key)
+            : 0;
+
+    if (waiting?.key === question.key && !state.blocked) {
+        return (
+            <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 text-[15px] font-semibold tabular-nums">
+                    {queuedText(blocked, now, number)}
+                </p>
+                <button
+                    type="button"
+                    className={cn(actionClass, "shrink-0 font-normal")}
+                    onClick={unqueue}
+                >
+                    Do not ask
+                </button>
+            </div>
+        );
+    }
+    return (
+        <>
+            {!state.blocked && state.times > 0 && (
+                <p className="text-[13px]">
+                    Asked before: the hiders draw {state.cost} times.
+                </p>
+            )}
+            <button
+                type="button"
+                className={primaryClass}
+                disabled={
+                    lineMissing || state.blocked || blocked?.why === "found"
+                }
+                onClick={() => ask({ key: question.key })}
+            >
+                {state.blocked
+                    ? CLOSED_TEXT.veto
+                    : lineMissing
+                      ? "Choose your line below"
+                      : blocked
+                        ? askWhen(blocked, number)
+                        : "Submit to hiders"}
+            </button>
+        </>
+    );
+};
+
+/** After Randomize: draws the question which takes this one's place. */
+const RandomDraw = ({ question }: { question: Question }) => {
+    const chosen = useEdition();
+    const size = useStore(sizeNow);
+    const game = useAsked();
+    const $questions = useStore(questions);
+    // Worked out from the old key, so that every seeker sees it was drawn
+    const drawnKey = (question.key + 0.618034) % 1;
+    const drawn = questionNumber($questions, drawnKey);
+    if (drawn) {
+        return <p className="text-[13px]">Drawn: question {drawn}.</p>;
+    }
+    const draw = () => {
+        const entries = catalog(chosen, size, seekersPoint());
+        const next = drawRandom(
+            question.id,
+            listQuestions(entries, game),
+            subjectOf(question),
+        );
+        if (next) startEntry(next, drawnKey);
+        else toast.info("No open question of this kind is left.");
+    };
+    return (
+        <button type="button" className={primaryClass} onClick={draw}>
+            Draw a random question
+        </button>
+    );
 };
 
 /** A part of the question which can be changed by tapping it. */
@@ -159,6 +322,7 @@ export const QuestionCard = ({
     const [closedAlone, setClosedAlone] = useState(false);
     const [more, setMore] = useState(false);
     const root = useRef<HTMLElement>(null);
+    const closed = useClosed(questionKey);
 
     const number = questionNumber($questions, questionKey);
     const style = color ? pinStyle(color, colorblind) : null;
@@ -170,6 +334,8 @@ export const QuestionCard = ({
     /** In a room, only drafts of seekers can still be changed. */
     const fixed = hiding || (stage !== null && stage !== "draft");
     const isLocked = locked || fixed;
+    /** In a room the location goes beside what is asked, to save height. */
+    const beside = inRoom && !!color;
     const newest = $questions.findLast(
         (q) => !hiding || visibleTo("hider", q),
     )?.key;
@@ -182,6 +348,11 @@ export const QuestionCard = ({
     useEffect(() => {
         if (fixed && !locked) setLocked(true);
     }, [fixed, locked]);
+
+    // A veto ends the question, so its card closes
+    useEffect(() => {
+        if (closed === "veto" && !collapsed && number) openCard.set(null);
+    }, [closed]);
 
     const scrollHere = () =>
         requestAnimationFrame(() => {
@@ -270,6 +441,14 @@ export const QuestionCard = ({
             )}
             <button
                 type="button"
+                className={FOOTER_BUTTON}
+                onClick={() => openRulebook(type)}
+            >
+                <BookOpen aria-hidden className="size-4" />
+                Rule
+            </button>
+            <button
+                type="button"
                 aria-pressed={hidden}
                 className={FOOTER_BUTTON}
                 onClick={() => setHidden(!hidden)}
@@ -281,7 +460,16 @@ export const QuestionCard = ({
                 )}
                 {hidden ? "Hidden" : "Hide"}
             </button>
-            {!hiding && (
+            {question &&
+                number > 0 &&
+                (stageOf(question) === "answered" || closed === "cannot") && (
+                    <ProposePenalty
+                        askKey={questionKey}
+                        reason={`Question ${number}: ${title}`}
+                    />
+                )}
+            {/* Deleting a vetoed question would make it askable again */}
+            {!hiding && closed !== "veto" && (
                 <AlertDialog>
                     <AlertDialogTrigger asChild>
                         <button type="button" className={FOOTER_BUTTON}>
@@ -346,17 +534,22 @@ export const QuestionCard = ({
                             </span>
                             <span className="block text-xs text-muted-foreground">
                                 {[
-                                    stage === "draft"
-                                        ? "Draft"
-                                        : stage === "submitted"
-                                          ? "Waiting for answer"
-                                          : (answer ?? "Not answered"),
+                                    closed
+                                        ? CLOSED_TEXT[closed]
+                                        : stage === "draft"
+                                          ? "Draft"
+                                          : stage === "submitted"
+                                            ? "Waiting for answer"
+                                            : (answer ?? "Not answered"),
                                     colorblind && style && `${style.name} pin`,
                                     ...flags,
                                 ]
                                     .filter(Boolean)
                                     .join(" · ")}
                             </span>
+                            {stage === "submitted" && !closed && (
+                                <Countdown askKey={questionKey} />
+                            )}
                         </span>
                         <ChevronDown aria-hidden className="size-5 shrink-0" />
                     </button>
@@ -405,6 +598,12 @@ export const QuestionCard = ({
                                 .filter(Boolean)
                                 .join(" · ")}
                         </p>
+                        {!hiding && stage === "submitted" && !closed && (
+                            <Countdown
+                                askKey={questionKey}
+                                className="text-inherit"
+                            />
+                        )}
                     </div>
                     {inRoom && (
                         <button
@@ -428,35 +627,43 @@ export const QuestionCard = ({
                     </button>
                 </div>
                 {!fixed && (
-                    <div className="relative flex flex-wrap gap-x-3 px-2">
-                        {pickers.map((picker, i) => (
-                            <button
-                                key={i}
-                                type="button"
-                                disabled={isLocked}
-                                aria-expanded={picking === i}
-                                onClick={() =>
-                                    setPicking(picking === i ? null : i)
-                                }
-                                className="flex min-h-10 min-w-0 items-center gap-1 rounded-md text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed"
-                            >
-                                {picker.icon}
-                                <span className="min-w-0 break-words">
-                                    {picker.label}
-                                </span>
-                                {picking === i ? (
-                                    <ChevronUp
-                                        aria-hidden
-                                        className="size-4 shrink-0"
-                                    />
-                                ) : (
-                                    <ChevronDown
-                                        aria-hidden
-                                        className="size-4 shrink-0"
-                                    />
-                                )}
-                            </button>
-                        ))}
+                    <div className={beside ? "flex items-center" : undefined}>
+                        <div
+                            className={cn(
+                                "relative flex flex-wrap gap-x-3 px-2",
+                                beside && "min-w-0 flex-1 pr-0",
+                            )}
+                        >
+                            {pickers.map((picker, i) => (
+                                <button
+                                    key={i}
+                                    type="button"
+                                    disabled={isLocked}
+                                    aria-expanded={picking === i}
+                                    onClick={() =>
+                                        setPicking(picking === i ? null : i)
+                                    }
+                                    className="flex min-h-10 min-w-0 items-center gap-1 rounded-md text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed"
+                                >
+                                    {picker.icon}
+                                    <span className="min-w-0 break-words">
+                                        {picker.label}
+                                    </span>
+                                    {picking === i ? (
+                                        <ChevronUp
+                                            aria-hidden
+                                            className="size-4 shrink-0"
+                                        />
+                                    ) : (
+                                        <ChevronDown
+                                            aria-hidden
+                                            className="size-4 shrink-0"
+                                        />
+                                    )}
+                                </button>
+                            ))}
+                        </div>
+                        {beside && location}
                     </div>
                 )}
                 {open && !isLocked && (
@@ -464,7 +671,9 @@ export const QuestionCard = ({
                         {open.content(() => setPicking(null))}
                     </div>
                 )}
-                {!fixed && <div className="relative">{location}</div>}
+                {!fixed && !beside && (
+                    <div className="relative">{location}</div>
+                )}
             </div>
 
             {inRoom && more && <div className="border-b pt-1">{actions}</div>}
@@ -507,19 +716,27 @@ export const QuestionCard = ({
             )}
 
             <div className="flex flex-col gap-2 p-2">
-                {!$hider.enabled && stage === "draft" && (
-                    <button
-                        type="button"
-                        className={primaryClass}
-                        disabled={lineMissing}
-                        onClick={() => submitQuestion(questionKey)}
-                    >
-                        {lineMissing
-                            ? "Choose your line below"
-                            : "Submit to hiders"}
-                    </button>
+                {!$hider.enabled && stage === "draft" && question && (
+                    <DraftActions
+                        question={question}
+                        lineMissing={lineMissing}
+                    />
                 )}
-                {!$hider.enabled && stage === "submitted" && (
+                {stage === "submitted" && !closed && (
+                    <LateNote askKey={questionKey} />
+                )}
+                {closed && (
+                    <p className="text-[15px] font-semibold">
+                        {CLOSED_TEXT[closed]}
+                        {closed === "randomize"
+                            ? ". Another question takes its place."
+                            : ". The map stays as it is."}
+                    </p>
+                )}
+                {!$hider.enabled && closed === "randomize" && question && (
+                    <RandomDraw question={question} />
+                )}
+                {!$hider.enabled && stage === "submitted" && !closed && (
                     <div className="flex items-center justify-between gap-2">
                         <p className="min-w-0 text-[15px] font-semibold">
                             Waiting for the hiders{sentAt(question)}
@@ -544,7 +761,7 @@ export const QuestionCard = ({
                         {children}
                     </OtherAnswers>
                 ) : (
-                    children
+                    !closed && children
                 )}
             </div>
 

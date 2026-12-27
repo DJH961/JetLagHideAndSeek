@@ -1,6 +1,11 @@
 /** Which stations are still possible, and what is left of one hiding zone. */
 import * as turf from "@turf/turf";
-import type { Feature, FeatureCollection } from "geojson";
+import type {
+    Feature,
+    FeatureCollection,
+    MultiPolygon,
+    Polygon,
+} from "geojson";
 import type * as L from "leaflet";
 import _ from "lodash";
 import { toast } from "react-toastify";
@@ -68,6 +73,35 @@ export function styleStations(
     }
 }
 
+/** Longest stretch of work before the page may react. */
+const SLICE_MS = 30;
+/** Between two steps the page may react. */
+const UNION_AT_ONCE = 6;
+
+/**
+ * The outline around all circles. For hundreds of them this takes seconds, so
+ * neighbours are joined first, a few at a time.
+ */
+export const unionInSteps = async (
+    circles: StationCircle[],
+    signal: AbortSignal,
+): Promise<Feature<Polygon | MultiPolygon> | null> => {
+    let parts: Feature<Polygon | MultiPolygon>[] = _.sortBy(
+        circles,
+        (x) => x.properties.geometry.coordinates[0],
+    );
+    while (parts.length > 1) {
+        const joined: typeof parts = [];
+        for (const some of _.chunk(parts, UNION_AT_ONCE)) {
+            joined.push(safeUnion(turf.featureCollection(some)));
+            await new Promise((resolve) => setTimeout(resolve));
+            signal.throwIfAborted();
+        }
+        parts = joined;
+    }
+    return parts[0] ?? null;
+};
+
 const assertRadius = (radius: number) => {
     if (!(radius > 0)) {
         throw new Error("Enter a hiding zone radius above 0.");
@@ -120,17 +154,21 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
 
     // Each location of a station is checked on its own: seekers don't know at
     // which one the hiders arrived
-    let circles = allStops(places)
-        .map((place) =>
-            turf.circle(turf.getCoord(place), radius, {
-                steps: 32,
-                units: unit,
-                properties: place,
-            }),
-        )
-        .filter(
-            (circle) => !turf.booleanWithin(circle, unionized),
-        ) as StationCircle[];
+    let circles: StationCircle[] = [];
+    let start = Date.now();
+    for (const place of allStops(places)) {
+        if (Date.now() - start > SLICE_MS) {
+            await new Promise((resolve) => setTimeout(resolve));
+            signal.throwIfAborted();
+            start = Date.now();
+        }
+        const circle = turf.circle(turf.getCoord(place), radius, {
+            steps: 32,
+            units: unit,
+            properties: place,
+        });
+        if (!turf.booleanWithin(circle, unionized)) circles.push(circle);
+    }
 
     for (const [index, question] of questions.get().entries()) {
         if (isSkipped(question)) continue;

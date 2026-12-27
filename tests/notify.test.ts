@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+
+import type { Ask, Reply } from "@/lib/game/model";
+import {
+    eventId,
+    isStale,
+    minuteWarnings,
+    type NoticeContext,
+    noticeFor,
+    ownSends,
+    revealedNews,
+    type SentRecord,
+    shouldShowSystem,
+} from "@/lib/share/notify";
+
+const context = (patch: Partial<NoticeContext> = {}): NoticeContext => ({
+    hiding: false,
+    number: 4,
+    label: "Radar 2 km",
+    answer: "Inside",
+    reply: undefined,
+    ...patch,
+});
+const ask: Ask = {
+    key: 1,
+    type: "radius",
+    subject: "radius:2",
+    label: "Radar 2 km",
+    at: 1000,
+    minutes: 5,
+    cost: 1,
+};
+const reply = (patch: Partial<Reply> = {}): Reply => ({
+    key: 1,
+    outcome: "answered",
+    at: 2000,
+    revealAt: 2000,
+    ...patch,
+});
+
+describe("who is told", () => {
+    it("tells hiders of questions and seekers of answers only", () => {
+        const hiding = context({ hiding: true });
+        expect(noticeFor("submitted", hiding)?.body).toBe(
+            "New question 4: Radar 2 km",
+        );
+        expect(noticeFor("answered", hiding)).toBeNull();
+        expect(noticeFor("queued", hiding)).toBeNull();
+        expect(noticeFor("submitted", context())).toBeNull();
+        expect(noticeFor("minute", context())).toBeNull();
+    });
+
+    it("keeps the answer off the lock screen", () => {
+        const found = noticeFor("answered", context())!;
+        expect(found.toast).toBe("Question 4 answered: Inside");
+        expect(found.body).toBe("Question 4 is answered");
+        const veto = context({ reply: reply({ outcome: "veto" }) });
+        expect(noticeFor("answered", veto)?.body).toBe("Question 4: vetoed");
+    });
+
+    it("shows system notices only when on and hidden", () => {
+        expect(shouldShowSystem("on", false)).toBe(true);
+        expect(shouldShowSystem("on", true)).toBe(false);
+        expect(shouldShowSystem("off", false)).toBe(false);
+        expect(shouldShowSystem("blocked", false)).toBe(false);
+    });
+
+    it("does not tell old news or the same twice", () => {
+        expect(isStale("submitted", ask, reply(), 3000)).toBe(true);
+        expect(isStale("submitted", ask, undefined, 3000)).toBe(false);
+        expect(isStale("answered", ask, reply(), 20 * 60_000)).toBe(true);
+        const event = { type: "answered", key: 1 } as const;
+        expect(eventId(event, ask, reply())).toBe(eventId(event, ask, reply()));
+        expect(eventId(event, ask, reply({ at: 9 }))).not.toBe(
+            eventId(event, ask, reply()),
+        );
+    });
+
+    it("waits for a held back reply", () => {
+        const seen = new Set<string>();
+        const held = [reply({ revealAt: 9000 })];
+        expect(revealedNews(held, seen, 8999)).toEqual([]);
+        expect(revealedNews(held, seen, 9000)).toEqual(held);
+        expect(revealedNews(held, seen, 9500)).toEqual([]);
+    });
+
+    it("warns once, in the last minute of an open question", () => {
+        const warned = new Set<string>();
+        const due = (now: number, replies: Reply[] = []) =>
+            minuteWarnings([ask], replies, null, now, warned).length;
+        const deadline = ask.at + 5 * 60_000;
+        expect(due(deadline - 61_000)).toBe(0);
+        expect(due(deadline - 30_000, [reply()])).toBe(0);
+        expect(due(deadline - 60_000)).toBe(1);
+        expect(due(deadline - 30_000)).toBe(0);
+    });
+});
+
+describe("what a phone tells the server", () => {
+    const mine = (value: unknown, pending = false): SentRecord => ({
+        value,
+        clientId: "me",
+        ...(pending ? { pending: {} } : {}),
+    });
+    const send = (
+        key: string,
+        value: unknown,
+        role: "seeker" | "hider",
+        told = new Set<string>(),
+        clientId = "me",
+    ) =>
+        ownSends(
+            { [key]: mine(value, true) },
+            { [key]: mine(value) },
+            { clientId, role, now: 5000 },
+            told,
+        );
+    const question = (answered: boolean) => ({
+        data: { answered, submittedAt: 1 },
+    });
+
+    it("tells the other side, once, when the server has it", () => {
+        const told = new Set<string>();
+        expect(send("q:0.5", question(false), "seeker", told)).toEqual([
+            { to: "hider", from: "me" },
+        ]);
+        expect(send("q:0.5", question(false), "seeker", told)).toEqual([]);
+        expect(send("q:0.5", question(true), "hider", told)).toEqual([
+            { to: "seeker", from: "me" },
+        ]);
+        expect(send("q:ask-2", { at: 1 }, "seeker", told)).toEqual([
+            { to: "hider", from: "me" },
+        ]);
+    });
+
+    it("says nothing for drafts, the own side or records of others", () => {
+        const draft = { data: { answered: false } };
+        expect(send("q:0.5", draft, "seeker")).toEqual([]);
+        expect(send("q:0.5", question(true), "seeker")).toEqual([]);
+        expect(send("q:reply-2", reply(), "seeker")).toEqual([]);
+        expect(send("q:queue", { key: 1 }, "seeker")).toEqual([]);
+        expect(send("q:ask-2", { at: 1 }, "seeker", new Set(), "x")).toEqual(
+            [],
+        );
+    });
+
+    it("delays a held back reply and cancels a withdrawn one", () => {
+        const told = new Set<string>();
+        const held = reply({ revealAt: 9000 });
+        expect(send("q:reply-1", held, "hider", told)).toEqual([
+            { to: "seeker", from: "me", at: 9000 },
+        ]);
+        // Cards confirmed: the same reply
+        const drawn = { ...held, drawnAt: 1 };
+        expect(send("q:reply-1", drawn, "hider", told)).toEqual([]);
+        expect(send("q:reply-1", null, "hider", told)).toEqual([
+            { to: "seeker", from: "me", cancel: true },
+        ]);
+    });
+
+    it("does not tell of an answer the reply has told", () => {
+        const after = {
+            "q:5": mine(question(true)),
+            "q:reply-5": mine(reply()),
+        };
+        const before = { ...after, "q:5": mine(question(true), true) };
+        const context = { clientId: "me", role: "hider", now: 0 } as const;
+        expect(ownSends(before, after, context, new Set())).toEqual([]);
+    });
+});

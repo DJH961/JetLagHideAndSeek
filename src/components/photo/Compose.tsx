@@ -1,0 +1,241 @@
+import { useStore } from "@nanostores/react";
+import { Camera, Images, RotateCw, Share2, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "react-toastify";
+
+import { actionClass, primaryClass } from "@/components/hider/styles";
+import { asks, gameClock, reply, second } from "@/lib/game/ledger";
+import { deadlineOf } from "@/lib/game/model";
+import {
+    addPhoto,
+    type Draft,
+    drafts,
+    MAX_PHOTOS,
+    photoFile,
+    preparing,
+    removeDraft,
+    restoreDrafts,
+    retryUploads,
+} from "@/lib/game/photos";
+import { cn } from "@/lib/utils";
+
+import { useObjectUrl } from "./Pictures";
+import { shareFiles } from "./send";
+import { clockTime, useOnline } from "./util";
+
+const FileButton = ({
+    label,
+    icon: Icon,
+    primary,
+    capture,
+    onFiles,
+}: {
+    label: string;
+    icon: typeof Camera;
+    primary?: boolean;
+    capture?: "user" | "environment";
+    onFiles: (files: File[]) => void;
+}) => (
+    <label
+        className={cn(
+            primary ? primaryClass : actionClass,
+            "flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-ring",
+        )}
+    >
+        <Icon aria-hidden className="size-5 shrink-0" />
+        {label}
+        <input
+            type="file"
+            accept="image/*"
+            capture={capture}
+            multiple={!capture}
+            className="sr-only"
+            onChange={(event) => {
+                onFiles([...(event.target.files ?? [])]);
+                // So that the same picture can be chosen again
+                event.target.value = "";
+            }}
+        />
+    </label>
+);
+
+const STATUS: Record<Draft["status"], string> = {
+    uploading: "Uploading…",
+    failed: "Upload failed",
+    ready: "Uploaded",
+};
+
+const Chosen = ({ askKey, draft }: { askKey: number; draft: Draft }) => {
+    const url = useObjectUrl(draft.blob);
+    return (
+        <li className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="relative overflow-hidden rounded-md border border-border">
+                {url && (
+                    <img
+                        src={url}
+                        alt="Chosen photo"
+                        className="h-28 w-full object-contain"
+                    />
+                )}
+                <button
+                    type="button"
+                    aria-label="Remove this photo"
+                    onClick={() => removeDraft(askKey, draft.id)}
+                    className="absolute right-0 top-0 flex size-11 items-center justify-center rounded-md border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                    <X aria-hidden className="size-5" />
+                </button>
+            </div>
+            <span
+                role="status"
+                className={cn(
+                    "text-[13px]",
+                    draft.status === "failed" && "font-semibold",
+                )}
+            >
+                {STATUS[draft.status]}
+            </span>
+        </li>
+    );
+};
+
+/** For hiders: take or choose pictures, then send them. */
+export const Compose = ({
+    askKey,
+    selfie,
+    onSent,
+}: {
+    askKey: number;
+    selfie: boolean;
+    onSent: () => void;
+}) => {
+    const list = useStore(drafts)[askKey] ?? [];
+    const busy = useStore(preparing)[askKey] ?? 0;
+    const clock = useStore(gameClock);
+    const ask = useStore(asks).find((a) => a.key === askKey);
+    const now = useStore(second);
+    const online = useOnline();
+    const [sharing, setSharing] = useState(false);
+
+    useEffect(() => {
+        void restoreDrafts(askKey);
+    }, [askKey]);
+
+    const deadline = ask ? deadlineOf(ask, clock) : Infinity;
+    const later = Number.isFinite(deadline) && deadline > now;
+    const ready = list.length > 0 && list.every((d) => d.ref) && !busy;
+    const failed = list.some((d) => d.status === "failed");
+    const stuck = !online || list.some((d) => !d.ref && d.failures >= 2);
+
+    const add = async (files: File[]) => {
+        for (const file of files.slice(0, MAX_PHOTOS - list.length)) {
+            try {
+                await addPhoto(askKey, file);
+            } catch {
+                toast.error(
+                    "This phone cannot read that picture. Choose a JPEG, or take the photo in the app.",
+                    { toastId: "photo-read" },
+                );
+            }
+        }
+    };
+    const send = (atDeadline: boolean) => {
+        reply(askKey, "answered", {
+            photos: list.map((d) => d.ref!),
+            atDeadline,
+        });
+        onSent();
+    };
+    const sendOutside = async () => {
+        setSharing(true);
+        const shared = await shareFiles(
+            list.map((d, i) => photoFile(d.blob, i)),
+        );
+        setSharing(false);
+        if (!shared) return;
+        reply(askKey, "answered", { label: "Sent outside the app" });
+        onSent();
+    };
+
+    return (
+        <div className="flex flex-col gap-2">
+            {list.length > 0 && (
+                <ul className="flex gap-2">
+                    {list.map((draft) => (
+                        <Chosen key={draft.id} askKey={askKey} draft={draft} />
+                    ))}
+                </ul>
+            )}
+            {busy > 0 && (
+                <p role="status" className="text-[15px]">
+                    Preparing the photo…
+                </p>
+            )}
+            {list.length < MAX_PHOTOS && (
+                <div className="flex flex-wrap gap-2">
+                    <FileButton
+                        label="Take photo"
+                        icon={Camera}
+                        primary={list.length === 0}
+                        capture={selfie ? "user" : "environment"}
+                        onFiles={add}
+                    />
+                    <FileButton
+                        label="Choose photo"
+                        icon={Images}
+                        onFiles={add}
+                    />
+                </div>
+            )}
+            {failed && (
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => retryUploads(askKey)}
+                >
+                    <RotateCw aria-hidden className="size-4" />
+                    Retry upload
+                </button>
+            )}
+            {list.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        className={cn(primaryClass, "flex-1")}
+                        disabled={!ready}
+                        onClick={() => send(false)}
+                    >
+                        Send now
+                    </button>
+                    {later && (
+                        <button
+                            type="button"
+                            className={cn(actionClass, "flex-1")}
+                            disabled={!ready}
+                            onClick={() => send(true)}
+                        >
+                            Send at {clockTime(deadline)}
+                        </button>
+                    )}
+                </div>
+            )}
+            {list.length > 0 && stuck && (
+                <>
+                    <p className="text-[13px]">
+                        No good connection. You can send the photos through
+                        another app instead.
+                    </p>
+                    <button
+                        type="button"
+                        className={actionClass}
+                        disabled={sharing}
+                        onClick={() => void sendOutside()}
+                    >
+                        <Share2 aria-hidden className="size-4" />
+                        Send another way
+                    </button>
+                </>
+            )}
+        </div>
+    );
+};

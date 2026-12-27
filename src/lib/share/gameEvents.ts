@@ -4,10 +4,17 @@ import { atom } from "nanostores";
 export type GameEvent =
     /** For hiders: a question arrived. */
     | { type: "submitted"; key: number }
-    /** For seekers: a hider answered. */
-    | { type: "answered"; key: number };
+    /** For seekers: a hider replied, with an answer or otherwise. */
+    | { type: "answered"; key: number }
+    /** For seekers: the waiting question was asked by itself. */
+    | { type: "queued"; key: number }
+    /** For hiders: one minute is left to answer. */
+    | { type: "minute"; key: number };
 
-/** Set once per event by `roomSession.ts`, never for this phone's own acts. */
+/**
+ * Set for things this phone did not do itself, by `roomSession.ts`, `ledger.ts`
+ * and `GameNotices.tsx`; the same one can come twice.
+ */
 export const gameEvent = atom<GameEvent | null>(null);
 
 /** Set when another player started a new round, until this one has seen it. */

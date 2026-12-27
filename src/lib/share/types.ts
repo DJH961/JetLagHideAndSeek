@@ -10,6 +10,11 @@
  * Rooms
  *   POST /r                                       -> 201 { id }
  *   POST /r/:id/sync   body: SyncRequest          -> 200 SyncResponse | 404
+ * Push notifications without content; all answer 501 without the server keys
+ *   GET  /push/key                                -> 200 { key }
+ *   POST /r/:id/subscribe    body: PushSubscribeRequest -> 204 | 404
+ *   POST /r/:id/unsubscribe  body: { clientId }         -> 204 | 404
+ *   POST /r/:id/notify       body: NotifyRequest        -> 204 | 404 | 429
  *
  * Ids are 22 random base64url characters. Data is deleted 30 days after the
  * last write. Bodies over 1 MB are rejected with 413, malformed ones with 400.
@@ -44,4 +49,20 @@ export interface SyncResponse {
     changes: RoomEntry[];
     /** Phones seen in the last 60 minutes. */
     clients: { clientId: string; name: string; seenAt: number }[];
+}
+
+export interface PushSubscribeRequest {
+    clientId: string;
+    role: "seeker" | "hider";
+    subscription: { endpoint: string };
+}
+
+export interface NotifyRequest {
+    /** Everyone of this side is notified, except `from`. */
+    to: "seeker" | "hider";
+    from: string;
+    /** Server milliseconds, at most an hour ahead; at once if absent. */
+    at?: number;
+    /** Drops the delayed notice for `to` instead of sending one. */
+    cancel?: boolean;
 }

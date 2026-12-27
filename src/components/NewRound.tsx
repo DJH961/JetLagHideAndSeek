@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { panel, panelSize } from "@/lib/appearance";
 import { questions } from "@/lib/context";
+import { savedResult } from "@/lib/game/clock";
+import { gameClock, results } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { roundNews } from "@/lib/share/gameEvents";
@@ -59,6 +61,8 @@ const ConfirmSheet = ({ onClose }: { onClose: () => void }) => {
     const count = useStore(questions).length;
     const inRoom = !!useStore(room);
     const [role, setRole] = useState(currentRole);
+    const clock = useStore(gameClock);
+    const saved = savedResult(clock, useStore(results));
     return (
         <Sheet label="New round" onDismiss={onClose}>
             <h2 className="text-[17px] font-semibold">
@@ -71,6 +75,13 @@ const ConfirmSheet = ({ onClose }: { onClose: () => void }) => {
                 The game area
                 {inRoom ? ", stations and players" : " and stations"} stay.
             </p>
+            {clock && !saved && (
+                <p className="text-[15px] font-semibold">
+                    {clock.foundAt === null
+                        ? "The clock is running, and its time is lost."
+                        : "The time of this round is not saved and is lost."}
+                </p>
+            )}
             <RoleForRound role={role} onChange={setRole} />
             <Button
                 type="button"

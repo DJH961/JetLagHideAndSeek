@@ -126,10 +126,14 @@ export const MatchingQuestionComponent = ({
         cancelPrefill(questionKey);
         update({
             type: value,
-            // The category should be defined such that no error is thrown if this is a zone question.
-            cat: (data as any).cat ?? {
-                adminLevel: defaultZoneLevel(data.lat, data.lng, 3),
-            },
+            // Zone questions need a level; on others it would change which
+            // question of the book this counts as
+            cat:
+                value === "zone" || value === "letter-zone"
+                    ? ((data as any).cat ?? {
+                          adminLevel: defaultZoneLevel(data.lat, data.lng, 3),
+                      })
+                    : undefined,
             line: lineFor(value, line),
             ...(value === "same-length-station" && {
                 lengthComparison: "same",
@@ -150,6 +154,7 @@ export const MatchingQuestionComponent = ({
                     content: (close) => (
                         <CategoryGrid
                             kind="matching"
+                            at={data}
                             value={data.type}
                             onPick={(value) => {
                                 close();

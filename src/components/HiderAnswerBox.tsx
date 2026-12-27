@@ -1,3 +1,4 @@
+import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
 import {
     Check,
@@ -14,15 +15,32 @@ import { toast } from "react-toastify";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel } from "@/lib/appearance";
 import { hidingRadius, hidingRadiusUnits, questions } from "@/lib/context";
+import {
+    asks,
+    gameClock,
+    gameNow,
+    isSentReply,
+    replies,
+    second,
+} from "@/lib/game/ledger";
+import {
+    type Ask,
+    cardsFor,
+    type GameClock,
+    type Reply,
+} from "@/lib/game/model";
 import { hider, type HiderBasis } from "@/lib/hider";
 import {
     answerText,
     ensureHiderController,
     hiderAnswers,
+    holdPicks,
+    holdUntil,
     isSentCurrent,
     retryAnswer,
     sendAnswer,
     setBasis,
+    showNow,
     undoSent,
 } from "@/lib/hiderController";
 import { stageOf } from "@/lib/share/gameRoom";
@@ -34,7 +52,15 @@ import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 import { answerText as savedAnswer } from "./cards/answerLabels";
-import { actionClass, primaryClass } from "./hider/styles";
+import { CardsLine, drawText, repeatText } from "./game/CardReminder";
+import { Countdown } from "./game/Countdown";
+import { ReplyActions } from "./game/ReplyActions";
+import {
+    actionClass,
+    boxClass,
+    checkClass,
+    primaryClass,
+} from "./hider/styles";
 
 // Cards import this box, so answers are kept up to date from app start
 ensureHiderController();
@@ -198,6 +224,105 @@ export function OtherAnswers({
     );
 }
 
+const clockTime = (at: number) =>
+    new Date(at).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+
+/** Set once a hider has held an answer back, and so knows what it does. */
+const heldSendKnown = persistentAtom<string>("heldSendKnown", "");
+
+/** The time left and what the question gives. */
+function OpenHead({
+    ask,
+    clock,
+    now,
+}: {
+    ask: Ask;
+    clock: GameClock | null;
+    now: number;
+}) {
+    const cards = cardsFor(ask, undefined, clock, now);
+    return (
+        <div className="flex flex-col">
+            <Countdown askKey={ask.key} className="text-2xl" />
+            <p className="text-[13px]">
+                {cards
+                    ? `You ${drawText(cards).toLowerCase()}. ${repeatText(cards)}`
+                    : clock
+                      ? "Late: your hiding time stands still until you send, and you draw no cards."
+                      : "Late: you draw no cards for this one."}
+            </p>
+        </div>
+    );
+}
+
+/** How a question ended, before or without an answer on the question. */
+function Replied({
+    told,
+    mine,
+    now,
+}: {
+    told: Reply;
+    mine: boolean;
+    now: number;
+}) {
+    const held = told.revealAt > now;
+    const who = mine ? "Sent" : "Another hider sent it";
+
+    if (told.outcome !== "answered") {
+        return (
+            <Verdict
+                done
+                heading={
+                    told.outcome === "cannot" ? "Sent" : "No cards for this one"
+                }
+                label={
+                    told.outcome === "veto"
+                        ? "Vetoed"
+                        : told.outcome === "randomize"
+                          ? "Randomized"
+                          : "Cannot answer"
+                }
+            />
+        );
+    }
+
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <Verdict
+                done
+                heading={
+                    held
+                        ? `${who}. The seekers see it at ${clockTime(told.revealAt)}`
+                        : who
+                }
+                label={told.label ?? ""}
+            />
+            {held && (
+                <div className="flex flex-auto flex-wrap gap-2">
+                    <button
+                        type="button"
+                        className={cn(actionClass, "flex-auto")}
+                        onClick={() => attempt(() => showNow(told.key))}
+                    >
+                        Show it now
+                    </button>
+                    <button
+                        type="button"
+                        className={cn(actionClass, "flex-auto")}
+                        onClick={() => attempt(() => undoSent(told.key))}
+                    >
+                        <Undo2 className="size-4" aria-hidden />
+                        Change
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+}
+
 export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const state = useStore(hider);
     const list = useStore(questions);
@@ -205,6 +330,14 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const radius = useStore(hidingRadius);
     const unit = useStore(hidingRadiusUnits);
     const inRoom = !!useStore(room);
+    const ask = useStore(asks).find((a) => a.key === questionKey);
+    const clock = useStore(gameClock);
+    const told = useStore(replies).find(
+        (r) => r.key === questionKey && !r.reopened && isSentReply(r.key),
+    );
+    const now = useStore(second) || gameNow();
+    const holdTaps = !!useStore(holdPicks)[questionKey];
+    const knowsHeld = !!useStore(heldSendKnown);
 
     const question = list.find((q) => q.key === questionKey);
     if (!state.enabled || !question) return null;
@@ -218,6 +351,28 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const current = !!sent && isSentCurrent(question, state);
     // In a room, "sent" means that the question holds an answer
     const holds = !inRoom || currentAnswerId(question) !== null;
+
+    if (
+        inRoom &&
+        told &&
+        (told.outcome !== "answered" ||
+            // Without a patch my own answer is about to be on the question
+            (currentAnswerId(question) === null && (!!told.patch || !sent)))
+    ) {
+        return (
+            <div className={box}>
+                <Replied told={told} mine={!!sent} now={now} />
+                <CardsLine askKey={questionKey} />
+            </div>
+        );
+    }
+
+    const open = inRoom && stageOf(question) === "submitted";
+    const head = open && ask && (
+        <OpenHead ask={ask} clock={clock} now={now} />
+    );
+    const actions = <ReplyActions askKey={questionKey} />;
+    const deadline = open ? holdUntil(ask, clock, now) : null;
 
     if (sent && current && holds) {
         return (
@@ -252,6 +407,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                     answerId={sent.answerId}
                     label={sent.label}
                 />
+                <CardsLine askKey={questionKey} />
             </div>
         );
     }
@@ -287,6 +443,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                         label={answer.label}
                     />
                 )}
+                <CardsLine askKey={questionKey} />
             </div>
         );
     }
@@ -294,6 +451,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     if (basis === "station" && !state.station) {
         return (
             <div className={box}>
+                {head}
                 <p>
                     Choose the stop where you arrived, and your answer appears
                     here.
@@ -305,12 +463,14 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 >
                     Choose your station
                 </button>
+                {actions}
             </div>
         );
     }
 
     return (
         <div className={box} aria-busy={loading}>
+            {head}
             {sent && !current && (
                 <p className="text-[13px] font-semibold">
                     This question changed since you sent &quot;{sent.label}
@@ -332,6 +492,22 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                             {inRoom && " You can tap an answer below."}
                         </span>
                     </p>
+                    {deadline !== null && (
+                        <label className={checkClass}>
+                            <input
+                                type="checkbox"
+                                className={boxClass}
+                                checked={holdTaps}
+                                onChange={(e) =>
+                                    holdPicks.setKey(
+                                        questionKey,
+                                        e.target.checked,
+                                    )
+                                }
+                            />
+                            Show a tapped answer only at {clockTime(deadline)}
+                        </label>
+                    )}
                     <div className="grid grid-cols-2 gap-2">
                         <button
                             type="button"
@@ -389,14 +565,36 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                                     className="size-4 shrink-0"
                                     aria-hidden
                                 />
-                                <span className="min-w-0 break-words">
-                                    {inRoom
-                                        ? `Send "${answer.label}"`
-                                        : "Mark as sent"}
-                                </span>
+                                {inRoom ? "Send now" : "Mark as sent"}
                             </button>
+                            {deadline !== null && (
+                                <button
+                                    type="button"
+                                    className={cn(
+                                        actionClass,
+                                        "min-h-12 flex-auto",
+                                    )}
+                                    disabled={loading}
+                                    onClick={() => {
+                                        heldSendKnown.set("yes");
+                                        attempt(() =>
+                                            sendAnswer(questionKey, {
+                                                atDeadline: true,
+                                            }),
+                                        );
+                                    }}
+                                >
+                                    Send at {clockTime(deadline)}
+                                </button>
+                            )}
                         </div>
                     </div>
+                    {deadline !== null && !knowsHeld && (
+                        <p className="text-[13px] text-muted-foreground">
+                            &quot;Send at {clockTime(deadline)}&quot; sends it
+                            right away, but the seekers see it only then.
+                        </p>
+                    )}
                     {answer.closeCall && (
                         <p className="flex gap-2 text-[13px] font-semibold">
                             <TriangleAlert
@@ -429,6 +627,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                     </button>
                 )}
             </div>
+            {actions}
         </div>
     );
 }

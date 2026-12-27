@@ -107,9 +107,17 @@ const STEPS: TutorialStep[] = [
         place: "top",
     },
     {
+        title: "Playing a game",
+        content:
+            "The Room tab has the game clock. Photo questions sit with the other questions, and the rules are in Settings.",
+        panel: "map",
+        target: byId("nav-share"),
+        place: "top",
+    },
+    {
         title: "Settings",
         content:
-            "Edition, theme, colourblind mode, saving to a file and this tutorial are all here.",
+            "Live location, edition, theme, colourblind mode, the rules, saving to a file and this tutorial are all here.",
         panel: "settings",
         target: byId("panel-sheet"),
         place: "top",

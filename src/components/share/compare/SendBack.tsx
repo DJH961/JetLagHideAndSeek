@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Note } from "@/components/share/parts";
 import { ShareMyMap } from "@/components/share/ShareMyMap";
 import { Button } from "@/components/ui/button";
+import { hider } from "@/lib/hider";
+import { mapForSharing } from "@/lib/share/compare";
 import { createMapLink } from "@/lib/share/links";
 import { readMapState } from "@/lib/share/mapState";
 import { sendLink } from "@/lib/share/send";
@@ -17,7 +19,9 @@ export const SendBack = () => {
     const send = async () => {
         setState("busy");
         try {
-            const url = await createMapLink(readMapState());
+            const url = await createMapLink(
+                mapForSharing(readMapState(), hider.get()),
+            );
             const outcome = await sendLink({ url });
             setState(
                 outcome === "copied"

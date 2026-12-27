@@ -8,9 +8,16 @@ import {
     importKey,
     toBase64Url,
 } from "./crypto";
-import type { SyncRequest, SyncResponse } from "./types";
+import type {
+    NotifyRequest,
+    PushSubscribeRequest,
+    SyncRequest,
+    SyncResponse,
+} from "./types";
 
 const TIMEOUT_MS = 10_000;
+/** Maps and photos are large, and the mobile network may be slow. */
+const LARGE_TIMEOUT_MS = 60_000;
 
 /** Any failure to talk to the sharing service. */
 export class ShareError extends Error {
@@ -41,13 +48,14 @@ async function request<T>(
     path: string,
     init: RequestInit,
     read: (response: Response) => Promise<T>,
+    timeout = TIMEOUT_MS,
 ): Promise<T> {
     if (!SHARE_API_URL) throw new ShareUnavailableError();
     try {
         // The signal also covers reading the body.
         const response = await fetch(SHARE_API_URL.replace(/\/+$/, "") + path, {
             ...init,
-            signal: AbortSignal.timeout(TIMEOUT_MS),
+            signal: AbortSignal.timeout(timeout),
         });
         if (response.status === 404) throw new ShareNotFoundError();
         if (!response.ok) {
@@ -72,6 +80,7 @@ export async function createSnapshot(
         "/s",
         { method: "POST", body },
         (r) => r.json(),
+        LARGE_TIMEOUT_MS,
     );
     return { id, key: await exportKey(key) };
 }
@@ -84,6 +93,7 @@ export async function loadSnapshot<T = unknown>(
         `/s/${encodeURIComponent(id)}`,
         { method: "GET" },
         async (r) => new Uint8Array(await r.arrayBuffer()),
+        LARGE_TIMEOUT_MS,
     );
     return decryptJson<T>(await importKey(key), toBase64Url(bytes));
 }
@@ -109,3 +119,29 @@ export const syncRoom = (id: string, req: SyncRequest): Promise<SyncResponse> =>
         },
         (r) => r.json(),
     );
+
+/** The public key for push; fails with 404 or 501 where there is none. */
+export const getPushKey = (): Promise<string> =>
+    request("/push/key", { method: "GET" }, async (r) => (await r.json()).key);
+
+const post = (path: string, body: unknown) =>
+    request(
+        path,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            // Also sent when the app is closed right afterwards
+            keepalive: true,
+        },
+        async () => {},
+    );
+
+export const subscribePush = (id: string, body: PushSubscribeRequest) =>
+    post(`/r/${encodeURIComponent(id)}/subscribe`, body);
+
+export const unsubscribePush = (id: string, clientId: string) =>
+    post(`/r/${encodeURIComponent(id)}/unsubscribe`, { clientId });
+
+export const notifyRoom = (id: string, body: NotifyRequest) =>
+    post(`/r/${encodeURIComponent(id)}/notify`, body);

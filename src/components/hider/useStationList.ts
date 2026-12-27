@@ -3,6 +3,7 @@ import * as turf from "@turf/turf";
 import _ from "lodash";
 import { useEffect, useState } from "react";
 
+import { panelSize } from "@/lib/appearance";
 import {
     customStations,
     disabledStations,
@@ -16,6 +17,7 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import type { HiderState } from "@/lib/hider";
+import { mapPick } from "@/lib/mapOverlays";
 import type { StationPlace } from "@/maps/api";
 import { extractStationName } from "@/maps/geo-utils";
 import { loadAllStations, loadStations } from "@/maps/stations";
@@ -125,3 +127,39 @@ export const useStationList = () =>
 
 /** Every station for the settings, switched off ones included. */
 export const useAllStations = () => useStations(loadAllStations, null);
+
+export const currentPosition = () =>
+    new Promise<{ lat: number; lng: number }>((resolve, reject) => {
+        if (!navigator.geolocation) {
+            reject(new Error("This device has no GPS."));
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            ({ coords }) =>
+                resolve({ lat: coords.latitude, lng: coords.longitude }),
+            (error) =>
+                reject(
+                    new Error(
+                        error.code === 1
+                            ? "Location access is blocked. Allow it in your browser settings."
+                            : "No GPS position. Try again or tap on the map.",
+                    ),
+                ),
+            { enableHighAccuracy: true, timeout: 20_000 },
+        );
+    });
+
+export const pickOnMap = (
+    hint: string,
+    then: (lat: number, lng: number) => void,
+) => {
+    // Half height leaves the map usable on phones
+    panelSize.set("half");
+    mapPick.setKey("pick", {
+        hint,
+        onPick: (lat, lng) => {
+            mapPick.setKey("pick", undefined);
+            then(lat, lng);
+        },
+    });
+};

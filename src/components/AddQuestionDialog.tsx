@@ -1,11 +1,20 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { ArrowLeft, ClipboardPaste, Plus, X } from "lucide-react";
+import {
+    ArrowLeft,
+    Camera,
+    ClipboardPaste,
+    ListChecks,
+    Plus,
+    X,
+} from "lucide-react";
 import { atom } from "nanostores";
 import React from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
 
+import { OpenQuestions } from "@/components/game/OpenQuestions";
+import { PhotoPicker } from "@/components/photo/PhotoPicker";
 import {
     Dialog,
     DialogContent,
@@ -17,10 +26,21 @@ import { focusedQuestion, panel } from "@/lib/appearance";
 import { addQuestion, leafletMapContext } from "@/lib/context";
 import {
     type Distance,
-    EDITIONS,
+    edition,
     formatDistance,
     tentacleDistance,
 } from "@/lib/edition";
+import {
+    cardLine,
+    catalog,
+    type Entry,
+    openFirst,
+    type QuestionState,
+    stateOf,
+    stateText,
+    useAsked,
+} from "@/lib/game/catalog";
+import { sizeNow } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
@@ -30,7 +50,7 @@ import { defaultZoneLevel } from "@/maps/luxembourg";
 import type { APILocations, Question } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
-import { CategoryGrid } from "./cards/CategoryGrid";
+import { CategoryGrid, ConfirmAgain } from "./cards/CategoryGrid";
 import { BUTTON, BUTTON_SELECTED, useEdition } from "./cards/shared";
 import { coveredHeight, TOP_INSET } from "./map/view";
 import { headerSlot } from "./PanelSheet";
@@ -53,14 +73,11 @@ const ownLocation = () => {
 };
 
 /** My live location, else the middle of the part of the map one can see. */
-const startingPoint = () => {
+export const seekersPoint = () => {
     const own = ownLocation();
     if (own) return own;
     const map = leafletMapContext.get();
-    if (!map) {
-        toast.error("The map is not ready yet. Try again in a moment.");
-        return null;
-    }
+    if (!map) return undefined;
     const { x, y } = map.getSize();
     const { lat, lng } = map
         .containerPointToLatLng([
@@ -71,12 +88,21 @@ const startingPoint = () => {
     return { lat, lng };
 };
 
+const startingPoint = () => {
+    const point = seekersPoint();
+    if (!point) {
+        toast.error("The map is not ready yet. Try again in a moment.");
+    }
+    return point;
+};
+
 /** Data of a new question of a category, at the starting point. */
 const categoryData = (
     kind: CategoryKind,
     value: string,
     reach: Distance,
     centre: { lat: number; lng: number },
+    level?: number,
 ) => {
     if (kind === "tentacles") {
         return {
@@ -93,13 +119,16 @@ const categoryData = (
         ...(value === "zone" || value === "letter-zone"
             ? {
                   cat: {
-                      adminLevel: defaultZoneLevel(centre.lat, centre.lng, 3),
+                      adminLevel:
+                          level ?? defaultZoneLevel(centre.lat, centre.lng, 3),
                   },
               }
             : value === "admin-measure"
               ? {
                     cat: {
-                        adminLevel: defaultZoneLevel(centre.lat, centre.lng, 4),
+                        adminLevel:
+                            level ??
+                            defaultZoneLevel(centre.lat, centre.lng, 4),
                     },
                 }
               : {}),
@@ -114,6 +143,39 @@ const categoryData = (
 const added = (key: number) => {
     focusedQuestion.set(null);
     focusedQuestion.set(key);
+};
+
+/**
+ * Creates a draft of a question of the book at the seekers' position; photo
+ * questions have none. False when the map is not ready.
+ */
+export const startEntry = (entry: Entry, key?: number) => {
+    const { type, value, level, distance } = entry;
+    if (type === "photo") return false;
+    const centre = startingPoint();
+    if (!centre) return false;
+    const add = (data: Record<string, unknown>) =>
+        added(addQuestion({ id: type, data, ...(key && { key }) } as any));
+
+    if (type === "radius") {
+        add({ ...centre, radius: distance!.value, unit: distance!.unit });
+    } else if (type === "thermometer") {
+        const [lngB, latB] = turf.destination(
+            [centre.lng, centre.lat],
+            distance!.value,
+            90,
+            { units: distance!.unit },
+        ).geometry.coordinates;
+        add({ latA: centre.lat, lngA: centre.lng, latB, lngB });
+    } else {
+        rememberCategory(type, value!);
+        const reach = tentacleDistance(
+            edition.get() ?? "metric",
+            value as APILocations | "custom",
+        );
+        add(categoryData(type, value!, reach, centre, level));
+    }
+    return true;
 };
 
 const pasteQuestion = async () => {
@@ -135,62 +197,62 @@ const pasteQuestion = async () => {
     }
 };
 
+type View = Question["id"] | "photo" | "left" | null;
+
+const TITLES = { ...QUESTION_LABELS, photo: "Photo", left: "What is left" };
+
+const TYPE_BUTTON = `${BUTTON} min-h-20 flex-col py-1 text-center`;
+
 /** Pick a type, then its category or distance. */
 export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
-    const [type, setType] = React.useState<Question["id"] | null>(null);
+    const [view, setView] = React.useState<View>(() => startView.get());
     const chosen = useEdition();
+    const size = useStore(sizeNow);
+    const game = useAsked();
     const top = React.useRef<HTMLDivElement>(null);
+    const [again, setAgain] = React.useState<{
+        entry: Entry;
+        state: QuestionState;
+    } | null>(null);
+
+    React.useEffect(() => {
+        startView.set(null);
+    }, []);
 
     // Each step starts at its top, wherever the one before was scrolled to
     React.useEffect(() => {
         top.current?.scrollIntoView({ block: "start" });
-    }, [type]);
+    }, [view]);
 
-    const add = (id: Question["id"], data: Record<string, unknown>) => {
-        added(addQuestion({ id, data } as any));
-        onClose();
+    const start = (entry: Entry) => {
+        if (entry.type === "photo") setView("photo");
+        else if (startEntry(entry)) onClose();
     };
 
-    const addDistance = (distance: Distance) => {
-        const centre = startingPoint();
-        if (!centre) return;
-        if (type === "radius") {
-            add("radius", {
-                ...centre,
-                radius: distance.value,
-                unit: distance.unit,
-            });
-            return;
-        }
-        const [lngB, latB] = turf.destination(
-            [centre.lng, centre.lat],
-            distance.value,
-            90,
-            { units: distance.unit },
-        ).geometry.coordinates;
-        add("thermometer", {
-            latA: centre.lat,
-            lngA: centre.lng,
-            latB,
-            lngB,
-        });
-    };
+    const distances =
+        view === "radius" || view === "thermometer"
+            ? openFirst(
+                  catalog(chosen, size).filter((x) => x.type === view),
+                  (x) => stateOf(x.subject, game),
+              )
+            : [];
+    const types = TYPES.filter((id) => id !== "tentacles" || size !== "small");
 
     return (
         <div ref={top} className="flex flex-col gap-2 text-foreground">
             <div className="sticky top-0 z-10 flex items-center gap-2 bg-background py-2">
-                {type && (
+                {view && (
                     <button
                         type="button"
                         className={BUTTON}
-                        onClick={() => setType(null)}
+                        onClick={() => setView(null)}
                     >
                         <ArrowLeft aria-hidden className="size-4" />
                         Back
                     </button>
                 )}
                 <h2 className="min-w-0 flex-1 text-[15px] font-semibold">
-                    {type ? QUESTION_LABELS[type] : "Add question"}
+                    {view ? TITLES[view] : "Add question"}
                 </h2>
                 <button
                     type="button"
@@ -202,22 +264,31 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                 </button>
             </div>
 
-            {!type && (
+            {!view && (
                 <div className="grid grid-cols-2 gap-1">
-                    {TYPES.map((id) => (
+                    {[...types, "photo" as const].map((id) => (
                         <button
                             key={id}
                             type="button"
-                            className={`${BUTTON} min-h-16 flex-col text-[15px] font-semibold`}
-                            onClick={() => setType(id)}
+                            className={TYPE_BUTTON}
+                            onClick={() => setView(id)}
                         >
-                            <TypeIcon type={id} />
-                            {QUESTION_LABELS[id]}
+                            {id === "photo" ? (
+                                <Camera aria-hidden className="size-7" />
+                            ) : (
+                                <TypeIcon type={id} />
+                            )}
+                            <span className="text-[15px] font-semibold">
+                                {TITLES[id]}
+                            </span>
+                            <span className="text-[13px] leading-tight text-muted-foreground">
+                                {cardLine(id)}
+                            </span>
                         </button>
                     ))}
                     <button
                         type="button"
-                        className={`${BUTTON} min-h-16 flex-col`}
+                        className={TYPE_BUTTON}
                         onClick={async () => {
                             if (await pasteQuestion()) onClose();
                         }}
@@ -225,79 +296,137 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                         <ClipboardPaste aria-hidden className="size-7" />
                         Paste question
                     </button>
+                    <button
+                        type="button"
+                        className={`${BUTTON} col-span-2`}
+                        onClick={() => setView("left")}
+                    >
+                        <ListChecks aria-hidden className="size-4" />
+                        What is left
+                    </button>
                 </div>
             )}
 
-            {(type === "radius" || type === "thermometer") && (
+            {view && view !== "left" && (
+                <p className="text-[13px] text-muted-foreground">
+                    {cardLine(view)}
+                </p>
+            )}
+
+            {(view === "radius" || view === "thermometer") && (
                 <>
                     <p className="text-[13px] text-muted-foreground">
-                        {type === "radius"
+                        {view === "radius"
                             ? `Radius around ${ownLocation() ? "your location" : "the middle of the map"}`
                             : `Distance travelled, starting at ${ownLocation() ? "your location" : "the middle of the map"}`}
                     </p>
                     <div className="grid grid-cols-3 gap-1">
-                        {EDITIONS[chosen][
-                            type === "radius" ? "radar" : "thermometer"
-                        ].map((distance) => (
-                            <button
-                                key={distance.value + distance.unit}
-                                type="button"
-                                className={`${BUTTON} tabular-nums`}
-                                onClick={() => addDistance(distance)}
-                            >
-                                {formatDistance(distance)}
-                            </button>
-                        ))}
+                        {distances.map((entry) => {
+                            const state = stateOf(entry.subject, game);
+                            const note = stateText(state);
+                            return (
+                                <button
+                                    key={entry.subject}
+                                    type="button"
+                                    disabled={state.blocked}
+                                    className={`${BUTTON} flex-col tabular-nums ${note ? "border-dashed bg-muted text-muted-foreground" : ""}`}
+                                    onClick={() =>
+                                        note
+                                            ? setAgain({ entry, state })
+                                            : start(entry)
+                                    }
+                                >
+                                    {formatDistance(entry.distance!)}
+                                    {note && (
+                                        <span className="leading-tight">
+                                            {note}
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
                     </div>
                 </>
             )}
 
-            {(type === "tentacles" ||
-                type === "matching" ||
-                type === "measuring") && (
+            {(view === "tentacles" ||
+                view === "matching" ||
+                view === "measuring") && (
                 <CategoryGrid
-                    kind={type}
-                    onPick={(value) => {
+                    kind={view}
+                    at={seekersPoint()}
+                    onPick={(value, level) => {
                         const centre = startingPoint();
                         if (!centre) return;
-                        rememberCategory(type, value);
-                        add(
-                            type,
-                            categoryData(
-                                type,
-                                value,
-                                tentacleDistance(
-                                    chosen,
-                                    value as APILocations | "custom",
-                                ),
-                                centre,
-                            ),
+                        rememberCategory(view, value);
+                        const reach = tentacleDistance(
+                            chosen,
+                            value as APILocations | "custom",
                         );
+                        added(
+                            addQuestion({
+                                id: view,
+                                data: categoryData(
+                                    view,
+                                    value,
+                                    reach,
+                                    centre,
+                                    level,
+                                ),
+                            } as any),
+                        );
+                        onClose();
                     }}
                 />
             )}
+
+            {view === "photo" && <PhotoPicker onClose={onClose} />}
+
+            {view === "left" && (
+                <OpenQuestions at={seekersPoint()} onStart={start} />
+            )}
+
+            <ConfirmAgain
+                state={again?.state ?? null}
+                onClose={() => setAgain(null)}
+                onConfirm={() => start(again!.entry)}
+            />
         </div>
     );
 };
 
 /** Whether the question list shows the picker. */
 export const adding = atom(false);
+/** Where the picker opens. */
+const startView = atom<View>(null);
 
-/** The big button, for a list which has no question yet. */
+/** The main button on top of the question list, and the overview below it. */
 export const AddQuestionButton = () => {
     const open = useStore(adding);
     const inRoom = !!useStore(room);
     const isHider = useStore(hider).enabled;
     if (open || (inRoom && isHider)) return null;
+    const show = (view: View) => {
+        startView.set(view);
+        adding.set(true);
+    };
     return (
-        <div className="px-2">
+        <div className={`flex gap-1 px-2 py-1 ${inRoom ? "" : "flex-col"}`}>
             <button
                 type="button"
-                className={`${BUTTON} ${BUTTON_SELECTED} w-full text-[15px]`}
-                onClick={() => adding.set(true)}
+                className={`${BUTTON} ${BUTTON_SELECTED} min-h-[52px] flex-1 text-base`}
+                onClick={() => show(null)}
             >
                 <Plus aria-hidden className="size-5" />
-                Add question
+                New question
+            </button>
+            <button
+                type="button"
+                className={`${BUTTON} shrink-0`}
+                onClick={() => show("left")}
+            >
+                <ListChecks aria-hidden className="size-4" />
+                What is left
             </button>
         </div>
     );
@@ -324,7 +453,7 @@ export const AddQuestion = () => {
                         type="button"
                         aria-label="Add question"
                         onClick={() => adding.set(true)}
-                        className={`${BUTTON} ${BUTTON_SELECTED} min-h-10 text-[15px]`}
+                        className={`${BUTTON} min-h-11 text-[15px]`}
                     >
                         <Plus aria-hidden className="size-4" />
                         Add

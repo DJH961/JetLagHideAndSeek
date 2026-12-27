@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { useState } from "react";
 
 import { type Distance, formatDistance } from "@/lib/edition";
+import { type QuestionState, stateText } from "@/lib/game/catalog";
 import { cn } from "@/lib/utils";
 import type { Units } from "@/maps/schema";
 
@@ -21,6 +22,7 @@ export const DistancePicker = ({
     onUnit,
     disabled,
     label = "Distance",
+    stateFor,
 }: {
     presets: readonly Distance[];
     /** Null while unknown. */
@@ -32,6 +34,8 @@ export const DistancePicker = ({
     onUnit?: (unit: Units) => void;
     disabled?: boolean;
     label?: string;
+    /** Greys out presets which were asked or vetoed. */
+    stateFor?: (preset: Distance) => QuestionState;
 }) => {
     const [open, setOpen] = useState(false);
     const matches = (preset: Distance) =>
@@ -42,29 +46,43 @@ export const DistancePicker = ({
     return (
         <div role="group" aria-label={label} className="flex flex-col gap-2">
             <div className="grid grid-cols-4 gap-1">
-                {presets.map((preset) => (
-                    <button
-                        key={`${preset.value}${preset.unit}`}
-                        type="button"
-                        disabled={disabled}
-                        aria-pressed={matches(preset)}
-                        onClick={() => {
-                            setOpen(false);
-                            onPick(preset);
-                            onPreset?.();
-                        }}
-                        className={cn(
-                            BUTTON,
-                            "tabular-nums",
-                            matches(preset) && BUTTON_SELECTED,
-                        )}
-                    >
-                        {matches(preset) && (
-                            <Check aria-hidden className="size-3 shrink-0" />
-                        )}
-                        {formatDistance(preset)}
-                    </button>
-                ))}
+                {presets.map((preset) => {
+                    const state = stateFor?.(preset);
+                    const note = state ? stateText(state) : "";
+                    return (
+                        <button
+                            key={`${preset.value}${preset.unit}`}
+                            type="button"
+                            disabled={disabled || state?.blocked}
+                            aria-pressed={matches(preset)}
+                            onClick={() => {
+                                setOpen(false);
+                                onPick(preset);
+                                onPreset?.();
+                            }}
+                            className={cn(
+                                BUTTON,
+                                "flex-wrap tabular-nums",
+                                note &&
+                                    "border-dashed bg-muted text-muted-foreground",
+                                matches(preset) && BUTTON_SELECTED,
+                            )}
+                        >
+                            {matches(preset) && (
+                                <Check
+                                    aria-hidden
+                                    className="size-3 shrink-0"
+                                />
+                            )}
+                            {formatDistance(preset)}
+                            {note && (
+                                <span className="basis-full text-[13px] leading-tight">
+                                    {note}
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
                 <button
                     type="button"
                     disabled={disabled}

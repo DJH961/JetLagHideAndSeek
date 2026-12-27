@@ -3,6 +3,7 @@
  * keeps working while the Stations panel is closed.
  */
 import * as turf from "@turf/turf";
+import type { Feature } from "geojson";
 import * as L from "leaflet";
 import _ from "lodash";
 import { atom } from "nanostores";
@@ -40,7 +41,12 @@ import { extractStationLabel, lngLatToText, safeUnion } from "@/maps/geo-utils";
 import { loadLines } from "@/maps/lines";
 import { loadStations } from "@/maps/stations";
 
-import { computeZones, errorText, selectionProcess } from "./zones";
+import {
+    computeZones,
+    errorText,
+    selectionProcess,
+    unionInSteps,
+} from "./zones";
 
 /** Above this, the circles of single zones would bury the map. */
 const MANY_ZONES = 12;
@@ -184,10 +190,40 @@ const drawAll = (map: L.Map, circles: StationCircle[], style: string) => {
         drawMarks(map, circles);
         return;
     }
-    showGeoJSON(map, safeUnion(turf.featureCollection(circles)), {
-        interactive: false,
-    });
     drawMarks(map, circles);
+    drawOutline(map, circles);
+};
+
+let outline: { key: string; shape: Feature } | null = null;
+let outlineRequest: AbortController | null = null;
+
+/** The edge around many zones follows once it is worked out. */
+const drawOutline = (map: L.Map, circles: StationCircle[]) => {
+    const show = (shape: Feature) =>
+        showGeoJSON(map, shape, { interactive: false });
+    const key = JSON.stringify([
+        hidingRadius.get(),
+        hidingRadiusUnits.get(),
+        circles.map((x) => [
+            x.properties.properties.id,
+            x.properties.stops?.length,
+        ]),
+    ]);
+    if (outline?.key === key) {
+        show(outline.shape);
+        return;
+    }
+    const controller = new AbortController();
+    outlineRequest = controller;
+    unionInSteps(circles, controller.signal)
+        .then((shape) => {
+            if (!shape || controller.signal.aborted) return;
+            outline = { key, shape };
+            show(shape);
+        })
+        .catch((error) => {
+            if (!controller.signal.aborted) console.log(error);
+        });
 };
 
 /** Grey and faint: still in the game, but ruled out by the seekers. */
@@ -259,6 +295,7 @@ const loadZones = () => {
 
 const drawZones = () => {
     selectionRequest?.abort();
+    outlineRequest?.abort();
     selectionStatus.set(IDLE);
     selectionNotices.set([]);
 

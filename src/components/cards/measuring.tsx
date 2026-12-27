@@ -125,12 +125,14 @@ export const MeasuringQuestionComponent = ({
         cancelPrefill(questionKey);
         update({
             type: value,
-            ...(value === "admin-measure" &&
-                !(data as any).cat && {
-                    cat: {
-                        adminLevel: defaultZoneLevel(data.lat, data.lng, 4),
-                    },
-                }),
+            // A level left over would change which question of the book
+            // this counts as
+            cat:
+                value === "admin-measure"
+                    ? ((data as any).cat ?? {
+                          adminLevel: defaultZoneLevel(data.lat, data.lng, 4),
+                      })
+                    : undefined,
         });
     };
 
@@ -146,6 +148,7 @@ export const MeasuringQuestionComponent = ({
                     content: (close) => (
                         <CategoryGrid
                             kind="measuring"
+                            at={data}
                             value={data.type}
                             onPick={(value) => {
                                 close();

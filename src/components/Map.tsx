@@ -34,6 +34,7 @@ import {
 } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
+import { breathe, movingPin } from "@/lib/pinMove";
 import { isUntouchedArea } from "@/lib/prepareArea";
 import { searchState, stationSearch } from "@/lib/searchStation";
 import { incoming } from "@/lib/share/incoming";
@@ -51,7 +52,7 @@ import { combineAreas, computeQuestionArea } from "@/maps/engine";
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
 import { fillContextMenu } from "./map/contextMenu";
-import { CornerButtons } from "./map/CornerButtons";
+import { CornerButtons, ShowMeButton } from "./map/CornerButtons";
 import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
 import { attachOverlays } from "./map/overlayLayers";
@@ -213,6 +214,7 @@ export const Map = ({ className }: { className?: string }) => {
                 <DraggableMarkers />
                 <CornerButtons>
                     <SyncButton />
+                    <ShowMeButton />
                     <LeafletFullScreenButton />
                 </CornerButtons>
                 <PolygonDraw />
@@ -380,8 +382,22 @@ export const Map = ({ className }: { className?: string }) => {
             );
         };
 
+        /** What decides about the area and the stations. */
+        let drawnState = "";
+        const stateOfMap = (area: MapSnapshot["area"]) =>
+            JSON.stringify([
+                area?.geometry,
+                questions
+                    .get()
+                    .filter((q) => !q.data.hidden && q.data.answered !== false),
+            ]);
+
         const draw = ({ area, pending, revision }: MapSnapshot) => {
+            const state = revision === drawnRevision ? "" : stateOfMap(area);
+            // Moving a draft changes nothing yet, and stations take a while
+            if (state && state === drawnState) drawnRevision = revision;
             if (revision !== drawnRevision) {
+                drawnState = state;
                 // Nothing left: shade everything
                 const mask = area ? holedMask(area) : BLANK_GEOJSON;
                 const maskData: any = {
@@ -428,7 +444,12 @@ export const Map = ({ className }: { className?: string }) => {
         };
 
         const controller = createMapController(
-            { computeArea: computeQuestionArea, combine: combineAreas },
+            {
+                computeArea: computeQuestionArea,
+                combine: combineAreas,
+                breathe,
+                moving: movingPin,
+            },
             {
                 onChange: draw,
                 onError: (error) => {
@@ -537,8 +558,12 @@ export const Map = ({ className }: { className?: string }) => {
                     followMeMarkerRef.current = marker;
                 }
             },
-            () => {
-                toast.error("Unable to access your location.");
+            (error) => {
+                toast.error(
+                    error.code === 1
+                        ? "Location is blocked. Allow it for this site in your browser settings."
+                        : "Unable to access your location.",
+                );
                 followMe.set(false);
             },
             { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },

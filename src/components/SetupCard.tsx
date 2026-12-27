@@ -47,7 +47,7 @@ const Row = ({
 }) => {
     const Icon = done ? Check : Circle;
     return (
-        <div className="flex min-h-11 items-center gap-2">
+        <div className="flex min-h-11 items-center gap-2 py-0.5">
             <Icon
                 role="img"
                 aria-label={done ? "Done" : "Not done"}

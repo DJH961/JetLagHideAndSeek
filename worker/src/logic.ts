@@ -1,9 +1,5 @@
 /** Server rules without any Cloudflare APIs, so that they can be tested. */
-import type {
-    RoomEntry,
-    SyncRequest,
-    SyncResponse,
-} from "../../src/lib/share/types";
+import type { RoomEntry, SyncRequest, SyncResponse } from "../../src/lib/share/types";
 
 export const MAX_BODY_BYTES = 1024 * 1024;
 export const MAX_ROOM_ENTRIES = 500;
@@ -16,7 +12,7 @@ export type StoredEntry = RoomEntry & { rev: number };
 export type Client = SyncResponse["clients"][number];
 
 const ID = /^[A-Za-z0-9_-]{22}$/;
-const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const BASE64URL = /^[A-Za-z0-9_-]*$/;
 const ORIGIN =
     /^(https:\/\/djh961\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/;

@@ -263,12 +263,12 @@ export const PlacePicker = ({
                 <Command shouldFilter={false}>
                     <CommandInput
                         placeholder="Search a place to add"
-                        onKeyUp={(x) => {
-                            setInputValue(x.currentTarget.value);
-                        }}
+                        onValueChange={setInputValue}
                     />
                     <CommandList>
-                        <CommandEmpty>
+                        <CommandEmpty
+                            className={inputValue ? undefined : "hidden"}
+                        >
                             {loading ? (
                                 <>Searching…</>
                             ) : error ? (

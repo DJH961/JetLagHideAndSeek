@@ -6,14 +6,28 @@ import { colorblindMode, focusedQuestion } from "@/lib/appearance";
 import {
     disabledStations,
     disregardedStations,
+    hidingRadius,
+    hidingRadiusUnits,
     mapGeoJSON,
     questions,
     trainStations,
     updateQuestionData,
 } from "@/lib/context";
+import { closedKeys } from "@/lib/game/ledger";
+import { hider } from "@/lib/hider";
+import { hiderAnswers } from "@/lib/hiderController";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
+import { isPinMoving, movingPin } from "@/lib/pinMove";
 import { questionCommand } from "@/lib/questionStatus";
 import { type Pattern, pinStyle } from "@/lib/questionStyle";
+import {
+    areaText,
+    previewBasis,
+    searchState,
+    shareText,
+    stationSearch,
+    zoneAnswers,
+} from "@/lib/searchStation";
 import { canPickAnswer } from "@/lib/share/manualAnswers";
 import {
     affectsArea,
@@ -32,10 +46,17 @@ import { findReference, type Reference } from "@/maps/reference";
 import type { Question } from "@/maps/schema";
 
 export interface AnswerPreview extends PossibleAnswer {
-    /** Share of the area left by all other questions, 0 to 1. */
+    /**
+     * Share of the area left by all other questions, 0 to 1. In the endgame:
+     * of what is left of the zone.
+     */
     share: number;
-    /** Stations left with this answer; null while no stations are loaded. */
+    /** Stations left with this answer; null while unknown or in the endgame. */
     stations: number | null;
+    /** Endgame: the ground area of the zone left with this answer. */
+    squareMetres?: number;
+    /** Endgame, about the station: whether it stays in with this answer. */
+    fits?: boolean;
 }
 
 /**
@@ -150,6 +171,45 @@ const slicer = (signal: AbortSignal) => {
 
 type Computed = Omit<AnswerPreview, "stations">;
 
+/** Seekers playing the endgame see only what happens to that one zone. */
+const inEndgame = () => {
+    const search = stationSearch.get();
+    return !!search && !search.hider;
+};
+
+/** The true answer on a hider's phone, to check a question by the map. */
+const truthOf = (key: number) => {
+    if (!hider.get().enabled) return null;
+    const entry = hiderAnswers.get()[key];
+    const answer =
+        entry?.state === "ready" ? entry.answer : (entry?.previous ?? null);
+    return answer?.status === "ok" ? answer : null;
+};
+
+/** "You are here: Inside", at the point the answer counts from. */
+const hereMark = (
+    truth: NonNullable<ReturnType<typeof truthOf>>,
+): Overlay[] => {
+    const { spot, station } = hider.get();
+    const at = truth.basis === "spot" ? spot : station;
+    if (!at) return [];
+    const where = truth.basis === "spot" ? "You are here" : "Your station";
+    return [
+        {
+            type: "point",
+            kind: "person",
+            id: "here",
+            lat: at.lat,
+            lng: at.lng,
+            label: `${where}: ${truth.label}`,
+            permanent: true,
+        },
+    ];
+};
+
+/** Grey over what is not the true answer. */
+const DIMMED = "#6B7280";
+
 interface Entry {
     question: Question;
     signature: string;
@@ -211,7 +271,10 @@ export const startAnswerPreviews = (): (() => void) => {
     >();
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const visible = () => questions.get().filter((q) => !q.data.hidden);
+    const visible = () =>
+        questions
+            .get()
+            .filter((q) => !q.data.hidden && !closedKeys.get().has(q.key));
 
     const drawAnswers = () => {
         const list = visible();
@@ -229,6 +292,11 @@ export const startAnswerPreviews = (): (() => void) => {
             // Once answered, only what remains matters, not inside or outside
             if (question.data.answered !== false) continue;
             const focused = question.key === target?.key;
+            const known = focused ? truthOf(question.key) : null;
+            const truth =
+                known && answers.some((x) => x.id === known.answerId)
+                    ? known
+                    : null;
 
             // The largest area is tinted lightly, so streets stay readable
             const largest = Math.max(...answers.map((x) => x.share));
@@ -241,23 +309,37 @@ export const startAnswerPreviews = (): (() => void) => {
                         ? `${LETTERS[i % LETTERS.length]} `
                         : "";
                 const name = letter + answer.label;
+                const correct = truth?.answerId === answer.id;
+                const dimmed = !!truth && !correct;
+                const amount =
+                    answer.squareMetres === undefined
+                        ? `${Math.round(answer.share * 100)}% of the area left`
+                        : `${shareText(answer.share)} of what is left, ${areaText(answer.squareMetres)}`;
                 overlays.push({
                     type: "area",
                     id: `${question.key}:${answer.id}`,
                     area: answer.area,
-                    fill: answer.color,
-                    fillOpacity: focused ? opacity : 0,
+                    fill: dimmed ? DIMMED : answer.color,
+                    fillOpacity: !focused
+                        ? 0
+                        : truth
+                          ? correct
+                              ? 0.35
+                              : 0.3
+                          : opacity,
                     stroke: answer.color,
-                    dashed: !focused,
+                    dashed: !focused || dimmed,
+                    strong: correct,
                     ...(focused && {
                         label: name,
                         short: letter.trim() || undefined,
-                        pattern: colorblind
-                            ? PATTERNS[i % PATTERNS.length]
-                            : undefined,
+                        pattern:
+                            colorblind && !dimmed
+                                ? PATTERNS[i % PATTERNS.length]
+                                : undefined,
                         popup: {
                             title: name,
-                            text: `${Math.round(answer.share * 100)}% of the area left`,
+                            text: amount,
                             action: "Pick this answer",
                             run: () => {
                                 if (canPickAnswer(question.key)) {
@@ -273,6 +355,7 @@ export const startAnswerPreviews = (): (() => void) => {
                     }),
                 });
             });
+            if (truth) overlays.push(...hereMark(truth));
         }
         mapOverlays.setKey("answers", overlays);
     };
@@ -330,6 +413,7 @@ export const startAnswerPreviews = (): (() => void) => {
     };
 
     const count = async (key: number, entry: Entry) => {
+        if (inEndgame()) return;
         const stationKey = `${idOf(trainStations.get())}:${leftOut().join()}`;
         if (!entry.answers || entry.counted?.key === stationKey) return;
         entry.counter?.abort();
@@ -347,6 +431,53 @@ export const startAnswerPreviews = (): (() => void) => {
         } catch (error) {
             if (!controller.signal.aborted) console.log(error);
         }
+    };
+
+    const computeZone = async (key: number, entry: Entry, mapData: MapArea) => {
+        const { signal } = entry.controller;
+        const outdated = () => signal.aborted || entries.get(key) !== entry;
+        const found = searchState.get();
+        if (found?.state !== "ready") return;
+        const radius = hidingRadius.get();
+        const unit = hidingRadiusUnits.get();
+        try {
+            const answers = await zoneAnswers(
+                entry.question,
+                found,
+                {
+                    basis: previewBasis(
+                        entry.question,
+                        found.place,
+                        stationSearch.get()?.basis ?? {},
+                        radius,
+                        unit,
+                    ),
+                    radius,
+                    unit,
+                    mapData,
+                },
+                signal,
+            );
+            if (outdated()) return;
+            const total = turf.area(found.remaining);
+            entry.answers = answers.map((answer) => ({
+                ...answer,
+                share: (answer.squareMetres ?? 0) / total,
+            }));
+            publish(key);
+            drawAnswers();
+        } catch (error) {
+            fail(key, error, outdated);
+        }
+    };
+
+    const fail = (key: number, error: unknown, outdated: () => boolean) => {
+        if (outdated()) return;
+        console.log(error);
+        answerPreviews.setKey(key, {
+            state: "error",
+            message: errorMessage(error),
+        });
     };
 
     const compute = async (
@@ -398,12 +529,7 @@ export const startAnswerPreviews = (): (() => void) => {
             drawAnswers();
             count(key, entry);
         } catch (error) {
-            if (outdated()) return;
-            console.log(error);
-            answerPreviews.setKey(key, {
-                state: "error",
-                message: errorMessage(error),
-            });
+            fail(key, error, outdated);
         }
     };
 
@@ -449,11 +575,16 @@ export const startAnswerPreviews = (): (() => void) => {
     };
 
     const sync = () => {
+        // Areas under a moving pin would be wrong anyway, and slow it down
+        if (isPinMoving()) return;
         const mapData = mapGeoJSON.get() as MapArea | null;
         const list = visible();
         const focus = focusedQuestion.get();
+        const endgame = inEndgame();
+        const found = searchState.get();
+        const zone = endgame && found?.state === "ready" ? found : null;
         const targets = list.filter(
-            (q) => q.data.answered === false || q.key === focus,
+            (q) => q.data.answered === false || (!endgame && q.key === focus),
         );
 
         const keys = new Set([
@@ -466,14 +597,28 @@ export const startAnswerPreviews = (): (() => void) => {
             answerPreviews.setKey(key, undefined as never);
         }
 
-        for (const question of mapData ? targets : []) {
+        // Until the zone is known, nothing is shown rather than the whole map
+        if (endgame && !zone) {
+            for (const question of mapData ? targets : []) {
+                drop(question.key);
+                answerPreviews.setKey(question.key, { state: "loading" });
+            }
+        }
+
+        for (const question of mapData && (!endgame || zone) ? targets : []) {
             const others = list.filter(
                 (q) => q.key !== question.key && q.data.answered !== false,
             );
             const next = [
                 idOf(mapData!),
                 signature(question, [...COSMETIC, ...ANSWER]),
-                ...others.map((q) => signature(q, COSMETIC)),
+                // In the endgame the zone holds what the others left
+                ...(zone
+                    ? [
+                          idOf(zone.remaining),
+                          stationSearch.get()?.basis[question.key],
+                      ]
+                    : others.map((q) => signature(q, COSMETIC))),
             ].join("|");
 
             const old = entries.get(question.key);
@@ -491,7 +636,8 @@ export const startAnswerPreviews = (): (() => void) => {
             };
             entries.set(question.key, entry);
             answerPreviews.setKey(question.key, { state: "loading" });
-            compute(question.key, entry, others, mapData!);
+            if (zone) computeZone(question.key, entry, mapData!);
+            else compute(question.key, entry, others, mapData!);
         }
 
         syncReferences(targets, mapData);
@@ -512,6 +658,12 @@ export const startAnswerPreviews = (): (() => void) => {
         disabledStations.listen(schedule),
         disregardedStations.listen(schedule),
         colorblindMode.listen(schedule),
+        movingPin.listen(schedule),
+        closedKeys.listen(schedule),
+        stationSearch.listen(schedule),
+        searchState.listen(schedule),
+        hiderAnswers.listen(drawAnswers),
+        hider.listen(drawAnswers),
         questionCommand.listen((command) => {
             if (command?.action !== "retry") return;
             if (answerPreviews.get()[command.key]?.state === "error") {

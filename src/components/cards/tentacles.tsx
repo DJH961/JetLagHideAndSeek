@@ -109,6 +109,7 @@ export const TentacleQuestionComponent = ({
                     content: (close) => (
                         <CategoryGrid
                             kind="tentacles"
+                            at={data}
                             value={data.locationType}
                             onPick={(value) => {
                                 close();

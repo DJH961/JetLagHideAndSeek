@@ -1,0 +1,266 @@
+/**
+ * What the players do with the game clock: start, pause, found, deductions and
+ * results. Everything is written at once, as the others wait for it.
+ */
+import { hider } from "@/lib/hider";
+import { players } from "@/lib/share/gameRoom";
+import { roomName } from "@/lib/share/incoming";
+import { room } from "@/lib/share/roomSession";
+
+import {
+    asks,
+    gameClock,
+    gameNow,
+    penalties,
+    replies,
+    results,
+    sizeNow,
+    writeRecords,
+} from "./ledger";
+import {
+    type GameClock,
+    hidingTime,
+    type HouseRules,
+    isPaused,
+    type Penalty,
+    phaseOf,
+    type Result,
+    type Span,
+} from "./model";
+import { MINUTE } from "./rules";
+
+type Hider = GameClock["hiders"][number];
+
+const soon = { soon: true };
+const stamp = () => Math.round(gameNow());
+
+/* Teams */
+
+/** Who hides this round; without a room that is whoever holds the phone. */
+export const hidersNow = (): Hider[] =>
+    room.get()
+        ? players
+              .get()
+              .filter((p) => p.role === "hider")
+              .map(({ clientId, name }) => ({ clientId, name }))
+        : [{ clientId: "me", name: roomName.get() }];
+
+/** "Ann", "Ann and Ben", "Ann, Ben and Cy". */
+export const joinNames = (names: string[]) => {
+    const known = names.filter(Boolean);
+    return known.length < 2
+        ? (known[0] ?? "")
+        : `${known.slice(0, -1).join(", ")} and ${known[known.length - 1]}`;
+};
+
+/** The name these hiders had before, so that their runs stay together. */
+export const defaultTeam = (hiders: Hider[], before: Result[]) => {
+    const names = hiders.map((h) => h.name).filter(Boolean);
+    const same = before.findLast(
+        (r) =>
+            names.length > 0 &&
+            r.names.length === names.length &&
+            names.every((n) => r.names.includes(n)),
+    );
+    return same?.team ?? (joinNames(names) || "Hiders");
+};
+
+/* Clock */
+
+const writeClock = (clock: GameClock) =>
+    writeRecords({ "q:game": clock }, soon);
+
+const closed = (pauses: Span[], at: number) =>
+    pauses.map((p) =>
+        p.to === null ? { ...p, to: Math.max(p.from, at) } : p,
+    );
+
+/** False when a clock runs already, such as one another phone just started. */
+export const startHiding = ({
+    minutes,
+    team,
+}: {
+    minutes: number;
+    team: string;
+}) => {
+    if (gameClock.get()) return false;
+    const hiders = hidersNow();
+    writeClock({
+        size: sizeNow.get(),
+        hidingFrom: stamp(),
+        hidingMinutes: minutes,
+        seekFrom: null,
+        foundAt: null,
+        pauses: [],
+        team: team.trim() || defaultTeam(hiders, results.get()),
+        hiders,
+    });
+    return true;
+};
+
+export const startSeekingNow = () => {
+    const clock = gameClock.get();
+    const now = stamp();
+    if (!clock || phaseOf(clock, now) !== "hiding") return false;
+    writeClock({ ...clock, seekFrom: now, pauses: closed(clock.pauses, now) });
+    return true;
+};
+
+export const addHidingTime = (minutes: number) => {
+    const clock = gameClock.get();
+    if (!clock || phaseOf(clock, gameNow()) !== "hiding") return false;
+    writeClock({ ...clock, hidingMinutes: clock.hidingMinutes + minutes });
+    return true;
+};
+
+export const pauseGame = () => {
+    const clock = gameClock.get();
+    if (!clock || clock.foundAt !== null || isPaused(clock)) return false;
+    writeClock({
+        ...clock,
+        pauses: [...clock.pauses, { from: stamp(), to: null }],
+    });
+    return true;
+};
+
+export const resumeGame = () => {
+    const clock = gameClock.get();
+    if (!clock || !isPaused(clock)) return false;
+    writeClock({ ...clock, pauses: closed(clock.pauses, stamp()) });
+    return true;
+};
+
+/** `at` is when "Found" was tapped, before it was confirmed. */
+export const found = (at = stamp()) => {
+    const clock = gameClock.get();
+    if (!clock || phaseOf(clock, at) !== "seeking") return false;
+    writeClock({ ...clock, foundAt: at, pauses: closed(clock.pauses, at) });
+    return true;
+};
+
+/* Results */
+
+/** One result per started clock, however many phones save it. */
+export const resultId = (clock: GameClock) => String(clock.hidingFrom);
+
+export const savedResult = (clock: GameClock | null, all: Result[]) =>
+    clock ? all.find((r) => r.id === resultId(clock)) : undefined;
+
+export const undoFound = () => {
+    const clock = gameClock.get();
+    if (!clock || clock.foundAt === null) return false;
+    if (savedResult(clock, results.get())) return false;
+    writeClock({ ...clock, foundAt: null });
+    return true;
+};
+
+/** The times of the round with these bonus minutes, as they would be saved. */
+export const resultTimes = (clock: GameClock, bonusMinutes: number) => {
+    const { hidden, late, penalty } = hidingTime(
+        clock,
+        asks.get(),
+        replies.get(),
+        penalties.get(),
+        gameNow(),
+    );
+    const bonus = Math.max(0, bonusMinutes) * MINUTE;
+    return {
+        hidden,
+        late,
+        penalty,
+        bonus,
+        total: Math.max(0, hidden + bonus - penalty),
+    };
+};
+
+export const saveResult = ({ bonusMinutes }: { bonusMinutes: number }) => {
+    const clock = gameClock.get();
+    if (!clock || clock.foundAt === null) return false;
+    if (savedResult(clock, results.get())) return false;
+    const id = resultId(clock);
+    const { hidden, bonus, penalty, total } = resultTimes(clock, bonusMinutes);
+    writeRecords(
+        {
+            [`q:result-${id}`]: {
+                id,
+                team: clock.team,
+                names: clock.hiders.map((h) => h.name).filter(Boolean),
+                total,
+                hidden,
+                bonus,
+                penalty,
+                at: stamp(),
+            } satisfies Result,
+        },
+        soon,
+    );
+    return true;
+};
+
+export const deleteResult = (id: string) =>
+    writeRecords({ [`q:result-${id}`]: null }, soon);
+
+/* Deductions */
+
+export type Side = "seekers" | "hiders";
+
+export const mySide = (hiding = hider.get().enabled): Side =>
+    hiding ? "hiders" : "seekers";
+
+export const agreedBy = (penalty: Penalty, side: Side) =>
+    side === "hiders" ? penalty.hidersAgree : penalty.seekersAgree;
+
+export const isAgreed = (penalty: Penalty) =>
+    penalty.seekersAgree && penalty.hidersAgree;
+
+const writePenalty = (penalty: Penalty) =>
+    writeRecords({ [`q:penalty-${penalty.id}`]: penalty }, soon);
+
+/**
+ * My side has agreed by proposing. Without a room everybody looks at the same
+ * phone, so it counts at once. The same reason for the same question is one
+ * deduction, also when both sides report it.
+ */
+export const proposePenalty = ({
+    askKey,
+    reason,
+    minutes,
+}: {
+    askKey?: number;
+    reason: string;
+    minutes: number;
+}) => {
+    const slug = reason.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const id = `${askKey ?? stamp()}-${slug}`;
+    const old = penalties.get().find((p) => p.id === id);
+    if (old) {
+        agreePenalty(id);
+        return;
+    }
+    const alone = !room.get();
+    const side = mySide();
+    writePenalty({
+        id,
+        minutes,
+        reason,
+        askKey,
+        at: stamp(),
+        seekersAgree: alone || side === "seekers",
+        hidersAgree: alone || side === "hiders",
+    });
+};
+
+export const agreePenalty = (id: string) => {
+    const old = penalties.get().find((p) => p.id === id);
+    if (!old) return;
+    writePenalty({
+        ...old,
+        [mySide() === "hiders" ? "hidersAgree" : "seekersAgree"]: true,
+    });
+};
+
+export const removePenalty = (id: string) =>
+    writeRecords({ [`q:penalty-${id}`]: null }, soon);
+
+export const setHouseRules = (rules: HouseRules) =>
+    writeRecords({ "q:rules": rules }, soon);

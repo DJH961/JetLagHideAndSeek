@@ -3,25 +3,32 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { loadStations } = vi.hoisted(() => ({ loadStations: vi.fn() }));
 
+// Leaflet itself needs a browser
+vi.mock("leaflet", () => ({
+    latLngBounds: (points: [number, number][]) => points,
+}));
 vi.mock("@/maps/stations", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/maps/stations")>()),
     loadStations,
 }));
 
+import { linesInView, switched } from "@/components/map/lineOverlay";
 import { questions } from "@/lib/context";
 import { hider, type HiderState, INITIAL_HIDER } from "@/lib/hider";
 import {
+    areaText,
     computeSearch,
-    hiderSpecOf,
     isHiderEndgame,
-    mineState,
+    parseEndgame,
+    previewBasis,
     type SearchInput,
+    searchState,
     startSearch,
     startStationSearch,
     stationSearch,
     stopSearch,
-    zoneDifferences,
-    type ZoneSpec,
+    suggestEndgame,
+    zoneAnswers,
 } from "@/lib/searchStation";
 import { questionHash } from "@/maps/hiderAnswer";
 import { questionSchema } from "@/maps/schema";
@@ -235,51 +242,150 @@ describe("the hider's own zone", () => {
         expect(isHiderEndgame(sent, [q], 500, "meters", 0)).toBe(false);
     });
 
-    it("shares what was really used and changes nothing", async () => {
+    it("counts as picked on the map and changes nothing", async () => {
         questions.set([q]);
         const before = JSON.stringify(questions.get());
         const found = await own(sent, { 1: "spot" });
         expect(found.rows[0].basis).toBe("spot");
-        expect(hiderSpecOf(found, [q], sent, 500, "meters").basis).toEqual({
-            1: "station",
-        });
         expect(found.stop?.id).toBe("node/1");
         expect(JSON.stringify(questions.get())).toBe(before);
     });
 });
 
-describe("comparing two maps", () => {
-    const spec: ZoneSpec = {
-        station: { id: "a", name: "Alpha" },
-        stop: null,
-        basis: { 1: "station", 2: "spot" },
+describe("previews in the endgame", () => {
+    const signal = new AbortController().signal;
+    const draft = (lng: number, km: number) =>
+        radar(2, lng, km, true, { answered: false });
+    const preview = async (question: any, basis: "spot" | "station") => {
+        const found = await search({ stopId: "node/1" });
+        const answers = await zoneAnswers(
+            question,
+            found,
+            { basis, radius: 500, unit: "meters", mapData },
+            signal,
+        );
+        return { found, answers };
     };
-    const at = { id: "s", lat: 0, lng: 0 };
 
-    it("finds no difference in the same map", () => {
-        expect(zoneDifferences(spec, structuredClone(spec))).toEqual([]);
+    it("cuts what is left of the zone into the two answers", async () => {
+        const question = draft(6.103, 0.3);
+        const { found, answers } = await preview(question, "spot");
+        expect(answers.map((x) => x.id)).toEqual(["yes", "no"]);
+        const [yes, no] = answers.map((x) => x.squareMetres!);
+        expect(yes).toBeGreaterThan(0);
+        expect(no).toBeGreaterThan(0);
+        const left = turf.area(found.remaining);
+        expect((yes + no) / left).toBeCloseTo(1, 3);
     });
 
-    it("lists station, location, basis and unknown questions", () => {
-        expect(
-            zoneDifferences(spec, {
-                ...spec,
-                station: { id: "b", name: "Beta" },
-            }),
-        ).toEqual([{ type: "station", mine: "Alpha", theirs: "Beta" }]);
-        expect(zoneDifferences(spec, { ...spec, stop: at })).toEqual([
-            { type: "stop", mine: null, theirs: at },
+    it("starts from what earlier answers left", async () => {
+        const found = await search({
+            stopId: "node/1",
+            questions: [radar(1, 6.103, 0.3, true)],
+        });
+        const answers = await zoneAnswers(
+            draft(6.097, 0.3),
+            found,
+            { basis: "spot", radius: 500, unit: "meters", mapData },
+            signal,
+        );
+        const sum = answers.reduce((a, x) => a + x.squareMetres!, 0);
+        expect(sum / turf.area(found.remaining)).toBeCloseTo(1, 2);
+        expect(sum).toBeLessThan(turf.area(found.zone) * 0.8);
+    });
+
+    it("only rules the station in or out from the station", async () => {
+        const { answers } = await preview(draft(6.05, 1), "station");
+        expect(answers.map((x) => [x.fits, x.area])).toEqual([
+            [false, null],
+            [true, null],
         ]);
+    });
+
+    it("counts from the spot when asked inside the zone", async () => {
+        const { found } = await preview(draft(6.1, 1), "spot");
+        const basis = (lng: number, chosen = {}) =>
+            previewBasis(draft(lng, 1), found.place, chosen, 500, "meters");
+        expect(basis(6.101)).toBe("spot");
+        expect(basis(6.3)).toBe("station");
+        expect(basis(6.3, { 2: "spot" })).toBe("spot");
+    });
+});
+
+describe("offering the endgame", () => {
+    const base = {
+        current: null,
+        shared: null,
+        selected: "",
+        stations: [{ ...WEST }, stop("node/3", 6.3)],
+        me: null,
+        radius: 500,
+        unit: "meters" as const,
+        dismissed: [] as string[],
+    };
+
+    it("offers nothing without a reason", () => {
+        expect(suggestEndgame(base)).toBeNull();
+        expect(suggestEndgame({ ...base, me: { lat: 0, lng: 0 } })).toBeNull();
+    });
+
+    it("offers the tapped, the near and the last station", () => {
+        expect(suggestEndgame({ ...base, selected: "node/3" })?.kind).toBe(
+            "selected",
+        );
+        const near = { ...base, me: { lat: 49.6, lng: 6.101 } };
+        expect(suggestEndgame(near)).toMatchObject({
+            kind: "near",
+            id: "node/1",
+        });
         expect(
-            zoneDifferences(spec, {
-                ...spec,
-                basis: { 1: "spot", 3: "spot" },
-            }),
-        ).toEqual([
-            { type: "basis", key: 1, mine: "station", theirs: "spot" },
-            { type: "only-mine", key: 2 },
-            { type: "only-theirs", key: 3 },
+            suggestEndgame({ ...near, dismissed: ["near:node/1"] }),
+        ).toBeNull();
+        expect(suggestEndgame({ ...base, stations: [{ ...WEST }] })?.kind).toBe(
+            "last",
+        );
+        expect(suggestEndgame({ ...near, current: "node/3" })).toBeNull();
+    });
+
+    it("offers to join another seeker, not to switch", () => {
+        const shared = parseEndgame({ id: "node/1", by: "Ann", at: 5 });
+        expect(suggestEndgame({ ...base, shared })).toMatchObject({
+            kind: "join",
+            by: "Ann",
+        });
+        expect(
+            suggestEndgame({ ...base, shared, current: "node/1" }),
+        ).toBeNull();
+        expect(parseEndgame({ by: "Ann" })).toBeNull();
+    });
+
+    it("words small areas", () => {
+        expect(areaText(268_000)).toBe("0.27 km²");
+        expect(areaText(900)).toBe("<0.01 km²");
+        expect(areaText(0)).toBe("0.00 km²");
+    });
+});
+
+describe("lines on the map", () => {
+    it("switches lines on and off", () => {
+        expect(switched(["a", "b"], ["b", "c"], true)).toEqual(["a", "b", "c"]);
+        expect(switched(["a", "b"], ["b"], false)).toEqual(["a"]);
+    });
+
+    it("draws only chosen lines which reach into the view", () => {
+        const line = (id: string, stop: string) =>
+            ({ id, stops: new Set([stop]) }) as any;
+        const position = new Map<string, [number, number]>([
+            ["near", [1, 1]],
+            ["far", [9, 9]],
         ]);
+        const view = {
+            intersects: (points: any) => points[0][0] < 5,
+        } as any;
+        const lines = [line("a", "near"), line("b", "far"), line("c", "near")];
+        expect(
+            linesInView(lines, ["a", "b"], position, view).map((x) => x.id),
+        ).toEqual(["a"]);
     });
 });
 
@@ -291,9 +397,9 @@ describe("leaving the mode", () => {
         hider.set(INITIAL_HIDER);
         startSearch("node/1");
         await settle();
-        expect(mineState.get()?.state).toBe("ready");
+        expect(searchState.get()?.state).toBe("ready");
         stopSearch();
-        expect(mineState.get()).toBeNull();
+        expect(searchState.get()).toBeNull();
 
         startSearch("node/1");
         hider.set({ ...INITIAL_HIDER, enabled: true });

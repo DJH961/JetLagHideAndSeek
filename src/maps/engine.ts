@@ -11,6 +11,7 @@ import {
     mapGeoLocation,
     polyGeoJSON,
 } from "@/lib/context";
+import { breathe, isPinMoving } from "@/lib/pinMove";
 import type { Question } from "@/maps/schema";
 
 import { type RequestOptions, throwIfAborted } from "./api";
@@ -138,6 +139,12 @@ const questionKey = (question: Question) => {
     return `${question.id}:${data}:${zone.join(",")}`;
 };
 
+/** Between heavy steps: in the browser, or while a pin is being placed. */
+const pause = (signal?: AbortSignal) =>
+    typeof window !== "undefined" || isPinMoving()
+        ? breathe(signal)
+        : undefined;
+
 /**
  * The part of `mapData` that is still possible given this one question, or
  * null when nothing is left. Independent of all other questions, and cached
@@ -171,9 +178,11 @@ export const computeQuestionArea = async (
     if (places !== undefined) snapshot.data.places = places;
     let area: Area | null = null;
     if (mapData.features.length > 0) {
+        await pause(signal);
         const result = await adjustMapGeoDataForQuestion(snapshot, mapData, {
             signal,
         });
+        await pause(signal);
         if (result === mapData) area = unionOf(mapData);
         else if (result?.type === "FeatureCollection") {
             area = result.features.length ? safeUnion(result) : null;
