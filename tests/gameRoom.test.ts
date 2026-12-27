@@ -1141,6 +1141,29 @@ describe("undo of a misclick", () => {
         expect(stage(hal)).toBe("submitted");
     });
 
+    it("lets a question which crossed an undo wait its turn", async () => {
+        const { ann, bob, hal, ida } = await asked();
+        hal.ledger.reply(1, "veto");
+        await quick(hal, ann, bob, ida);
+        expect(hal.undo.undoReply(1)).toBe(true);
+        // Ann has not heard of it yet and asks the next one
+        serverTime += 100;
+        ann.submitQuestion(2);
+        await quick(hal, ann, ann, bob, hal, ida);
+        for (const phone of [ann, bob]) {
+            expect(stage(phone)).toBe("submitted");
+            expect(phone.stageOf(phone.questions.get()[1])).toBe("draft");
+            expect(phone.ledger.queue.get()).toEqual({ key: 2 });
+        }
+        expect(hal.keys()).toEqual([1]);
+        expect(ida.keys()).toEqual([1]);
+        serverTime += 1000;
+        hal.ledger.reply(1, "cannot");
+        await quick(hal, ann, ann, hal);
+        expect(ann.stageOf(ann.questions.get()[1])).toBe("submitted");
+        expect(hal.keys()).toEqual([1, 2]);
+    });
+
     it("lasts 30 s unless the house rules say otherwise", async () => {
         const { ann, hal } = await asked();
         expect(ann.undo.askUndoLeft(1)).toBeGreaterThan(0);

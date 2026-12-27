@@ -11,6 +11,7 @@ import { Disc } from "@/components/cards/Disc";
 import { CardsLine } from "@/components/game/CardReminder";
 import { Countdown } from "@/components/game/Countdown";
 import { DeleteQuestion } from "@/components/game/DeleteQuestion";
+import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
 import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
 import { ReplyActions } from "@/components/game/ReplyActions";
@@ -85,7 +86,9 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
             <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[15px] font-semibold">
-                        Waiting for the hiders
+                        <NotSent keys={[`q:ask-${ask.key}`]}>
+                            Waiting for the hiders
+                        </NotSent>
                     </p>
                     <Countdown askKey={ask.key} />
                 </div>
@@ -148,6 +151,7 @@ const Hiders = ({
     const { photos } = useStore(houseRules);
     const rule = ruleOfSubject(ask.subject, photos);
     const undo = useReplyUndo(ask.key);
+    const delivery = useDelivery(`q:reply-${ask.key}`);
 
     if (!reply || (changing && !revealed)) {
         return (
@@ -174,7 +178,10 @@ const Hiders = ({
         <>
             <p className="text-[15px] font-semibold">
                 {reply.outcome === "answered"
-                    ? headline(reply, "Photo sent")
+                    ? headline(
+                          reply,
+                          delivery === "sent" ? "Photo sent" : "Your photo",
+                      )
                     : {
                           cannot: "You answered: I cannot answer",
                           veto: "You played a veto",
@@ -182,6 +189,7 @@ const Hiders = ({
                       }[reply.outcome]}
             </p>
             {reply.outcome === "randomize" && <DrawnLine askKey={ask.key} />}
+            <NotSent keys={[`q:reply-${ask.key}`]} />
             {!!reply.photos?.length && <Pictures photos={reply.photos} />}
             {!revealed && (
                 <p className="text-[13px]">
@@ -269,15 +277,20 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
         };
     }, [askKey]);
 
+    const unsent =
+        useDelivery(`q:${hiding ? "reply" : "ask"}-${askKey}`) === "unsent";
+
     if (!ask || ask.type !== "photo") return null;
 
     // Seekers learn nothing of a held back reply
     const known = hiding || revealed ? reply : undefined;
     const name = nameOfAsk(ask);
     const collapsed = !!known && !(chosen ?? all.at(-1)?.key === askKey);
-    const status = known
-        ? headline(known, hiding ? "Photo sent" : OUTCOME.answered)
-        : "Waiting for answer";
+    const status = unsent
+        ? "Not sent yet, no connection"
+        : known
+          ? headline(known, hiding ? "Photo sent" : OUTCOME.answered)
+          : "Waiting for answer";
 
     return (
         <section

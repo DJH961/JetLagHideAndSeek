@@ -29,7 +29,7 @@ export const QueueNotice = () => {
     const game = useAsked();
     useStore(gameClock);
     useStore(hold);
-    const blocked = blockedNow(now);
+    const blocked = blockedNow(now, waiting?.key);
     const question = $questions.find((q) => q.key === waiting?.key);
     const vetoed =
         !!waiting &&

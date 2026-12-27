@@ -318,6 +318,31 @@ export const HouseRules = () => {
                 />
             </div>
             <div>
+                <p className="pt-2 text-[13px] font-semibold text-muted-foreground">
+                    Randomize
+                </p>
+                <Switch
+                    label="Can draw the same question again"
+                    checked={rules.randomizeSame !== false}
+                    onChange={(randomizeSame) =>
+                        changeHouseRules({ randomizeSame })
+                    }
+                />
+                <Row label="Time to answer after it">
+                    <Segmented
+                        label="Time to answer after it"
+                        value={rules.randomizeTime ?? "new"}
+                        options={[
+                            { value: "new", label: "New" },
+                            { value: "rest", label: "Rest" },
+                        ]}
+                        onChange={(randomizeTime) =>
+                            changeHouseRules({ randomizeTime })
+                        }
+                    />
+                </Row>
+            </div>
+            <div>
                 <button
                     ref={row}
                     type="button"

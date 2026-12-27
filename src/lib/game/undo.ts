@@ -11,11 +11,14 @@ import { room, takeBackQuestion } from "@/lib/share/roomSession";
 import {
     askOf,
     asks,
+    dueHooks,
     gameNow,
     houseRules,
     isPhotoKey,
+    queue,
     records,
     replyOf,
+    undone,
     writeRecords,
 } from "./ledger";
 import { type Unasked, undoMs, type Undone } from "./model";
@@ -43,8 +46,7 @@ export const askUndoLeft = (key: number, now = gameNow()) => {
 };
 
 /** A map question becomes a draft again, a photo question is removed. */
-export const undoAsk = (key: number) => {
-    if (!askUndoLeft(key)) return false;
+const unask = (key: number) => {
     const photo = isPhotoKey(key);
     writeRecords(
         {
@@ -61,8 +63,56 @@ export const undoAsk = (key: number) => {
         soon,
     );
     if (!photo) takeBackQuestion(key);
+};
+
+export const undoAsk = (key: number) => {
+    if (!askUndoLeft(key)) return false;
+    unask(key);
     return true;
 };
+
+/** A question this long after an undo was not on its way when it happened. */
+const CROSSING_MS = 2 * 60_000;
+
+/**
+ * The seekers asked the next question before they heard that the answer was
+ * taken back: only one is open at a time, so the newer one waits its turn.
+ */
+const holdCrossed = (now: number) => {
+    for (const u of undone.get()) {
+        const first = askOf(u.key);
+        if (first?.at !== u.asked || replyOf(u.key)) continue;
+        if (now - u.at > 10 * 60_000) continue;
+        // What was drawn after a randomize goes with its draw, see `draw.ts`
+        const drawn = (
+            records.get()[`q:drawdone-${u.key}`] as { key?: number } | undefined
+        )?.key;
+        for (const ask of asks.get()) {
+            const crossed =
+                ask.key !== u.key &&
+                ask.key !== drawn &&
+                ask.at > u.reply &&
+                ask.at < u.at + CROSSING_MS &&
+                !replyOf(ask.key);
+            if (!crossed) continue;
+            const photo = isPhotoKey(ask.key);
+            const { subject, label } = ask;
+            unask(ask.key);
+            if (photo) {
+                // A new key: the old one stands for what was taken back
+                const again = {
+                    key: Math.random(),
+                    photo: { subject, label },
+                };
+                writeRecords({ "q:queue": again }, soon);
+            } else if (!queue.get()) {
+                writeRecords({ "q:queue": { key: ask.key } }, soon);
+            }
+        }
+    }
+};
+
+dueHooks.push(holdCrossed);
 
 /**
  * For hiders: how long the reply can still be taken back, in ms. Nothing once

@@ -24,6 +24,7 @@ import {
     askOf,
     asks,
     dueHooks,
+    gameClock,
     gameNow,
     houseRules,
     records,
@@ -35,8 +36,8 @@ import {
     undone,
     writeRecords,
 } from "./ledger";
-import type { DrawMark } from "./model";
-import { subjectOf } from "./rules";
+import { type Ask, type DrawMark, overlap } from "./model";
+import { MINUTE, subjectOf } from "./rules";
 
 export type DrawOption = Pick<
     Entry,
@@ -56,18 +57,25 @@ export interface Draw {
     index: number;
     /** What the seekers must still do before it can be asked. */
     todo?: string;
+    /** Time to answer in ms, if only what was left; else the full time. */
+    rest?: number;
 }
 
 /** A phone which wakes up later than this asks as of now, not of then. */
 const LATE_MS = 30_000;
 
-/** The one draw of each randomized question which counts. */
+/** The one draw of each randomized question which counts: the one asked, or
+ * else the earliest. */
 export const draws = computed([records, sentReplies], (all, sent) => {
     const found = new Map<number, Draw>();
     const list = Object.entries(all)
         .filter(([key]) => key.startsWith("q:draw-"))
         .map(([, value]) => value as Draw)
         .sort((a, b) => a.at - b.at || (a.by < b.by ? -1 : 1));
+    const asked = (draw: Draw) =>
+        (all[`q:drawdone-${draw.from}`] as DrawMark | undefined)?.key ===
+        draw.key;
+    list.sort((a, b) => Number(asked(b)) - Number(asked(a)));
     for (const draw of list) {
         const reply = sent.find((r) => r.key === draw.from);
         // A reply taken back takes its draw along
@@ -91,9 +99,14 @@ const placeOf = (key: number) => {
     return data && { lat: data.lat ?? data.latA, lng: data.lng ?? data.lngA };
 };
 
-/** Every question of the same type which is still open, the old one too. */
-const pool = (from: number, edition: Edition) => {
-    const ask = askOf(from)!;
+/**
+ * What can take the place of `from`: every open question of the same type, and
+ * by the house rules also the randomized one itself.
+ */
+export const poolFor = (from: number, edition: Edition) => {
+    const ask = askOf(from);
+    if (!ask) return [];
+    const same = houseRules.get().randomizeSame !== false;
     return listQuestions(
         catalog(edition, sizeNow.get(), placeOf(from), houseRules.get().photos),
         {
@@ -102,7 +115,19 @@ const pool = (from: number, edition: Edition) => {
             rules: houseRules.get(),
             now: gameNow(),
         },
-    ).filter((x) => x.type === ask.type && x.state.status === "open");
+    ).filter(
+        (x) =>
+            x.type === ask.type &&
+            x.state.status === "open" &&
+            (same || x.subject !== ask.subject),
+    );
+};
+
+/** What was left to answer when Randomize was played, at least a minute. */
+const restOf = (ask: Ask, playedAt: number) => {
+    const paused = overlap(gameClock.get()?.pauses ?? [], ask.at, playedAt);
+    const used = playedAt - ask.at - paused;
+    return Math.max(MINUTE, Math.round(ask.minutes * MINUTE - used));
 };
 
 const todoFor = (from: number, entry: Entry) => {
@@ -128,8 +153,13 @@ export const makeDraw = (from: number, edition: Edition) => {
     const reply = replyOf(from);
     const ask = askOf(from);
     if (reply?.outcome !== "randomize" || !ask) return undefined;
-    const listed = pool(from, edition);
+    const listed = poolFor(from, edition);
     const entry = drawRandom(ask.type, listed, reply.seed);
+    if (!entry && houseRules.get().randomizeSame === false) {
+        // Nothing else is left: the old one is there to be answered
+        writeRecords({ [`q:reply-${from}`]: null }, { soon: true });
+        return "kept" as const;
+    }
     if (!entry) {
         // Nothing will come, so nothing has to be waited for
         writeRecords({
@@ -139,6 +169,10 @@ export const makeDraw = (from: number, edition: Edition) => {
     }
     const by = room.get()?.state.clientId ?? "local";
     const todo = todoFor(from, entry);
+    const rest =
+        houseRules.get().randomizeTime === "rest"
+            ? restOf(ask, reply.at)
+            : undefined;
     writeRecords(
         {
             [`q:draw-${from}_${by}`]: {
@@ -158,6 +192,7 @@ export const makeDraw = (from: number, edition: Edition) => {
                 ),
                 index: listed.indexOf(entry),
                 ...(todo && { todo }),
+                ...(rest !== undefined && { rest }),
             } satisfies Draw,
         },
         { soon: true },
@@ -277,7 +312,18 @@ export const askDue = (now = gameNow()) => {
             | DrawMark
             | undefined;
         if (mark?.reply === draw.reply || now < draw.at + DRAW_MS) continue;
-        if (askOf(draw.from)) askDrawn(draw, now);
+        if (!askOf(draw.from)) continue;
+        try {
+            askDrawn(draw, now);
+        } catch (error) {
+            // Nothing else due may stop over this; the seekers ask by hand
+            console.error("The drawn question could not be made", error);
+            writeRecords({
+                [`q:drawdone-${draw.from}`]: {
+                    reply: draw.reply,
+                } satisfies DrawMark,
+            });
+        }
     }
 };
 

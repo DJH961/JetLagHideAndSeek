@@ -206,7 +206,13 @@ export const Compose = ({
                         disabled={!ready}
                         onClick={() => send(false)}
                     >
-                        Send now
+                        {busy > 0
+                            ? "Preparing photo"
+                            : list.some((d) => !d.ref)
+                              ? failed
+                                  ? "Upload failed"
+                                  : "Uploading"
+                              : "Send now"}
                     </button>
                     {later && (
                         <button

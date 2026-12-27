@@ -197,6 +197,15 @@ export const saveResult = ({ bonusMinutes }: { bonusMinutes: number }) => {
     return true;
 };
 
+/** Only this result changes; the others stay as they are. */
+export const correctBonus = (id: string, bonusMinutes: number) => {
+    const old = results.get().find((r) => r.id === id);
+    if (!old) return;
+    const bonus = Math.max(0, bonusMinutes) * MINUTE;
+    const total = Math.max(0, old.hidden + bonus - old.penalty);
+    writeRecords({ [`q:result-${id}`]: { ...old, bonus, total } }, soon);
+};
+
 export const deleteResult = (id: string) =>
     writeRecords({ [`q:result-${id}`]: null }, soon);
 

@@ -16,7 +16,7 @@ import { showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { type Draw, type DrawOption, draws, makeDraw } from "@/lib/game/draw";
 import { DRAW_MS, reelRows } from "@/lib/game/drawPick";
-import { asks, gameNow } from "@/lib/game/ledger";
+import { asks, gameNow, replies } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { cn } from "@/lib/utils";
@@ -30,6 +30,9 @@ const seen = persistentAtom<string[]>("drawsSeen", [], {
     decode: JSON.parse,
 });
 const idOf = (draw: Draw) => `${draw.from}@${draw.reply}@${draw.key}`;
+
+/** How long the result stays after the reel has stopped. */
+const STAY_MS = 2000;
 
 /** A phone which opens the app this long after a draw only shows the result. */
 const REPLAY_MS = 30_000;
@@ -60,7 +63,15 @@ export const RandomDraw = ({ askKey }: { askKey: number }) => {
     const drawn = useStore(draws).has(askKey);
     if (drawn) return <DrawnLine askKey={askKey} />;
     const draw = () => {
-        if (makeDraw(askKey, edition) === "none") {
+        const made = makeDraw(askKey, edition);
+        if (made === "kept") {
+            noticeToast(CircleSlash, "No other one left", {
+                sentence:
+                    "No other question of this kind is left. The hiders answer the first one.",
+                detail: "Hiders answer the first one",
+            });
+        }
+        if (made === "none") {
             noticeToast(CircleSlash, "None left", {
                 sentence: "No open question of this kind is left.",
                 detail: "of this kind",
@@ -89,6 +100,11 @@ const OptionIcon = ({ option }: { option: DrawOption }) =>
 const still = () =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+const markSeen = (draw: Draw) => {
+    if (seen.get().includes(idOf(draw))) return;
+    seen.set([...seen.get(), idOf(draw)].slice(-50));
+};
+
 const DrawSheet = ({ draw }: { draw: Draw }) => {
     const { options, index } = draw;
     const alone = options.length === 1;
@@ -105,7 +121,14 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
     const rows = alone ? [] : reelRows(options.length, index);
     const end = `translateY(${-(rows.length - 3) * ROW}px)`;
     const there = asked || (!hiding && made);
-    const close = () => seen.set([...seen.get(), idOf(draw)].slice(-50));
+    const close = () => markSeen(draw);
+
+    // The new question is live by now, so the reel gets out of the way
+    useEffect(() => {
+        if (!done) return;
+        const timer = setTimeout(close, STAY_MS);
+        return () => clearTimeout(timer);
+    }, [done]);
 
     useEffect(() => {
         if (done) return;
@@ -129,8 +152,8 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
     const title = `Random ${photo ? "photo" : QUESTION_LABELS[drawn.type as Question["id"]].toLowerCase()} question`;
 
     return (
-        <Sheet label={title} onDismiss={done ? close : () => setDone(true)}>
-            <div className="flex flex-col gap-2" onClick={() => setDone(true)}>
+        <Sheet label={title} onDismiss={close}>
+            <div className="flex flex-col gap-2" onClick={close}>
                 <h2 className="text-[17px] font-semibold">{title}</h2>
                 {alone && <p className="text-[13px]">The last one left.</p>}
                 <div
@@ -182,37 +205,23 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
                     </p>
                 )}
                 <div className="flex gap-2">
-                    {done ? (
-                        <>
-                            <button
-                                type="button"
-                                className={cn(actionClass, "min-w-0 flex-1")}
-                                onClick={close}
-                            >
-                                Close
-                            </button>
-                            {there && (
-                                <button
-                                    type="button"
-                                    className={cn(
-                                        primaryClass,
-                                        "min-w-0 flex-[2]",
-                                    )}
-                                    onClick={() => {
-                                        close();
-                                        showQuestion(draw.key, "questions");
-                                    }}
-                                >
-                                    See question
-                                </button>
-                            )}
-                        </>
-                    ) : (
+                    <button
+                        type="button"
+                        className={cn(actionClass, "min-w-0 flex-1")}
+                        onClick={close}
+                    >
+                        Close
+                    </button>
+                    {done && there && (
                         <button
                             type="button"
-                            className={cn(actionClass, "min-w-0 flex-1")}
+                            className={cn(primaryClass, "min-w-0 flex-[2]")}
+                            onClick={() => {
+                                close();
+                                showQuestion(draw.key, "questions");
+                            }}
                         >
-                            Skip
+                            See question
                         </button>
                     )}
                 </div>
@@ -225,6 +234,19 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
 export const DrawShow = () => {
     const all = useStore(draws);
     const shown = useStore(seen);
-    const next = [...all.values()].find((d) => !shown.includes(idOf(d)));
+    const waiting = [...all.values()]
+        .filter((d) => !shown.includes(idOf(d)))
+        .sort((a, b) => a.at - b.at);
+    // A newer draw takes the place of the one on screen
+    const next = waiting.pop();
+    const older = waiting.map(idOf).join(" ");
+    useEffect(() => {
+        waiting.forEach(markSeen);
+    }, [older]);
+    // So does an answer to the drawn question
+    const over = useStore(replies).some((r) => r.key === next?.key);
+    useEffect(() => {
+        if (next && over) markSeen(next);
+    }, [over]);
     return next ? <DrawSheet key={idOf(next)} draw={next} /> : null;
 };

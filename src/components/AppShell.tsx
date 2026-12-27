@@ -229,7 +229,8 @@ export const AppShell = () => {
                     </div>
                     <ToastContainer
                         position="top-center"
-                        limit={3}
+                        limit={2}
+                        pauseOnFocusLoss={false}
                         autoClose={3000}
                         hideProgressBar
                         closeOnClick

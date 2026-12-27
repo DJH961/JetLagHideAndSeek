@@ -20,6 +20,7 @@ import {
     unasked,
     undone,
 } from "@/lib/game/ledger";
+import { deadlineOf } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { questionNumber } from "@/lib/numbering";
 import { notifyRoom } from "@/lib/share/api";
@@ -45,6 +46,7 @@ import { room, syncNow } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
 import { answerText, questionTitle } from "@/lib/share/send";
 import type { NotifyRequest } from "@/lib/share/types";
+import { keepWhile, startToastSweeper } from "@/lib/toasts";
 
 const ring =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -139,6 +141,19 @@ const notice = (event: GameEvent, told: Set<string>) => {
         onOpen: () => openQuestion(event.key),
         toastId: `game-${id}`,
     });
+    keepWhile(`game-${id}`, () => stillNews(event));
+};
+
+/** Whether the toast about `event` still says something true. */
+const stillNews = ({ type, key }: GameEvent) => {
+    const ask = askOf(key);
+    const reply = replyOf(key);
+    const now = gameNow();
+    if (type === "minute") {
+        return !reply && !!ask && deadlineOf(ask, gameClock.get()) > now;
+    }
+    if (type === "queued") return !reply;
+    return !isStale(type, ask, reply, now);
 };
 
 const openQuestion = (key: number) => {
@@ -340,6 +355,7 @@ const startNotices = () => {
         watchOwnActs(),
         watchMembership(),
         watchTaps(),
+        startToastSweeper(),
     ];
     const tick = setInterval(() => {
         announce();
