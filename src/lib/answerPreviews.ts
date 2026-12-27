@@ -426,7 +426,11 @@ export const startAnswerPreviews = (): (() => void) => {
         const overlays: Overlay[] = [];
         const focus = focusedQuestion.get();
         visible().forEach((question) => {
-            if (question.key !== focus || question.data.answered !== false) {
+            if (
+                question.key !== focus ||
+                question.data.answered !== false ||
+                question.data.pinHidden
+            ) {
                 return;
             }
             const found = references.get(question.key)?.found;
@@ -444,7 +448,11 @@ export const startAnswerPreviews = (): (() => void) => {
                 label: found.name,
                 number: questionNumber(questions.get(), question.key),
                 color: pinStyle(data.color, colorblindMode.get()).fill,
-                from: { lat: data.lat, lng: data.lng },
+                permanent: true,
+                // The distance matters only for measuring
+                ...(question.id === "measuring" && {
+                    from: { lat: data.lat, lng: data.lng },
+                }),
             });
         });
         mapOverlays.setKey("references", overlays);

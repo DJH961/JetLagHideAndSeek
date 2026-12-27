@@ -121,6 +121,7 @@ export const attachOverlays = (map: L.Map) => {
     if (!map.getPane("jl-areas")) {
         map.createPane("jl-areas").style.zIndex = "420";
         map.createPane("jl-points").style.zIndex = "590";
+        map.createPane("jl-tags").style.zIndex = "425";
     }
     const renderer = L.svg({ pane: "jl-areas" });
 
@@ -245,6 +246,11 @@ export const attachOverlays = (map: L.Map) => {
             zIndexOffset: point.kind === "seeker" ? 500 : 0,
         });
         marker.bindTooltip(escapeHtml(point.label), {
+            // The place of a question: a quiet name below all pins
+            ...(point.kind === "place" && {
+                pane: "jl-tags",
+                className: "jl-tag",
+            }),
             permanent:
                 !!point.permanent || !!point.from || point.kind === "seeker",
             direction: point.side ?? "right",
