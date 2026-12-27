@@ -62,6 +62,15 @@ export const watchTyping = (
         timer = undefined;
         typing = value;
         report(value);
+        // Only while typing, as the map changes the page all the time
+        observer.disconnect();
+        if (!value) return;
+        observer.observe(page.body, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ["hidden", "disabled", "class"],
+        });
     };
     const now = () => typingIn(page.activeElement, sheet());
     const check = () => {
@@ -75,12 +84,6 @@ export const watchTyping = (
     page.addEventListener("focusin", check);
     page.addEventListener("focusout", check);
     const observer = new MutationObserver(check);
-    observer.observe(page.body, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        attributeFilter: ["hidden", "disabled", "class"],
-    });
     report(false);
     check();
     return () => {

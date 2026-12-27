@@ -130,11 +130,18 @@ const gridOf = _.memoize((data: ServiceData) => {
 });
 gridOf.cache = new WeakMap();
 
+/** What was found for a station, as several lists ask for the same ones. */
+const foundIn = new WeakMap<ServiceData, WeakMap<StationPlace, number[]>>();
+
 /** Station id to the indexes of its stops in the timetable. */
 export const matchStations = (stations: StationPlace[], data: ServiceData) => {
     const grid = gridOf(data);
+    const known = foundIn.get(data) ?? new WeakMap<StationPlace, number[]>();
+    foundIn.set(data, known);
     return new Map(
         stations.map((station) => {
+            const before = known.get(station);
+            if (before) return [String(station.properties.id), before] as const;
             const found = (station.stops ?? [station]).flatMap((stop: any) => {
                 const [lng, lat] = stop.geometry.coordinates;
                 const names = _.compact([
@@ -152,17 +159,19 @@ export const matchStations = (stations: StationPlace[], data: ServiceData) => {
                 );
                 return near.filter((index) => {
                     const [name, toLat, toLng] = data.stops[index];
+                    const away = metres(lat, lng, toLat, toLng);
+                    // Comparing names is slow, and most are too far anyway
+                    if (away > REACH[2]) return false;
                     const alike = Math.max(
                         0,
                         ...names.map((x) => likeness(x, name)),
                     );
-                    return (
-                        alike > 0 &&
-                        metres(lat, lng, toLat, toLng) <= REACH[alike]
-                    );
+                    return alike > 0 && away <= REACH[alike];
                 });
             });
-            return [String(station.properties.id), _.uniq(found)] as const;
+            const indexes = _.uniq(found);
+            known.set(station, indexes);
+            return [String(station.properties.id), indexes] as const;
         }),
     );
 };
