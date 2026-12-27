@@ -13,7 +13,6 @@ import {
 import { Note, Sheet } from "@/components/share/parts";
 import { hidingRadiusUnits } from "@/lib/context";
 import {
-    activeCurses,
     cleanNumber,
     curseCard,
     type CurseDraft,

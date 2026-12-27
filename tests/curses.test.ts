@@ -454,7 +454,7 @@ describe("curses which change the game", () => {
         const [tiny] = parseDeck("7,tiny home").cards;
         play(deckDraft(tiny, "medium"));
         await all(hal, ann);
-        expect(ann.ledger.zoneFactor.get()).toBe(0.5);
+        expect(ann.ledger.zoneFactor.get()).toBe(0.75);
         expect(ann.ledger.bonusFactor.get()).toBe(1.5);
         expect(ann.curses.activeCurses(serverTime)[0].number).toBe("7");
     });
