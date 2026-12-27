@@ -9,6 +9,7 @@ import _ from "lodash";
 import { atom } from "nanostores";
 import { toast } from "react-toastify";
 
+import { fadeIn, fadeOut } from "@/components/map/fade";
 import { STATION_PANE, stationPane } from "@/components/map/lineOverlay";
 import { coveredHeight, TOP_INSET } from "@/components/map/view";
 import { isDark } from "@/lib/appearance";
@@ -70,10 +71,17 @@ export const selectedStation = atom<string>("");
 let zoneRequest: AbortController | null = null;
 let selectionRequest: AbortController | null = null;
 
-const removeHidingZones = (map: L.Map) =>
+const removeHidingZones = (map: L.Map, keepOutline = false) => {
     map.eachLayer((layer: any) => {
-        if (layer.hidingZones) map.removeLayer(layer);
+        if (!layer.hidingZones) return;
+        if (keepOutline && layer === outlineLayer) return;
+        map.removeLayer(layer);
     });
+    if (!keepOutline) outlineLayer = null;
+};
+
+/** Around many zones; stays until the next one is worked out. */
+let outlineLayer: L.Layer | null = null;
 
 const stationPopup = (place: any) => {
     const element = document.createElement("b");
@@ -98,6 +106,7 @@ const showGeoJSON = (
     // @ts-expect-error This is intentionally added as a check
     layer.hidingZones = true;
     layer.addTo(map);
+    return layer;
 };
 
 /** Small when zoomed out, so hundreds of stops don't merge into one blob. */
@@ -196,11 +205,18 @@ const drawAll = (map: L.Map, circles: StationCircle[], style: string) => {
 
 let outline: { key: string; shape: Feature } | null = null;
 let outlineRequest: AbortController | null = null;
+let shownOutline: Feature | null = null;
 
 /** The edge around many zones follows once it is worked out. */
 const drawOutline = (map: L.Map, circles: StationCircle[]) => {
-    const show = (shape: Feature) =>
-        showGeoJSON(map, shape, { interactive: false });
+    const show = (shape: Feature) => {
+        const old = outlineLayer;
+        if (old && shownOutline === shape && map.hasLayer(old)) return;
+        outlineLayer = showGeoJSON(map, shape, { interactive: false });
+        shownOutline = shape;
+        fadeIn(outlineLayer);
+        if (old) fadeOut(old);
+    };
     const key = JSON.stringify([
         hidingRadius.get(),
         hidingRadiusUnits.get(),
@@ -320,13 +336,16 @@ const drawZones = () => {
             (x) => !disabled.has(x.properties.properties.id),
         );
         try {
-            removeHidingZones(map);
             const style = displayHidingZonesStyle.get();
-            drawAll(
-                map,
-                inGame.filter((x) => !out.has(x.properties.properties.id)),
-                style,
+            const left = inGame.filter(
+                (x) => !out.has(x.properties.properties.id),
             );
+            // Nothing blinks out while the new outline is worked out
+            removeHidingZones(
+                map,
+                style === "zones" && left.length > MANY_ZONES,
+            );
+            drawAll(map, left, style);
             drawDisregarded(
                 map,
                 inGame.filter((x) => out.has(x.properties.properties.id)),

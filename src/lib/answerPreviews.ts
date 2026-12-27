@@ -1,7 +1,9 @@
 import * as turf from "@turf/turf";
+import { UserX } from "lucide-react";
 import { map } from "nanostores";
 import { toast } from "react-toastify";
 
+import { noticeToast } from "@/components/game/NoticeToast";
 import { colorblindMode, focusedQuestion } from "@/lib/appearance";
 import {
     disabledStations,
@@ -17,6 +19,8 @@ import { closedKeys } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { hiderAnswers } from "@/lib/hiderController";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
+import { nextTask } from "@/lib/nextTask";
+import { questionNumber } from "@/lib/numbering";
 import { isPinMoving, movingPin } from "@/lib/pinMove";
 import { questionCommand } from "@/lib/questionStatus";
 import { type Pattern, pinStyle } from "@/lib/questionStyle";
@@ -69,7 +73,8 @@ export const answerPreviews = map<
         number,
         | { state: "loading" }
         | { state: "error"; message: string }
-        | { state: "ready"; answers: AnswerPreview[] }
+        /** `updating`: from before a change, until the new ones are there. */
+        | { state: "ready"; answers: AnswerPreview[]; updating?: boolean }
     >
 >({});
 
@@ -92,7 +97,7 @@ export const pickAnswer = (
 
     const preview = answerPreviews.get()[questionKey];
     const known =
-        preview?.state === "ready"
+        preview?.state === "ready" && !preview.updating
             ? preview.answers.find((x) => x.id === answerId)
             : undefined;
     if (known) {
@@ -133,7 +138,15 @@ const PATTERNS: Pattern[] = [
 ];
 
 /** Fields which change neither the choices nor their areas. */
-const COSMETIC = ["color", "colorA", "colorB", "collapsed", "drag", "zoneName"];
+const COSMETIC = [
+    "color",
+    "colorA",
+    "colorB",
+    "collapsed",
+    "pinHidden",
+    "drag",
+    "zoneName",
+];
 /** Fields holding the answer itself; previews cover all of them. */
 const ANSWER = [
     "answered",
@@ -162,7 +175,7 @@ const slicer = (signal: AbortSignal) => {
     let start = Date.now();
     return async () => {
         if (Date.now() - start >= SLICE) {
-            await new Promise((resolve) => setTimeout(resolve));
+            await nextTask();
             start = Date.now();
         }
         signal.throwIfAborted();
@@ -215,6 +228,9 @@ interface Entry {
     signature: string;
     controller: AbortController;
     answers?: Computed[];
+    /** On screen: kept from before the change until all of it is ready. */
+    shown?: { answers: Computed[]; counts: (number | null)[] };
+    updating?: boolean;
     counter?: AbortController;
     counted?: { key: string; values: (number | null)[] };
 }
@@ -287,7 +303,7 @@ export const startAnswerPreviews = (): (() => void) => {
         const overlays: Overlay[] = [];
 
         for (const question of list) {
-            const answers = entries.get(question.key)?.answers;
+            const answers = entries.get(question.key)?.shown?.answers;
             if (!answers || !affectsArea(question)) continue;
             // Once answered, only what remains matters, not inside or outside
             if (question.data.answered !== false) continue;
@@ -346,10 +362,12 @@ export const startAnswerPreviews = (): (() => void) => {
                                     pickAnswer(question.key, answer.id);
                                     return;
                                 }
-                                toast.info(
-                                    "The hiders answer this one. To enter the answer yourself, use the question card.",
-                                    { toastId: "hiders-answer" },
-                                );
+                                noticeToast(UserX, "Hiders answer this", {
+                                    detail: "Or use the question card",
+                                    sentence:
+                                        "The hiders answer this one. To enter the answer yourself, use the question card.",
+                                    toastId: "hiders-answer",
+                                });
                             },
                         },
                     }),
@@ -380,9 +398,7 @@ export const startAnswerPreviews = (): (() => void) => {
                 kind: "place",
                 ...found.point,
                 label: found.name,
-                number:
-                    questions.get().findIndex((q) => q.key === question.key) +
-                    1,
+                number: questionNumber(questions.get(), question.key),
                 color: pinStyle(data.color, colorblindMode.get()).fill,
                 from: { lat: data.lat, lng: data.lng },
             });
@@ -392,13 +408,15 @@ export const startAnswerPreviews = (): (() => void) => {
 
     const publish = (key: number) => {
         const entry = entries.get(key);
-        if (!entry?.answers) return;
+        if (!entry?.shown) return;
+        const { answers, counts } = entry.shown;
         const question = questions.get().find((q) => q.key === key);
         const current = question ? currentAnswerId(question) : null;
 
         answerPreviews.setKey(key, {
             state: "ready",
-            answers: entry.answers.map((answer, i) => ({
+            updating: entry.updating,
+            answers: answers.map((answer, i) => ({
                 ...answer,
                 // Loaded stations already obey a saved answer, so the
                 // counts of the other answers would be wrong
@@ -406,10 +424,21 @@ export const startAnswerPreviews = (): (() => void) => {
                     question &&
                     affectsArea(question) &&
                     (current === null || current === answer.id)
-                        ? (entry.counted?.values[i] ?? null)
+                        ? (counts[i] ?? null)
                         : null,
             })),
         });
+    };
+
+    /** Everything new at once: areas, names and numbers. */
+    const reveal = (key: number, entry: Entry) => {
+        entry.shown = {
+            answers: entry.answers!,
+            counts: entry.counted?.values ?? [],
+        };
+        entry.updating = false;
+        publish(key);
+        drawAnswers();
     };
 
     const count = async (key: number, entry: Entry) => {
@@ -427,9 +456,11 @@ export const startAnswerPreviews = (): (() => void) => {
             );
             if (controller.signal.aborted || entries.get(key) !== entry) return;
             entry.counted.values = values;
-            publish(key);
+            reveal(key, entry);
         } catch (error) {
-            if (!controller.signal.aborted) console.log(error);
+            if (controller.signal.aborted) return;
+            console.log(error);
+            reveal(key, entry);
         }
     };
 
@@ -464,8 +495,7 @@ export const startAnswerPreviews = (): (() => void) => {
                 ...answer,
                 share: (answer.squareMetres ?? 0) / total,
             }));
-            publish(key);
-            drawAnswers();
+            reveal(key, entry);
         } catch (error) {
             fail(key, error, outdated);
         }
@@ -478,6 +508,9 @@ export const startAnswerPreviews = (): (() => void) => {
             state: "error",
             message: errorMessage(error),
         });
+        const entry = entries.get(key);
+        if (entry) entry.shown = undefined;
+        drawAnswers();
     };
 
     const compute = async (
@@ -525,9 +558,8 @@ export const startAnswerPreviews = (): (() => void) => {
             }
             if (outdated()) return;
             entry.answers = answers;
-            publish(key);
-            drawAnswers();
-            count(key, entry);
+            if (inEndgame()) reveal(key, entry);
+            else count(key, entry);
         } catch (error) {
             fail(key, error, outdated);
         }
@@ -624,6 +656,8 @@ export const startAnswerPreviews = (): (() => void) => {
             const old = entries.get(question.key);
             if (old?.signature === next) {
                 old.question = question;
+                // Ready again if a pin went back to where it was
+                old.updating = old.shown?.answers !== old.answers;
                 publish(question.key);
                 count(question.key, old);
                 continue;
@@ -633,9 +667,12 @@ export const startAnswerPreviews = (): (() => void) => {
                 question,
                 signature: next,
                 controller: new AbortController(),
+                shown: old?.shown,
+                updating: !!old?.shown,
             };
             entries.set(question.key, entry);
-            answerPreviews.setKey(question.key, { state: "loading" });
+            if (entry.shown) publish(question.key);
+            else answerPreviews.setKey(question.key, { state: "loading" });
             if (zone) computeZone(question.key, entry, mapData!);
             else compute(question.key, entry, others, mapData!);
         }
@@ -658,7 +695,15 @@ export const startAnswerPreviews = (): (() => void) => {
         disabledStations.listen(schedule),
         disregardedStations.listen(schedule),
         colorblindMode.listen(schedule),
-        movingPin.listen(schedule),
+        movingPin.listen((move, before) => {
+            // At once, so that the guiding circle stays until the areas come
+            const entry = !move && before && entries.get(before.key);
+            if (entry && entry.shown) {
+                entry.updating = true;
+                publish(before.key);
+            }
+            schedule();
+        }),
         closedKeys.listen(schedule),
         stationSearch.listen(schedule),
         searchState.listen(schedule),

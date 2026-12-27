@@ -13,7 +13,7 @@ import {
     stateText,
     useAsked,
 } from "@/lib/game/catalog";
-import { sizeNow } from "@/lib/game/ledger";
+import { houseRules, sizeNow } from "@/lib/game/ledger";
 import type { AskType } from "@/lib/game/rules";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { cn } from "@/lib/utils";
@@ -30,7 +30,12 @@ export const OpenQuestions = ({
 }) => {
     const game = useAsked();
     const all = listQuestions(
-        catalog(useEdition(), useStore(sizeNow), at),
+        catalog(
+            useEdition(),
+            useStore(sizeNow),
+            at,
+            useStore(houseRules).photos,
+        ),
         game,
     );
     const [again, setAgain] = useState<{

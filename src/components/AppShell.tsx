@@ -3,8 +3,10 @@ import { EyeOff, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ToastContainer } from "react-toastify";
 
+import { AskSheet } from "@/components/game/AskSheet";
 import { CardReminder } from "@/components/game/CardReminder";
 import { GameStrip } from "@/components/game/GameStrip";
+import { RequestPrompt } from "@/components/game/Requests";
 import { HiderPanel } from "@/components/HiderPanel";
 import { Map } from "@/components/Map";
 import { QuestionList } from "@/components/QuestionList";
@@ -25,13 +27,18 @@ import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
 
 import { BottomBar } from "./BottomBar";
-import { EndgameBanner, EventNotices, LocationStrip } from "./GameNotices";
+import { EndgameBanner, EndgameChip } from "./EndgameBanner";
+import { AnswerTimer } from "./game/AnswerTimer";
+import { PhotoChips } from "./game/PhotoChips";
+import { DrawShow } from "./game/RandomDraw";
+import { EventNotices, LocationStrip } from "./GameNotices";
 import { NewRoundNews } from "./NewRound";
 import { PanelSheet } from "./PanelSheet";
 import { PlacePicker } from "./PlacePicker";
 import { Safe } from "./Safe";
 import { SettingsPanel } from "./SettingsPanel";
 import { SetupCard } from "./SetupCard";
+import { EndgameSlot } from "./stations/EndgameBar";
 import { ThemeController } from "./ThemeController";
 import { TutorialDialog } from "./TutorialDialog";
 import {
@@ -103,6 +110,7 @@ const TopBar = () => {
         >
             <div className="flex w-full gap-2">
                 <PlacePicker className="pointer-events-auto min-w-0 flex-1" />
+                <EndgameChip />
                 <div
                     className="pointer-events-auto shrink-0"
                     data-tutorial-id="role-switch"
@@ -120,6 +128,9 @@ const TopBar = () => {
                 </div>
             </div>
             <LocationStrip />
+            <AnswerTimer />
+            <PhotoChips />
+            <EndgameSlot />
             <AlertDialog open={confirming} onOpenChange={setConfirming}>
                 <AlertDialogContent className="pointer-events-auto">
                     <AlertDialogHeader>
@@ -190,6 +201,9 @@ export const AppShell = () => {
             </Safe>
             <Safe>
                 <GameStrip />
+            </Safe>
+            <Safe>
+                <RequestPrompt />
             </Safe>
             <div
                 className="relative min-h-0 flex-1 md:flex"
@@ -273,6 +287,8 @@ export const AppShell = () => {
             </Safe>
             <Safe>
                 <CardReminder />
+                <AskSheet />
+                <DrawShow />
             </Safe>
             <Safe name="the rules">
                 <Rulebook />

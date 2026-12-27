@@ -5,7 +5,7 @@ import { ruleSections, searchSections } from "@/components/rulebook/sections";
 import type { GameSize } from "@/lib/edition";
 import {
     PHOTO_RULES,
-    photoRulesFor,
+    photosInPlay,
     photoSubject,
     requestText,
     ruleOfSubject,
@@ -34,9 +34,33 @@ vi.mock("@/lib/share/api", () => ({
     loadSnapshot: vi.fn(),
 }));
 
+describe("photo questions of the house", () => {
+    const own = { id: "own-1", name: "A cat", must: "Awake" };
+
+    it("adds questions of larger games and own ones", () => {
+        const names = photosInPlay("small", {
+            picked: { water: true, tree: false },
+            custom: [own],
+        }).map((r) => r.id);
+        expect(names[0]).toBe("own-1");
+        expect(names).toContain("water");
+        expect(names).not.toContain("tree");
+        expect(names).toHaveLength(7);
+    });
+
+    it("can switch an own one off, and still finds it", () => {
+        const photos = { picked: { "own-1": false }, custom: [own] };
+        expect(photosInPlay("large", photos).map((r) => r.id)).not.toContain(
+            "own-1",
+        );
+        expect(ruleOfSubject("photo:own-1", photos)?.must).toEqual(["Awake"]);
+        expect(ruleOfSubject("photo:own-1")).toBeUndefined();
+    });
+});
+
 describe("the photo questions", () => {
     it("come in the sizes of the rulebook", () => {
-        const count = (size: GameSize) => photoRulesFor(size).length;
+        const count = (size: GameSize) => photosInPlay(size).length;
         expect([count("small"), count("medium"), count("large")]).toEqual([
             6, 14, 18,
         ]);

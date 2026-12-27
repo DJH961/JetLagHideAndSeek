@@ -2,6 +2,7 @@ import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
 import { ChevronDown, Flag, TriangleAlert } from "lucide-react";
+import { atom } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
@@ -290,11 +291,20 @@ function CustomList() {
 type Grouping = "line" | "kind" | "none";
 
 const GROUPINGS: [Grouping, string][] = [
-    ["line", "By line"],
-    ["kind", "By type"],
+    ["line", "Line"],
+    ["kind", "Type"],
     ["none", "A to Z"],
 ];
 const stationGrouping = persistentAtom<Grouping>("stationGrouping", "line");
+
+/**
+ * Whether the groups are closed, and which were tapped to differ from that.
+ * Kept outside the list, so it survives updates and switching tabs.
+ */
+const foldedGroups = atom({ all: false, except: [] as string[] });
+
+const quietClass =
+    "min-h-10 min-w-10 shrink-0 whitespace-nowrap rounded-md px-1.5 text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 const MODE_NAMES: Record<LineMode, string> = {
     train: "Train",
@@ -415,12 +425,12 @@ function StationRow({
                 {!hiding && !isOff && (
                     <button
                         type="button"
-                        aria-label={`Endgame here: ${name}`}
+                        aria-label={`Endgame: ${name}`}
                         className={cn(actionClass, "gap-1 px-2 text-[13px]")}
                         onClick={() => startSearch(id)}
                     >
                         <Flag aria-hidden className="size-4" />
-                        Endgame here
+                        Endgame
                     </button>
                 )}
                 {controls && (
@@ -444,11 +454,15 @@ function StationRow({
     );
 }
 
-/** True once an element has come near the visible part of the page. */
-const useSeen = () => {
+/**
+ * True once an element has come near the visible part of the page. Forgotten
+ * while inactive, so that opening all groups only draws the ones in view.
+ */
+const useSeen = (active: boolean) => {
     const ref = useRef<HTMLDivElement>(null);
     const [seen, setSeen] = useState(false);
     useEffect(() => {
+        if (!active) return setSeen(false);
         if (seen || !ref.current) return;
         const observer = new IntersectionObserver(
             ([entry]) => entry.isIntersecting && setSeen(true),
@@ -456,24 +470,24 @@ const useSeen = () => {
         );
         observer.observe(ref.current);
         return () => observer.disconnect();
-    }, [seen]);
+    }, [seen, active]);
     return [ref, seen] as const;
 };
 
 function StationGroup({
     group,
     lines,
-    searching,
+    open,
+    onToggle,
 }: {
     group: Group;
     lines: Line[] | null;
-    searching: boolean;
+    open: boolean;
+    onToggle: () => void;
 }) {
-    const [closed, setClosed] = useState(false);
     // Hundreds of lines with all their names would slow a phone down
-    const [ref, seen] = useSeen();
+    const [ref, seen] = useSeen(open);
     const [shown, setShown] = useState(PAGE);
-    const open = !closed || searching;
     const [order, setOrder] = useState<string[]>([]);
     const { line } = group;
 
@@ -505,7 +519,7 @@ function StationGroup({
                 <button
                     type="button"
                     aria-expanded={open}
-                    onClick={() => setClosed(!closed)}
+                    onClick={onToggle}
                     className="flex min-h-10 w-full items-center gap-1.5 rounded-md px-1 text-left text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     {group.line && <LineBadge line={group.line} />}
@@ -572,6 +586,18 @@ function StationRows() {
         () => groupStations(matches, grouping, lines),
         [matches, grouping, lines],
     );
+    const folded = useStore(foldedGroups);
+    const groupKey = (group: Group) => `${grouping} ${group.id}`;
+    // A list without headings cannot be closed
+    const isOpen = (group: Group) =>
+        !group.name || folded.all === folded.except.includes(groupKey(group));
+    const foldable = groups.some((group) => group.name);
+    const anyOpen = groups.some(isOpen);
+    const toggleGroup = (key: string) =>
+        foldedGroups.set({
+            all: folded.all,
+            except: _.xor(folded.except, [key]),
+        });
 
     const current = stations.find(
         (s) => s.properties.properties.id === selected,
@@ -637,30 +663,45 @@ function StationRows() {
                     onClick={() => startSearch(selected)}
                 >
                     <Flag aria-hidden className="size-4" />
-                    Endgame here
+                    Endgame
                 </button>
             )}
-            <div
-                className="grid grid-cols-3 gap-1"
-                role="group"
-                aria-label="Group stations"
-            >
-                {GROUPINGS.map(([value, name]) => (
+            <div className="flex items-center gap-1 text-xs">
+                <div
+                    className="flex items-center"
+                    role="group"
+                    aria-label="Group stations"
+                >
+                    <span aria-hidden className="mr-1 text-muted-foreground">
+                        Group by
+                    </span>
+                    {GROUPINGS.map(([value, name]) => (
+                        <button
+                            key={value}
+                            type="button"
+                            aria-pressed={chosenGrouping === value}
+                            className={cn(
+                                quietClass,
+                                chosenGrouping === value &&
+                                    "font-semibold text-foreground underline decoration-2 underline-offset-4",
+                            )}
+                            onClick={() => stationGrouping.set(value)}
+                        >
+                            {name}
+                        </button>
+                    ))}
+                </div>
+                {foldable && (
                     <button
-                        key={value}
                         type="button"
-                        aria-pressed={chosenGrouping === value}
-                        className={cn(
-                            actionClass,
-                            "px-1 text-[13px]",
-                            chosenGrouping === value &&
-                                "border-primary bg-primary text-primary-foreground hover:bg-primary",
-                        )}
-                        onClick={() => stationGrouping.set(value)}
+                        className={cn(quietClass, "ml-auto")}
+                        onClick={() =>
+                            foldedGroups.set({ all: anyOpen, except: [] })
+                        }
                     >
-                        {name}
+                        {anyOpen ? "Collapse all" : "Expand all"}
                     </button>
-                ))}
+                )}
             </div>
             <input
                 type="search"
@@ -691,10 +732,11 @@ function StationRows() {
             <div className="flex flex-col divide-y divide-border">
                 {groups.map((group) => (
                     <StationGroup
-                        key={`${grouping} ${group.id}`}
+                        key={groupKey(group)}
                         group={group}
                         lines={lines}
-                        searching={!!search.trim()}
+                        open={isOpen(group)}
+                        onToggle={() => toggleGroup(groupKey(group))}
                     />
                 ))}
             </div>

@@ -3,6 +3,7 @@ import { Camera, Images, RotateCw, Share2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
+import { DeadlineLabel } from "@/components/game/AnswerTimer";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { asks, gameClock, reply, second } from "@/lib/game/ledger";
 import { deadlineOf } from "@/lib/game/model";
@@ -21,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 import { useObjectUrl } from "./Pictures";
 import { shareFiles } from "./send";
-import { clockTime, useOnline } from "./util";
+import { useOnline } from "./util";
 
 const FileButton = ({
     label,
@@ -214,7 +215,7 @@ export const Compose = ({
                             disabled={!ready}
                             onClick={() => send(true)}
                         >
-                            Send at {clockTime(deadline)}
+                            <DeadlineLabel deadline={deadline} now={now} />
                         </button>
                     )}
                 </div>

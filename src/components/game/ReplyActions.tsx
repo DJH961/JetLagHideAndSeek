@@ -1,4 +1,5 @@
 import { useStore } from "@nanostores/react";
+import { Ban, Shuffle } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
@@ -47,11 +48,27 @@ const explain = (action: Action, veto: HouseRules["veto"]) => {
         return "Only if the subject is not in your zone, or a photo is impossible in the endgame. It counts as an answer, so you draw your cards.";
     }
     if (action === "randomize") {
-        return "The seekers get a random other question of the same category, and you answer that one. No cards for this one.";
+        return "A random one of this kind replaces it. No cards.";
     }
     return veto === "block"
-        ? "No answer and no cards. The question counts as asked and is out for the rest of the round."
-        : "No answer and no cards. The question counts as asked. The seekers may ask it again at double cost.";
+        ? "No answer, no cards. Out for the rest of the round."
+        : "No answer, no cards. They may ask again at double cost.";
+};
+
+/** The card about to be played. */
+const DrawnCard = ({ action }: { action: "veto" | "randomize" }) => {
+    const Icon = action === "veto" ? Ban : Shuffle;
+    return (
+        <div
+            aria-hidden
+            className="mx-auto flex h-24 w-28 flex-col items-center justify-center gap-1 rounded-lg border-2 border-foreground bg-background shadow-md"
+        >
+            <Icon className="size-10" />
+            <span className="text-[13px] font-bold uppercase">
+                {ACTIONS[action].button}
+            </span>
+        </div>
+    );
 };
 
 /** For hiders: Veto and Randomize for one open question. */
@@ -78,12 +95,15 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
     };
 
     return (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2">
             {offered.map((action) => (
                 <button
                     key={action}
                     type="button"
-                    className={cn(actionClass, "flex-auto text-[13px]")}
+                    className={cn(
+                        actionClass,
+                        "min-h-10 min-w-0 flex-auto border-border px-2 py-1 text-[13px] font-medium leading-tight",
+                    )}
                     onClick={() => setWanted(action)}
                 >
                     {ACTIONS[action].button}
@@ -97,21 +117,31 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
                     <h2 className="text-[17px] font-semibold">
                         {ACTIONS[wanted].title}
                     </h2>
-                    <p className="text-[15px]">{explain(wanted, rules.veto)}</p>
-                    <button
-                        type="button"
-                        className={primaryClass}
-                        onClick={() => play(wanted)}
+                    {wanted !== "cannot" && <DrawnCard action={wanted} />}
+                    <p
+                        className={cn(
+                            "text-[15px]",
+                            wanted !== "cannot" && "text-center",
+                        )}
                     >
-                        {ACTIONS[wanted].confirm}
-                    </button>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={() => setWanted(null)}
-                    >
-                        Cancel
-                    </button>
+                        {explain(wanted, rules.veto)}
+                    </p>
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            className={cn(actionClass, "min-w-0 flex-1")}
+                            onClick={() => setWanted(null)}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            className={cn(primaryClass, "min-w-0 flex-[2]")}
+                            onClick={() => play(wanted)}
+                        >
+                            {ACTIONS[wanted].confirm}
+                        </button>
+                    </div>
                 </Sheet>
             )}
         </div>

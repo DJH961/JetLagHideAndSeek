@@ -87,6 +87,10 @@
 }
 
 .jl-label span {
+    flex: none;
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
     padding: 1px 6px;
     border-radius: 4px;
@@ -123,6 +127,20 @@
     border: 1px solid hsl(var(--input));
     border-radius: 6px;
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+}
+
+.jl-bar-pill {
+    right: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+}
+
+/* Toasts start below the endgame bar */
+main:has(.jl-endgame) .Toastify .Toastify__toast-container {
+    top: 168px;
 }
 
 .leaflet-container .leaflet-popup-content-wrapper,
@@ -293,4 +311,19 @@
 /* Many lines at once: their numbers would cover the map */
 .jl-no-labels .jl-label {
     display: none;
+}
+
+/* Opening the app: all on top of the map appears together */
+.jl-soft .leaflet-map-pane > .leaflet-pane:not(.leaflet-tile-pane) {
+    transition: opacity 350ms ease-out;
+}
+
+.jl-opening .leaflet-map-pane > .leaflet-pane:not(.leaflet-tile-pane) {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jl-soft .leaflet-map-pane > .leaflet-pane:not(.leaflet-tile-pane) {
+        transition: none;
+    }
 }

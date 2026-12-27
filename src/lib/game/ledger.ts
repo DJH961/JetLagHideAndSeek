@@ -18,30 +18,39 @@ import {
     roomStarted,
     roomStatus,
     submitQuestion,
+    takeBackQuestion,
 } from "@/lib/share/roomSession";
 import { questionTitle } from "@/lib/share/send";
 
+import { DRAW_MS, randomSeed } from "./drawPick";
 import {
     type Ask,
     blockedBy,
     deadlineOf,
     DEFAULT_RULES,
+    type DrawMark,
     type GameClock,
     type Hold,
     type HouseRules,
+    isBeforeRound,
     isVetoed,
+    minutesAt,
     type Outcome,
     type Penalty,
     type Queue,
     type Reply,
+    type Request,
     type Result,
     timesAsked,
+    type Unasked,
+    type Undone,
 } from "./model";
 import { answerMinutes, subjectOf } from "./rules";
 
 type Records = Record<string, unknown>;
 
-const PREFIX = /^q:(game|hold|queue|rules|ask-|reply-|penalty-|result-|check)/;
+const PREFIX =
+    /^q:(game|hold|queue|rules|ask-|reply-|penalty-|result-|request-|short-|undo-|unask-|draw|check|bonus)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -50,8 +59,7 @@ const local = persistentAtom<Records>(
 );
 
 /** Server milliseconds; the phone's own clock outside of a room. */
-export const gameNow = () =>
-    Date.now() + (room.get()?.state.clockOffset ?? 0);
+export const gameNow = () => Date.now() + (room.get()?.state.clockOffset ?? 0);
 
 let last: { text: string; value: Records } = { text: "{}", value: {} };
 /** All records of the game. The room changes with every sync, these rarely. */
@@ -69,7 +77,10 @@ export const records = computed([room, local], (session, own): Records => {
 });
 
 /** Changes records; null removes one. */
-export const writeRecords = (changes: Records, options?: { soon?: boolean }) => {
+export const writeRecords = (
+    changes: Records,
+    options?: { soon?: boolean },
+) => {
     // Through JSON, as the others get it
     const plain = JSON.parse(JSON.stringify(changes)) as Records;
     if (room.get()) {
@@ -100,19 +111,45 @@ export const hold = single<Hold | null>("q:hold", null);
 export const queue = single<Queue | null>("q:queue", null);
 export const houseRules = single<HouseRules>("q:rules", DEFAULT_RULES);
 export const penalties = list<Penalty>("q:penalty-");
+/** Bonus minutes typed after Found, for the round which began at `round`. */
+export const bonusEntry = single<{ round: number; minutes: number } | null>(
+    "q:bonus",
+    null,
+);
 export const results = list<Result>("q:result-");
+/** Settled ones too. */
+export const requests = list<Request>("q:request-");
+/** Minutes less to answer, by question, for time the seekers lost. */
+const shorter = computed(records, (all) =>
+    Object.fromEntries(
+        Object.keys(all)
+            .filter((key) => key.startsWith("q:short-"))
+            .map((key) => all[key] as { key: number; minutes: number })
+            .map(({ key, minutes }) => [key, minutes]),
+    ),
+);
 const photoAsks = list<Ask>("q:ask-");
 const allReplies = list<Reply>("q:reply-");
+export const undone = list<Undone>("q:undo-");
+export const unasked = list<Unasked>("q:unask-");
 /** Clocks of phones differ a little. */
 const SLACK_MS = 3000;
 /** Without those from before a question was taken back and asked again. */
-const sentReplies = computed([questions, allReplies], (all, sent) =>
-    sent.filter((r) => {
-        const question = all.find((q) => q.key === r.key);
-        const at = (question?.data as { submittedAt?: number } | undefined)
-            ?.submittedAt;
-        return !at || r.at > at - SLACK_MS;
-    }),
+export const sentReplies = computed(
+    [questions, allReplies, undone, unasked],
+    (all, sent, undos, unasks) =>
+        sent.filter((r) => {
+            // Taken back, also if another phone wrote it once more
+            if (undos.some((u) => u.key === r.key && u.reply === r.at)) {
+                return false;
+            }
+            const question = all.find((q) => q.key === r.key);
+            const at = (question?.data as { submittedAt?: number } | undefined)
+                ?.submittedAt;
+            // Crossed with the seekers taking the question back
+            if (!at && unasks.some((u) => u.key === r.key)) return false;
+            return !at || r.at > at - SLACK_MS;
+        }),
 );
 /** Questions closed without an answer, such as by a veto. */
 export const closedKeys = computed(
@@ -141,8 +178,8 @@ export const replies = computed([questions, sentReplies], (all, sent) => {
 
 /** Everything asked in this round, oldest first. Drafts are not. */
 export const asks = computed(
-    [questions, photoAsks, replies, sizeNow],
-    (all, photos, answers, size): Ask[] => {
+    [questions, photoAsks, replies, sizeNow, shorter, houseRules],
+    (all, photos, answers, size, less, rules): Ask[] => {
         const found = [
             ...all
                 .filter((q) => stageOf(q) !== "draft")
@@ -152,22 +189,57 @@ export const asks = computed(
                     subject: subjectOf(q),
                     label: questionTitle(q),
                     at: (q.data as { submittedAt?: number }).submittedAt ?? 0,
-                    minutes: answerMinutes(q.id, size),
+                    minutes: answerMinutes(q.id, size, {
+                        minutes: minutesAt(
+                            rules,
+                            (q.data as { submittedAt?: number }).submittedAt ??
+                                0,
+                        ),
+                    }),
                 })),
             ...photos,
         ].sort((a, b) => a.at - b.at);
         const before: Ask[] = [];
         for (const ask of found) {
             const cost = timesAsked(ask.subject, before, answers) + 1;
-            before.push({ ...ask, cost });
+            const minutes = Math.max(1, ask.minutes - (less[ask.key] ?? 0));
+            before.push({ ...ask, minutes, cost });
         }
         return before;
     },
 );
 
-/** What the seekers want to ask cannot be asked now; null when it can. */
-export const blockedNow = (now = gameNow()) =>
-    blockedBy(
+/**
+ * The randomize whose new question is not asked yet, and that question's key
+ * once drawn. Nothing else goes out before it.
+ */
+const pendingDraw = () => {
+    const all = records.get();
+    for (const sent of sentReplies.get()) {
+        if (sent.outcome !== "randomize") continue;
+        const ask = askOf(sent.key);
+        if (!ask || isBeforeRound(ask, gameClock.get())) continue;
+        const mark = all[`q:drawdone-${sent.key}`] as DrawMark | undefined;
+        if (mark?.reply !== sent.at) {
+            const draw = Object.entries(all).find(([name]) =>
+                name.startsWith(`q:draw-${sent.key}_`),
+            )?.[1] as { key: number } | undefined;
+            return { from: sent.key, key: draw?.key };
+        }
+        const made = questions.get().find((q) => q.key === mark.key);
+        if (mark.draft && made && stageOf(made) === "draft") {
+            return { from: sent.key, key: mark.key };
+        }
+    }
+    return null;
+};
+
+/**
+ * What the seekers want to ask cannot be asked now; null when it can. `key` is
+ * of the question in mind: a drawn one does not wait for itself.
+ */
+export const blockedNow = (now = gameNow(), key?: number) => {
+    const blocked = blockedBy(
         {
             clock: gameClock.get(),
             asks: asks.get(),
@@ -176,6 +248,12 @@ export const blockedNow = (now = gameNow()) =>
         },
         now,
     );
+    if (blocked) return blocked;
+    const drawing = pendingDraw();
+    return drawing && !(key !== undefined && drawing.key === key)
+        ? { why: "waiting" as const, key: drawing.from }
+        : null;
+};
 
 /** Changes every second while shown somewhere. */
 export const second = atom(0);
@@ -190,9 +268,10 @@ onMount(second, () => {
 export const isPhotoKey = (key: number) =>
     records.get()[`q:ask-${key}`] !== undefined;
 
-const sendPhotoAsk = (
+export const sendPhotoAsk = (
     key: number,
     { subject, label }: NonNullable<Queue["photo"]>,
+    at = Math.round(gameNow()),
 ) =>
     writeRecords(
         {
@@ -201,8 +280,12 @@ const sendPhotoAsk = (
                 type: "photo",
                 subject,
                 label,
-                at: Math.round(gameNow()),
-                minutes: answerMinutes("photo", sizeNow.get()),
+                at,
+                minutes: answerMinutes(
+                    "photo",
+                    sizeNow.get(),
+                    houseRules.get(),
+                ),
                 cost: 1,
             } satisfies Ask,
         },
@@ -224,7 +307,7 @@ const askNow = ({ key, photo }: Queue) => {
  * can wait at a time; a new one takes its place.
  */
 export const ask = (wanted: Queue): "asked" | "queued" | "failed" => {
-    if (blockedNow()) {
+    if (blockedNow(gameNow(), wanted.key)) {
         writeRecords({ "q:queue": wanted });
         return "queued";
     }
@@ -235,10 +318,6 @@ export const askPhoto = (subject: string, label: string) =>
     ask({ key: Math.random(), photo: { subject, label } });
 
 export const unqueue = () => writeRecords({ "q:queue": null });
-
-/** Takes a photo question back that has no reply yet. */
-export const takeBackPhoto = (key: number) =>
-    writeRecords({ [`q:ask-${key}`]: null }, { soon: true });
 
 /* Replying */
 
@@ -273,7 +352,9 @@ export const reply = (
     const before = drawnBefore.get(key);
     const drawnAt =
         replyOf(key)?.drawnAt ??
-        (before && before.asked === asked?.at ? before.at : undefined);
+        (before && before.asked === asked?.at ? before.at : undefined) ??
+        undone.get().find((u) => u.key === key && u.asked === asked?.at)
+            ?.drawnAt;
     writeRecords(
         {
             [`q:reply-${key}`]: {
@@ -282,6 +363,7 @@ export const reply = (
                 at,
                 revealAt: wait ? Math.round(deadline) : at,
                 ...rest,
+                ...(outcome === "randomize" && { seed: randomSeed() }),
                 ...(drawnAt === undefined ? {} : { drawnAt }),
             } satisfies Reply,
         },
@@ -350,6 +432,68 @@ const subjectOfQueue = ({ key, photo }: Queue) => {
     return question ? subjectOf(question) : null;
 };
 
+/** Takes the questions off the map which both sides agreed to delete. */
+const removeAgreed = () => {
+    for (const r of requests.get()) {
+        if (r.type !== "delete" || r.state !== "agreed" || !r.back) continue;
+        // Asked again since then, it is another matter
+        const asked = askOf(r.key);
+        if (asked && asked.at <= r.at) takeBackQuestion(r.key);
+    }
+    const gone = new Set(
+        requests
+            .get()
+            .flatMap((r) =>
+                r.type === "delete" && r.state === "agreed" && !r.back
+                    ? [r.key]
+                    : [],
+            ),
+    );
+    const left = questions.get().filter((q) => !gone.has(q.key));
+    if (left.length === questions.get().length) return;
+    for (const key of gone) {
+        if (replyOf(key)) writeRecords({ [`q:reply-${key}`]: null });
+    }
+    questions.set(left);
+};
+
+/** How long an answer which crossed with its undo is still taken off. */
+const CROSSED_MS = 10 * 60_000;
+
+/**
+ * An undo wins over what crossed it on the way, such as an answer put on the
+ * question by a phone which had not heard of it yet.
+ */
+const enforceUndos = (now: number, seeking: boolean) => {
+    const find = (key: number) => {
+        const question = questions.get().find((q) => q.key === key);
+        const at = (question?.data as { submittedAt?: number } | undefined)
+            ?.submittedAt;
+        return { question, at };
+    };
+    for (const u of undone.get()) {
+        const { question, at } = find(u.key);
+        if (!question || at !== u.asked || now - u.at > CROSSED_MS) continue;
+        if (stageOf(question) === "answered" && !replyOf(u.key)) {
+            updateQuestionData(u.key, { answered: false });
+        }
+    }
+    if (!seeking) return;
+    for (const u of unasked.get()) {
+        const { question, at } = find(u.key);
+        if (question && at === u.asked) {
+            updateQuestionData(u.key, { answered: false });
+            takeBackQuestion(u.key);
+        }
+        if (!find(u.key).at && records.get()[`q:reply-${u.key}`]) {
+            writeRecords({ [`q:reply-${u.key}`]: null });
+        }
+    }
+};
+
+/** What else is due, for seekers who know the latest news. */
+export const dueHooks: ((now: number) => void)[] = [];
+
 /** Shows held back answers and asks the waiting question once allowed. */
 const settle = () => {
     if (working || !isInformed()) return;
@@ -357,6 +501,7 @@ const settle = () => {
     try {
         const now = gameNow();
         const seeking = !hider.get().enabled;
+        enforceUndos(now, seeking);
         for (const { key, revealAt, patch, outcome } of sentReplies.get()) {
             if (outcome !== "answered" || !patch || revealAt > now) continue;
             const question = questions.get().find((q) => q.key === key);
@@ -364,18 +509,18 @@ const settle = () => {
             updateQuestionData(key, { ...patch, answered: true });
             if (seeking) gameEvent.set({ type: "answered", key });
         }
+        if (seeking) removeAgreed();
+        // A drawn question goes before the waiting one
+        if (seeking && isUpToDate() && gameClock.get()?.foundAt == null) {
+            dueHooks.forEach((hook) => hook(now));
+        }
         const next = queue.get();
         if (next && seeking && !blockedNow(now) && isUpToDate()) {
             writeRecords({ "q:queue": null });
             const subject = subjectOfQueue(next);
             const vetoed =
                 subject !== null &&
-                isVetoed(
-                    subject,
-                    asks.get(),
-                    replies.get(),
-                    houseRules.get(),
-                );
+                isVetoed(subject, asks.get(), replies.get(), houseRules.get());
             if (!vetoed) askNow(next);
         }
     } finally {
@@ -391,6 +536,9 @@ const plan = () => {
     const blocked = queue.get() ? blockedNow(now) : null;
     const due = [
         ...sentReplies.get().map((r) => r.revealAt),
+        ...Object.entries(records.get())
+            .filter(([key]) => key.startsWith("q:draw-"))
+            .map(([, draw]) => (draw as { at: number }).at + DRAW_MS),
         ...(blocked && "until" in blocked && blocked.until !== null
             ? [blocked.until]
             : []),
@@ -431,9 +579,16 @@ const announcePhotos = () => {
 export const startLedger = () => {
     awakeSince = Date.now();
     const announce = announcePhotos();
+    let queued = false;
     const run = () => {
-        settle();
         announce();
+        if (queued) return;
+        queued = true;
+        // Not in the middle of a sync: the rest of it would undo the changes
+        queueMicrotask(() => {
+            queued = false;
+            settle();
+        });
     };
     const wake = () => {
         if (document.visibilityState !== "visible") return;

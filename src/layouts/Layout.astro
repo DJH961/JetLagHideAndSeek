@@ -111,5 +111,9 @@ const siteUrl = new URL(base, Astro.site).href;
     </head>
     <body>
         <slot />
+        {/* Without its service worker there is no offline use and no notification */}
+        <script>
+            import "@/pwa";
+        </script>
     </body>
 </html>

@@ -1,16 +1,25 @@
 import { useStore } from "@nanostores/react";
+import { CircleSlash } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "react-toastify";
 
+import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
 import { Sheet } from "@/components/share/parts";
-import { asks, confirmDrawn, gameClock, records } from "@/lib/game/ledger";
+import {
+    asks,
+    confirmDrawn,
+    gameClock,
+    houseRules,
+    sentReplies,
+} from "@/lib/game/ledger";
 import {
     type Ask,
     cardsFor,
+    DEFAULT_RULES,
     type GameClock,
+    type HouseRules,
     isLate,
     type Reply,
 } from "@/lib/game/model";
@@ -27,11 +36,12 @@ export const cardsDue = (
     list: Ask[],
     sent: Reply[],
     clock: GameClock | null,
+    rules: HouseRules = DEFAULT_RULES,
 ) =>
     list.flatMap((ask) => {
         const reply = sent.find((r) => r.key === ask.key);
         if (!reply || reply.drawnAt) return [];
-        const cards = cardsFor(ask, reply, clock, reply.at);
+        const cards = cardsFor(ask, reply, clock, reply.at, rules);
         return cards ? [{ key: ask.key, label: ask.label, cards }] : [];
     });
 
@@ -40,10 +50,13 @@ export const noCardsReason = (
     ask: Ask,
     reply: Reply,
     clock: GameClock | null,
+    rules: HouseRules = DEFAULT_RULES,
 ) => {
     if (reply.outcome === "veto") return "you vetoed it";
     if (reply.outcome === "randomize") return "you randomized it";
-    return isLate(ask, reply, clock, reply.at) ? "the answer was late" : null;
+    return rules.noCards !== false && isLate(ask, reply, clock, reply.at)
+        ? "the answer was late"
+        : null;
 };
 
 export const drawText = ({ draw, keep }: Cards) =>
@@ -55,19 +68,14 @@ export const repeatText = ({ times }: Cards) =>
         ? ""
         : `Do that ${times === 2 ? "twice" : `${times} times`}, one after the other.`;
 
-const sentIn = (all: Record<string, unknown>) =>
-    Object.keys(all)
-        .filter((key) => key.startsWith("q:reply-"))
-        .map((key) => all[key] as Reply);
-
 /** Empty unless this phone is a hider's in a room. */
 const useHiderReplies = () => {
     const hiding = useStore(hider).enabled;
     const inRoom = !!useStore(room);
-    const all = useStore(records);
+    const sent = useStore(sentReplies);
     return useMemo(
-        () => (hiding && inRoom ? sentIn(all) : []),
-        [hiding, inRoom, all],
+        () => (hiding && inRoom ? sent : []),
+        [hiding, inRoom, sent],
     );
 };
 
@@ -75,7 +83,8 @@ const useCardsDue = () => {
     const sent = useHiderReplies();
     const list = useStore(asks);
     const clock = useStore(gameClock);
-    return cardsDue(list, sent, clock);
+    const rules = useStore(houseRules);
+    return cardsDue(list, sent, clock, rules);
 };
 
 /** Put off with "Later": no sheet, only the line. */
@@ -108,30 +117,31 @@ export const CardsLine = ({ askKey }: { askKey?: number }) => {
 
 /** Says once, when a reply arrives, that it gives no cards. */
 const useNoCardsNotice = () => {
-    const all = useStore(records);
+    const sent = useStore(sentReplies);
     const hiding = useStore(hider).enabled;
     const inRoom = !!useStore(room);
     const list = useStore(asks);
     const clock = useStore(gameClock);
+    const rules = useStore(houseRules);
     /** Replies from before the page was opened stay quiet. */
     const seen = useRef<Set<number> | null>(null);
 
     useEffect(() => {
-        const sent = sentIn(all);
         const before = seen.current;
         seen.current = new Set(sent.map((r) => r.key));
         if (!before || !hiding || !inRoom) return;
         for (const reply of sent) {
             const ask = list.find((a) => a.key === reply.key);
             if (before.has(reply.key) || !ask) continue;
-            const reason = noCardsReason(ask, reply, clock);
+            const reason = noCardsReason(ask, reply, clock, rules);
             if (reason) {
-                toast.info(`No cards for this one: ${reason}.`, {
+                noticeToast(CircleSlash, "No cards", {
+                    detail: reason,
                     toastId: `no-cards-${reply.key}`,
                 });
             }
         }
-    }, [all]);
+    }, [sent]);
 };
 
 function DrawSheet() {

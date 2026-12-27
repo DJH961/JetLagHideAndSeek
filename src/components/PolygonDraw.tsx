@@ -24,6 +24,7 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { clearQuestions } from "@/lib/game/requests";
 import { drawArea } from "@/lib/mapOverlays";
 import { CacheType, clearCache } from "@/maps/api";
 import { lngLatToText } from "@/maps/geo-utils";
@@ -339,7 +340,7 @@ export const PolygonDraw = () => {
 
             mapGeoJSON.set(geoJSON);
             polyGeoJSON.set(geoJSON);
-            questions.set([]);
+            clearQuestions();
             clearCache(CacheType.ZONE_CACHE);
         } else if (
             question?.id === "tentacles" &&

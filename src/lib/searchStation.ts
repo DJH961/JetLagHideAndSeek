@@ -32,7 +32,7 @@ import {
     INITIAL_HIDER,
 } from "@/lib/hider";
 import { answerText, isSentCurrent } from "@/lib/hiderController";
-import { questionNumber } from "@/lib/questionStyle";
+import { questionNumber } from "@/lib/numbering";
 import { roundCount } from "@/lib/share/gameEvents";
 import { publishRecords, room } from "@/lib/share/roomSession";
 import {

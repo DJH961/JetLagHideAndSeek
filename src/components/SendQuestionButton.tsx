@@ -1,8 +1,9 @@
 import { useStore } from "@nanostores/react";
-import { Send } from "lucide-react";
+import { ClipboardCheck, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
+import { noticeToast } from "@/components/game/NoticeToast";
 import { Button } from "@/components/ui/button";
 import { questions } from "@/lib/context";
 import { questionMessage, sendLink } from "@/lib/share/send";
@@ -24,7 +25,9 @@ export const SendQuestionButton = ({
             const message = await questionMessage(question);
             const outcome = await sendLink(message);
             if (outcome === "copied") {
-                toast.success("Link copied. Paste it into your chat.");
+                noticeToast(ClipboardCheck, "Link copied", {
+                    detail: "Paste it into your chat",
+                });
             } else if (outcome === "failed") {
                 toast.error(`Could not share. Copy this link: ${message.url}`, {
                     autoClose: false,

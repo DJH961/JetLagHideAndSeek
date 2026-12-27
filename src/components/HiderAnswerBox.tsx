@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import {
     Check,
     ChevronDown,
+    ClipboardCheck,
     Copy,
     Lock,
     RotateCw,
@@ -12,6 +13,7 @@ import {
 import { useState } from "react";
 import { toast } from "react-toastify";
 
+import { noticeToast } from "@/components/game/NoticeToast";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel } from "@/lib/appearance";
 import { hidingRadius, hidingRadiusUnits, questions } from "@/lib/context";
@@ -19,6 +21,7 @@ import {
     asks,
     gameClock,
     gameNow,
+    houseRules,
     isSentReply,
     replies,
     second,
@@ -27,6 +30,7 @@ import {
     type Ask,
     cardsFor,
     type GameClock,
+    isLate,
     type Reply,
 } from "@/lib/game/model";
 import { hider, type HiderBasis } from "@/lib/hider";
@@ -52,9 +56,12 @@ import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 import { answerText as savedAnswer } from "./cards/answerLabels";
-import { CardsLine, drawText, repeatText } from "./game/CardReminder";
+import { DeadlineLabel } from "./game/AnswerTimer";
+import { CardCount } from "./game/CardCount";
+import { CardsLine } from "./game/CardReminder";
 import { Countdown } from "./game/Countdown";
 import { ReplyActions } from "./game/ReplyActions";
+import { UndoReply, useReplyUndo } from "./game/Undo";
 import {
     actionClass,
     boxClass,
@@ -91,7 +98,10 @@ const savedLabel = (question: Question, id: string) =>
 const copy = async (text: string) => {
     try {
         await navigator.clipboard.writeText(text);
-        toast.success(`Copied "${text}"`, { toastId: "hider-copy" });
+        noticeToast(ClipboardCheck, "Copied", {
+            detail: text,
+            toastId: "hider-copy",
+        });
     } catch {
         toast.error(`Could not copy. Type it yourself: ${text}`, {
             toastId: "hider-copy",
@@ -140,8 +150,8 @@ function Mismatch({
     if (saved === null || saved === answerId) return null;
 
     return (
-        <div className="flex flex-wrap items-center gap-2">
-            <p className="flex min-w-0 flex-[1_1_12rem] gap-2 text-[13px]">
+        <div className="flex items-center gap-2">
+            <p className="flex min-w-0 flex-1 gap-2 text-[13px]">
                 <TriangleAlert
                     className="size-4 shrink-0 text-destructive"
                     aria-hidden
@@ -154,7 +164,7 @@ function Mismatch({
             </p>
             <button
                 type="button"
-                className={cn(actionClass, "grow")}
+                className={cn(actionClass, "min-w-0 max-w-[45%] break-words")}
                 onClick={() =>
                     attempt(() => pickAnswer(question.key, answerId))
                 }
@@ -170,24 +180,29 @@ function Verdict({
     heading,
     label,
     done,
-    children,
+    quiet,
 }: {
     heading: string;
     label: string;
     done?: boolean;
-    children?: React.ReactNode;
+    /** The heading is only read out. */
+    quiet?: boolean;
 }) {
     return (
         // Beside the buttons where both fit, else above them
         <div role="status" className="min-w-0 flex-[999_1_8rem]">
-            <p className="flex items-center gap-1.5 text-[13px] font-semibold leading-tight text-muted-foreground">
+            <p
+                className={cn(
+                    "flex items-center gap-1.5 text-[13px] font-semibold leading-tight text-muted-foreground",
+                    quiet && "sr-only",
+                )}
+            >
                 {done && <Lock className="size-3.5" aria-hidden />}
                 {heading}
             </p>
             <p className="break-words text-2xl font-bold leading-tight">
                 {label}
             </p>
-            {children}
         </div>
     );
 }
@@ -243,17 +258,26 @@ function OpenHead({
     clock: GameClock | null;
     now: number;
 }) {
-    const cards = cardsFor(ask, undefined, clock, now);
+    const rules = useStore(houseRules);
+    const cards = cardsFor(ask, undefined, clock, now, rules);
+    const stopped =
+        !!clock &&
+        rules.clockStops !== false &&
+        isLate(ask, undefined, clock, now);
     return (
-        <div className="flex flex-col">
-            <Countdown askKey={ask.key} className="text-2xl" />
-            <p className="text-[13px]">
-                {cards
-                    ? `You ${drawText(cards).toLowerCase()}. ${repeatText(cards)}`
-                    : clock
-                      ? "Late: your hiding time stands still until you send, and you draw no cards."
-                      : "Late: you draw no cards for this one."}
-            </p>
+        <div className="flex items-center gap-3">
+            <Countdown askKey={ask.key} className="shrink-0 text-2xl" />
+            {cards && !stopped ? (
+                <CardCount cards={cards} />
+            ) : (
+                <p className="min-w-0 flex-1 text-right text-[13px] font-semibold leading-snug text-destructive">
+                    {!cards &&
+                        !stopped &&
+                        "Late: you draw no cards for this one."}
+                    {!cards && stopped && "No cards. "}
+                    {stopped && "Your hiding time stands still until you send."}
+                </p>
+            )}
         </div>
     );
 }
@@ -270,22 +294,35 @@ function Replied({
 }) {
     const held = told.revealAt > now;
     const who = mine ? "Sent" : "Another hider sent it";
+    const undo = useReplyUndo(told.key);
+    const undoButton = undo > 0 && (
+        <UndoReply
+            askKey={told.key}
+            seconds={undo}
+            className={cn(actionClass, "flex-auto")}
+        />
+    );
 
     if (told.outcome !== "answered") {
         return (
-            <Verdict
-                done
-                heading={
-                    told.outcome === "cannot" ? "Sent" : "No cards for this one"
-                }
-                label={
-                    told.outcome === "veto"
-                        ? "Vetoed"
-                        : told.outcome === "randomize"
-                          ? "Randomized"
-                          : "Cannot answer"
-                }
-            />
+            <div className="flex flex-wrap items-center gap-2">
+                <Verdict
+                    done
+                    heading={
+                        told.outcome === "cannot"
+                            ? "Sent"
+                            : "No cards for this one"
+                    }
+                    label={
+                        told.outcome === "veto"
+                            ? "Vetoed"
+                            : told.outcome === "randomize"
+                              ? "Randomized"
+                              : "Cannot answer"
+                    }
+                />
+                {undoButton}
+            </div>
         );
     }
 
@@ -295,11 +332,12 @@ function Replied({
                 done
                 heading={
                     held
-                        ? `${who}. The seekers see it at ${clockTime(told.revealAt)}`
+                        ? `${who}. The seekers see it at the deadline, ${clockTime(told.revealAt)}`
                         : who
                 }
                 label={told.label ?? ""}
             />
+            {!held && undoButton}
             {held && (
                 <div className="flex flex-auto flex-wrap gap-2">
                     <button
@@ -309,14 +347,16 @@ function Replied({
                     >
                         Show it now
                     </button>
-                    <button
-                        type="button"
-                        className={cn(actionClass, "flex-auto")}
-                        onClick={() => attempt(() => undoSent(told.key))}
-                    >
-                        <Undo2 className="size-4" aria-hidden />
-                        Change
-                    </button>
+                    {undoButton || (
+                        <button
+                            type="button"
+                            className={cn(actionClass, "flex-auto")}
+                            onClick={() => attempt(() => undoSent(told.key))}
+                        >
+                            <Undo2 className="size-4" aria-hidden />
+                            Change
+                        </button>
+                    )}
                 </div>
             )}
         </div>
@@ -338,12 +378,13 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const now = useStore(second) || gameNow();
     const holdTaps = !!useStore(holdPicks)[questionKey];
     const knowsHeld = !!useStore(heldSendKnown);
+    const undo = useReplyUndo(questionKey);
 
     const question = list.find((q) => q.key === questionKey);
     if (!state.enabled || !question) return null;
 
     const box =
-        "flex flex-col gap-2 rounded-md border-2 border-primary p-2 text-[15px]";
+        "flex flex-col gap-1.5 rounded-md border-2 border-primary p-2 text-[15px]";
     const top = "flex flex-wrap items-center gap-2";
     const buttons = "flex max-w-full flex-auto flex-wrap gap-2";
     const sent = state.sent[questionKey];
@@ -368,9 +409,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     }
 
     const open = inRoom && stageOf(question) === "submitted";
-    const head = open && ask && (
-        <OpenHead ask={ask} clock={clock} now={now} />
-    );
+    const head = open && ask && <OpenHead ask={ask} clock={clock} now={now} />;
     const actions = <ReplyActions askKey={questionKey} />;
     const deadline = open ? holdUntil(ask, clock, now) : null;
 
@@ -392,14 +431,24 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                                 text={answerText(question, sent.label)}
                             />
                         )}
-                        <button
-                            type="button"
-                            className={cn(actionClass, "flex-auto")}
-                            onClick={() => attempt(() => undoSent(questionKey))}
-                        >
-                            <Undo2 className="size-4" aria-hidden />
-                            Undo
-                        </button>
+                        {undo > 0 ? (
+                            <UndoReply
+                                askKey={questionKey}
+                                seconds={undo}
+                                className={cn(actionClass, "flex-auto")}
+                            />
+                        ) : (
+                            <button
+                                type="button"
+                                className={cn(actionClass, "flex-auto")}
+                                onClick={() =>
+                                    attempt(() => undoSent(questionKey))
+                                }
+                            >
+                                <Undo2 className="size-4" aria-hidden />
+                                {inRoom ? "Change" : "Undo"}
+                            </button>
+                        )}
                     </div>
                 </div>
                 <Mismatch
@@ -431,11 +480,20 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     if (inRoom && stageOf(question) === "answered") {
         return (
             <div className={box}>
-                <Verdict
-                    done
-                    heading="Sent"
-                    label={savedAnswer(question) ?? ""}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                    <Verdict
+                        done
+                        heading="Sent"
+                        label={savedAnswer(question) ?? ""}
+                    />
+                    {undo > 0 && (
+                        <UndoReply
+                            askKey={questionKey}
+                            seconds={undo}
+                            className={cn(actionClass, "flex-auto")}
+                        />
+                    )}
+                </div>
                 {answer?.status === "ok" && (
                     <Mismatch
                         question={question}
@@ -468,6 +526,28 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         );
     }
 
+    const basisNote = canSwitch ? (
+        <button
+            type="button"
+            className="flex min-h-11 max-w-[40%] shrink-0 flex-col items-end justify-center rounded-md text-right text-[13px] leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => setBasis(question, otherBasis)}
+        >
+            <span className="text-muted-foreground">{basisText(basis)}</span>
+            <span className="font-semibold underline underline-offset-4">
+                Use your {otherBasis}
+            </span>
+        </button>
+    ) : (
+        <span className="max-w-[40%] shrink-0 text-right text-[13px] leading-tight text-muted-foreground">
+            {basisText(basis)}
+        </span>
+    );
+    // The answer stands right above, so its name is not said twice
+    let reason = answer?.status === "ok" ? answer.reason : "";
+    if (answer?.status === "ok" && reason.startsWith(`${answer.label} is `)) {
+        reason = `It${reason.slice(answer.label.length)}`;
+    }
+
     return (
         <div className={box} aria-busy={loading}>
             {head}
@@ -479,19 +559,27 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             )}
 
             {!answer ? (
-                <p role="status">Working out your answer…</p>
+                <div className="flex items-center gap-2">
+                    <p role="status" className="min-w-0 flex-1">
+                        Working out your answer…
+                    </p>
+                    {basisNote}
+                </div>
             ) : answer.status === "unknown" ? (
                 <>
-                    <p role="status" className="flex gap-2">
-                        <TriangleAlert
-                            className="mt-0.5 size-4 shrink-0 text-destructive"
-                            aria-hidden
-                        />
-                        <span>
-                            No answer yet. {answer.message}
-                            {inRoom && " You can tap an answer below."}
-                        </span>
-                    </p>
+                    <div className="flex items-center gap-2">
+                        <p role="status" className="flex min-w-0 flex-1 gap-2">
+                            <TriangleAlert
+                                className="mt-0.5 size-4 shrink-0 text-destructive"
+                                aria-hidden
+                            />
+                            <span className="min-w-0 break-words">
+                                No answer yet. {answer.message}
+                                {inRoom && " You can tap an answer below."}
+                            </span>
+                        </p>
+                        {basisNote}
+                    </div>
                     {deadline !== null && (
                         <label className={checkClass}>
                             <input
@@ -505,7 +593,8 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                                     )
                                 }
                             />
-                            Show a tapped answer only at {clockTime(deadline)}
+                            Show a tapped answer only at the deadline,{" "}
+                            {clockTime(deadline)}
                         </label>
                     )}
                     <div className="grid grid-cols-2 gap-2">
@@ -528,83 +617,79 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </>
             ) : (
                 <>
-                    <div className={top}>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <Verdict
+                            quiet={!loading}
                             heading={
                                 loading
                                     ? "Your answer, updating…"
                                     : "Your answer"
                             }
                             label={answer.label}
-                        >
-                            <p className="break-words text-[13px] tabular-nums leading-snug">
-                                {answer.reason}
-                            </p>
-                        </Verdict>
-                        <div className={buttons}>
-                            {!inRoom && (
-                                <CopyButton
-                                    text={answerText(question, answer.label)}
-                                />
-                            )}
-                            <button
-                                type="button"
-                                // Only one filled button: a picked answer already is
-                                className={cn(
-                                    currentAnswerId(question) === null
-                                        ? primaryClass
-                                        : actionClass,
-                                    "min-h-12 min-w-0 flex-auto",
-                                )}
-                                disabled={loading}
-                                onClick={() =>
-                                    attempt(() => sendAnswer(questionKey))
-                                }
-                            >
-                                <Check
-                                    className="size-4 shrink-0"
+                        />
+                        {answer.closeCall && (
+                            <p className="flex max-w-full items-center gap-1.5 text-[13px] leading-tight">
+                                <TriangleAlert
+                                    className="size-4 shrink-0 text-destructive"
                                     aria-hidden
                                 />
-                                {inRoom ? "Send now" : "Mark as sent"}
-                            </button>
-                            {deadline !== null && (
-                                <button
-                                    type="button"
-                                    className={cn(
-                                        actionClass,
-                                        "min-h-12 flex-auto",
-                                    )}
-                                    disabled={loading}
-                                    onClick={() => {
-                                        heldSendKnown.set("yes");
-                                        attempt(() =>
-                                            sendAnswer(questionKey, {
-                                                atDeadline: true,
-                                            }),
-                                        );
-                                    }}
-                                >
-                                    Send at {clockTime(deadline)}
-                                </button>
-                            )}
-                        </div>
+                                <span className="max-w-[10rem]">
+                                    <b className="block">Close call</b>
+                                    Moving a little could change it.
+                                </span>
+                            </p>
+                        )}
                     </div>
-                    {deadline !== null && !knowsHeld && (
-                        <p className="text-[13px] text-muted-foreground">
-                            &quot;Send at {clockTime(deadline)}&quot; sends it
-                            right away, but the seekers see it only then.
+                    <div className="flex items-center gap-2">
+                        <p className="min-w-0 flex-1 break-words text-[13px] tabular-nums leading-snug">
+                            {reason}
                         </p>
-                    )}
-                    {answer.closeCall && (
-                        <p className="flex gap-2 text-[13px] font-semibold">
-                            <TriangleAlert
-                                className="size-4 shrink-0"
-                                aria-hidden
+                        {basisNote}
+                    </div>
+                    <div className="flex gap-2">
+                        {!inRoom && (
+                            <CopyButton
+                                text={answerText(question, answer.label)}
                             />
-                            Close call: a slightly different position could
-                            change this.
-                        </p>
-                    )}
+                        )}
+                        <button
+                            type="button"
+                            // Only one filled button: a picked answer already is
+                            className={cn(
+                                currentAnswerId(question) === null
+                                    ? primaryClass
+                                    : actionClass,
+                                "min-h-12 min-w-0 flex-1 px-2",
+                            )}
+                            disabled={loading}
+                            onClick={() =>
+                                attempt(() => sendAnswer(questionKey))
+                            }
+                        >
+                            <Check className="size-4 shrink-0" aria-hidden />
+                            {inRoom ? "Send now" : "Mark as sent"}
+                        </button>
+                        {deadline !== null && (
+                            <button
+                                type="button"
+                                className={cn(
+                                    actionClass,
+                                    "min-h-12 min-w-0 flex-[1.3] px-2",
+                                )}
+                                disabled={loading}
+                                onClick={() => {
+                                    heldSendKnown.set("yes");
+                                    attempt(() =>
+                                        sendAnswer(questionKey, {
+                                            atDeadline: true,
+                                        }),
+                                    );
+                                }}
+                            >
+                                <DeadlineLabel deadline={deadline} now={now} />
+                            </button>
+                        )}
+                    </div>
                     <Mismatch
                         question={question}
                         answerId={answer.answerId}
@@ -613,21 +698,13 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </>
             )}
 
-            <div className="-my-1 flex flex-wrap items-center justify-between gap-x-2">
-                <span className="text-[13px] text-muted-foreground">
-                    {basisText(basis)}
-                </span>
-                {canSwitch && (
-                    <button
-                        type="button"
-                        className="min-h-10 rounded-md px-1 text-[13px] font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => setBasis(question, otherBasis)}
-                    >
-                        Use your {otherBasis}
-                    </button>
-                )}
-            </div>
             {actions}
+            {answer?.status === "ok" && deadline !== null && !knowsHeld && (
+                <p className="text-[13px] leading-snug text-muted-foreground">
+                    Send at deadline: it leaves this phone now, and the seekers
+                    see it at {clockTime(deadline)}.
+                </p>
+            )}
         </div>
     );
 }

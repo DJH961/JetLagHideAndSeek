@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
+import { pairedClass } from "@/components/hider/styles";
 import { encodeQr } from "@/lib/qr";
 
 export const inputClass =
@@ -22,7 +23,9 @@ export const Section = ({
     title: ReactNode;
     children: ReactNode;
 }) => (
-    <section className="flex flex-col gap-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
+    <section
+        className={`${pairedClass} border-t border-border pt-4 first:border-t-0 first:pt-0`}
+    >
         <h2 className="flex items-center gap-2 text-[17px] font-semibold">
             {title}
         </h2>
@@ -91,7 +94,7 @@ export const Sheet = ({
             }}
             className="m-auto mb-0 max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-md border border-border bg-card p-0 text-foreground backdrop:bg-black/60 sm:mb-auto"
         >
-            <div className="flex flex-col gap-3 p-4">{children}</div>
+            <div className={`${pairedClass} p-4`}>{children}</div>
         </dialog>
     );
 };

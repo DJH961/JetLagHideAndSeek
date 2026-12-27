@@ -131,7 +131,7 @@ const CustomPresets: React.FC<Props> = ({ data, presetTypeHint }) => {
                                     {new Date(p.createdAt).toLocaleString()}
                                 </div>
                             </div>
-                            <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                                 {data && (
                                     <Button
                                         size="sm"

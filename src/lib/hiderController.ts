@@ -37,9 +37,11 @@ import {
     withdrawReply,
 } from "@/lib/game/ledger";
 import { type Ask, deadlineOf, type GameClock } from "@/lib/game/model";
+import { undoReply } from "@/lib/game/undo";
 import { hider, type HiderBasis, type HiderState } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
-import { QUESTION_LABELS, questionNumber } from "@/lib/questionStyle";
+import { questionNumber } from "@/lib/numbering";
+import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { answerChoices, currentAnswerId } from "@/maps/answers";
@@ -259,7 +261,8 @@ const withdrawStale = (question: Question, state: HiderState) => {
     if (told?.outcome !== "answered" || stageOf(question) !== "submitted") {
         return;
     }
-    const askedAt = (question.data as { submittedAt?: number }).submittedAt ?? 0;
+    const askedAt =
+        (question.data as { submittedAt?: number }).submittedAt ?? 0;
     const changed =
         told.revealAt > gameNow() &&
         !!state.sent[question.key] &&
@@ -490,6 +493,13 @@ export const undoSent = (key: number) => {
     update({ sent });
 };
 
+/** A misclick: the question waits for an answer again, on every phone. */
+export const takeBackReply = (key: number) => {
+    // Also a hand picked answer which is still being worked out
+    picking.delete(key);
+    return undoReply(key);
+};
+
 /** What to paste into the chat, such as "Radar 2 km: Inside". */
 export const answerText = (question: Question, label: string) => {
     const data = question.data as any;
@@ -535,7 +545,8 @@ export const spotQuestions = (
                 !isSentCurrent(q, state) &&
                 determineBasis(q, state, radius, unit) === "spot",
         )
-        .map((q) => questionNumber(list, q.key));
+        .map((q) => questionNumber(list, q.key))
+        .sort((a, b) => a - b);
 
 export const basisSentence = (
     list: Questions,
@@ -586,7 +597,7 @@ export const rulingOutQuestions = (
     unit: Units,
 ) => {
     const zone = turf.convertLength(radius, unit, "meters");
-    return list.flatMap((q, index) => {
+    return list.flatMap((q) => {
         if (q.data.answered === false) return [];
         let out = false;
         if (q.id === "radius") {
@@ -606,7 +617,9 @@ export const rulingOutQuestions = (
                 metres(station, { lat: latB!, lng: lngB! });
             out = (warmer ? -gain : gain) > 2 * zone;
         }
-        return out ? [`question ${index + 1} (${QUESTION_LABELS[q.id]})`] : [];
+        if (!out) return [];
+        const number = questionNumber(list, q.key);
+        return [`question ${number} (${QUESTION_LABELS[q.id]})`];
     });
 };
 

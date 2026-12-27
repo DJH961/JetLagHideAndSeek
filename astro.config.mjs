@@ -12,6 +12,8 @@ export default defineConfig({
             applyBaseStyles: false,
         }),
         AstroPWA({
+            // Otherwise a new version waits until every tab is closed
+            registerType: "autoUpdate",
             // Push and taps on notifications; public/push-sw.js
             workbox: { importScripts: ["push-sw.js"] },
             manifest: {

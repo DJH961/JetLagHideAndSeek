@@ -18,6 +18,24 @@ export const useObjectUrl = (blob: Blob | undefined) => {
     return url;
 };
 
+/** One picture as an address, loaded in the background; none until then. */
+export const usePhoto = (photo: PhotoRef | undefined) => {
+    const [blob, setBlob] = useState<Blob>();
+    useEffect(() => {
+        let gone = false;
+        setBlob(undefined);
+        if (!photo) return;
+        loadPhoto(photo).then(
+            (loaded) => !gone && setBlob(loaded),
+            () => {},
+        );
+        return () => {
+            gone = true;
+        };
+    }, [photo?.id]);
+    return useObjectUrl(blob);
+};
+
 type Loaded = { blob: Blob; url: string };
 
 /** The pictures of an answer; tap one to see it large. */
