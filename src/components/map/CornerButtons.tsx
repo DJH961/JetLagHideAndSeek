@@ -9,6 +9,7 @@ import { toast } from "react-toastify";
 import { coversOf } from "@/components/map/view";
 import { panel, panelSize } from "@/lib/appearance";
 import { followMe } from "@/lib/context";
+import { hidesLocation } from "@/lib/hider";
 
 /** A button and its gap, in pixels. */
 const STEP = 52;
@@ -103,6 +104,7 @@ export const CornerButtons = ({ children }: { children: ReactNode }) => {
 export const ShowMeButton = () => {
     const map = useMap();
     const on = useStore(followMe);
+    const hidden = useStore(hidesLocation);
 
     const show = () => {
         followMe.set(true);
@@ -127,6 +129,8 @@ export const ShowMeButton = () => {
         );
     };
 
+    // Going there would show the place
+    if (hidden) return null;
     return (
         <button
             type="button"

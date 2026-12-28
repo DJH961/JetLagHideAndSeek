@@ -349,6 +349,14 @@ export const attachView = (map: L.Map) => {
             before ??= { center: map.getCenter(), zoom: map.getZoom() };
             fitVisible(bounds, animate);
         },
+        /** At once, and with no way back to what was shown before. */
+        showAll(bounds: L.LatLngBoundsExpression) {
+            clearTimeout(timer);
+            release();
+            before = null;
+            map.stop();
+            fitVisible(bounds, false);
+        },
         /** Goes back to the view from before `fit`. */
         restore() {
             if (before) {

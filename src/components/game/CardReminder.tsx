@@ -27,7 +27,7 @@ import {
     isLate,
     type Reply,
 } from "@/lib/game/model";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { setSpot } from "@/lib/hiderController";
 import { endgame } from "@/lib/share/endgame";
 import { roundCount } from "@/lib/share/gameEvents";
@@ -213,20 +213,21 @@ let spotAsked = "";
 function EndgameSpotPrompt() {
     const near = useStore(endgame).length > 0;
     const { enabled, station, spot, endgame: mode } = useStore(hider);
+    const hidden = useStore(hidesLocation);
     const [open, setOpen] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
 
     useEffect(() => {
-        if (!near || !enabled || !station || mode === "off") return;
+        if (hidden || !near || !enabled || !station || mode === "off") return;
         const key = `${roundCount.get()}:${station.id}`;
         if (spotAsked === key) return;
         spotAsked = key;
         if (!spot || Date.now() - spot.updatedAt > SPOT_FRESH_MS) {
             setOpen(true);
         }
-    }, [near, enabled, station?.id, mode]);
+    }, [near, enabled, station?.id, mode, hidden]);
 
-    if (!open) return null;
+    if (!open || hidden) return null;
     const close = () => setOpen(false);
     const useGps = async () => {
         setProblem(null);

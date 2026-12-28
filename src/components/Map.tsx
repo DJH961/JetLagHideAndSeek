@@ -37,7 +37,7 @@ import {
     trainStations,
 } from "@/lib/context";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
 import { breathe, movingPin } from "@/lib/pinMove";
 import { isUntouchedArea } from "@/lib/prepareArea";
@@ -187,7 +187,10 @@ export const Map = ({ className }: { className?: string }) => {
             : $isDark && layer === "transport"
               ? "transport-dark"
               : layer;
-    const $followMe = useStore(followMe);
+    // The dot for this phone is where the hider is
+    const hidden = useStore(hidesLocation);
+    const wantsMe = useStore(followMe);
+    const $followMe = wantsMe && !hidden;
     const $permanentOverlay = useStore(permanentOverlay);
     const $incoming = useStore(incoming);
     const map = useStore(leafletMapContext);
@@ -563,6 +566,22 @@ export const Map = ({ className }: { className?: string }) => {
         const stopHider = hider.listen((next, previous) => {
             if (next.enabled !== previous?.enabled) fillContextMenu(map);
         });
+        const stopHiding = hidesLocation.listen((hidden) => {
+            fillContextMenu(map);
+            if (!hidden) return;
+            map.closePopup();
+            // The part of the map on the screen would tell as well. After
+            // the view of the own zone has closed, which moves the map back
+            setTimeout(() => {
+                const area = mapGeoJSON.get();
+                if (!area || !hidesLocation.get()) return;
+                const [west, south, east, north] = turf.bbox(area);
+                view.showAll([
+                    [south, west],
+                    [north, east],
+                ]);
+            });
+        });
         const stopRoom = room.listen((next, previous) => {
             if (!next !== !previous) fillContextMenu(map);
         });
@@ -575,6 +594,7 @@ export const Map = ({ className }: { className?: string }) => {
             stopRules.forEach((stop) => stop());
             stopRoom();
             stopHider();
+            stopHiding();
             stopPreviews();
             stopTravel();
             showNow();

@@ -9,7 +9,7 @@ import {
     markOfQuestion,
 } from "@/lib/endgameMark";
 import { asks } from "@/lib/game/ledger";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { searchState, sharedEndgame, stationSearch } from "@/lib/searchStation";
 import { zoneRadius } from "@/lib/zoneRadius";
 
@@ -27,8 +27,11 @@ export const FlagWord = ({
     </span>
 );
 
-const Mark = ({ mark }: { mark: EndgameMark }) =>
-    mark && <FlagWord icon={Flag}>{mark}</FlagWord>;
+const Mark = ({ mark }: { mark: EndgameMark }) => {
+    // With the place of the question it tells where the zone is
+    const hidden = useStore(hidesLocation);
+    return mark && !hidden ? <FlagWord icon={Flag}>{mark}</FlagWord> : null;
+};
 
 /** That a question was asked in the endgame, small beside its state. */
 export const EndgameFlag = ({ askKey }: { askKey: number }) => {

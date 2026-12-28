@@ -1,5 +1,12 @@
 import { useStore } from "@nanostores/react";
-import { BookOpen, ClipboardPaste, Crosshair, MapPin } from "lucide-react";
+import {
+    BookOpen,
+    ClipboardPaste,
+    Crosshair,
+    MapPin,
+    MapPinOff,
+    Trash2,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { TEXT_BUTTON } from "@/components/cards/shared";
@@ -10,7 +17,13 @@ import {
     questions,
 } from "@/lib/context";
 import { asks, houseRules, replies } from "@/lib/game/ledger";
-import { hider, type HiderState, runningEndgame } from "@/lib/hider";
+import {
+    hider,
+    type HiderState,
+    hidesLocation,
+    locationHidden,
+    runningEndgame,
+} from "@/lib/hider";
 import {
     basisSentence,
     ensureHiderController,
@@ -20,11 +33,13 @@ import {
     isSentCurrent,
     isZoneEliminated,
     metresOutsideZone,
+    removeHidingPlace,
     rulingOutQuestions,
     setSpot,
     spotQuestions,
     startEndgame,
     stopEndgame,
+    zoneState,
 } from "@/lib/hiderController";
 import { parseCoordinates } from "@/lib/parseCoordinates";
 import { isHiderEndgame, showMyZone, stationSearch } from "@/lib/searchStation";
@@ -41,7 +56,7 @@ import { CardsLine } from "./game/CardReminder";
 import { HoldControls } from "./game/HoldControls";
 import { RunningThermometers } from "./game/RunningThermometers";
 import { SeekerDistances } from "./hider/SeekerDistances";
-import { choosing, spotWanted } from "./hider/stationChoice";
+import { choosing, spotWanted, stopChoosing } from "./hider/stationChoice";
 import { StationSection } from "./hider/StationSection";
 import {
     actionClass,
@@ -55,6 +70,17 @@ import { Warning } from "./hider/Warning";
 import { KeepScreenOn } from "./KeepScreenOn";
 import { openRulebook } from "./rulebook/Rulebook";
 import { ShowMyZone } from "./stations/ShowMyZone";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from "./ui/alert-dialog";
 import { Segmented } from "./ui/segmented";
 
 ensureHiderController();
@@ -90,8 +116,10 @@ function SpotSection({ state }: { state: HiderState }) {
         setBusy(true);
         setProblem(null);
         try {
+            const { station } = hider.get();
             const here = await currentPosition();
-            setSpot(here.lat, here.lng);
+            // The place may have been removed while GPS was searching
+            if (!station || hider.get().station) setSpot(here.lat, here.lng);
         } catch (e) {
             setProblem((e as Error).message);
         }
@@ -248,6 +276,67 @@ function SpotSection({ state }: { state: HiderState }) {
     );
 }
 
+/** Back to nothing chosen, until the zone is fixed. */
+function RemovePlace({ state }: { state: HiderState }) {
+    const free = useStore(zoneState) === "free";
+    if (!free || !(state.station || state.spot)) return null;
+    return (
+        <AlertDialog>
+            <AlertDialogTrigger className={actionClass}>
+                <Trash2 className="size-4" aria-hidden />
+                Remove hiding place
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>
+                        Remove your hiding place?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                        Station, zone and spot go. You can choose another any
+                        time.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel className="h-11">Keep</AlertDialogCancel>
+                    <AlertDialogAction
+                        className="h-11"
+                        onClick={() => {
+                            stopChoosing();
+                            removeHidingPlace();
+                        }}
+                    >
+                        Remove
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+}
+
+/** In place of all that tells where the hider is. */
+function HiddenPlace() {
+    return (
+        <section className="flex flex-col gap-2">
+            <h3 className="text-[15px] font-semibold">
+                Your location is hidden
+            </h3>
+            <p className="text-[13px]">
+                Your station, zone, spot, distances, endgame and unsent answers
+                are not shown anywhere, so you can share a screenshot. Answers
+                and the endgame go on as before.
+            </p>
+            <button
+                type="button"
+                className={primaryClass}
+                onClick={() => locationHidden.set(false)}
+            >
+                <MapPin className="size-4" aria-hidden />
+                Show my location
+            </button>
+        </section>
+    );
+}
+
 /** What the hider can expect from the endgame warning in a room. */
 function RoomNotes() {
     const everyone = useStore(players);
@@ -350,6 +439,7 @@ function EndgameChoice({
 export function HiderPanel() {
     const inRoom = !!useStore(room);
     const state = useStore(hider);
+    const hidden = useStore(hidesLocation);
     const list = useStore(questions);
     const radius = useStore(zoneRadius);
     const unit = useStore(hidingRadiusUnits);
@@ -484,6 +574,14 @@ export function HiderPanel() {
                     Tap Seeker at the top of the map to become a hider and get
                     the answer to every question worked out for you.
                 </p>
+            ) : hidden ? (
+                <>
+                    <HiddenPlace />
+                    <RunningThermometers />
+                    <ToAnswer />
+                    <CardsLine />
+                    <HoldControls />
+                </>
             ) : (
                 <>
                     <div className="flex items-center gap-1">
@@ -519,6 +617,7 @@ export function HiderPanel() {
                                     <KeepScreenOn />
                                 </>
                             )}
+                            <RemovePlace state={state} />
                             <p className="text-[13px] text-muted-foreground">
                                 Your station and spot stay on this phone.
                             </p>
@@ -551,6 +650,14 @@ export function HiderPanel() {
                             {inRoom && <RoomNotes />}
                         </>
                     )}
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={() => locationHidden.set(true)}
+                    >
+                        <MapPinOff className="size-4" aria-hidden />
+                        Hide my location for a screenshot
+                    </button>
                 </>
             )}
         </div>

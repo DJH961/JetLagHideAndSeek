@@ -9,7 +9,7 @@ import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { edition, EDITIONS } from "@/lib/edition";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { hasTentacles } from "@/lib/game/rules";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { setSpot, setStation as chooseStation } from "@/lib/hiderController";
 import { room } from "@/lib/share/roomSession";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
@@ -145,7 +145,8 @@ export const fillContextMenu = (map: L.Map) => {
         );
     }
 
-    if (hider.get().enabled) {
+    // It would name the station of now
+    if (hider.get().enabled && !hidesLocation.get()) {
         add("Set my station here", (spot) => {
             const { station } = hider.get();
             if (!station) return setStation(spot);
