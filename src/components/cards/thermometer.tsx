@@ -133,9 +133,6 @@ const Planned = ({
                 About{" "}
                 {formatDistance(asDistance(metersBetween(from, aim), distance))}{" "}
                 away, {short > 0 ? "probably too short" : "should be enough"}
-                <span className="block font-normal text-muted-foreground">
-                    What counts is where you end.
-                </span>
             </span>
         </p>
     );
@@ -204,7 +201,7 @@ const Travelling = ({
                     <span className="min-w-0">
                         Too short by {show(short)}
                         <span className="block text-[13px] font-normal">
-                            The hiders see that and can reject it.
+                            Hiders can reject it.
                         </span>
                     </span>
                 </p>
@@ -397,17 +394,13 @@ export const ThermometerQuestionComponent = ({
             location={
                 twoSteps && !running ? (
                     <>
-                        <p className="px-2 pb-1 pt-0.5 text-[15px] font-semibold">
-                            Set your start point
-                            <span className="block text-[13px] font-normal text-muted-foreground">
-                                Only this is sent now.
-                            </span>
+                        <p className="px-2 pb-1 text-[13px] font-semibold">
+                            Send this first
                         </p>
                         {half("A")}
                         <div className="mx-2 mt-3 overflow-hidden rounded-md border border-dashed border-foreground/50">
                             <p className="px-2 py-1 text-[13px]">
-                                <b>Aim, just a plan.</b> Hiders never see it,
-                                and you can end anywhere.
+                                Just a plan, only for you
                             </p>
                             {half("B")}
                             {wanted && (

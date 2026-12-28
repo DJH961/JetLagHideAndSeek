@@ -500,8 +500,8 @@ function TooShort({ question }: { question: Question }) {
                 </b>
                 <span className="block text-[13px]">
                     {sure
-                        ? "No cards. The seekers travel on."
-                        : `At least ${formatDistance(distance!)} was needed. Answer it, or reject it.`}
+                        ? "No cards, they travel on"
+                        : `At least ${formatDistance(distance!)} needed`}
                 </span>
             </p>
             <button

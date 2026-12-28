@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 import { AskBar } from "@/components/game/AskBar";
+import { useSure } from "@/components/hider/useSure";
 import { shownLines } from "@/components/map/lineOverlay";
 import { panelSize } from "@/lib/appearance";
 import {
@@ -66,6 +67,32 @@ import { SearchView } from "./stations/SearchView";
 import { ShowMyZone } from "./stations/ShowMyZone";
 import { StationSetup } from "./stations/StationSetup";
 import { LineBadges, useStopLines } from "./stations/StopLines";
+
+/** In a room it starts for all seekers, so the first tap only asks. */
+const StartHere = ({ id, name }: { id: string; name?: string }) => {
+    const { sure, tap } = useSure(!!useStore(room), () => startSearch(id));
+    return (
+        <button
+            type="button"
+            aria-label={
+                name && !sure ? `Start endgame here: ${name}` : undefined
+            }
+            className={
+                name ? cn(actionClass, "gap-1 px-2 text-[13px]") : primaryClass
+            }
+            onClick={tap}
+        >
+            <Flag aria-hidden className="size-4" />
+            {sure
+                ? name
+                    ? "Sure?"
+                    : "Start for all seekers?"
+                : name
+                  ? "Endgame"
+                  : "Start endgame here"}
+        </button>
+    );
+};
 
 // Imported with the app, so zones are found while the panel is closed
 startStationsController();
@@ -467,17 +494,7 @@ function StationRow({
                 />
             </button>
             <span className="ml-auto flex shrink-0 items-center gap-1">
-                {!hiding && !isOff && (
-                    <button
-                        type="button"
-                        aria-label={`Start endgame here: ${name}`}
-                        className={cn(actionClass, "gap-1 px-2 text-[13px]")}
-                        onClick={() => startSearch(id)}
-                    >
-                        <Flag aria-hidden className="size-4" />
-                        Endgame
-                    </button>
-                )}
+                {!hiding && !isOff && <StartHere id={id} name={name} />}
                 {controls && (
                     <button
                         type="button"
@@ -733,16 +750,7 @@ function StationRows() {
                     </button>
                 </div>
             )}
-            {current && !hiding && (
-                <button
-                    type="button"
-                    className={primaryClass}
-                    onClick={() => startSearch(selected)}
-                >
-                    <Flag aria-hidden className="size-4" />
-                    Start endgame here
-                </button>
-            )}
+            {current && !hiding && <StartHere id={selected} />}
             <div className="flex items-center gap-1 text-xs">
                 <div
                     className="flex items-center"
