@@ -108,13 +108,14 @@ export const offeredDistances = (
     );
 
 /**
- * Whether seekers may type their own: radars unless the house rules list the
- * sizes, thermometers only by house rule.
+ * Whether seekers may type their own: radars unless the house rules forbid it,
+ * also when they list own sizes, and thermometers only by house rule.
  */
 export const freeDistance = (
     type: DistanceType,
-    rules: Pick<HouseRules, "distances" | "freeThermometer">,
-) => (type === "radius" ? !rules.distances?.radius : !!rules.freeThermometer);
+    rules: Pick<HouseRules, "freeRadar" | "freeThermometer">,
+) =>
+    type === "radius" ? rules.freeRadar !== false : !!rules.freeThermometer;
 
 /** Why this distance cannot be asked; null when it can. */
 export const distanceProblem = (

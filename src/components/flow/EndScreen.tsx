@@ -28,11 +28,14 @@ import {
     setupScreen,
     suggestNextHiders,
 } from "@/lib/game/flow";
+import { isKeptOpen } from "@/lib/game/keepsakes";
 import {
     asks,
     bonusEntry,
+    curses,
     gameNow,
     houseRules,
+    keeps,
     penalties,
     replies,
     results,
@@ -52,6 +55,8 @@ import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
+import { EndGameOrShow } from "./FinalScreen";
+import { KeptCheck } from "./KeptCheck";
 import { RulesIcon } from "./RulesIcon";
 import { Screen, sideBySide, Sparks } from "./Screen";
 
@@ -129,6 +134,10 @@ const Count = ({ clock }: { clock: GameClock }) => {
         });
     const [skip, setSkip] = useState(false);
     const [here, setHere] = useState(false);
+    const [missed, setMissed] = useState(false);
+    const checks = useRef<HTMLDivElement>(null);
+    useStore(curses);
+    useStore(keeps);
     const result = resultTimes(clock, bonus, percent);
     const shown = useCountUp(result.hidden, skip);
     const enters = !inRoom || iHid || here;
@@ -183,9 +192,16 @@ const Count = ({ clock }: { clock: GameClock }) => {
                         <button
                             type="button"
                             className={primaryClass}
-                            onClick={() =>
-                                saveResult({ bonusMinutes: bonus, percent })
-                            }
+                            onClick={() => {
+                                if (isKeptOpen(clock)) {
+                                    setMissed(true);
+                                    checks.current?.scrollIntoView({
+                                        block: "center",
+                                    });
+                                    return;
+                                }
+                                saveResult({ bonusMinutes: bonus, percent });
+                            }}
                         >
                             Save
                         </button>
@@ -205,6 +221,13 @@ const Count = ({ clock }: { clock: GameClock }) => {
                 <p className="text-center text-[15px] text-muted-foreground">
                     {iHid ? `${questions} survived` : `after ${questions}`}
                 </p>
+                <div
+                    ref={checks}
+                    className="flow-rise flex flex-col gap-3 empty:hidden"
+                    style={delay(0)}
+                >
+                    <KeptCheck clock={clock} missed={missed} />
+                </div>
                 <div
                     className="flow-rise rounded-xl border-2 border-primary p-3"
                     style={delay(0)}
@@ -568,7 +591,9 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                     {iHid ? `${questions} survived` : `after ${questions}`}
                 </p>
                 <Board result={result} />
-                <BonusFix result={result} />
+                <BonusFix result={result}>
+                    <EndGameOrShow />
+                </BonusFix>
             </div>
         </Screen>
     );

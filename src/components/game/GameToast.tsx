@@ -13,6 +13,7 @@ import {
     isRevealed,
     type PhotoRef,
     type Reply,
+    timeLeft,
 } from "@/lib/game/model";
 import type { PinColor } from "@/lib/questionStyle";
 import type { GameEvent } from "@/lib/share/gameEvents";
@@ -43,7 +44,7 @@ const Thumb = ({ photo }: { photo: PhotoRef | undefined }) => {
 const TimeLeft = ({ ask }: { ask: Ask }) => {
     useStore(second);
     const clock = useStore(gameClock);
-    const left = deadlineOf(ask, clock) - gameNow();
+    const left = timeLeft(deadlineOf(ask, clock), gameNow(), clock);
     if (!Number.isFinite(left)) return <>Paused</>;
     return (
         <>

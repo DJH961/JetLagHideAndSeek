@@ -7,8 +7,17 @@ import { persistentAtom } from "@nanostores/persistent";
 import { atom } from "nanostores";
 
 import { formatDistance } from "@/lib/edition";
-import type { Ask, GameClock, Reply, Request, Trap } from "@/lib/game/model";
+import type {
+    Ask,
+    Curse,
+    GameClock,
+    Reply,
+    Request,
+    RestCut,
+    Trap,
+} from "@/lib/game/model";
 import { deadlineOf, isRevealed } from "@/lib/game/model";
+import { type RestNews, timeText } from "@/lib/game/rests";
 
 import { getPushKey, subscribePush, unsubscribePush } from "./api";
 import type { GameEvent } from "./gameEvents";
@@ -298,6 +307,62 @@ export const roundNotice = (clock: GameClock): Notice =>
               false,
           );
 
+const goesOn = "Questions and answers are possible again";
+
+/** Somebody paused the game by hand, or let it go on. Null: neither is new. */
+export const pauseNotice = (clock: GameClock, now: number): Notice | null => {
+    const pause = clock.pauses?.[clock.pauses.length - 1];
+    if (!pause || clock.foundAt !== null) return null;
+    const { from, to, by, kind } = pause;
+    if (now - (to ?? from) > NEWS_MS) return null;
+    if (kind === "move" && to! > now) {
+        return makeNotice(
+            "The hiders move to another zone",
+            `Stay where you are until ${timeText(to!)}, no questions`,
+            `pause-${from}`,
+            "warning",
+        );
+    }
+    if (to !== null) {
+        const id = `pause-${from}-over`;
+        return makeNotice("The game goes on", goesOn, id, "warning");
+    }
+    return makeNotice(
+        `${kind === "rest" ? "Rest" : "Game paused"}${by ? `, by ${by}` : ""}`,
+        kind === "rest"
+            ? "No questions, answers or planning"
+            : "No questions or answers",
+        `pause-${from}`,
+        "warning",
+    );
+};
+
+/** A planned rest was made longer, ended early or left out. */
+export const cutNotice = ({ id, at, by, to }: RestCut): Notice =>
+    makeNotice(
+        to
+            ? `Rest until ${timeText(to)}`
+            : at < id
+              ? `No rest at ${timeText(id)}`
+              : "Rest is over",
+        by ? `Changed by ${by}` : "",
+        `cut-${id}-${at}`,
+        "warning",
+    );
+
+/** "Rest in 5 min", "Rest ends in 1 min". */
+export const restNotice = ({ id, what, minutes, until }: RestNews): Notice =>
+    makeNotice(
+        what === "start"
+            ? `Rest in ${minutes} min`
+            : `Rest ends in ${minutes} min`,
+        what === "start"
+            ? `Until ${timeText(until)}. Time stands still, no planning`
+            : "Then the game goes on",
+        id,
+        "warning",
+    );
+
 /** How long a change in the records is still news. */
 export const NEWS_MS = 15 * 60_000;
 const REQUEST_NEWS_MS = 30 * 60_000;
@@ -344,10 +409,86 @@ export function recordNews(
         } else if (key === "q:game") {
             const at = value.foundAt ?? value.hidingFrom;
             if (now - at <= NEWS_MS) out.push(roundNotice(value));
+            const pause = pauseNotice(value, now);
+            if (pause) out.push(pause);
+        } else if (key.startsWith("q:curse-")) {
+            const shot = shotNotice(value, hiding, now);
+            if (shot) out.push(shot);
+            out.push(...curseNews(value, hiding, now));
+        } else if (key.startsWith("q:cut-")) {
+            if (now - value.at <= NEWS_MS) out.push(cutNotice(value));
         }
     }
     return out;
 }
+
+/** For a Long Shot: the guess to the hiders, the verdict to the seekers. */
+export const shotNotice = (
+    { id, name, at, liftedAt, shot }: Curse,
+    hiding: boolean,
+    now: number,
+): Notice | null => {
+    if (!shot) return null;
+    const { guess, verdict } = shot;
+    if (guess && now - guess.at > NEWS_MS) return null;
+    if (hiding) {
+        return guess && !verdict
+            ? makeNotice(
+                  `The seekers guess: ${guess.name}`,
+                  "Open the app, it judges the guess",
+                  `curse-${id}-guess`,
+                  "curse",
+              )
+            : null;
+    }
+    if (verdict === "wrong") {
+        return makeNotice(
+            `Wrong guess: ${guess?.name}`,
+            "You are frozen. Stay where you are",
+            `curse-${id}-wrong`,
+            "warning",
+        );
+    }
+    const left = at + shot.guessMinutes * 60_000 - now;
+    return !guess && !liftedAt && left > 0 && left <= 60_000
+        ? makeNotice(
+              "1 minute left to guess",
+              name,
+              `curse-${id}-minute`,
+              "warning",
+          )
+        : null;
+};
+
+/** For everybody: a curse was failed, or a passenger uses the app again. */
+export const curseNews = (
+    { id, name, failed, passenger }: Curse,
+    hiding: boolean,
+    now: number,
+): Notice[] => {
+    const out: Notice[] = [];
+    if (failed && now - failed.at <= NEWS_MS) {
+        out.push(
+            makeNotice(
+                `Failed: ${name}`,
+                `${hiding ? "You get" : "The hiders get"} ${failed.minutes} min. Said by ${failed.by || `the ${failed.side}`}`,
+                `curse-${id}-failed${failed.at}`,
+                "curse",
+            ),
+        );
+    }
+    if (passenger?.leftAt && now - passenger.leftAt <= NEWS_MS) {
+        out.push(
+            makeNotice(
+                `${passenger.name} uses the app again`,
+                `Emergency, ${name}`,
+                `curse-${id}-left`,
+                "warning",
+            ),
+        );
+    }
+    return out;
+};
 
 /** Whether an event is too old to be news, as after joining a room. */
 export const isStale = (
@@ -525,16 +666,59 @@ export function ownSends(
             } else if (role === "hider" && now - value.at < 15 * 60_000) {
                 once(`${key}-placed`, "seeker");
             }
+        } else if (key === "q:game" || key.startsWith("q:cut-")) {
+            const notice =
+                key === "q:game"
+                    ? pauseNotice(value, now)
+                    : now - value.at <= NEWS_MS
+                      ? cutNotice(value)
+                      : null;
+            if (!notice || told.has(notice.tag)) continue;
+            told.add(notice.tag);
+            for (const to of ["hider", "seeker"] as const) {
+                out.push({ to, from: clientId });
+            }
         } else if (key.startsWith("q:travel-")) {
             if (role === "seeker") once(`${key}-${value.at}`, "hider");
         } else if (key.startsWith("q:curse-")) {
             const recent = (at: number) => now - at < 15 * 60_000;
+            const { shot, failed, passenger } = value as Curse;
+            const bothSides = (id: string) => {
+                if (told.has(id)) return;
+                told.add(id);
+                for (const to of ["hider", "seeker"] as const) {
+                    out.push({ to, from: clientId });
+                }
+            };
+            if (failed && recent(failed.at)) {
+                bothSides(`${key}-failed-${failed.at}`);
+            }
+            if (passenger?.leftAt && recent(passenger.leftAt)) {
+                bothSides(`${key}-left`);
+            }
+            if (shot && role === "seeker" && shot.guess && !shot.verdict) {
+                once(`${key}-guess`, "hider");
+            }
+            if (shot && role === "hider" && !value.liftedAt) {
+                if (shot.verdict) once(`${key}-verdict`, "seeker");
+                const id = `${key.slice(2)}-minute`;
+                const due = value.at + (shot.guessMinutes - 1) * 60_000 + 2000;
+                if (!shot.guess && due > now && !told.has(id)) {
+                    told.add(id);
+                    out.push({ to: "seeker", from: clientId, at: due, id });
+                }
+            }
             if (role === "seeker") {
                 if (value.doneAt && !value.liftedAt && recent(value.doneAt)) {
                     once(`${key}-done-${value.doneAt}`, "hider");
                 }
             } else if (value.liftedAt) {
-                if (recent(value.liftedAt)) once(`${key}-lifted`, "seeker");
+                if (
+                    failed?.at !== value.liftedAt &&
+                    recent(value.liftedAt)
+                ) {
+                    once(`${key}-lifted`, "seeker");
+                }
             } else if (value.freedAt) {
                 if (recent(value.freedAt)) once(`${key}-freed`, "seeker");
             } else if (!value.doneAt && recent(value.at)) {
@@ -625,6 +809,42 @@ export function planMinutes(
             id: minuteId(key),
             cancel: true,
         });
+    }
+    return { next, send };
+}
+
+/* Planned rests */
+
+/** The server takes a notice at most an hour ahead. */
+const AHEAD_MS = 55 * 60_000;
+
+/**
+ * The warnings before a planned rest starts and ends, left with the server for
+ * both sides by every phone which is awake: with the same id one replaces the
+ * other, so each phone is told once. `scheduled` as for `planMinutes`.
+ */
+export function planRests(
+    scheduled: Record<string, number>,
+    dues: { id: string; at: number }[],
+    { clientId, now }: { clientId: string; now: number },
+) {
+    // Under another name, as the sender is left out
+    const from = `rest-${clientId}`.slice(0, 64);
+    const both = (rest: Partial<NotifyRequest>): NotifyRequest[] =>
+        (["hider", "seeker"] as const).map((to) => ({ to, from, ...rest }));
+    // Not all phones in the same second
+    const wait = ([...clientId].reduce((n, c) => n + c.charCodeAt(0), 0) % 60) * 1000;
+    const next: Record<string, number> = {};
+    const send: NotifyRequest[] = [];
+    for (const { id, at } of dues) {
+        if (id in scheduled) next[id] = at;
+        else if (at - now <= AHEAD_MS - wait) {
+            next[id] = at;
+            send.push(...both({ at: Math.round(at), id }));
+        }
+    }
+    for (const [id, at] of Object.entries(scheduled)) {
+        if (!(id in next) && at > now) send.push(...both({ id, cancel: true }));
     }
     return { next, send };
 }

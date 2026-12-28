@@ -29,12 +29,15 @@ import {
     isPaused,
     phaseOf,
     seekingFrom,
+    timeLeft,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { endgame } from "@/lib/share/endgame";
 import { cn } from "@/lib/utils";
 
 import { PenaltyPrompt } from "./ProposePenalty";
+import { SpotBar } from "./SpotBar";
+import { StandstillBar } from "./StandstillBar";
 
 /** Phase and time of a running clock, as shown in the strip and the panel. */
 export const useClockText = (clock: GameClock) => {
@@ -46,7 +49,7 @@ export const useClockText = (clock: GameClock) => {
     const rules = useStore(houseRules);
     const now = gameNow();
     const phase = phaseOf(clock, now);
-    const paused = isPaused(clock) && phase !== "found";
+    const paused = isPaused(clock, now) && phase !== "found";
     const { hidden } = hidingTime(
         clock,
         $asks,
@@ -70,10 +73,10 @@ export const useClockText = (clock: GameClock) => {
             ? `Found after ${formatClock(hidden)}`
             : paused
               ? phase === "seeking"
-                  ? `Paused, hidden ${formatClock(hidden)}`
-                  : "Paused"
+                  ? `Hidden ${formatClock(hidden)}, stopped`
+                  : "Hiding time stopped"
               : phase === "hiding"
-                ? `Hiding time ${formatClock(seekingFrom(clock) - now)} left`
+                ? `Hiding time ${formatClock(timeLeft(seekingFrom(clock), now, clock))} left`
                 : `Hidden ${formatClock(hidden)}`;
     const Icon =
         phase === "found"
@@ -145,6 +148,8 @@ const Strip = ({ clock }: { clock: GameClock }) => {
                     />
                 )}
             </div>
+            <StandstillBar clock={clock} />
+            <SpotBar />
             <PenaltyPrompt />
         </div>
     );

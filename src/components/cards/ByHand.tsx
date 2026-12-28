@@ -4,9 +4,11 @@ import { useStore } from "@nanostores/react";
 import { gameNow, replies, replyOf, sentReplies } from "@/lib/game/ledger";
 import { hider, hidesLocation } from "@/lib/hider";
 import { hiderAnswers, holdPicks } from "@/lib/hiderController";
+import { numbers } from "@/lib/numbering";
 import { stageOf } from "@/lib/share/gameRoom";
-import { enterAnswer } from "@/lib/share/manualAnswers";
+import { assumedBefore, chain, enterAnswer } from "@/lib/share/manualAnswers";
 import { room } from "@/lib/share/roomSession";
+import { scenario } from "@/lib/whatIf";
 import { currentAnswerId } from "@/maps/answers";
 import type { Question } from "@/maps/schema";
 
@@ -50,11 +52,28 @@ export const RoomAnswerNote = ({ question }: { question: Question }) => {
     const { inRoom, use } = useAnswerMode(question);
     const hiding = useStore(hider).enabled;
     useStore(sentReplies);
+    const assumed = useStore(chain);
+    const steps = useStore(scenario)?.steps;
+    const $numbers = useStore(numbers);
     if (!inRoom || hiding) return null;
     if (use === "try") {
+        const before = assumedBefore(question.key, assumed);
         return (
             <p className="text-[13px]">
-                Try an answer to see what would remain. Nothing is sent.
+                {before.length > 0 && (
+                    <b>
+                        On top of{" "}
+                        {before
+                            .map(
+                                (x) =>
+                                    `Q${$numbers.get(x.question.key) ?? ""} ${steps?.find((s) => s.key === x.question.key)?.label ?? "…"}`,
+                            )
+                            .join(", ")}
+                        .{" "}
+                    </b>
+                )}
+                What if? Tap an answer, and your next drafts go on from there.
+                Nothing is sent.
             </p>
         );
     }

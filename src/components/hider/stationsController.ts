@@ -14,6 +14,7 @@ import { fadeIn, fadeOut } from "@/components/map/fade";
 import { STATION_PANE, stationPane } from "@/components/map/lineOverlay";
 import { bringIntoView } from "@/components/map/view";
 import { isDark, panel, panelSize } from "@/lib/appearance";
+import { startAskedNear } from "@/lib/askedNear";
 import {
     autoZoom,
     customStations,
@@ -756,6 +757,7 @@ export const startStationsController = () => {
         if (!next !== !previous) redraw();
     });
     startStationSearch();
+    startAskedNear();
 
     reload();
     redraw();

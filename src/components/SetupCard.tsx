@@ -23,6 +23,7 @@ import {
     stationSetupRequest,
 } from "@/lib/prepareArea";
 import { room } from "@/lib/share/roomSession";
+import { areaLabel } from "@/maps/lakeConstance";
 
 /** Keys of the areas whose card was closed. */
 const closedFor = persistentAtom<string[]>("setupCardClosed", [], {
@@ -115,7 +116,7 @@ export const SetupCard = () => {
     const loading = $run?.state === "loading";
     const run = $run && ($run.key === $key || loading) ? $run : null;
     const failures = run?.failures;
-    const name = $poly ? "Drawn area" : $location.properties.name;
+    const name = $poly ? areaLabel($poly) : $location.properties.name;
 
     return (
         <section

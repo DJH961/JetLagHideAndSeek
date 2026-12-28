@@ -180,6 +180,8 @@ const radiusQuestionSchema = ordinaryBaseQuestionSchema.extend({
     radius: radiusNumber(() => 50),
     unit: unitsSchema.default(defaultDistanceUnit),
     within: z.boolean().default(true),
+    /** Id of the curse which drew it; nobody asked it. */
+    curse: z.string().optional(),
 });
 
 const tentacleLocationsFifteen = z.union([

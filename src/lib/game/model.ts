@@ -12,6 +12,36 @@ export interface Span {
     from: number;
     /** Null while it lasts. */
     to: number | null;
+    /**
+     * "rest": besides the time, all planning stands still too. "move": the
+     * hiders look for another zone, see `move.ts`; its end is known.
+     */
+    kind?: "rest" | "move";
+    /** Name of who started it. */
+    by?: string;
+    /** Worked out from the planned rests; never part of a record. */
+    planned?: true;
+    /** Of a planned one: what it is known by, see `RestCut`. */
+    id?: number;
+}
+
+/** A rest at the same time each day, such as lunch; "13:15" is the end. */
+export interface Rest {
+    from: string;
+    /** Earlier than `from`: on the next day. */
+    to: string;
+    /** Where that is the time, such as "Europe/Luxembourg". */
+    zone?: string;
+}
+
+/** Record `q:cut-<id>`: a planned rest left out, ended early or made longer. */
+export interface RestCut {
+    /** When it was to start. */
+    id: number;
+    at: number;
+    by: string;
+    /** It lasts until then; without, it is over at `at`. */
+    to?: number;
 }
 
 /** Record `q:game`. Absent until somebody starts the clock. */
@@ -115,8 +145,8 @@ export interface Curse {
     failMinutes?: number;
     /** It is about the next so many questions. */
     questions?: number;
-    /** Whether the hiders foresaw the next question; for a Soothsayer. */
-    prophecy?: "right" | "wrong";
+    /** Which questions the hiders foresaw, by key; for a Soothsayer. */
+    prophecies?: Record<string, "right" | "wrong">;
     /** Subjects which may not be asked while it is on. */
     banned?: string[];
     /** The seekers say they are done and ask to have it lifted. */
@@ -135,6 +165,82 @@ export interface Curse {
     zoneFactor?: number;
     /** While active at the end, the time bonus cards times this. */
     bonusFactor?: number;
+    /** What the hiders handed over, by the ids in `curseSpecs.ts`. */
+    values?: Record<string, string>;
+    /** Their picture of what it is about, such as the car. */
+    subject?: PhotoRef;
+    /** The seekers' photos by id, so that two can send at once. */
+    shots?: Record<string, PhotoRef & { at: number }>;
+    /** Where dice, clocks, counters and lists stand, for every phone. */
+    tools?: Record<string, number | string>;
+    /** What the seekers answer to it, as `values`. */
+    answers?: Record<string, string>;
+    /** The last time the seekers failed, and who said so. */
+    failed?: {
+        at: number;
+        side: "seekers" | "hiders";
+        by: string;
+        minutes: number;
+    };
+    /** Who may not use the app, see `passenger.ts`. */
+    passenger?: Passenger;
+    /** The question whose answer it was played after. */
+    after?: number;
+    /** Where the Travel Agent sends the seekers. */
+    place?: Place;
+    /** For a Long Shot, see `longShot.ts`. */
+    shot?: LongShot;
+}
+
+export interface Place {
+    lat: number;
+    lng: number;
+    name: string;
+}
+
+export interface Passenger {
+    clientId: string;
+    name: string;
+    /** When they took the way out for an emergency. */
+    leftAt?: number;
+}
+
+/**
+ * Record `q:kept-<curse>`: at the catch, whether the seekers still had what
+ * they had to bring along.
+ */
+export interface Kept {
+    id: string;
+    kept: boolean;
+    minutes: number;
+    reason: string;
+    at: number;
+    by: string;
+}
+
+export interface LongShot {
+    /** Around where the seekers were: the hiders are inside. */
+    lat: number;
+    lng: number;
+    km: number;
+    /** Time to guess, and how long a wrong or missing guess freezes. */
+    guessMinutes: number;
+    freezeMinutes: number;
+    guess?: Place & { id: string; at: number };
+    /** Said by a hider's phone, without a word on where they are. */
+    verdict?: "right" | "wrong";
+}
+
+/**
+ * Record `q:moved-<id>`: the hiders played the Move card. The rulebook has them
+ * tell the station they leave; it stays the only place they ever tell.
+ */
+export interface Moved {
+    id: string;
+    at: number;
+    /** When they must be hidden again. */
+    minutes: number;
+    from: Place;
 }
 
 /**
@@ -409,6 +515,14 @@ export interface HouseRules {
     freeThermometer?: boolean;
     /** Tentacles in a small game too; the rulebook has none there. */
     smallTentacles?: boolean;
+    /** Any radar distance besides those listed; only `false` forbids it. */
+    freeRadar?: boolean;
+    /** Rests at fixed times of the day; see `rests.ts`. */
+    rests?: Rest[];
+    /** The rests before each change in a game, so that past ones stay. */
+    restsBefore?: { until: number; rests: Rest[] }[];
+    /** Ids of printed cards the hiders may not play, see `localCurses.ts`. */
+    cardsOff?: string[];
 }
 
 /** The minutes which held for a map question asked at `at`. */
@@ -456,16 +570,41 @@ export const overlap = (spans: Span[], from: number, to: number) => {
 /** When `ms` have passed since `from`, not counting pauses. */
 export const after = (from: number, ms: number, pauses: Span[]) => {
     let end = from + ms;
+    // Up to where pauses are counted: a rest may lie within a pause
+    let done = from;
     for (const pause of [...pauses].sort((a, b) => a.from - b.from)) {
         if (pause.from >= end) break;
         if (pause.to === null) return Infinity;
-        end += Math.max(0, pause.to - Math.max(pause.from, from));
+        end += Math.max(0, pause.to - Math.max(pause.from, done));
+        done = Math.max(done, pause.to);
     }
     return end;
 };
 
-export const isPaused = (clock: GameClock | null) =>
-    !!clock && clock.pauses.some((p) => p.to === null);
+/** Time still to pass until `end`, without the rests which come first. */
+export const timeLeft = (end: number, now: number, clock: GameClock | null) =>
+    end <= now || !Number.isFinite(end)
+        ? end - now
+        : end - now - overlap(clock?.pauses ?? [], now, end);
+
+/** What the time stands still for at this moment; a rest goes first. */
+export const pauseAt = (clock: GameClock | null, now: number) => {
+    const on =
+        clock?.pauses.filter(
+            (p) => p.to === null || (p.from <= now && now < p.to),
+        ) ?? [];
+    return on.find((p) => p.kind === "rest") ?? on[0];
+};
+
+/** Without a time: whether somebody paused it by hand. */
+export const isPaused = (clock: GameClock | null, now = Infinity) =>
+    pauseAt(clock, now) !== undefined;
+
+/** The clock as it is kept: planned rests are worked out anew each time. */
+export const clockToKeep = (clock: GameClock): GameClock => ({
+    ...clock,
+    pauses: clock.pauses.filter((p) => !p.planned),
+});
 
 /** When the hiding time ends and the seekers may start. */
 export const seekingFrom = (clock: GameClock) =>
@@ -672,7 +811,7 @@ export const isVetoed = (
     );
 
 export type Blocked =
-    | { why: "paused" }
+    | { why: "paused"; rest?: boolean; until?: number }
     | { why: "hiding"; until: number }
     | { why: "found" }
     | {
@@ -704,7 +843,16 @@ export const blockedBy = (
 ): Blocked | null => {
     const phase = phaseOf(clock, now);
     if (phase === "found") return { why: "found" };
-    if (isPaused(clock)) return { why: "paused" };
+    const pause = pauseAt(clock, now);
+    if (pause) {
+        const known =
+            pause.to !== null && !isPaused(clock) ? { until: pause.to } : {};
+        return {
+            why: "paused",
+            ...(pause.kind === "rest" && { rest: true }),
+            ...known,
+        };
+    }
     if (phase === "hiding") {
         return { why: "hiding", until: seekingFrom(clock!) };
     }

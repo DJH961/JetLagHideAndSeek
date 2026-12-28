@@ -349,8 +349,12 @@ const count = (askKey: number, change: number) =>
         [askKey]: (preparing.get()[askKey] ?? 0) + change,
     });
 
-export const addDraft = (askKey: number, picture: Picture) => {
-    if (draftsOf(askKey).length >= MAX_PHOTOS) return;
+export const addDraft = (
+    askKey: number,
+    picture: Picture,
+    most = MAX_PHOTOS,
+) => {
+    if (draftsOf(askKey).length >= most) return;
     const id = Math.random().toString(36).slice(2);
     setDrafts(askKey, [
         ...draftsOf(askKey),
@@ -363,12 +367,12 @@ export const addDraft = (askKey: number, picture: Picture) => {
 let turn: Promise<unknown> = Promise.resolve();
 
 /** Goes on when the panel is closed meanwhile. Throws if unreadable. */
-export const addPhoto = async (askKey: number, file: Blob) => {
+export const addPhoto = async (askKey: number, file: Blob, most?: number) => {
     count(askKey, 1);
     try {
         const prepared = turn.then(() => preparePhoto(file));
         turn = prepared.catch(() => {});
-        void addDraft(askKey, await prepared);
+        void addDraft(askKey, await prepared, most);
     } finally {
         count(askKey, -1);
     }

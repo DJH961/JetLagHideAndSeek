@@ -149,7 +149,9 @@ describe("prepared data", () => {
             unit: "miles",
             locationType: "museum",
         });
-        expect(fetchMock).not.toHaveBeenCalled();
+        // Only the app's own list of lines, which is no map server
+        const asked = fetchMock.mock.calls.map(([url]) => String(url));
+        expect(asked.filter((x) => !x.includes("lux-lines.json"))).toEqual([]);
     });
 
     it("rejects bad items", async () => {

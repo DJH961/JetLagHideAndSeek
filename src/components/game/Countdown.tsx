@@ -2,7 +2,13 @@ import { useStore } from "@nanostores/react";
 import { Timer } from "lucide-react";
 
 import { asks, gameClock, second } from "@/lib/game/ledger";
-import { deadlineOf, formatClock, isBeforeRound } from "@/lib/game/model";
+import {
+    deadlineOf,
+    formatClock,
+    isBeforeRound,
+    isPaused,
+    timeLeft,
+} from "@/lib/game/model";
 import { cn } from "@/lib/utils";
 
 /** The time left to answer a question, or how late the answer is. */
@@ -18,7 +24,8 @@ export const Countdown = ({
     const ask = useStore(asks).find((a) => a.key === askKey);
     // Questions from before there was a clock have no time
     if (!ask?.at || !now || isBeforeRound(ask, clock)) return null;
-    const left = deadlineOf(ask, clock) - now;
+    const left = timeLeft(deadlineOf(ask, clock), now, clock);
+    const stopped = isPaused(clock, now);
     const late = left < 0;
     return (
         <span
@@ -30,7 +37,7 @@ export const Countdown = ({
             )}
         >
             <Timer aria-hidden className="size-4 shrink-0" />
-            {left === Infinity
+            {left === Infinity || (stopped && !late)
                 ? "Paused"
                 : late
                   ? `${formatClock(-left)} late`

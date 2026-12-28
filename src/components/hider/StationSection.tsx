@@ -14,7 +14,7 @@ import {
 } from "@/lib/hiderController";
 import { cn } from "@/lib/utils";
 
-import { AskToMove, MoveStatus, PlayMove } from "./AskToMove";
+import { AskToMove, MoveCard, MoveStatus } from "./AskToMove";
 import {
     back,
     type Choice,
@@ -190,7 +190,7 @@ export function StationSection({
                             : "Your zone is fixed now. Your spot in it is not."
                     }
                 />
-                {locked && <PlayMove />}
+                {locked && <MoveCard />}
                 <OwnStopLines stations={stations} id={station.id} />
             </section>
         );

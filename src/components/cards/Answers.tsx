@@ -107,7 +107,7 @@ export const Answers = ({
             <ByHandHint question={question} />
             <div
                 role="group"
-                aria-label={use === "try" ? "Try an answer" : "Answer"}
+                aria-label={use === "try" ? "What if" : "Answer"}
                 className={cn(
                     "grid gap-1",
                     options.length === 3 ? "grid-cols-3" : "grid-cols-2",

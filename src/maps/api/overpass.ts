@@ -12,7 +12,7 @@ import {
 } from "@/lib/context";
 import { safeUnion } from "@/maps/geo-utils";
 import { inLuxembourg } from "@/maps/luxembourg";
-import { luxembourgZoneAt } from "@/maps/luxembourgZones";
+import { luxembourgZoneAt, luxembourgZoneById } from "@/maps/luxembourgZones";
 
 import { rethrowLoadFailure, throwIfAborted } from "./abort";
 import {
@@ -158,6 +158,12 @@ export const determineGeoJSON = async (
     osmTypeLetter: "W" | "R" | "N",
     options: RequestOptions = {},
 ): Promise<any> => {
+    // Known without a map server, which may be down when somebody joins
+    const own =
+        osmTypeLetter === "R"
+            ? await luxembourgZoneById(Number(osmId)).catch(() => undefined)
+            : undefined;
+    if (own) return turf.featureCollection([own]);
     const osmTypeMap: { [key: string]: string } = {
         W: "way",
         R: "relation",

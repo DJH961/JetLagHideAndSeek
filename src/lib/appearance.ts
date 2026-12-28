@@ -43,6 +43,12 @@ export type Panel =
     | "share"
     | "settings";
 export const panel = atom<Panel>("map");
+/** Hiders have no tab for the stations unless they switch it on. */
+export const hiderStationsTab = persistentAtom<boolean>(
+    "hiderStationsTab",
+    false,
+    json,
+);
 /** How far the panel covers the map on phones. */
 export const panelSize = atom<"half" | "full">("half");
 

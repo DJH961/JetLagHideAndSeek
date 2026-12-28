@@ -67,6 +67,17 @@ export const luxembourgZoneAt = async (
         turf.booleanPointInPolygon([lng, lat], zone),
     );
 
+/** The zone with this OpenStreetMap relation, if it is one of Luxembourg's. */
+export const luxembourgZoneById = async (id: number) => {
+    const found = (await loadFile()).zones.find((zone) => zone.id === id);
+    return (
+        found &&
+        (await zonesOf(found.level)).find(
+            (zone) => String(zone.id) === `relation/${id}`,
+        )
+    );
+};
+
 /** All zones of a level whose name starts with `letter`. */
 export const luxembourgZonesByLetter = async (level: number, letter: string) =>
     (await zonesOf(level)).filter((zone) =>

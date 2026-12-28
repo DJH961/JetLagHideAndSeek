@@ -241,8 +241,12 @@ describe("distances of the house rules", () => {
 
     it("allows own distances only where the house rules do", () => {
         expect(freeDistance("radius", { veto: "block" } as never)).toBe(true);
-        expect(freeDistance("radius", rules)).toBe(false);
-        expect(freeDistance("thermometer", rules)).toBe(false);
+        // Own sizes in the list do not take the free ones away
+        expect(freeDistance("radius", rules as never)).toBe(true);
+        expect(freeDistance("radius", { ...rules, freeRadar: false })).toBe(
+            false,
+        );
+        expect(freeDistance("thermometer", rules as never)).toBe(false);
         const own = { value: 2.5, unit: "kilometers" as const };
         const why = (freeThermometer: boolean) =>
             distanceProblem("thermometer", own, {

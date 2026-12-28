@@ -1,12 +1,16 @@
-/** Every photo the hiders sent this round, in one place for the seekers. */
+/**
+ * Every photo of this round in one place: those the hiders sent, those of the
+ * curses, and folded away the cards.
+ */
 import { useStore } from "@nanostores/react";
-import { Images, RotateCw, X } from "lucide-react";
+import { ChevronDown, Images, RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Disc } from "@/components/cards/Disc";
 import { BUTTON } from "@/components/cards/shared";
-import { asks, gameNow, replies, second } from "@/lib/game/ledger";
-import { type PhotoRef, sentPhotos } from "@/lib/game/model";
+import { cursePhotos } from "@/lib/game/curseSpecs";
+import { asks, curses, gameNow, replies, second } from "@/lib/game/ledger";
+import { isRevealed, type PhotoRef, sentPhotos } from "@/lib/game/model";
 import { nameOfAsk } from "@/lib/game/photoRules";
 import { loadPhoto } from "@/lib/game/photos";
 import { numbers } from "@/lib/numbering";
@@ -26,7 +30,8 @@ const Tile = ({
     onOpen,
 }: {
     photo: PhotoRef;
-    number: number;
+    /** Of the question; none for a curse or a card. */
+    number?: number;
     caption: string;
     /** "1 of 2" for a question with several pictures. */
     part: string;
@@ -38,6 +43,8 @@ const Tile = ({
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const url = useObjectUrl(blob);
+    const named =
+        number === undefined ? caption : `question ${number}, ${caption}`;
 
     useEffect(() => {
         let gone = false;
@@ -60,15 +67,17 @@ const Tile = ({
 
     return (
         <li className="relative min-w-0">
-            <span className="pointer-events-none absolute left-1 top-1">
-                <Disc number={number} />
-            </span>
+            {number !== undefined && (
+                <span className="pointer-events-none absolute left-1 top-1">
+                    <Disc number={number} />
+                </span>
+            )}
             <button
                 type="button"
                 aria-label={
                     failed
-                        ? `Load again: question ${number}, ${caption}`
-                        : `Question ${number}, ${caption} ${part}, show large`
+                        ? `Load again: ${named}`
+                        : `${named} ${part}, show large`
                 }
                 disabled={!url && !failed}
                 onClick={failed ? () => setAttempt((n) => n + 1) : onOpen}
@@ -101,25 +110,75 @@ const Tile = ({
     );
 };
 
-export const PhotoGallery = ({ onClose }: { onClose: () => void }) => {
-    const sent = useSent();
+/** Only what the seekers may see by now. */
+const useAll = () => {
+    const now = Math.max(useStore(second), gameNow());
     const $numbers = useStore(numbers);
-    const captionOf = (ask: (typeof sent)[number]["ask"]) =>
-        `Question ${$numbers.get(ask.key)}: ${nameOfAsk(ask)}`;
-    const partOf = ({ photo, ask }: (typeof sent)[number]) => {
-        const same = sent.filter((x) => x.ask.key === ask.key);
-        const at = same.findIndex((x) => x.photo.id === photo.id);
-        return same.length > 1 ? `${at + 1} of ${same.length}` : "";
+    const list = useStore(asks);
+    const all = useStore(replies);
+    const cursed = cursePhotos(useStore(curses).filter((c) => c.at <= now));
+    const sent = sentPhotos(list, all, now);
+
+    const inParts = <T extends { photo: PhotoRef }>(
+        items: T[],
+        groupOf: (item: T) => unknown,
+    ) =>
+        items.map((item) => {
+            const same = items.filter((x) => groupOf(x) === groupOf(item));
+            return same.length > 1
+                ? `${same.indexOf(item) + 1} of ${same.length}`
+                : "";
+        });
+    const parts = inParts(sent, (x) => x.ask.key);
+    const cards = all.flatMap((r) =>
+        r.proof && isRevealed(r, now)
+            ? [
+                  {
+                      photo: r.proof,
+                      name: r.outcome === "randomize" ? "Randomize" : "Veto",
+                      at: r.revealAt,
+                  },
+              ]
+            : [],
+    );
+    const plain = ({ photo, name, at }: (typeof cards)[number]) => ({
+        photo,
+        at,
+        caption: name,
+        part: "",
+        number: undefined as number | undefined,
+    });
+    return {
+        photos: [
+            ...sent.map(({ photo, ask, at }, i) => ({
+                photo,
+                at,
+                caption: nameOfAsk(ask),
+                part: parts[i],
+                number: $numbers.get(ask.key) as number | undefined,
+            })),
+            ...cursed.pictures.map(plain),
+        ].sort((a, b) => b.at - a.at),
+        cards: [...cursed.cards, ...cards]
+            .sort((a, b) => b.at - a.at)
+            .map(plain),
     };
-    // One large, then two side by side, three across once there are many
-    const columns =
-        sent.length === 1
-            ? "mx-auto max-w-sm grid-cols-1"
-            : sent.length === 2
-              ? "mx-auto max-w-2xl grid-cols-2"
-              : sent.length < 9
-                ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
-                : "grid-cols-2 min-[360px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-6";
+};
+
+// One large, then two side by side, three across once there are many
+const columnsFor = (count: number) =>
+    count === 1
+        ? "mx-auto max-w-sm grid-cols-1"
+        : count === 2
+          ? "mx-auto max-w-2xl grid-cols-2"
+          : count < 9
+            ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+            : "grid-cols-2 min-[360px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-6";
+
+export const PhotoGallery = ({ onClose }: { onClose: () => void }) => {
+    const { photos, cards } = useAll();
+    // Nothing else to see: then they are not hidden away
+    const [withCards, setWithCards] = useState(photos.length === 0);
     const dialog = useRef<HTMLDialogElement>(null);
     const [blobs, setBlobs] = useState<Record<string, Blob>>({});
     const [shown, setShown] = useState<
@@ -137,18 +196,39 @@ export const PhotoGallery = ({ onClose }: { onClose: () => void }) => {
         [shown],
     );
 
-    const open = (id: string) => {
-        const ready = sent
+    const open = (list: typeof photos, id: string) => {
+        const ready = list
             .filter(({ photo }) => blobs[photo.id])
-            .map(({ photo, ask }) => ({
+            .map(({ photo, number, caption }) => ({
                 id: photo.id,
                 blob: blobs[photo.id],
                 url: URL.createObjectURL(blobs[photo.id]),
-                caption: captionOf(ask),
+                caption:
+                    number === undefined
+                        ? caption
+                        : `Question ${number}: ${caption}`,
             }));
         setFirst(ready.findIndex((x) => x.id === id));
         setShown(ready);
     };
+    const grid = (list: typeof photos, columns: string) => (
+        <ul className={cn("grid gap-2 p-3", columns)}>
+            {list.map(({ photo, at, caption, part, number }) => (
+                <Tile
+                    key={photo.id}
+                    photo={photo}
+                    number={number}
+                    caption={caption}
+                    part={part}
+                    time={clockTime(at)}
+                    onLoaded={(id, blob) =>
+                        setBlobs((old) => ({ ...old, [id]: blob }))
+                    }
+                    onOpen={() => open(list, photo.id)}
+                />
+            ))}
+        </ul>
+    );
 
     return (
         <>
@@ -159,41 +239,44 @@ export const PhotoGallery = ({ onClose }: { onClose: () => void }) => {
                     event.preventDefault();
                     onClose();
                 }}
-                className="pointer-events-auto m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto bg-background p-0 text-foreground"
+                className="pointer-events-auto m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto bg-background p-0 pb-[env(safe-area-inset-bottom)] text-foreground"
             >
                 <div className="sticky top-0 z-10 flex items-center gap-2 border-b bg-background px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
                     <h2 className="min-w-0 flex-1 text-[17px] font-semibold">
-                        All photos ({sent.length})
+                        All photos ({photos.length})
                     </h2>
                     <button type="button" className={BUTTON} onClick={onClose}>
                         <X aria-hidden className="size-4" />
                         Close
                     </button>
                 </div>
-                <ul
-                    className={cn(
-                        "grid gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
-                        columns,
-                    )}
-                >
-                    {sent.map((item) => {
-                        const { photo, ask, at } = item;
-                        return (
-                            <Tile
-                                key={photo.id}
-                                photo={photo}
-                                number={$numbers.get(ask.key) ?? 0}
-                                caption={nameOfAsk(ask)}
-                                part={partOf(item)}
-                                time={clockTime(at)}
-                                onLoaded={(id, blob) =>
-                                    setBlobs((old) => ({ ...old, [id]: blob }))
-                                }
-                                onOpen={() => open(photo.id)}
+                {photos.length > 0 && grid(photos, columnsFor(photos.length))}
+                {cards.length > 0 && (
+                    <section className="border-t border-border">
+                        <button
+                            type="button"
+                            aria-expanded={withCards}
+                            className="flex min-h-12 w-full items-center gap-2 px-3 text-left text-[17px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                            onClick={() => setWithCards(!withCards)}
+                        >
+                            <span className="flex-1">
+                                Cards ({cards.length})
+                            </span>
+                            <ChevronDown
+                                aria-hidden
+                                className={cn(
+                                    "size-5",
+                                    withCards && "rotate-180",
+                                )}
                             />
-                        );
-                    })}
-                </ul>
+                        </button>
+                        {withCards &&
+                            grid(
+                                cards,
+                                "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6",
+                            )}
+                    </section>
+                )}
             </dialog>
             {shown && (
                 <PhotoViewer
@@ -206,20 +289,11 @@ export const PhotoGallery = ({ onClose }: { onClose: () => void }) => {
     );
 };
 
-/** Only what the seekers may see by now. */
-const useSent = () => {
-    const now = useStore(second);
-    return sentPhotos(
-        useStore(asks),
-        useStore(replies),
-        Math.max(now, gameNow()),
-    );
-};
-
 /** Opens the gallery; there once the first photo has arrived. */
 export const PhotoGalleryButton = () => {
-    const count = useSent().length;
+    const { photos, cards } = useAll();
     const [open, setOpen] = useState(false);
+    const count = photos.length + cards.length;
     if (count === 0) return null;
     return (
         <>

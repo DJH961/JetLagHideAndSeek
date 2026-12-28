@@ -30,6 +30,7 @@ import {
 } from "@/lib/game/ledger";
 import { type Blocked, formatClock, type Queue } from "@/lib/game/model";
 import { previewBlock, reportBlock } from "@/lib/game/requests";
+import { stopForRest } from "@/lib/game/resting";
 import { answerMinutes, MINUTE } from "@/lib/game/rules";
 import { numbers } from "@/lib/numbering";
 import { room } from "@/lib/share/roomSession";
@@ -51,6 +52,7 @@ const put = (question: Queue) =>
 
 /** Asks at once, or says why not and what can be done about it. */
 export const askOrExplain = (question: Queue, anyway = false) => {
+    if (stopForRest()) return;
     // A curse closes circles for asking; the seekers know if they are out
     if (!anyway && inClosedCircle(question)) return closedAsk.set(question);
     const blocked = blockedNow(undefined, question.key);

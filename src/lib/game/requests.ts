@@ -25,12 +25,15 @@ import {
     writeRecords,
 } from "./ledger";
 import {
+    clockToKeep,
     deadlineOf,
     type GameClock,
     type HouseRules,
     overlap,
+    pauseAt,
     type Penalty,
     type Request,
+    type RestCut,
     seekingFrom,
     type SetupChange,
     type Span,
@@ -138,7 +141,7 @@ const blockRequest = (report: Report): BlockRequest => {
     const begun = {
         hold: hold.get()?.from,
         hiding: clock?.hidingFrom,
-        paused: clock?.pauses.find((p) => p.to === null)?.from,
+        paused: pauseAt(clock, gameNow())?.from,
         waiting: open?.at,
     }[why];
     return {
@@ -257,19 +260,26 @@ const agreeBlock = (request: BlockRequest) => {
     // Also when it ended meanwhile: hidden time counts from `since`, and the
     // deduction takes that time off again
     if (why === "hiding" && clock && since < seekingFrom(clock)) {
-        changes["q:game"] = {
+        changes["q:game"] = clockToKeep({
             ...clock,
             seekFrom: Math.max(clock.hidingFrom, since),
-        };
+        });
     }
     const pause = why === "paused" ? reportedPause(clock, at) : undefined;
-    if (pause) {
-        changes["q:game"] = {
-            ...clock,
+    if (pause?.planned) {
+        const id = pause.id!;
+        changes[`q:cut-${id}`] = {
+            id,
+            at: Math.max(pause.from, since),
+            by: "",
+        } satisfies RestCut;
+    } else if (pause) {
+        changes["q:game"] = clockToKeep({
+            ...clock!,
             pauses: clock!.pauses.map((p) =>
                 p === pause ? { ...p, to: Math.max(p.from, since) } : p,
             ),
-        };
+        });
     }
     if (off > 0 && clock) {
         changes[`q:penalty-${request.id}`] = {

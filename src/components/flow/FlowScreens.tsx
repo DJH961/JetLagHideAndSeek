@@ -8,19 +8,27 @@ import { savedResult } from "@/lib/game/clock";
 import {
     endKey,
     endScreen,
+    finalScreen,
     seenFlow,
     setupKey,
     setupNow,
     setupScreen,
     startSetupSync,
 } from "@/lib/game/flow";
-import { gameClock, gameNow, results, roundPlan } from "@/lib/game/ledger";
+import {
+    gameClock,
+    gameNow,
+    gameOver,
+    results,
+    roundPlan,
+} from "@/lib/game/ledger";
 import { type GameClock, phaseOf } from "@/lib/game/model";
 import { roundNews } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
 import { EndScreen } from "./EndScreen";
+import { FinalScreen } from "./FinalScreen";
 import { Kickoff } from "./Kickoff";
 import { SetupScreen } from "./SetupScreen";
 
@@ -36,6 +44,8 @@ export const FlowScreens = () => {
     const setup = useStore(setupScreen);
     const end = useStore(endScreen);
     const news = useStore(roundNews);
+    const over = useStore(gameOver);
+    const final = useStore(finalScreen);
     const saved = !!savedResult(clock, useStore(results));
     const [kickoff, setKickoff] = useState<GameClock | null>(null);
 
@@ -65,6 +75,14 @@ export const FlowScreens = () => {
         if (clock || !inRoom) setupScreen.set("off");
     }, [clock, inRoom]);
 
+    // Not over a round which another phone has just started
+    if (
+        over &&
+        (!clock || clock.foundAt !== null) &&
+        (final || seen.over !== over.at)
+    ) {
+        return <FinalScreen />;
+    }
     if (clock && clock.foundAt !== null) {
         const open = end !== "off" || seen.end !== endKey(clock.foundAt, saved);
         return open ? <EndScreen key={clock.foundAt} clock={clock} /> : null;

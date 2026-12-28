@@ -7,7 +7,7 @@ import {
     TrainFront,
 } from "lucide-react";
 
-import { type Panel, panel } from "@/lib/appearance";
+import { hiderStationsTab, type Panel, panel } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { asks, replies } from "@/lib/game/ledger";
 import { replaced } from "@/lib/game/replaced";
@@ -53,9 +53,12 @@ export const BottomBar = () => {
                   gone,
         share: live && state !== "gone" ? online : 0,
     };
-    // Hiders have their tab in place of the stations, which are in Settings
-    const tabs = TABS.filter(
-        ({ id }) => id !== (enabled ? "stations" : "hider"),
+    const withStations = useStore(hiderStationsTab);
+    // Hiders have their tab in place of the stations, unless they want both
+    const tabs = TABS.filter(({ id }) =>
+        id === "hider"
+            ? enabled
+            : id !== "stations" || !enabled || withStations,
     ).map((tab) =>
         tab.id === "share" && live ? { ...tab, icon: live.icon } : tab,
     );

@@ -1,12 +1,57 @@
 /** The rules of holding a control, apart from the screen. */
+import { persistentAtom } from "@nanostores/persistent";
 import { atom } from "nanostores";
 
+import { panelSize, showQuestion } from "@/lib/appearance";
+import { questions } from "@/lib/context";
 import { arrived, type Touch } from "@/lib/share/drafting";
+import { players, stageOf } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
 
-/** Who made a draft, by question key, as far as this phone saw it arrive. */
-export const makers = atom<Record<number, string>>({});
+/** Who made a draft, by question key; "" for those of this phone. */
+export const makers = persistentAtom<Record<number, string>>(
+    "draftMakers",
+    {},
+    { encode: JSON.stringify, decode: JSON.parse },
+);
 arrived.listen((added) => {
     if (added) makers.set({ ...makers.get(), [added.key]: added.by });
+});
+// One which was there before this phone joined: whoever sent it first or last
+room.listen((session) => {
+    if (!session) return;
+    const known = makers.get();
+    const fresh: Record<number, string> = {};
+    for (const { key } of questions.get()) {
+        if (key in known) continue;
+        const by = session.state.records[`q:${key}`]?.clientId;
+        if (!by) continue;
+        if (by === session.clientId) fresh[key] = "";
+        else {
+            const name = players.get().find((p) => p.clientId === by)?.name;
+            if (name) fresh[key] = name;
+        }
+    }
+    if (Object.keys(fresh).length) makers.set({ ...known, ...fresh });
+});
+
+/** The draft of another seeker which is only looked at, not changed. */
+export const looking = atom<number | null>(null);
+
+/** Opens all of a draft: its card here and its preview on the map. */
+export const lookAt = (key: number) => {
+    panelSize.set("half");
+    looking.set(key);
+    showQuestion(key, "questions");
+};
+questions.listen((all) => {
+    const key = looking.get();
+    if (
+        key !== null &&
+        !all.some((q) => q.key === key && stageOf(q) === "draft")
+    ) {
+        looking.set(null);
+    }
 });
 
 /** Who holds one control of a question; `drafting` drops old touches. */
