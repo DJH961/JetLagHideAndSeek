@@ -25,7 +25,7 @@ import { answerChoices, currentAnswerId } from "@/maps/answers";
 import { determineHiderAnswer, questionHash } from "@/maps/hiderAnswer";
 import type { Question, Questions } from "@/maps/schema";
 
-import { gameNow, records, replies, writeRecords } from "./ledger";
+import { gameNow, moves, records, replies, writeRecords } from "./ledger";
 import type { Reply } from "./model";
 
 export interface CheckRequest {
@@ -63,7 +63,16 @@ export const checkable = (list: Questions, sent: Reply[]) => {
     const left = new Set(
         sent.filter((r) => r.outcome !== "answered").map((r) => r.key),
     );
-    return list.filter((q) => stageOf(q) === "answered" && !left.has(q.key));
+    // Answers from before the hiders moved were about another zone
+    const since = moves.get().at(-1)?.at ?? -1;
+    return list.filter(
+        (q) =>
+            stageOf(q) === "answered" &&
+            !left.has(q.key) &&
+            !(q.data as { curse?: string }).curse &&
+            ((q.data as { submittedAt?: number }).submittedAt ?? Infinity) >
+                since,
+    );
 };
 
 export const requestCheck = (by: string) =>

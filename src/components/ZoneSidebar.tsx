@@ -3,7 +3,7 @@ import { useStore } from "@nanostores/react";
 import _ from "lodash";
 import { BookOpen, ChevronDown, Flag, TriangleAlert } from "lucide-react";
 import { atom } from "nanostores";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 import { AskBar } from "@/components/game/AskBar";
@@ -23,6 +23,7 @@ import {
 } from "@/lib/context";
 import { isLocked } from "@/lib/game/ledger";
 import { proposals, proposeStations } from "@/lib/game/proposals";
+import { stopForRest } from "@/lib/game/resting";
 import type { StationDelta } from "@/lib/game/setupChange";
 import { hider } from "@/lib/hider";
 import { stationSetupRequest } from "@/lib/prepareArea";
@@ -38,6 +39,7 @@ import { allStops, extractStationLabel } from "@/maps/geo-utils";
 import { type Line, type LineMode, linesAt, loadStopOrder } from "@/maps/lines";
 import { type Badge, focusedLine, matchesSearch } from "@/maps/stopLines";
 
+import { GoogleMapsLink } from "./GoogleMapsLink";
 import {
     cancelSelection,
     cancelZones,
@@ -63,14 +65,19 @@ import { kindOf } from "./hider/useStationList";
 import { LineBadge } from "./LineBadge";
 import { openRulebook } from "./rulebook/Rulebook";
 import { LineView } from "./stations/LineView";
+import { RuledOutStations } from "./stations/RuledOutStations";
 import { SearchView } from "./stations/SearchView";
 import { ShowMyZone } from "./stations/ShowMyZone";
 import { StationSetup } from "./stations/StationSetup";
 import { LineBadges, useStopLines } from "./stations/StopLines";
+import { TrainPreset } from "./stations/TrainPreset";
 
 /** In a room it starts for all seekers, so the first tap only asks. */
 const StartHere = ({ id, name }: { id: string; name?: string }) => {
-    const { sure, tap } = useSure(!!useStore(room), () => startSearch(id));
+    const { sure, tap } = useSure(
+        !!useStore(room),
+        () => stopForRest() || startSearch(id),
+    );
     return (
         <button
             type="button"
@@ -622,6 +629,70 @@ function StationGroup({
     );
 }
 
+/** Out by the seekers' own word: out of the way, one tap from coming back. */
+function Disregarded({
+    stations,
+    badgesOf,
+}: {
+    stations: StationCircle[];
+    badgesOf: (station: StationPlace) => Badge[];
+}) {
+    const [open, setOpen] = useState(false);
+    if (stations.length === 0) return null;
+    const sorted = _.sortBy(stations, (x) =>
+        String(extractStationLabel(x.properties)).toLowerCase(),
+    );
+    return (
+        <section className="border-t border-border pt-1">
+            <div className="flex items-center gap-2">
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpen(!open)}
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-left text-[15px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                    <span className="tabular-nums">
+                        Disregarded ({stations.length})
+                    </span>
+                    <ChevronDown
+                        aria-hidden
+                        className={cn("size-4 shrink-0", open && "rotate-180")}
+                    />
+                </button>
+                {open && (
+                    <button
+                        type="button"
+                        className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
+                        onClick={() => {
+                            const back = new Set(
+                                stations.map((x) => x.properties.properties.id),
+                            );
+                            disregardedStations.set(
+                                disregardedStations
+                                    .get()
+                                    .filter((id) => !back.has(id)),
+                            );
+                        }}
+                    >
+                        Bring all back
+                    </button>
+                )}
+            </div>
+            {open && (
+                <ul className="flex flex-col">
+                    {sorted.map((station) => (
+                        <StationRow
+                            key={station.properties.properties.id}
+                            station={station}
+                            badgesOf={badgesOf}
+                        />
+                    ))}
+                </ul>
+            )}
+        </section>
+    );
+}
+
 function StationRows() {
     const stations = useStore(trainStations);
     const disregarded = useStore(disregardedStations);
@@ -645,22 +716,25 @@ function StationRows() {
             shownLines.set(shownLines.get().filter((x) => x !== focus.id));
     }, [focus?.id]);
 
-    const matches = useMemo(() => {
-        const found = focus
-            ? stations.filter((s) =>
-                  badgesOf(s.properties).some((x) => x.id === focus.id),
-              )
-            : stations;
-        return search.trim()
-            ? found.filter((s) =>
-                  matchesSearch(
-                      String(extractStationLabel(s.properties)),
-                      badgesOf(s.properties),
-                      search,
-                  ),
-              )
-            : found;
-    }, [stations, search, focus, badgesOf]);
+    const isMatch = useCallback(
+        (place: StationPlace) =>
+            (!focus || badgesOf(place).some((x) => x.id === focus.id)) &&
+            (!search.trim() ||
+                matchesSearch(
+                    String(extractStationLabel(place)),
+                    badgesOf(place),
+                    search,
+                )),
+        [search, focus, badgesOf],
+    );
+    const matches = useMemo(
+        () => stations.filter((s) => isMatch(s.properties)),
+        [stations, isMatch],
+    );
+    const [out, left] = useMemo(() => {
+        const ids = new Set(controls ? disregarded : []);
+        return _.partition(matches, (s) => ids.has(s.properties.properties.id));
+    }, [matches, disregarded, controls]);
     const groups = useMemo(
         () =>
             focus
@@ -669,11 +743,11 @@ function StationRows() {
                           id: "focus",
                           name: "",
                           line: lines?.find((x) => x.id === focus.id),
-                          stations: matches,
+                          stations: left,
                       },
                   ]
-                : groupStations(matches, grouping, lines),
-        [matches, grouping, lines, focus],
+                : groupStations(left, grouping, lines),
+        [left, grouping, lines, focus],
     );
     const folded = useStore(foldedGroups);
     const groupKey = (group: Group) => `${grouping} ${group.id}`;
@@ -702,7 +776,7 @@ function StationRows() {
     // Nothing to count or to search yet
     const loading =
         stations.length === 0 && grouping === "line" && !lines && !failed;
-    const out = controls
+    const gone = controls
         ? stations.filter((s) =>
               disregarded.includes(s.properties.properties.id),
           ).length
@@ -710,24 +784,11 @@ function StationRows() {
 
     return (
         <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-                <h3 className="min-w-0 text-[17px] font-semibold tabular-nums">
-                    {loading
-                        ? "Still possible"
-                        : out > 0
-                          ? `${stations.length - out} still possible, ${out} disregarded`
-                          : `${count(stations.length)} still possible`}
-                </h3>
-                {controls && disregarded.length > 0 && (
-                    <button
-                        type="button"
-                        className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
-                        onClick={() => disregardedStations.set([])}
-                    >
-                        Bring all back
-                    </button>
-                )}
-            </div>
+            <h3 className="min-w-0 text-[17px] font-semibold tabular-nums">
+                {loading
+                    ? "Still possible"
+                    : `${count(stations.length - gone)} still possible`}
+            </h3>
             {current && (
                 <div className="flex items-center justify-between gap-2">
                     <p className="min-w-0 text-[15px]">
@@ -748,6 +809,21 @@ function StationRows() {
                     >
                         Show all
                     </button>
+                </div>
+            )}
+            {current && coordinates && (
+                <div className="flex gap-2 [&>*]:min-w-0 [&>*]:flex-1">
+                    <GoogleMapsLink
+                        at={{ lat: coordinates[1], lng: coordinates[0] }}
+                        name={String(extractStationLabel(current.properties))}
+                        className="px-2"
+                    />
+                    <GoogleMapsLink
+                        route
+                        at={{ lat: coordinates[1], lng: coordinates[0] }}
+                        name={String(extractStationLabel(current.properties))}
+                        className="px-2"
+                    />
                 </div>
             )}
             {current && !hiding && <StartHere id={selected} />}
@@ -800,7 +876,7 @@ function StationRows() {
                 <div className="flex items-center gap-2">
                     <LineBadge line={focus} />
                     <p className="min-w-0 flex-1 text-[15px] tabular-nums">
-                        {count(matches.length)}
+                        {count(left.length)}
                     </p>
                     <button
                         type="button"
@@ -840,11 +916,15 @@ function StationRows() {
                     />
                 ))}
             </div>
-            {matches.length === 0 && !loading && (
+            {left.length === 0 && !loading && (
                 <p className="text-[13px]">
-                    No possible station with that name.
+                    {search.trim() || focus
+                        ? "No possible station with that name."
+                        : "No station is left. Check the answers, or bring one back."}
                 </p>
             )}
+            <RuledOutStations badgesOf={badgesOf} matches={isMatch} />
+            <Disregarded stations={out} badgesOf={badgesOf} />
         </div>
     );
 }
@@ -1016,6 +1096,8 @@ export function StationsPanel() {
                             ))}
                         </div>
                     )}
+
+                    <TrainPreset />
 
                     <details open={asked > 0}>
                         <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">

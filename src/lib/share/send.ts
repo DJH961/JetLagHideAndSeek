@@ -19,7 +19,8 @@ export function questionTitle(question: Question): string {
     const data = question.data as any;
     switch (question.id) {
         case "radius":
-            return `${name} ${formatDistance({ value: data.radius, unit: data.unit })}`;
+            // The circle of a curse, which nobody asked for
+            return `${data.curse ? "Long Shot" : name} ${formatDistance({ value: data.radius, unit: data.unit })}`;
         case "thermometer":
             return name;
         case "tentacles": {

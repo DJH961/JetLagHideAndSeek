@@ -4,13 +4,14 @@ import { Ban, Check, ChevronRight, Skull, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { CardFace } from "@/components/game/CardCount";
+import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
-import { Pictures } from "@/components/photo/Pictures";
 import { Sheet } from "@/components/share/parts";
 import { hidingRadiusUnits } from "@/lib/context";
 import { type Distance, formatDistance } from "@/lib/edition";
 import {
     isSpent,
+    nextForeseen,
     offType,
     questionsLeft,
     secrets,
@@ -18,8 +19,8 @@ import {
     zoneText,
 } from "@/lib/game/curseEffects";
 import {
-    addDonePhoto,
     addProof,
+    addSubject,
     canBeDone,
     CURSE_LIST,
     curseCard,
@@ -33,27 +34,47 @@ import {
     openCurses,
     openedCurse,
     popups,
+    setAnswers,
 } from "@/lib/game/curses";
+import {
+    answered,
+    answerProblem,
+    handedOver,
+    shotsOf,
+    shotsWanted,
+    specOf,
+} from "@/lib/game/curseSpecs";
 import { asks, gameClock, gameNow, replies, second } from "@/lib/game/ledger";
+import { guessUntil, shotState } from "@/lib/game/longShot";
 import {
     type Curse,
     endOf,
     formatClock,
     isActive,
     isPaused,
+    timeLeft,
 } from "@/lib/game/model";
+import { blockedBy } from "@/lib/game/passenger";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { room, roomStatus } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
 
+import { AnswerFirst } from "./AnswerFirst";
+import { FreezeLine } from "./Freeze";
+import { LongShotStatus } from "./LongShot";
+import { FinePrint, HandOverFields } from "./parts";
+import { PassengerStatus } from "./Passenger";
 import { PlaceStatus, PlaceWatch } from "./Place";
 import { ProofPicker } from "./ProofPicker";
 import { QuestionSelect, SECRET } from "./QuestionSelect";
 import { RulesIcon } from "./RulesIcon";
+import { Captioned, Shots } from "./Shots";
 import { CurseTools } from "./Tools";
 import { TrapLine, TrapWatch } from "./Traps";
+import { VacationStatus } from "./Vacation";
+import { CurseWatch } from "./Watch";
 
 /** Those still to be followed; none once the round is over. */
 const useActive = () => {
@@ -85,15 +106,19 @@ const timeText = (curse: Curse, now: number) => {
         const off = offType(curse);
         return `${OFF_NAMES[off]} off`;
     }
+    if (curse.shot && shotState(curse, now) === "guessing") {
+        const until = guessUntil(curse);
+        return Number.isFinite(until) ? formatClock(until - now) : "Paused";
+    }
     const left = questionsLeft(curse);
     if (left !== null) return `${left} of ${curse.questions} left`;
     if (curse.until === null) {
         return canBeDone(curse) ? "Until done" : "Until lifted";
     }
     const clock = gameClock.get();
-    return isPaused(clock)
+    return isPaused(clock, now)
         ? "Paused"
-        : formatClock(endOf(curse, clock?.pauses) - now);
+        : formatClock(timeLeft(endOf(curse, clock?.pauses), now, clock));
 };
 
 const small = "px-2 text-[13px] shrink-0";
@@ -216,6 +241,7 @@ export const CurseMark = ({ className }: { className?: string }) => {
 /** On top: the seekers' time traps, and what the curses have to say. */
 export const CurseBanner = () => (
     <>
+        <FreezeLine />
         <TrapLine />
         <DoneBanner />
     </>
@@ -327,20 +353,33 @@ const ZoneChange = ({ curse }: { curse: Curse }) => {
     );
 };
 
+const Values = ({ rows }: { rows: ReturnType<typeof handedOver> }) => (
+    <dl className="flex flex-col text-[17px]">
+        {rows.map(({ id, label, value }) => (
+            <div key={id} className="flex flex-wrap gap-x-2">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="min-w-0 break-words font-semibold">{value}</dd>
+            </div>
+        ))}
+    </dl>
+);
+
 const Details = ({
     curse,
     now,
     hiding,
+    fresh,
     onClose,
 }: {
     curse: Curse;
     now: number;
     hiding: boolean;
+    /** It has just arrived, maybe along with an answer. */
+    fresh: boolean;
     onClose: () => void;
 }) => {
     const [sure, setSure] = useState(false);
     const [sent, setSent] = useState(false);
-    const [adding, setAdding] = useState(false);
     const offline = useStore(roomStatus).state === "offline";
     const inRoom = !!useStore(room);
     const done = canBeDone(curse);
@@ -350,33 +389,69 @@ const Details = ({
         const timer = setTimeout(onClose, 1200);
         return () => clearTimeout(timer);
     }, [sent]);
-    const stops = curseCard(curse.card)?.stops;
+    const spec = specOf(curse.card);
+    const handed = handedOver(curse);
+    // Several asked for: a tap by mistake is likely
+    const wanted = shotsWanted(curse);
+    const missing =
+        wanted > 1 || spec.answer ? wanted - shotsOf(curse).length : 0;
+    const [early, setEarly] = useState(false);
+    const stops =
+        curseCard(curse.card)?.stops ??
+        (spec.noTransit ? "No new transit" : undefined);
     const chosen = useStore(secrets);
+    // A Soothsayer guesses anew for each question
+    const secretKey =
+        curse.card === "soothsayer" ? nextForeseen(curse) : curse.id;
+    const [mine, setMine] = useState<Record<string, string>>(
+        curse.answers ?? {},
+    );
+    const theirs = answered(curse);
+    const problem = done && !curse.doneAt ? answerProblem(curse, mine) : null;
     return (
         <Sheet label={`Curse: ${curse.name}`} onDismiss={onClose}>
+            {fresh && <AnswerFirst curse={curse} />}
             <Head curse={curse} title={curse.name} onClose={onClose} />
             {curse.task && <p className="text-[17px]">{curse.task}</p>}
             {!hiding && <ZoneChange curse={curse} />}
-            {hiding && SECRET[curse.card ?? ""] && !curse.prophecy && (
+            <PassengerStatus curse={curse} />
+            {hiding && SECRET[curse.card ?? ""] && (
                 <QuestionSelect
                     label={SECRET[curse.card!]}
-                    value={chosen[curse.id] ?? ""}
-                    onChange={(subject) => setSecret(curse.id, subject)}
+                    value={chosen[secretKey] ?? ""}
+                    onChange={(subject) => setSecret(secretKey, subject)}
                 />
             )}
-            {curse.photo ? (
-                <Pictures photos={[curse.photo]} />
-            ) : (
-                curse.id !== "hold" &&
-                (hiding ? (
-                    <ProofPicker
-                        onPhoto={(photo) => photo && addProof(curse.id, photo)}
-                    />
-                ) : (
-                    <p className="text-[13px] text-muted-foreground">
-                        No photo of the card
-                    </p>
-                ))
+            {handed.length > 0 && <Values rows={handed} />}
+            {(curse.photo || curse.subject) && (
+                <div className="flex gap-2">
+                    {curse.subject && (
+                        <Captioned
+                            photo={curse.subject}
+                            label={spec.subject ?? "Photo"}
+                        />
+                    )}
+                    {curse.photo && (
+                        <Captioned photo={curse.photo} label="Card" />
+                    )}
+                </div>
+            )}
+            {hiding && spec.subject && !curse.subject && (
+                <ProofPicker
+                    label={spec.subject}
+                    onPhoto={(photo) => photo && addSubject(curse.id, photo)}
+                />
+            )}
+            {!hiding && spec.needsSubject && !curse.subject && (
+                <p className="text-[15px] font-semibold">
+                    The {spec.subject!.toLowerCase()} is still missing. Ask the
+                    hiders.
+                </p>
+            )}
+            {hiding && !curse.photo && curse.id !== "hold" && (
+                <ProofPicker
+                    onPhoto={(photo) => photo && addProof(curse.id, photo)}
+                />
             )}
             <div className="flex items-center justify-between gap-3">
                 <p
@@ -393,49 +468,56 @@ const Details = ({
                         <Check aria-hidden className="size-5 shrink-0" />
                     )}
                     {curse.blocks
-                        ? "No questions"
+                        ? spec.noTransit
+                            ? "No questions or new transit"
+                            : "No questions"
                         : (stops ?? "Questions allowed")}
                 </p>
                 <p className="text-2xl font-bold tabular-nums">
                     {timeText(curse, now)}
                 </p>
             </div>
-            {hiding && curse.donePhoto && (
-                <Pictures photos={[curse.donePhoto]} />
+            {!hiding && done && curse.doneAt && (
+                <p role="status" className="text-[15px] font-semibold">
+                    {inRoom && offline
+                        ? "Sends when you are online"
+                        : sent
+                          ? "Sent"
+                          : "Waiting for the hiders to confirm"}
+                </p>
             )}
-            {!hiding && done && (
+            <VacationStatus curse={curse} hiding={hiding} />
+            {curse.shot && <LongShotStatus curse={curse} hiding={hiding} />}
+            <CurseTools curse={curse} hiding={hiding} />
+            {(hiding || done || !!spec.shots) && !curse.shot && (
+                <Shots curse={curse} hiding={hiding} />
+            )}
+            {(hiding || !!curse.doneAt) && theirs.length > 0 && (
+                <Values
+                    rows={theirs.map((row) => ({
+                        ...row,
+                        label: hiding
+                            ? row.label.replace("your", "their")
+                            : row.label,
+                    }))}
+                />
+            )}
+            {!hiding && spec.answer && !curse.doneAt && (
                 <>
-                    {curse.doneAt && (
+                    <HandOverFields
+                        fields={spec.answer}
+                        values={mine}
+                        onChange={setMine}
+                    />
+                    {problem && (
                         <p role="status" className="text-[15px] font-semibold">
-                            {inRoom && offline
-                                ? "Sends when you are online"
-                                : sent
-                                  ? "Sent"
-                                  : "Waiting for the hiders to confirm"}
+                            {problem}
                         </p>
-                    )}
-                    {curse.donePhoto ? (
-                        <Pictures photos={[curse.donePhoto]} />
-                    ) : adding ? (
-                        <ProofPicker
-                            label="Photo"
-                            onPhoto={(photo) =>
-                                photo && addDonePhoto(curse.id, photo)
-                            }
-                        />
-                    ) : (
-                        <button
-                            type="button"
-                            className="min-h-11 self-start text-[13px] underline"
-                            onClick={() => setAdding(true)}
-                        >
-                            Add a photo (optional)
-                        </button>
                     )}
                 </>
             )}
             {!hiding && <PlaceStatus curse={curse} />}
-            {!hiding && <CurseTools curse={curse} />}
+            <FinePrint card={curse.card} />
             {hiding ? (
                 <div className="flex gap-2 [&>button]:flex-1">
                     {curse.until !== null && curse.id !== "hold" && (
@@ -477,12 +559,19 @@ const Details = ({
                             <button
                                 type="button"
                                 className={primaryClass}
+                                disabled={problem !== null}
                                 onClick={() => {
+                                    if (missing > 0 && !early) {
+                                        return setEarly(true);
+                                    }
+                                    if (spec.answer) setAnswers(curse.id, mine);
                                     markDone(curse.id);
                                     setSent(true);
                                 }}
                             >
-                                We are done
+                                {early && missing > 0
+                                    ? `${missing} missing. Done?`
+                                    : "We are done"}
                             </button>
                         )}
                         {!!curse.failMinutes && (
@@ -493,6 +582,13 @@ const Details = ({
                                     if (!sure) return setSure(true);
                                     fail(curse.id, "seekers");
                                     setSure(false);
+                                    noticeToast(
+                                        Skull,
+                                        `Failed: ${curse.name}`,
+                                        {
+                                            detail: `The hiders get ${curse.failMinutes} min. Everybody is told.`,
+                                        },
+                                    );
                                 }}
                             >
                                 {sure
@@ -513,7 +609,10 @@ const Popup = () => {
     const arrived = useStore(popups);
     const opened = useStore(openedCurse);
 
-    const fresh = hiding ? undefined : list.find((c) => arrived.includes(c.id));
+    // On the passenger's phone only what they open to help with
+    const locked = !!useStore(blockedBy);
+    const fresh =
+        hiding || locked ? undefined : list.find((c) => arrived.includes(c.id));
     const shown = fresh ?? list.find((c) => c.id === opened);
     const close = () => {
         if (fresh) popups.set(popups.get().filter((id) => id !== fresh.id));
@@ -526,11 +625,12 @@ const Popup = () => {
                 curse={shown}
                 now={now}
                 hiding={hiding}
+                fresh={!!fresh}
                 onClose={close}
             />
         );
     }
-    if (opened !== CURSE_LIST || list.length === 0) return null;
+    if (locked || opened !== CURSE_LIST || list.length === 0) return null;
     return (
         <Sheet label="Curses" onDismiss={close}>
             <Head title="Curses" onClose={close} />
@@ -575,6 +675,7 @@ export const CursePopup = () => {
     return (
         <>
             <TrapWatch />
+            <CurseWatch />
             <PlaceWatch curses={list} />
             <Popup />
         </>

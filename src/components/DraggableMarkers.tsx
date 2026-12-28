@@ -15,6 +15,7 @@ import {
 import { questions, triggerLocalRefresh } from "@/lib/context";
 import { travels } from "@/lib/game/ledger";
 import { replaced } from "@/lib/game/replaced";
+import { resting } from "@/lib/game/resting";
 import { mapPick } from "@/lib/mapOverlays";
 import { numbers } from "@/lib/numbering";
 import {
@@ -32,6 +33,7 @@ import { offZoneMap } from "@/lib/searchStation";
 import { locationState } from "@/lib/share/gameRoom";
 import type { Question } from "@/maps/schema";
 
+import { looking } from "./cards/holding";
 import { endOfTravel } from "./cards/travel";
 import { DARK_INK, pinIcon } from "./map/pinIcon";
 import { wayArrow } from "./map/splitLayers";
@@ -56,7 +58,9 @@ const QuestionPin = ({
 }) => {
     const $colorblind = useStore(colorblindMode);
     const focused = useStore(focusedQuestion) === question.key;
-    const locked = fixed || !question.data.drag;
+    const rest = useStore(resting);
+    const onlyLooking = useStore(looking) === question.key;
+    const locked = fixed || rest || onlyLooking || !question.data.drag;
     const style = pinStyle(color, $colorblind);
     const label = `${number}${pin ?? ""}`;
     // Stable identities, so an unrelated render never interrupts a drag.

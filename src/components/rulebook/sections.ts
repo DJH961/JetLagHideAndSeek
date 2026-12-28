@@ -357,9 +357,9 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     list: [
                         "Veto and Randomize (see below)",
                         "Discard 1 to draw 2, or discard 2 to draw 3",
-                        "Draw 1 and hold one card more",
+                        "Draw 1 and hold one card more: count it up under Powerup, and the app reminds you of your limit",
                         "Duplicate: a copy of another card in hand",
-                        "Move: set up a new zone while the clock stands and the seekers wait without asking. Discard the whole hand and tell them your old station. Not in the endgame.",
+                        "Move: set up a new zone while the clock stands and the seekers wait without asking. Discard the whole hand and tell them your old station. Not in the endgame. Play it under Powerup: the app tells them, stops the clock and switches the answers so far off.",
                     ],
                 },
                 {
@@ -402,7 +402,8 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     heading: "Playing one",
                     list: [
                         "Hiders pick the curse from the searchable list, or type its name or the number on the card.",
-                        "Add a photo of the card as proof. It can be sent without one.",
+                        "Add a photo of the card as proof. It can be sent without one. Some cards ask for a second picture, such as the car or the animal.",
+                        "Where a card is played on a die, you can roll it in the app.",
                         "Own curses can be saved before a game or typed during it.",
                         'While a question is open, "After the answer" plays it the moment the seekers see the answer, before their waiting question goes out.',
                         "Numbered cards: in the set-up, say what each number stands for, by hand or from a file.",
@@ -414,7 +415,9 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                         "Some curses stop the seekers from asking, for a time or until a task is done.",
                         "Only one curse which blocks questions or transit at a time.",
                         'Seekers tap "We are done", and the hiders lift the curse or say not yet. Timed ones end by themselves.',
-                        "What each curse does is written on its card.",
+                        '"Rules in detail" under each curse says what counts, what happens after a miss and whether transit is allowed.',
+                        "Clocks, counters and lists of a curse are the same on every phone. Dice are rolled on one.",
+                        "Seekers add their photos one at a time, as many as the curse asks for. All of them are in the gallery, with the cards folded away below.",
                     ],
                 },
                 {
@@ -426,6 +429,9 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 {
                     heading: "Curses the app applies",
                     list: [
+                        "Long Shot: the seekers get a circle on their map, guess a station in the app, and the phone of the hiders says right or wrong. A wrong or missing guess freezes them where they are.",
+                        "Travel Agent: the hiders pick a place which is allowed. The seekers see it on their map, and the clock starts once they are there.",
+                        "Hangman: the word stays on the phone of the hider who chose it, which replies to each letter.",
                         "Prosperous Home: the hiding zone grows by half.",
                         "Tiny Home: the zone is halved and time bonus cards count one and a half times. Not in the endgame.",
                     ],

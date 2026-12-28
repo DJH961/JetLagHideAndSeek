@@ -108,13 +108,21 @@ const requestText = (request) => {
     return request.label;
 };
 
+const timeText = (at) =>
+    new Date(at).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+
 /* As `after` of `model.ts`: when `ms` have passed, not counting pauses. */
 const endOf = (from, ms, pauses = []) => {
     let end = from + ms;
+    let done = from;
     for (const pause of [...pauses].sort((a, b) => a.from - b.from)) {
         if (pause.from >= end) break;
         if (pause.to === null) return Infinity;
-        end += Math.max(0, pause.to - Math.max(pause.from, from));
+        end += Math.max(0, pause.to - Math.max(pause.from, done));
+        done = Math.max(done, pause.to);
     }
     return end;
 };
@@ -135,6 +143,16 @@ const newsFrom = (records, ctx, now) => {
         if (!told.has(tag)) out.push({ at, tag, title, body, key, important });
     };
     const value = (key) => records[key]?.value;
+    // As the app left them, with what was changed since; see `rests.ts`
+    const rests = (ctx.rests ?? [])
+        .map((rest) => {
+            const cut = value(`q:cut-${rest.id}`);
+            const to = !cut ? rest.to : (cut.to ?? Math.min(cut.at, rest.to));
+            return { ...rest, to };
+        })
+        .filter((rest) => rest.to > rest.from);
+    const game = value("q:game");
+    const pauses = [...(game?.pauses ?? []), ...rests];
     const theirs = Object.entries(records)
         .filter(([, r]) => r.value && r.clientId !== ctx.clientId)
         .sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
@@ -146,7 +164,7 @@ const newsFrom = (records, ctx, now) => {
                   at,
                   // Less where lost time was made good
                   (minutes - (value(`q:short-${key}`)?.minutes ?? 0)) * 60000,
-                  value("q:game")?.pauses,
+                  pauses,
               ) - now
             : 0;
         if (left > 0 && left <= 90000) {
@@ -186,12 +204,35 @@ const newsFrom = (records, ctx, now) => {
         const at = question?.data?.submittedAt ?? ask?.at;
         const minutes = ask?.minutes ?? ctx.minutes?.[question?.id];
         if (!at || !minutes) continue;
-        const end = endOf(at, minutes * 60000, value("q:game")?.pauses);
+        const end = endOf(at, minutes * 60000, pauses);
         if (Math.abs(end - 60000 - now) > 30000) continue;
         const name = numbers[id] ? `Question ${numbers[id]}` : "Question";
         const title = `${name} is answered`;
         const tag = `minute-${id}-${at}`;
         say(now, tag, title, labelOf(id), Number(id), false);
+    }
+
+    if (game && game.foundAt === null) {
+        for (const { from, to } of rests) {
+            for (const [what, at, steps] of [
+                ["start", from, [15, 5, 1]],
+                ["end", to, [5, 1]],
+            ]) {
+                const m = steps.find(
+                    (m) => Math.abs(at - m * 60000 - now) <= 45000,
+                );
+                if (!m) continue;
+                const start = what === "start";
+                say(
+                    now,
+                    `rest-${what}-${at}-${m}`,
+                    start ? `Rest in ${m} min` : `Rest ends in ${m} min`,
+                    start
+                        ? `Until ${timeText(to)}. Time stands still, no planning`
+                        : "Then the game goes on",
+                );
+            }
+        }
     }
 
     for (const [key, { value: it }] of theirs) {
@@ -296,6 +337,51 @@ const newsFrom = (records, ctx, now) => {
                 const id = `curse-${it.id}-${what}`;
                 say(at, id, title, body, null, important);
             };
+            const { failed, passenger } = it;
+            if (failed) {
+                const gets = hiding ? "You get" : "The hiders get";
+                const by = failed.by || `the ${failed.side}`;
+                curse(
+                    `failed${failed.at}`,
+                    failed.at,
+                    `Failed: ${it.name}`,
+                    `${gets} ${failed.minutes} min. Said by ${by}`,
+                    true,
+                );
+            }
+            if (passenger?.leftAt) {
+                curse(
+                    "left",
+                    passenger.leftAt,
+                    `${passenger.name} uses the app again`,
+                    `Emergency, ${it.name}`,
+                    true,
+                );
+            }
+            const { guess, verdict, guessMinutes } = it.shot ?? {};
+            const left = it.at + guessMinutes * 60000 - now;
+            if (it.shot && hiding && guess && !verdict) {
+                curse(
+                    "guess",
+                    guess.at,
+                    `The seekers guess: ${guess.name}`,
+                    "Open the app, it judges the guess",
+                    true,
+                );
+            } else if (it.shot && !hiding && verdict === "wrong") {
+                curse(
+                    "wrong",
+                    guess.at,
+                    `Wrong guess: ${guess.name}`,
+                    "You are frozen. Stay where you are",
+                    true,
+                );
+            } else if (it.shot && !hiding && !guess && !it.liftedAt) {
+                if (left > 0 && left <= 60000) {
+                    const title = "1 minute left to guess";
+                    curse("minute", now, title, it.name, true);
+                }
+            }
             if (hiding) {
                 if (it.doneAt && !it.liftedAt) {
                     const title = `Seekers are done: ${it.name}`;
@@ -307,13 +393,19 @@ const newsFrom = (records, ctx, now) => {
                         true,
                     );
                 }
+            } else if (it.liftedAt && failed?.at === it.liftedAt) {
+                // Said above
             } else if (it.liftedAt) {
                 const title = `Curse lifted: ${it.name}`;
                 curse("lifted", it.liftedAt, title, "", false);
             } else if (it.freedAt) {
                 const title = `No longer blocks questions: ${it.name}`;
                 curse("freed", it.freedAt, title, "", false);
-            } else if (!it.doneAt && (it.until ?? Infinity) > now) {
+            } else if (
+                !it.doneAt &&
+                !verdict &&
+                (it.until ?? Infinity) > now
+            ) {
                 const title = `Curse: ${it.name}`;
                 curse("played", it.at, title, it.task, true);
             }
@@ -366,7 +458,50 @@ const newsFrom = (records, ctx, now) => {
                     "Passing through gives the hiders time",
                 );
             }
+        } else if (key.startsWith("q:cut-")) {
+            if (now - it.at > NEWS_MS) continue;
+            say(
+                it.at,
+                `cut-${it.id}-${it.at}`,
+                it.to
+                    ? `Rest until ${timeText(it.to)}`
+                    : it.at < it.id
+                      ? `No rest at ${timeText(it.id)}`
+                      : "Rest is over",
+                it.by ? `Changed by ${it.by}` : "",
+            );
         } else if (key === "q:game") {
+            const pause = it.pauses?.[it.pauses.length - 1];
+            if (pause && it.foundAt === null) {
+                const { from, to, by, kind } = pause;
+                const rest = kind === "rest";
+                if (now - (to ?? from) > NEWS_MS) {
+                    // Long known
+                } else if (kind === "move" && to > now) {
+                    say(
+                        from,
+                        `pause-${from}`,
+                        "The hiders move to another zone",
+                        `Stay where you are until ${timeText(to)}, no questions`,
+                    );
+                } else if (to !== null) {
+                    say(
+                        to,
+                        `pause-${from}-over`,
+                        "The game goes on",
+                        "Questions and answers are possible again",
+                    );
+                } else {
+                    say(
+                        from,
+                        `pause-${from}`,
+                        `${rest ? "Rest" : "Game paused"}${by ? `, by ${by}` : ""}`,
+                        rest
+                            ? "No questions, answers or planning"
+                            : "No questions or answers",
+                    );
+                }
+            }
             const at = it.foundAt ?? it.hidingFrom;
             if (now - at > NEWS_MS) continue;
             if (it.foundAt === null) {
@@ -402,7 +537,7 @@ const decrypt = async (key, blob) => {
 };
 
 /* Records which never are news and can be large. */
-const SKIP = /^(area$|q:(prepared|disregarded|result-|deck|agree-))/;
+const SKIP = /^(area$|q:(prepared|disregarded|result-|deck|agree-|place-))/;
 
 const fetchNews = async () => {
     const saved = await cached("push-room");
@@ -482,7 +617,9 @@ const VIBRATIONS = {
 
 const kindFor = (tag) => {
     const [, what] = tag.split("-");
-    if (what === "minute" || what === "endgame") return "warning";
+    if (["minute", "endgame", "rest", "pause", "cut"].includes(what)) {
+        return "warning";
+    }
     if (["submitted", "entered", "question", "test"].includes(what)) {
         return "question";
     }
@@ -493,7 +630,8 @@ const kindFor = (tag) => {
     }
     if (what === "trap") return "curse";
     if (what === "curse") {
-        return /-(played|done)$/.test(tag) ? "curse" : "info";
+        if (/-(wrong|minute|left)$/.test(tag)) return "warning";
+        return /-(played|done|guess|failed\d+)$/.test(tag) ? "curse" : "info";
     }
     if (["answered", "corrected", "answer"].includes(what)) return "answer";
     return "info";

@@ -42,10 +42,13 @@ type Loaded = { blob: Blob; url: string };
 export const Pictures = ({
     photos,
     small,
+    tile,
 }: {
     photos: PhotoRef[];
     /** Thumbnails. */
     small?: boolean;
+    /** One in a row of several. */
+    tile?: boolean;
 }) => {
     const [pictures, setPictures] = useState<Loaded[]>();
     const [failed, setFailed] = useState(false);
@@ -120,7 +123,9 @@ export const Pictures = ({
                         className={
                             small
                                 ? "h-14 w-full object-cover"
-                                : "max-h-48 min-h-11 w-full object-contain"
+                                : tile
+                                  ? "h-24 w-full object-cover"
+                                  : "max-h-48 min-h-11 w-full object-contain"
                         }
                     />
                 </button>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
+import { mapsPointUrl } from "@/lib/googleMaps";
 import { findReference, type Reference } from "@/maps/reference";
 import type { Question } from "@/maps/schema";
 
@@ -89,7 +90,19 @@ export const ReferenceLine = ({
                 "none found"
             ) : (
                 <>
-                    <span className="font-semibold">{reference.name}</span>
+                    {reference.point ? (
+                        <a
+                            href={mapsPointUrl(reference.point)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`${reference.name}: open in Google Maps`}
+                            className="font-semibold underline underline-offset-2"
+                        >
+                            {reference.name}
+                        </a>
+                    ) : (
+                        <span className="font-semibold">{reference.name}</span>
+                    )}
                     {reference.distance !== null && (
                         <span className="tabular-nums">
                             ,{" "}

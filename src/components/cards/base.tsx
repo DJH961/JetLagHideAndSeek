@@ -66,6 +66,7 @@ import {
     waiting,
 } from "@/lib/game/ledger";
 import { deadlineOf, isRevealed } from "@/lib/game/model";
+import { resting, stopForRest } from "@/lib/game/resting";
 import { subjectOf } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
@@ -93,7 +94,14 @@ import type { Question } from "@/maps/schema";
 
 import { Disc } from "./Disc";
 import { Held } from "./Held";
-import { busyWith, clashText, makers } from "./holding";
+import {
+    busyWith,
+    clashText,
+    lookAt,
+    looking,
+    makers,
+    playerColor,
+} from "./holding";
 import { BUTTON, useEdition } from "./shared";
 
 /** The one expanded card; undefined until chosen, which means the newest. */
@@ -317,6 +325,16 @@ export interface Picker {
     content: (close: () => void) => React.ReactNode;
 }
 
+/** Whose draft it is, in the colour of that seeker everywhere. */
+const Maker = ({ name }: { name: string }) => (
+    <span
+        className="inline-block max-w-full truncate rounded px-1.5 align-bottom text-xs font-semibold text-white"
+        style={{ backgroundColor: playerColor(name) }}
+    >
+        {name}
+    </span>
+);
+
 export const QuestionCard = ({
     children,
     questionKey,
@@ -373,6 +391,7 @@ export const QuestionCard = ({
     const root = useRef<HTMLElement>(null);
     const clash = useStore(overtaken).find((x) => x.key === questionKey);
     const maker = useStore(makers)[questionKey];
+    const isLooking = useStore(looking) === questionKey;
     const controlOf = (i: number) => pickers[i]?.control ?? "distance";
     // Closing a picker, also by leaving the card, frees it for the others
     useEffect(() => {
@@ -397,7 +416,8 @@ export const QuestionCard = ({
         !!question && isLineQuestion(question) && !(question.data as any).line;
     /** In a room, only drafts of seekers can still be changed. */
     const fixed = hiding || (stage !== null && stage !== "draft");
-    const isLocked = locked || fixed;
+    const rest = useStore(resting);
+    const isLocked = locked || fixed || rest;
     /** In a room the location goes beside what is asked, to save height. */
     const beside = inRoom && !!color;
     const newest = $questions.findLast(
@@ -431,6 +451,7 @@ export const QuestionCard = ({
     const toggle = (close: boolean) => {
         setPicking(null);
         setMore(false);
+        if (close && isLooking) looking.set(null);
         if (!number) return setClosedAlone(close);
         openCard.set(close ? null : questionKey);
         // Closing the card above moves this one
@@ -479,14 +500,16 @@ export const QuestionCard = ({
         locked && !fixed && "Locked",
     ].filter(Boolean);
     const line = pickers.map((x) => x.label).join(" ");
-    const by = stage === "draft" && maker ? `by ${maker}` : false;
+    const by = !hiding && stage === "draft" && maker ? maker : null;
+    /** Only to see it: nothing on the card can be changed until asked for. */
+    const looksOnly = !!by && isLooking;
     const open = picking === null ? undefined : pickers[picking];
     const draft = inRoom && !hiding && stage === "draft" && !running;
     const trash = draft && (
         <button
             type="button"
             aria-label={`Delete draft ${number || ""}`.trim()}
-            onClick={() => trashDraft(questionKey)}
+            onClick={() => stopForRest() || trashDraft(questionKey)}
             className="flex size-11 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
             <Trash2 aria-hidden className="size-5" />
@@ -523,6 +546,7 @@ export const QuestionCard = ({
                     type="button"
                     className={FOOTER_BUTTON}
                     onClick={() => {
+                        if (stopForRest()) return;
                         const key = copyDraft(questionKey);
                         if (key === null) return;
                         setMore(false);
@@ -620,6 +644,11 @@ export const QuestionCard = ({
                                 {isPlayed(closed) && (
                                     <PlayedWord outcome={closed} />
                                 )}
+                                {by && (
+                                    <>
+                                        <Maker name={by} />{" "}
+                                    </>
+                                )}
                                 {isPlayed(closed) && flags.length > 0 && " · "}
                                 {[
                                     closed
@@ -636,7 +665,6 @@ export const QuestionCard = ({
                                                 : "Waiting for answer"
                                             : (answer ?? "Not answered"),
                                     colorblind && style && `${style.name} pin`,
-                                    by,
                                     ...flags,
                                 ]
                                     .filter(Boolean)
@@ -648,6 +676,16 @@ export const QuestionCard = ({
                         </span>
                         <ChevronDown aria-hidden className="size-5 shrink-0" />
                     </button>
+                    {by && (
+                        <button
+                            type="button"
+                            aria-label={`See all of ${by}'s draft`}
+                            className="flex size-11 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            onClick={() => lookAt(questionKey)}
+                        >
+                            <Eye aria-hidden className="size-5" />
+                        </button>
+                    )}
                     {trash}
                 </div>
             </section>
@@ -691,12 +729,12 @@ export const QuestionCard = ({
                                 ...flags,
                                 stage === "draft" &&
                                     (running ? "Travelling" : "Draft"),
-                                by,
                                 !inRoom && answer === null && "Not answered",
                             ]
                                 .filter(Boolean)
                                 .join(" · ")}
                         </p>
+                        {by && <Maker name={by} />}
                         {!hiding && stage === "submitted" && !closed && (
                             <Countdown
                                 askKey={questionKey}
@@ -704,8 +742,8 @@ export const QuestionCard = ({
                             />
                         )}
                     </div>
-                    {trash}
-                    {inRoom && (
+                    {!looksOnly && trash}
+                    {inRoom && !looksOnly && (
                         <button
                             type="button"
                             aria-expanded={more}
@@ -809,7 +847,9 @@ export const QuestionCard = ({
                                 control="pin"
                                 className="shrink-0"
                             >
-                                {location}
+                                <fieldset disabled={rest} className="contents">
+                                    {location}
+                                </fieldset>
                             </Held>
                         )}
                     </div>
@@ -825,11 +865,27 @@ export const QuestionCard = ({
                 )}
                 {!fixed && !beside && (
                     <Held questionKey={questionKey} control="pin">
-                        {location}
+                        <fieldset disabled={rest} className="contents">
+                            {location}
+                        </fieldset>
                     </Held>
                 )}
             </div>
 
+            {looksOnly && (
+                <div className="flex items-center gap-2 border-b border-border px-2 py-1">
+                    <p className="min-w-0 flex-1 text-[13px]">
+                        Just looking, nothing changes for {by}.
+                    </p>
+                    <button
+                        type="button"
+                        className={cn(BUTTON, "shrink-0")}
+                        onClick={() => looking.set(null)}
+                    >
+                        Edit it
+                    </button>
+                </div>
+            )}
             {status && (
                 <div
                     className="flex flex-wrap items-center gap-2 px-2 pt-1 text-[13px]"
@@ -912,6 +968,7 @@ export const QuestionCard = ({
                 {!$hider.enabled &&
                     stage === "draft" &&
                     question &&
+                    !looksOnly &&
                     (running || (
                         <DraftActions
                             question={question}

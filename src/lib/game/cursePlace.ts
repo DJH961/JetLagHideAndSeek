@@ -12,8 +12,8 @@ import { currentFix } from "@/lib/share/seekerLocation";
 
 import { askedSince } from "./curseEffects";
 import { activeCurses, lift } from "./curses";
-import { asks, gameNow, records, sizeNow } from "./ledger";
-import { type Curse, endOf, type GameClock, type Queue } from "./model";
+import { asks, gameClock, gameNow, sizeNow } from "./ledger";
+import { type Curse, endOf, type Queue } from "./model";
 
 export interface Spot {
     lat: number;
@@ -110,7 +110,7 @@ export interface Circle {
 
 /** Where no question may be asked: one circle for each asked since. */
 export const closedCircles = (): Circle[] => {
-    const pauses = (records.get()["q:game"] as GameClock | null)?.pauses;
+    const pauses = gameClock.get()?.pauses;
     const radius = bySize([0.5, 2, 8], [0.25, 1, 5]);
     return activeCurses(gameNow())
         .filter((c) => c.card === "plagued-word")

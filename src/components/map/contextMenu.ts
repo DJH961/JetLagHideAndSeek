@@ -1,14 +1,16 @@
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
 import { LocateFixed, MapPin } from "lucide-react";
-import { toast } from "react-toastify";
 
 import { noticeToast } from "@/components/game/NoticeToast";
 import { measureFrom } from "@/components/map/measure";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
+import { copyCoordinates } from "@/lib/copyCoordinates";
 import { edition, EDITIONS } from "@/lib/edition";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
+import { stopForRest } from "@/lib/game/resting";
 import { hasTentacles } from "@/lib/game/rules";
+import { mapsPointUrl } from "@/lib/googleMaps";
 import { hider, hidesLocation } from "@/lib/hider";
 import {
     isFixed,
@@ -87,24 +89,6 @@ const setStation = ({ lat, lng }: Spot) => {
     });
 };
 
-const copyCoordinates = ({ lat, lng }: Spot) => {
-    if (!navigator?.clipboard) {
-        toast.error("This browser cannot copy to the clipboard");
-        return;
-    }
-    toast.promise(
-        navigator.clipboard.writeText(
-            `${Math.abs(lat)}°${lat > 0 ? "N" : "S"}, ${Math.abs(lng)}°${lng > 0 ? "E" : "W"}`,
-        ),
-        {
-            pending: "Copying…",
-            success: "Coordinates copied",
-            error: "Could not copy the coordinates",
-        },
-        { autoClose: 1000 },
-    );
-};
-
 /** The long press menu; rebuilt when the role or room changes. */
 export const fillContextMenu = (map: L.Map) => {
     const menu = (map as any).contextmenu;
@@ -118,16 +102,22 @@ export const fillContextMenu = (map: L.Map) => {
                 run({ lat: e.latlng.lat, lng: e.latlng.wrap().lng }),
         });
 
+    /** Not in a rest, when nobody plans. */
+    const addPlan = (text: string, run: (spot: Spot) => void) =>
+        add(text, (spot) => {
+            if (!stopForRest()) run(spot);
+        });
+
     const answering = hider.get().enabled && !!room.get();
     if (!answering) {
-        add("Add radar", (spot) => {
+        addPlan("Add radar", (spot) => {
             const { value, unit } = presets().radar[3];
             addQuestion({
                 id: "radius",
                 data: { ...spot, radius: value, unit },
             });
         });
-        add("Add thermometer", ({ lat, lng }) => {
+        addPlan("Add thermometer", ({ lat, lng }) => {
             const { value, unit } = presets().thermometer[1];
             const [lngB, latB] = turf.destination([lng, lat], value, 90, {
                 units: unit,
@@ -138,14 +128,14 @@ export const fillContextMenu = (map: L.Map) => {
             });
         });
         if (hasTentacles(sizeNow.get(), houseRules.get())) {
-            add("Add tentacles", (spot) =>
+            addPlan("Add tentacles", (spot) =>
                 addQuestion({ id: "tentacles", data: spot }),
             );
         }
-        add("Add matching", (spot) =>
+        addPlan("Add matching", (spot) =>
             addQuestion({ id: "matching", data: spot }),
         );
-        add("Add measuring", (spot) =>
+        addPlan("Add measuring", (spot) =>
             addQuestion({ id: "measuring", data: spot }),
         );
     }
@@ -215,6 +205,9 @@ export const fillContextMenu = (map: L.Map) => {
             ),
         );
     }
-    add("Measure from here", measureFrom);
+    addPlan("Measure from here", measureFrom);
     add("Copy coordinates", copyCoordinates);
+    add("Open in Google Maps", (spot) =>
+        window.open(mapsPointUrl(spot), "_blank", "noopener,noreferrer"),
+    );
 };

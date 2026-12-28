@@ -7,6 +7,9 @@ import * as turf from "@turf/turf";
  * contributors (ODbL).
  */
 
+/** The relation of the whole country. */
+export const LUXEMBOURG_ID = 2171347;
+
 export const LUXEMBOURG_LEVELS = [
     { level: 2, label: "Country", noun: "country" },
     { level: 6, label: "Canton", noun: "canton" },
@@ -24,6 +27,13 @@ const country = turf.polygon([
 
 export const inLuxembourg = (lat: number, lng: number) =>
     turf.booleanPointInPolygon(turf.point([lng, lat]), country);
+
+const border = turf.polygonToLine(
+    country,
+) as GeoJSON.Feature<GeoJSON.LineString>;
+
+export const metresToBorder = (lat: number, lng: number) =>
+    turf.pointToLineDistance([lng, lat], border, { units: "meters" });
 
 const levelAt = (lat: number, lng: number, level: number) =>
     inLuxembourg(lat, lng)

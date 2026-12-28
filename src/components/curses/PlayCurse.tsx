@@ -1,7 +1,8 @@
 /** For hiders: find a curse, adjust it, add the photo and send it. */
+import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
-import { Ban, Plus, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { Ban, Dices, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import {
     actionClass,
@@ -14,6 +15,7 @@ import { Note, Sheet } from "@/components/share/parts";
 import { hidingRadiusUnits } from "@/lib/context";
 import { setSecret } from "@/lib/game/curseEffects";
 import {
+    activeCurses,
     cleanNumber,
     curseCard,
     type CurseDraft,
@@ -26,23 +28,46 @@ import {
     playAfter,
     removeOwnCurse,
     saveOwnCurse,
+    taskText,
 } from "@/lib/game/curses";
+import { forSize, specOf } from "@/lib/game/curseSpecs";
 import {
     asks,
     curseDeck,
     curseNext,
     replies,
+    second,
     sizeNow,
 } from "@/lib/game/ledger";
 import { curseChoice } from "@/lib/game/localCurses";
-import type { PhotoRef } from "@/lib/game/model";
+import {
+    formatClock,
+    type LongShot,
+    type PhotoRef,
+    type Place,
+} from "@/lib/game/model";
+import { PASSENGER } from "@/lib/game/passenger";
+import { MINUTE } from "@/lib/game/rules";
 import { hider, hidesLocation, runningEndgame } from "@/lib/hider";
+import { mapPick } from "@/lib/mapOverlays";
+import type { Player } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
 
+import { Die } from "./Die";
+import { LongShotCast } from "./LongShot";
+import {
+    type CustomShown,
+    FinePrint,
+    HandOverFields,
+    SeekersFar,
+} from "./parts";
+import { PassengerCast } from "./Passenger";
 import { ProofPicker } from "./ProofPicker";
 import { QuestionSelect, SECRET } from "./QuestionSelect";
 import { RulesIcon } from "./RulesIcon";
+import { rollDie } from "./Tools";
+import { VacationPicker } from "./Vacation";
 
 const LENGTHS = [5, 10, 15, 30, 60];
 
@@ -108,14 +133,122 @@ const BannedPicker = ({
     </fieldset>
 );
 
-const Compose = ({
+/** Rolls for a card which may have no effect; a real die is fine too. */
+const CastDie = ({
+    works,
+    onDone,
+}: {
+    works: number[];
+    onDone: (works: boolean) => void;
+}) => {
+    const [value, setValue] = useState(0);
+    if (!value) {
+        return (
+            <>
+                <p className="text-[15px]">
+                    Roll a die first: it works with {works.join(", ")}.
+                </p>
+                <div className="flex gap-2 [&>button]:flex-1">
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={() => onDone(true)}
+                    >
+                        Rolled, it works
+                    </button>
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        onClick={() => {
+                            const rolled = rollDie();
+                            setValue(rolled);
+                            onDone(works.includes(rolled));
+                        }}
+                    >
+                        <Dices aria-hidden className="size-5" />
+                        Roll
+                    </button>
+                </div>
+            </>
+        );
+    }
+    return (
+        <div className="flex items-center gap-3">
+            <Die value={value} />
+            <p role="status" className="text-[17px] font-bold leading-tight">
+                {works.includes(value)
+                    ? "It works. Send it."
+                    : "No effect. Discard the card."}
+            </p>
+        </div>
+    );
+};
+
+/** When the hiders began to pay, by card; it runs on in the background. */
+const casting = persistentAtom<Record<string, number>>(
+    "curseCasting",
+    {},
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+
+const CastWatch = ({
+    card,
+    minutes,
+    label,
+    onStop,
+}: {
+    card: string;
+    minutes: number;
+    label: string;
+    onStop: (seconds: number) => void;
+}) => {
+    const since = useStore(casting)[card] ?? 0;
+    useStore(second);
+    const most = minutes * MINUTE;
+    const ran = since ? Math.min(most, Date.now() - since) : 0;
+    return (
+        <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-[13px] text-muted-foreground">
+                {label}
+                <span
+                    role="timer"
+                    className="block text-2xl font-bold tabular-nums text-foreground"
+                >
+                    {formatClock(ran)}
+                    <span className="ml-1 text-[15px] font-semibold">
+                        {since && ran >= most
+                            ? "Time is up"
+                            : `of ${formatClock(most)}`}
+                    </span>
+                </span>
+            </p>
+            <button
+                type="button"
+                className={actionClass}
+                onClick={() => {
+                    if (since) onStop(Math.floor(ran / 1000));
+                    casting.set({
+                        ...casting.get(),
+                        [card]: since ? 0 : Date.now(),
+                    });
+                }}
+            >
+                {since ? "Stop" : "Start"}
+            </button>
+        </div>
+    );
+};
+
+export const Compose = ({
     draft,
     onBack,
     onSent,
+    hide,
 }: {
     draft: CurseDraft;
     onBack: () => void;
     onSent: () => void;
+    hide: CustomShown;
 }) => {
     const found = curseCard(draft.card);
     const [name, setName] = useState(draft.name);
@@ -130,6 +263,19 @@ const Compose = ({
     const drained = draft.card === "drained-brain";
     const ahead = SECRET[draft.card ?? ""];
     const [hidden, setHidden] = useState("");
+    const spec = specOf(draft.card);
+    const size = useStore(sizeNow);
+    const [values, setValues] = useState<Record<string, string>>({});
+    const [subject, setSubject] = useState<PhotoRef>();
+    const [sending, setSending] = useState(false);
+    const travel = draft.card === "mediocre-travel-agent";
+    const long = draft.card === "long-shot";
+    const [passenger, setPassenger] = useState<Player>();
+    const [place, setPlace] = useState<Place | null>(null);
+    const [shot, setShot] = useState<LongShot | null>(null);
+    const [works, setWorks] = useState<boolean | null>(spec.cast ? null : true);
+    useStore(second);
+    const blocking = activeCurses().find((c) => c.blocks);
     const me = useStore(hider);
     const noPlace = useStore(hidesLocation);
     const radius = useStore(zoneRadius);
@@ -159,17 +305,45 @@ const Compose = ({
             blocks,
             failMinutes: Number(failing) > 0 ? Number(failing) : undefined,
             ...(drained && { banned: banned.filter(Boolean) }),
+            ...(Object.values(values).some((v) => v.trim()) && { values }),
+            ...(subject && { subject }),
+            ...(passenger && {
+                passenger: {
+                    clientId: passenger.clientId,
+                    name: passenger.name || "Seeker",
+                },
+            }),
+            ...(place && { place }),
+            ...(shot && {
+                shot,
+                minutes: shot.guessMinutes + shot.freezeMinutes,
+            }),
         };
         if (keep) saveOwnCurse({ ...made, name: name.trim() || "Curse" });
         const id =
             after === undefined
                 ? play({ ...made, photo })
                 : playAfter({ ...made, photo }, after);
-        if (ahead && hidden) setSecret(id, hidden);
+        if (ahead && hidden) {
+            // The first question after it, for one which guesses each time
+            const first = draft.card === "soothsayer" ? `${id}:0` : id;
+            setSecret(first, hidden);
+        }
         onSent();
     };
 
-    const off = busy || tooLate || (drained && !banned.every(Boolean));
+    const off =
+        busy ||
+        sending ||
+        tooLate ||
+        works !== true ||
+        (drained && !banned.every(Boolean)) ||
+        (!!spec.needsGive &&
+            !spec.give?.every((f) => Number(values[f.id]) > 0)) ||
+        (travel && !place) ||
+        (long && !shot);
+    // Where the seekers are matters at the moment it is played
+    const atOnce = travel || long;
 
     return (
         <>
@@ -191,7 +365,47 @@ const Compose = ({
                 )}
                 <RulesIcon section="curses" />
             </div>
-            {found && <Note>You pay: {found.cost}</Note>}
+            {found && (
+                <p className="text-[15px]">
+                    You pay: <b>{taskText(found.cost, size)}</b>
+                </p>
+            )}
+            {spec.far && <SeekersFar far={spec.far} />}
+            {blocks && blocking && (
+                <Note>
+                    {blocking.name} blocks questions already. The rulebook
+                    allows only one such curse at a time.
+                </Note>
+            )}
+            {spec.cast && <CastDie works={spec.cast} onDone={setWorks} />}
+            {spec.castWatch && (
+                <CastWatch
+                    card={draft.card!}
+                    minutes={forSize(spec.castWatch.minutes, size)}
+                    label={spec.castWatch.label}
+                    onStop={(seconds) => {
+                        const { value } = spec.castWatch!;
+                        if (value) {
+                            setValues({ ...values, [value]: String(seconds) });
+                        }
+                    }}
+                />
+            )}
+            {travel && <VacationPicker onChange={setPlace} hide={hide} />}
+            {long && <LongShotCast onChange={setShot} hide={hide} />}
+            {draft.card === PASSENGER && (
+                <PassengerCast
+                    value={passenger?.clientId ?? ""}
+                    onChange={setPassenger}
+                />
+            )}
+            {spec.give && (
+                <HandOverFields
+                    fields={spec.give}
+                    values={values}
+                    onChange={setValues}
+                />
+            )}
             {tooLate && <Note>Not allowed in the endgame.</Note>}
             {outside && (
                 <p role="alert" className="text-[15px] font-semibold">
@@ -207,7 +421,7 @@ const Compose = ({
                 value={task}
                 onChange={(e) => setTask(e.target.value)}
             />
-            <div className="flex items-center gap-3">
+            <div className={cn("flex items-center gap-3", long && "hidden")}>
                 <label className="flex min-w-0 flex-1 items-center gap-2 text-[15px]">
                     <input
                         type="number"
@@ -284,7 +498,27 @@ const Compose = ({
                     onChange={setHidden}
                 />
             )}
+            {spec.subject && (
+                <ProofPicker
+                    label={spec.subject}
+                    onPhoto={setSubject}
+                    onBusy={setSending}
+                />
+            )}
             <ProofPicker onPhoto={setPhoto} onBusy={setBusy} />
+            {spec.needsSubject && !subject && (
+                <Note>
+                    The seekers need the {spec.subject!.toLowerCase()}. You can
+                    also add it after sending.
+                </Note>
+            )}
+            <FinePrint card={draft.card} />
+            {openAsk && atOnce && (
+                <Note>
+                    Better answer the question first: this one needs to know
+                    where the seekers are when it is played.
+                </Note>
+            )}
             {openAsk && waits && (
                 <Note>It takes the place of {waits.curse.name}.</Note>
             )}
@@ -294,17 +528,17 @@ const Compose = ({
                 </button>
                 <button
                     type="button"
-                    className={openAsk ? actionClass : primaryClass}
+                    className={openAsk && !atOnce ? actionClass : primaryClass}
                     disabled={off}
                     onClick={() => send()}
                 >
                     {openAsk
                         ? "Play now"
-                        : photo
+                        : photo || subject || atOnce
                           ? "Send"
                           : "Send without photo"}
                 </button>
-                {openAsk && (
+                {openAsk && !atOnce && (
                     <button
                         type="button"
                         className={primaryClass}
@@ -328,6 +562,12 @@ const Group = ({ title }: { title: string }) => (
 export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
     const [query, setQuery] = useState("");
     const [draft, setDraft] = useState<CurseDraft | null>(null);
+    const [away, setAway] = useState(false);
+    const picking = !!useStore(mapPick).pick;
+    // Also when the tap on the map is cancelled there
+    useEffect(() => {
+        if (!picking) setAway(false);
+    }, [picking]);
     const own = useStore(ownCurses);
     const deck = useStore(curseDeck)?.cards ?? [];
     const size = useStore(sizeNow);
@@ -363,12 +603,13 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
         );
 
     return (
-        <Sheet label="Play a curse" onDismiss={onClose}>
+        <Sheet label="Play a curse" onDismiss={onClose} away={away}>
             {draft ? (
                 <Compose
                     draft={draft}
                     onBack={() => setDraft(null)}
                     onSent={onClose}
+                    hide={setAway}
                 />
             ) : (
                 <>

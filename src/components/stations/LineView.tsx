@@ -15,8 +15,8 @@ import { cn } from "@/lib/utils";
 import type { Line, LineMode } from "@/maps/lines";
 
 const GROUPS: [LineMode, string][] = [
-    ["tram", "Tram"],
     ["train", "Train"],
+    ["tram", "Tram"],
     ["bus", "Bus"],
 ];
 

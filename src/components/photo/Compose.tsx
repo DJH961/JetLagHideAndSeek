@@ -18,6 +18,7 @@ import {
     restoreDrafts,
     retryUploads,
 } from "@/lib/game/photos";
+import { standstill } from "@/lib/game/resting";
 import { cn } from "@/lib/utils";
 
 import { useObjectUrl } from "./Pictures";
@@ -124,7 +125,8 @@ export const Compose = ({
 
     const deadline = ask ? deadlineOf(ask, clock) : Infinity;
     const later = Number.isFinite(deadline) && deadline > now;
-    const ready = list.length > 0 && list.every((d) => d.ref) && !busy;
+    const stopped = !!useStore(standstill);
+    const ready = !stopped && list.length > 0 && list.every((d) => d.ref) && !busy;
     const failed = list.some((d) => d.status === "failed");
     const stuck = !online || list.some((d) => !d.ref && d.failures >= 2);
 
@@ -235,7 +237,7 @@ export const Compose = ({
                     <button
                         type="button"
                         className={actionClass}
-                        disabled={sharing}
+                        disabled={sharing || stopped}
                         onClick={() => void sendOutside()}
                     >
                         <Share2 aria-hidden className="size-4" />

@@ -7,11 +7,13 @@ import { players } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
 import { room } from "@/lib/share/roomSession";
 
+import { isKeptOpen, lostGains } from "./keepsakes";
 import {
     asks,
     curses,
     gameClock,
     gameNow,
+    gameOver,
     houseRules,
     penalties,
     replies,
@@ -20,6 +22,7 @@ import {
     writeRecords,
 } from "./ledger";
 import {
+    clockToKeep,
     type Curse,
     endOf,
     factorOf,
@@ -29,11 +32,14 @@ import {
     hidingTime,
     type HouseRules,
     isPaused,
+    pauseAt,
     type Penalty,
     phaseOf,
+    type RestCut,
     type Result,
     type Span,
 } from "./model";
+import { changeRests } from "./rests";
 import { type AnswerTimes, MINUTE, QUESTION_MINUTES } from "./rules";
 
 type Hider = GameClock["hiders"][number];
@@ -79,10 +85,20 @@ export const defaultTeam = (hiders: Hider[], before: Result[]) => {
     return same?.team ?? (joinNames(names) || NO_NAME);
 };
 
+/* The end of all rounds */
+
+/** Everybody sees who won; `continueGame` takes it back. */
+export const endGame = () =>
+    writeRecords(
+        { "q:over": { by: room.get()?.name ?? "", at: stamp() } },
+        soon,
+    );
+export const continueGame = () => writeRecords({ "q:over": null }, soon);
+
 /* Clock */
 
 const writeClock = (clock: GameClock) =>
-    writeRecords({ "q:game": clock }, soon);
+    writeRecords({ "q:game": clockToKeep(clock) }, soon);
 
 const closed = (pauses: Span[], at: number) =>
     pauses.map((p) => (p.to === null ? { ...p, to: Math.max(p.from, at) } : p));
@@ -98,6 +114,7 @@ export const startHiding = ({
     hiders?: Hider[];
 }) => {
     if (gameClock.get()) return false;
+    if (gameOver.get()) continueGame();
     writeClock({
         size: sizeNow.get(),
         hidingFrom: stamp(),
@@ -127,20 +144,93 @@ export const addHidingTime = (minutes: number) => {
     return true;
 };
 
-export const pauseGame = () => {
+const pause = (kind?: "rest") => {
     const clock = gameClock.get();
-    if (!clock || clock.foundAt !== null || isPaused(clock)) return false;
+    const now = stamp();
+    if (!clock || clock.foundAt !== null || isPaused(clock, now)) return false;
+    const by = room.get()?.name;
     writeClock({
         ...clock,
-        pauses: [...clock.pauses, { from: stamp(), to: null }],
+        pauses: [
+            ...clock.pauses,
+            { from: now, to: null, ...(kind && { kind }), ...(by && { by }) },
+        ],
     });
     return true;
 };
 
+/**
+ * For the Move card: the clock stands still for so long, then goes on by
+ * itself. False while it stands still already.
+ */
+export const pauseForMove = (at: number, minutes: number) => {
+    const clock = gameClock.get();
+    if (!clock || phaseOf(clock, at) !== "seeking" || isPaused(clock, at)) {
+        return false;
+    }
+    const to = at + minutes * MINUTE;
+    writeClock({
+        ...clock,
+        pauses: [...clock.pauses, { from: at, to, kind: "move" }],
+    });
+    return true;
+};
+
+/** Time stands still, and nothing is asked or answered. */
+export const pauseGame = () => pause();
+/** A pause in which nobody plans or looks things up either. */
+export const restGame = () => pause("rest");
+
+/** A planned rest which is on lasts longer, for everybody. */
+export const extendRest = (minutes: number) => {
+    const now = stamp();
+    const rest = pauseAt(gameClock.get(), now);
+    if (!rest?.planned) return false;
+    writeRecords(
+        {
+            [`q:cut-${rest.id}`]: {
+                id: rest.id!,
+                at: now,
+                by: room.get()?.name ?? "",
+                to: rest.to! + minutes * MINUTE,
+            } satisfies RestCut,
+        },
+        soon,
+    );
+    return true;
+};
+
+/** Leaves a planned rest out, or ends the one which is on. */
+export const cutRest = (id: number) =>
+    writeRecords(
+        {
+            [`q:cut-${id}`]: {
+                id,
+                at: stamp(),
+                by: room.get()?.name ?? "",
+            } satisfies RestCut,
+        },
+        soon,
+    );
+
 export const resumeGame = () => {
     const clock = gameClock.get();
-    if (!clock || !isPaused(clock)) return false;
-    writeClock({ ...clock, pauses: closed(clock.pauses, stamp()) });
+    const now = stamp();
+    if (!clock || !isPaused(clock, now)) return false;
+    for (const p of clock.pauses) {
+        if (p.planned && p.from <= now && now < p.to!) cutRest(p.id!);
+    }
+    const moving = clock.pauses.some(
+        (p) => p.kind === "move" && p.from <= now && now < p.to!,
+    );
+    if (isPaused(clock) || moving) {
+        writeClock({
+            ...clock,
+            pauses: closed(clock.pauses, now).map((p) =>
+                p.kind === "move" && p.to! > now ? { ...p, to: now } : p,
+            ),
+        });
+    }
     return true;
 };
 
@@ -206,7 +296,7 @@ export const resultTimes = (
         clock.foundAt ?? gameNow(),
         clock.pauses,
     );
-    const gains = gainsOf(penalties.get());
+    const gains = [...gainsOf(penalties.get()), ...lostGains(clock)];
     const share = shareOf(hidden, percent);
     const bonus =
         Math.round(Math.max(0, bonusMinutes) * factor * MINUTE) +
@@ -233,7 +323,7 @@ export const saveResult = ({
 }) => {
     const clock = gameClock.get();
     if (!clock || clock.foundAt === null) return false;
-    if (savedResult(clock, results.get())) return false;
+    if (savedResult(clock, results.get()) || isKeptOpen(clock)) return false;
     const id = resultId(clock);
     const { hidden, bonus, gains, factor, penalty, total } = resultTimes(
         clock,
@@ -353,8 +443,26 @@ export const agreePenalty = (id: string) => {
 export const removePenalty = (id: string) =>
     writeRecords({ [`q:penalty-${id}`]: null }, soon);
 
-export const setHouseRules = (rules: HouseRules) =>
-    writeRecords({ "q:rules": rules }, soon);
+export const setHouseRules = (rules: HouseRules) => {
+    const old = houseRules.get();
+    const same = JSON.stringify(rules.rests) === JSON.stringify(old.rests);
+    writeRecords(
+        {
+            "q:rules": same
+                ? rules
+                : {
+                      ...rules,
+                      ...changeRests(
+                          old,
+                          rules.rests,
+                          gameClock.get(),
+                          stamp(),
+                      ),
+                  },
+        },
+        soon,
+    );
+};
 
 /** Read fresh, as others in the room may change the other rules meanwhile. */
 export const changeHouseRules = (change: Partial<HouseRules>) =>

@@ -220,13 +220,21 @@ export const gildedFor = (key: number) => {
     );
 };
 
-/** What a Soothsayer comes to, once the next question is there. */
-const prophecyOf = (curse: Curse) => {
-    if (curse.prophecy) return curse.prophecy;
-    const [next] = countedBy(curse);
-    const foreseen = secrets.get()[curse.id];
-    if (!next || !foreseen) return undefined;
-    return next.subject === foreseen ? "right" : "wrong";
+/** Under what a Soothsayer keeps the guess for the question asked as nth. */
+const foreseenKey = (curse: Curse, nth: number) => `${curse.id}:${nth}`;
+
+/** For the question which comes next. */
+export const nextForeseen = (curse: Curse) =>
+    foreseenKey(curse, askedSince(curse).length);
+
+/** How a Soothsayer did with this question; undefined without a guess. */
+const prophecyOf = (curse: Curse, origin: number) => {
+    const told = curse.prophecies?.[origin];
+    if (told) return told;
+    const nth = askedSince(curse).findIndex((ask) => ask.key === origin);
+    const foreseen = nth >= 0 && secrets.get()[foreseenKey(curse, nth)];
+    if (!foreseen) return undefined;
+    return askedSince(curse)[nth].subject === foreseen ? "right" : "wrong";
 };
 
 /** Records which tell the other hider phones how a prophecy went. */
@@ -234,16 +242,26 @@ export const toldProphecies = () =>
     Object.fromEntries(
         curses
             .get()
-            .filter((c) => c.card === "soothsayer" && !c.prophecy)
+            .filter((c) => c.card === "soothsayer")
             .flatMap((c) => {
-                const prophecy = prophecyOf(c);
-                return prophecy
-                    ? [[`q:curse-${c.id}`, { ...c, prophecy }]]
+                const fresh = askedSince(c).flatMap(({ key }) => {
+                    const prophecy =
+                        !c.prophecies?.[key] && prophecyOf(c, key);
+                    return prophecy ? [[key, prophecy]] : [];
+                });
+                const prophecies = {
+                    ...c.prophecies,
+                    ...Object.fromEntries(fresh),
+                };
+                return fresh.length
+                    ? [[`q:curse-${c.id}`, { ...c, prophecies }]]
                     : [];
             }),
     );
 
 /* Cards */
+
+const FREE = ["impressionable-consumer", "gilded-inquiry"];
 
 export const cardEffect = (ask: Ask): CardEffect => {
     const on = curses
@@ -256,8 +274,22 @@ export const cardEffect = (ask: Ask): CardEffect => {
     if (on.some((c) => c.card === "empty-mind")) {
         return { none: "Empty Mind: no more draws" };
     }
-    const sooth = cursedBy("soothsayer", ask.key);
-    const prophecy = sooth && prophecyOf(sooth);
+    // What it cost to play these: the question after it is free
+    const free = curses
+        .get()
+        .find(
+            (c) =>
+                FREE.includes(c.card ?? "") &&
+                originOf(ask.key) ===
+                    askedSince({ ...c, liftedAt: undefined })[0]?.key,
+        );
+    if (free) return { none: `Free question: ${free.name}` };
+    const origin = originOf(ask.key);
+    const prophecy = curses
+        .get()
+        .filter((c) => c.card === "soothsayer")
+        .map((c) => prophecyOf(c, origin))
+        .find(Boolean);
     if (prophecy === "wrong") return { none: "Soothsayer: guessed wrong" };
     return {
         extra: cursedBy("overflowing-chalice", ask.key) ? 1 : 0,

@@ -2,6 +2,7 @@
 import * as turf from "@turf/turf";
 import _ from "lodash";
 
+import { polyGeoJSON } from "@/lib/context";
 import {
     CacheType,
     getOverpassData,
@@ -10,6 +11,13 @@ import {
     storeOverpass,
 } from "@/maps/api";
 import { allStops } from "@/maps/geo-utils";
+import { isLakeConstance } from "@/maps/lakeConstance";
+import {
+    allInLuxembourg,
+    loadLuxLines,
+    luxElements,
+    luxRelation,
+} from "@/maps/luxLines";
 import { supersetBox } from "@/maps/stations";
 
 export type LineMode = "train" | "tram" | "bus";
@@ -60,19 +68,33 @@ foreach.r->.x(.x out tags;node.s(r.x);out skel;);
 `;
 };
 
+/** Luxembourg's lines come with the app; null for stops anywhere else. */
+export const ownLines = async (stops: StationPlace[]) =>
+    allInLuxembourg(stops) ? await loadLuxLines() : null;
+
+/**
+ * No lines there yet: S1, S2 and S4 exist twice around the lake and would count
+ * as one line each. See docs/lake-constance/findings.md.
+ */
+const withoutLines = () => isLakeConstance(polyGeoJSON.get());
+
 /** All lines at these stations: trams, buses, then trains, by number. */
 export const loadLines = async (
     places: StationPlace[],
     signal?: AbortSignal,
 ): Promise<Line[]> => {
     const stops = allStops(places);
-    if (stops.length === 0) return [];
-    const { elements } = await getOverpassData(
-        await linesQuery(stops, signal),
-        undefined,
-        undefined,
-        { signal, priority: "low" },
-    );
+    if (stops.length === 0 || withoutLines()) return [];
+    const own = await ownLines(stops);
+    signal?.throwIfAborted();
+    const { elements } = own
+        ? { elements: luxElements(own) }
+        : await getOverpassData(
+              await linesQuery(stops, signal),
+              undefined,
+              undefined,
+              { signal, priority: "low" },
+          );
 
     const known = new Set(stops.map((x) => x.properties.id));
     const stations = stops.filter((x) =>
@@ -191,7 +213,8 @@ export const prepareLines = async (
     onData?: RequestOptions["onData"],
 ) => {
     const stops = allStops(places);
-    if (stops.length === 0) return;
+    if (stops.length === 0 || withoutLines()) return;
+    if (await ownLines(stops)) return;
     const { elements } = await getOverpassData(
         await linesQuery(stops, signal),
         undefined,
@@ -240,7 +263,13 @@ export const loadStopOrders = async (
 ): Promise<Map<string, string[]>> => {
     const orders = new Map<string, string[]>();
     const missing: Line[] = [];
+    const lux = await loadLuxLines();
     for (const line of lines) {
+        const own = luxRelation(lux, line.route.id);
+        if (own) {
+            orders.set(line.id, orderOf(line, own));
+            continue;
+        }
         const kept = await getOverpassData(
             stopOrderQuery(line.route.id),
             undefined,
@@ -276,6 +305,8 @@ export const loadStopOrder = async (
     signal?: AbortSignal,
 ): Promise<string[]> => {
     const { route } = line;
+    const own = luxRelation(await loadLuxLines(), route.id);
+    if (own) return orderOf(line, own);
     const { elements } = await getOverpassData(
         stopOrderQuery(route.id),
         undefined,

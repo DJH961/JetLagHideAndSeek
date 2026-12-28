@@ -16,6 +16,7 @@ import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { heldPins, movingPin, pendingPosition } from "@/lib/pinMove";
 import { locationState, stageOf } from "@/lib/share/gameRoom";
+import { hasNoWay } from "@/lib/share/manualAnswers";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { arcDistance } from "@/maps/geo-utils";
@@ -421,7 +422,10 @@ export const ThermometerQuestionComponent = ({
                 )
             }
         >
-            {!twoSteps && <Answers question={question} disabled={!data.drag} />}
+            {/* Before the end is sent, only by the aim */}
+            {(!twoSteps || !hasNoWay(question)) && (
+                <Answers question={question} disabled={!data.drag} />
+            )}
         </QuestionCard>
     );
 };

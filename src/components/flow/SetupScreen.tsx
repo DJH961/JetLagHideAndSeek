@@ -1,8 +1,22 @@
 import { useStore } from "@nanostores/react";
-import { Check, EyeOff, Play, Search, Users, X } from "lucide-react";
+import {
+    Check,
+    ChevronDown,
+    EyeOff,
+    Play,
+    Search,
+    Users,
+    X,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { openHouseRules } from "@/components/game/HouseRules";
+import {
+    LuxembourgCards,
+    useLocalCardsText,
+} from "@/components/game/LuxembourgCards";
 import { Minutes } from "@/components/game/ProposePenalty";
+import { Rests, restsText } from "@/components/game/Rests";
 import {
     actionClass,
     inputClass,
@@ -11,12 +25,15 @@ import {
 import { Note } from "@/components/share/parts";
 import { panel, panelSize } from "@/lib/appearance";
 import {
+    customStations,
     disabledStations,
     displayHidingZonesOptions,
     hidingRadius,
     hidingRadiusUnits,
+    includeDefaultStations,
     mapGeoLocation,
     polyGeoJSON,
+    useCustomStations,
 } from "@/lib/context";
 import { edition, type GameSize, gameSize } from "@/lib/edition";
 import { defaultTeam, joinNames } from "@/lib/game/clock";
@@ -46,6 +63,7 @@ import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
+import { areaLabel } from "@/maps/lakeConstance";
 
 import { CurseCards } from "./CurseCards";
 import { RulesIcon } from "./RulesIcon";
@@ -107,6 +125,7 @@ const ruleRows = (rules: HouseRules, size: GameSize) => {
             `Radar ${rules.distances.radius.map(distanceText).join(", ")}`,
         rules.distances?.thermometer &&
             `Thermometer ${rules.distances.thermometer.map(distanceText).join(", ")}`,
+        rules.freeRadar === false ? "Listed radars only" : "Any radar distance",
         rules.longRadars && "Wide radars allowed",
         rules.freeThermometer && "Any thermometer distance",
         size === "small" && rules.smallTentacles && "Tentacles allowed",
@@ -137,27 +156,53 @@ const ruleRows = (rules: HouseRules, size: GameSize) => {
     ];
 };
 
+/** A row which opens what can be changed right here. */
+const Fold = ({ title, children }: { title: string; children: ReactNode }) => {
+    const [open, setOpen] = useState(false);
+    return (
+        <div>
+            <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+                className="flex min-h-11 w-full items-center justify-between gap-3 py-1.5 text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+                <span className="min-w-0 break-words">{title}</span>
+                <ChevronDown
+                    aria-hidden
+                    className={cn("size-5 shrink-0", open && "rotate-180")}
+                />
+            </button>
+            {open && children}
+        </div>
+    );
+};
+
 const Details = () => {
     const location = useStore(mapGeoLocation);
     const drawn = useStore(polyGeoJSON);
     const types = useStore(displayHidingZonesOptions);
     const left = useStore(disabledStations).length;
+    const listed = useStore(customStations).length;
+    const withMap = useStore(includeDefaultStations);
+    const own = useStore(useCustomStations) && !withMap;
     const radius = useStore(hidingRadius);
     const unit = useStore(hidingRadiusUnits);
     const size = useStore(gameSize);
     const chosen = useStore(edition) ?? "metric";
     const rules = useStore(houseRules);
+    const localCards = useLocalCardsText();
     return (
         <>
             <ul className="divide-y divide-border">
                 <Row
                     label="Area"
-                    value={drawn ? "Drawn area" : location.properties.name}
+                    value={drawn ? areaLabel(drawn) : location.properties.name}
                     to="map"
                 />
                 <Row
                     label="Stations"
-                    value={`${stationKinds(types) || "None chosen"}${left ? `, ${left} left out` : ""}`}
+                    value={`${own ? `${listed} from the list` : stationKinds(types) || "None chosen"}${left ? `, ${left} left out` : ""}`}
                     to="stations"
                 />
                 <Row
@@ -187,8 +232,18 @@ const Details = () => {
                     <Row key={label} label={label} value={value} />
                 ))}
             </ul>
-            <div className="border-t border-border">
+            <div className="divide-y divide-border border-t border-border">
+                <Fold title={`Rest times: ${restsText(rules).toLowerCase()}`}>
+                    <Rests />
+                </Fold>
                 <CurseCards />
+                {localCards && (
+                    <Fold
+                        title={`Luxembourg curse cards: ${localCards.toLowerCase()}`}
+                    >
+                        <LuxembourgCards />
+                    </Fold>
+                )}
             </div>
         </>
     );

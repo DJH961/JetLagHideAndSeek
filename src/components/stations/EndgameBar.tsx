@@ -22,6 +22,7 @@ import {
     hidingRadiusUnits,
     trainStations,
 } from "@/lib/context";
+import { stopForRest } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
 import { drawArea, mapPick } from "@/lib/mapOverlays";
 import {
@@ -132,7 +133,7 @@ function Offer({ offer, name }: { offer: Suggestion; name: string }) {
     const who = by && by !== myName ? by : by ? "You" : "A seeker";
     // Joining changes nothing for the others
     const { sure, tap } = useSure(!!useStore(room) && kind !== "join", () =>
-        startSearch(id, stopId),
+        stopForRest() || startSearch(id, stopId),
     );
     const text =
         kind === "join"

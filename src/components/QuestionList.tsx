@@ -10,7 +10,6 @@ import {
     useRunningThermometers,
 } from "@/components/game/RunningThermometers";
 import { PhotoCard } from "@/components/photo/PhotoCard";
-import { showQuestion } from "@/lib/appearance";
 import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
 import { asks, gameNow, replies, second, solo } from "@/lib/game/ledger";
 import { followReplaced, replaced } from "@/lib/game/replaced";
@@ -23,6 +22,7 @@ import { questionTitle } from "@/lib/share/send";
 import type { Question } from "@/maps/schema";
 
 import { adding, AddQuestion, AddQuestionButton } from "./AddQuestionDialog";
+import { lookAt } from "./cards/holding";
 import { BUTTON } from "./cards/shared";
 import {
     MatchingQuestionComponent,
@@ -145,7 +145,7 @@ arrived.listen((added) => {
     noticeToast(Plus, `${added.by} added`, {
         detail: questionTitle(question),
         toastId: `added-${added.key}`,
-        onOpen: () => showQuestion(added.key, "questions"),
+        onOpen: () => lookAt(added.key),
     });
 });
 

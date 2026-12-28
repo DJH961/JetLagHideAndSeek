@@ -48,6 +48,8 @@ import { applyPhotoDelta } from "@/lib/game/setupChange";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
+import { LuxembourgCards, useLocalCardsText } from "./LuxembourgCards";
+import { Rests, restsText } from "./Rests";
 import { SavedRules, useRulesInUse } from "./SavedRules";
 
 const VETO_HINT: Record<Rules["veto"], string> = {
@@ -62,6 +64,8 @@ type Topic =
     | "sizes"
     | "photos"
     | "curses"
+    | "luxembourg"
+    | "breaks"
     | "rest";
 
 /** One topic at a time, so that the list stays short. */
@@ -543,6 +547,7 @@ export const HouseRules = () => {
     const inRoom = !!useStore(room);
     const locked = useStore(isLocked);
     const cards = useStore(curseDeck)?.cards.length ?? 0;
+    const localCards = useLocalCardsText();
     const [inUse] = useRulesInUse();
     const count = photosInPlay(size, rules.photos).length;
     const undo = rules.undoSeconds ?? UNDO_SECONDS;
@@ -681,17 +686,31 @@ export const HouseRules = () => {
                 now={
                     sentence([
                         rules.distances?.radius && "own radar sizes",
+                        rules.freeRadar === false
+                            ? "only the listed radars"
+                            : "any radar distance",
                         rules.longRadars && "wide radars",
                         rules.distances?.thermometer && "own thermometer sizes",
                         rules.freeThermometer && "any thermometer distance",
                         size === "small" &&
                             rules.smallTentacles &&
                             "tentacles allowed",
-                    ]) || "As in the rulebook"
+                    ])
                 }
             >
                 <div className="divide-y">
                     <Distances kind="radius" title="Radar sizes">
+                        <Switch
+                            label="Any radar distance"
+                            hint="Seekers may also type their own"
+                            checked={rules.freeRadar !== false}
+                            onChange={(freeRadar) =>
+                                requestRules(
+                                    { freeRadar },
+                                    `Any radar distance: ${onOff(freeRadar)}`,
+                                )
+                            }
+                        />
                         <Switch
                             label="Radars wider than the map"
                             checked={rules.longRadars === true}
@@ -749,6 +768,18 @@ export const HouseRules = () => {
                 <div className="py-2">
                     <CurseDeckSetup />
                 </div>
+            </Group>
+            {localCards && (
+                <Group
+                    topic="luxembourg"
+                    title="Luxembourg curse cards"
+                    now={localCards}
+                >
+                    <LuxembourgCards />
+                </Group>
+            )}
+            <Group topic="breaks" title="Rest times" now={restsText(rules)}>
+                <Rests />
             </Group>
             <Group
                 topic="rest"

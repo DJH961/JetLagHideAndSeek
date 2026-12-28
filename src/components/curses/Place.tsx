@@ -87,6 +87,21 @@ const overlaysOf = (curses: Curse[]): Overlay[] => [
             label: "No asking",
         }),
     ),
+    ...curses.flatMap(({ id, place }): Overlay[] =>
+        place
+            ? [
+                  {
+                      type: "point",
+                      kind: "place",
+                      id: `holiday-${id}`,
+                      lat: place.lat,
+                      lng: place.lng,
+                      label: `Holiday: ${place.name}`,
+                      permanent: true,
+                  },
+              ]
+            : [],
+    ),
     ...curses.flatMap((curse): Overlay[] => {
         const target = curse.card === "rewind" && rewindTarget(curse);
         return target

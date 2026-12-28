@@ -77,6 +77,10 @@ export type Overlay = OverlayArea | OverlayPoint | OverlaySplit;
  */
 export const mapOverlays = map<{
     answers?: Overlay[];
+    /** Answers only assumed, see `whatIf.ts`. */
+    whatif?: Overlay[];
+    /** Admin zones a question is about, for hiders; see `divisions.ts`. */
+    divisions?: Overlay[];
     references?: Overlay[];
     hider?: Overlay[];
     compare?: Overlay[];
@@ -85,6 +89,10 @@ export const mapOverlays = map<{
     curses?: Overlay[];
     travel?: Overlay[];
     traps?: Overlay[];
+    /** Where frozen seekers must stay; known to this phone only. */
+    freeze?: Overlay[];
+    /** Where the seekers go on from, see `places.ts`. */
+    places?: Overlay[];
 }>({});
 
 /**

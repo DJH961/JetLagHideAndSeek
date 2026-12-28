@@ -3,12 +3,14 @@
  * it is only a try; afterwards it enters the answer, which counts at once and
  * which the hiders confirm or correct when they can.
  */
-import { atom } from "nanostores";
+import { atom, computed } from "nanostores";
 import { toast } from "react-toastify";
 
+import { aimOf, isParked } from "@/lib/aim";
 import { questions } from "@/lib/context";
 import { enterReply, replyOf, withdrawEntered } from "@/lib/game/ledger";
 import { isAlone } from "@/lib/game/requests";
+import { stopForPause, stopForRest } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
 import { answerChoices } from "@/maps/answers";
 import type { Question } from "@/maps/schema";
@@ -43,6 +45,77 @@ roundCount.listen(() => {
     triedAnswers.set({});
     manualAnswers.set([]);
 });
+
+/* What if: each tried answer builds on those tried before it */
+
+/** Under way the end is not known yet: what counts is where they want to go. */
+export const planned = (question: Question): Question => {
+    if (question.id !== "thermometer" || !isParked(question.data)) {
+        return question;
+    }
+    const aim = aimOf(question.data);
+    return aim
+        ? {
+              ...question,
+              data: { ...question.data, latB: aim.lat, lngB: aim.lng },
+          }
+        : question;
+};
+
+/** Neither an end nor an aim, so there is nothing to split at. */
+export const hasNoWay = (question: Question) => {
+    const { id, data } = planned(question);
+    return id === "thermometer" && isParked(data);
+};
+
+export interface Assumption {
+    question: Question;
+    answerId: string;
+}
+
+/** The drafts in the order their answers were first tried. */
+let order: number[] = [];
+const inOrder = (tried: Record<number, string>) => {
+    order = [
+        ...order.filter((key) => key in tried),
+        ...Object.keys(tried)
+            .map(Number)
+            .filter((key) => !order.includes(key)),
+    ];
+    return order;
+};
+triedAnswers.listen(inOrder);
+// Alone an answer is picked, not tried
+room.listen((session) => {
+    if (!session && Object.keys(triedAnswers.get()).length) {
+        triedAnswers.set({});
+    }
+});
+
+/** The answers assumed now, the first one first. Never for hiders. */
+export const chain = computed(
+    [triedAnswers, questions, hider],
+    (tried, all, { enabled }): Assumption[] =>
+        enabled
+            ? []
+            : inOrder(tried).flatMap((key) => {
+                  const question = all.find((q) => q.key === key);
+                  return question &&
+                      stageOf(question) === "draft" &&
+                      !question.data.hidden &&
+                      !hasNoWay(question)
+                      ? [{ question, answerId: tried[key] }]
+                      : [];
+              }),
+);
+
+/** What a draft builds on: all others, or those tried before it. */
+export const assumedBefore = (key: number, list = chain.get()) => {
+    const at = list.findIndex((x) => x.question.key === key);
+    return at < 0 ? list : list.slice(0, at);
+};
+
+export const clearAssumptions = () => triedAnswers.set({});
 
 export type AnswerUse = "pick" | "try" | "enter" | "none";
 
@@ -104,6 +177,9 @@ export const offerAnswer = (
 ): boolean => {
     const question = questions.get().find((q) => q.key === key);
     const use = question ? answerUse(question) : "pick";
+    if (use !== "none" && (use === "try" ? stopForRest() : stopForPause())) {
+        return true;
+    }
     if (use === "pick") pick(key, answerId);
     else if (use === "try") {
         const tried = { ...triedAnswers.get() };

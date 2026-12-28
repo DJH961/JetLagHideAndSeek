@@ -26,6 +26,7 @@ import {
     updateQuestionData,
     useCustomStations,
 } from "@/lib/context";
+import { startDivisions } from "@/lib/divisions";
 import { edition, formatDistance } from "@/lib/edition";
 import {
     amendReply,
@@ -51,6 +52,8 @@ import {
     isActive,
     phaseOf,
 } from "@/lib/game/model";
+import { movingNow } from "@/lib/game/move";
+import { stopForPause } from "@/lib/game/resting";
 import { undoReply } from "@/lib/game/undo";
 import {
     hider,
@@ -143,6 +146,8 @@ const spotLock = (): Lock => {
     if (!state.enabled || !state.spotFixed || !runningEndgame(state)) {
         return "free";
     }
+    // The Move card: a new hiding time, for the zone alone
+    if (movingNow()) return "free";
     const pauses = gameClock.get()?.pauses;
     const untethered = curses
         .get()
@@ -736,6 +741,7 @@ export const sendAnswer = (
     key: number,
     { atDeadline = false }: { atDeadline?: boolean } = {},
 ) => {
+    if (stopForPause()) return true;
     const state = hider.get();
     const question = questions.get().find((q) => q.key === key);
     const entry = hiderAnswers.get()[key];
@@ -838,7 +844,7 @@ export const sendChosen = (
 ) => {
     const state = hider.get();
     const question = questions.get().find((q) => q.key === key);
-    if (!question || isOtherwiseReplied(key)) return;
+    if (!question || isOtherwiseReplied(key) || stopForPause()) return;
     const sent = {
         answerId,
         label,
@@ -1279,6 +1285,7 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
     let stopGps: (() => void) | undefined;
 
     const stops = [
+        startDivisions(),
         hider.listen(() => {
             draw();
             schedule();

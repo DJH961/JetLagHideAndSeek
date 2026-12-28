@@ -3,6 +3,8 @@ import { useStore } from "@nanostores/react";
 import {
     BellRing,
     Check,
+    CirclePause,
+    Coffee,
     Footprints,
     Hourglass,
     MapPinOff,
@@ -29,6 +31,7 @@ import { dieRoll, openedCurse, unlifted, watchCurses } from "@/lib/game/curses";
 import {
     askOf,
     asks,
+    curses,
     gameClock,
     gameNow,
     houseRules,
@@ -38,12 +41,19 @@ import {
     replies,
     replyOf,
     requests,
+    second,
     sizeNow,
     travels,
     unasked,
     undone,
 } from "@/lib/game/ledger";
-import { deadlineOf, isRevealed, type Reply } from "@/lib/game/model";
+import {
+    type Curse,
+    deadlineOf,
+    isRevealed,
+    type Reply,
+} from "@/lib/game/model";
+import { restDues, restNews } from "@/lib/game/rests";
 import { answerMinutes } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { awayFromSpot, leftSpot } from "@/lib/hiderController";
@@ -70,9 +80,11 @@ import {
     notifyState,
     ownSends,
     planMinutes,
+    planRests,
     pushState,
     recordNews,
     refreshNotifyState,
+    restNotice,
     revealedNews,
     showSystemNotice,
     syncPush,
@@ -199,7 +211,7 @@ const curseNews = (
 ) => {
     const curse = () => unlifted(records.get()).find((c) => c.id === id);
     const found = records.get()[`q:curse-${id}`] as
-        | { name: string; task?: string }
+        | Pick<Curse, "name" | "task" | "shot">
         | undefined;
     const hiding = hider.get().enabled;
     const news =
@@ -218,7 +230,10 @@ const curseNews = (
     tell(news, null);
     // An arrival has its pop-up
     if (what === "played") return;
-    const title = { done: "Done?", lifted: "Lifted", freed: "Unblocked" }[what];
+    const title =
+        found.shot?.verdict === "right"
+            ? "Right guess"
+            : { done: "Done?", lifted: "Lifted", freed: "Unblocked" }[what];
     noticeToast(Sparkles, title, {
         detail: found.name,
         sentence: news.toast,
@@ -526,11 +541,16 @@ const watchRecords = () => {
                 continue;
             }
             const entered = /^jetlag-entered-(.+)-\d+$/.exec(found.tag)?.[1];
+            const curseId = /^jetlag-curse-(.+)-\w+$/.exec(found.tag)?.[1];
             const [Icon, title] =
                 entered !== undefined
                     ? [Pencil, "Answer entered"]
                     : found.tag.startsWith("jetlag-trap-")
                       ? [Hourglass, "Time trap"]
+                      : /^jetlag-(pause|cut)-/.test(found.tag)
+                        ? [CirclePause, found.title]
+                        : curseId
+                          ? [Sparkles, found.title]
                       : [BellRing, "Request"];
             noticeToast(Icon, title, {
                 // What it is about is in the body for some, else in the title
@@ -538,7 +558,9 @@ const watchRecords = () => {
                 sentence: found.toast,
                 onOpen:
                     entered === undefined
-                        ? undefined
+                        ? curseId
+                            ? () => openedCurse.set(curseId)
+                            : undefined
                         : () => openQuestion(Number(entered)),
                 toastId: found.tag,
                 autoClose: 8000,
@@ -546,7 +568,15 @@ const watchRecords = () => {
         }
     };
     look();
-    return room.listen(look);
+    const stops = [
+        room.listen(look),
+        // The last minute to guess comes without a change
+        second.listen(() => {
+            const open = curses.get().some((c) => c.shot && !c.shot.guess);
+            if (open) look();
+        }),
+    ];
+    return () => stops.forEach((stop) => stop());
 };
 
 /** The endgame, and pushes which arrive while the page is still alive. */
@@ -657,6 +687,11 @@ const watchPushContext = () => {
             entered: enteredSeen.get(),
             told: told.get(),
             vibrate: alertVibrate.get(),
+            rests: (gameClock.get()?.pauses ?? []).flatMap((p) =>
+                p.planned && p.to !== null
+                    ? [{ from: p.from, to: p.to, id: p.id! }]
+                    : [],
+            ),
         }).catch(() => {});
     };
     // Not on every fix of the location
@@ -670,6 +705,7 @@ const watchPushContext = () => {
         told.listen(later),
         alertVibrate.listen(later),
         enteredSeen.listen(later),
+        gameClock.listen(later),
     ];
     // The last chance before the phone is locked
     const onHide = () => {
@@ -722,6 +758,38 @@ const watchLastMinute = () => {
     });
     if (JSON.stringify(next) !== JSON.stringify(minutePushes.get())) {
         minutePushes.set(next);
+    }
+    for (const body of send) void sendNotify(session.id, body);
+};
+
+const restPushes = persistentAtom<Record<string, number>>(
+    "restPushes",
+    {},
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+
+/** Before a planned rest starts or ends: here, and through the server. */
+const watchRests = () => {
+    const clock = gameClock.get();
+    const now = gameNow();
+    for (const news of restNews(clock, now)) {
+        const found = restNotice(news);
+        if (!tellOnce(found.tag)) continue;
+        tell(found, null);
+        noticeToast(Coffee, found.title, {
+            detail: found.body,
+            toastId: found.tag,
+            autoClose: 8000,
+        });
+    }
+    const session = room.get();
+    if (!session || pushState.get() === "none") return;
+    const { next, send } = planRests(restPushes.get(), restDues(clock, now), {
+        clientId: session.clientId,
+        now,
+    });
+    if (JSON.stringify(next) !== JSON.stringify(restPushes.get())) {
+        restPushes.set(next);
     }
     for (const body of send) void sendNotify(session.id, body);
 };
@@ -863,6 +931,7 @@ const startNotices = () => {
         watchCorrections();
         warn();
         watchLastMinute();
+        watchRests();
     }, 1000);
     // The room stops looking when hidden, so there would be nothing to tell
     const poll = setInterval(() => {

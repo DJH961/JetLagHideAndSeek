@@ -93,11 +93,22 @@ export const numbersOf = (list: Questions) => {
     ) {
         // In a room all that was asked has a time. An answer without one was
         // never sent, so it must not count as the first question.
+        const real = inRoom
+            ? asked.filter((a) => a.type === "photo" || a.at > 0)
+            : asked;
+        // Circles of a curse get a number of their own, at their time
+        const drawnByCurse = list.flatMap((q) => {
+            const { curse, submittedAt = 0 } = q.data as {
+                curse?: string;
+                submittedAt?: number;
+            };
+            return curse ? [{ key: q.key, type: q.id, at: submittedAt }] : [];
+        });
         const next = numberQuestions(
             list,
-            inRoom
-                ? asked.filter((a) => a.type === "photo" || a.at > 0)
-                : asked,
+            drawnByCurse.length
+                ? [...real, ...drawnByCurse].sort((a, b) => a.at - b.at)
+                : real,
             drawn,
         );
         const old = memo?.found;

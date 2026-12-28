@@ -249,6 +249,23 @@
     box-shadow: none;
 }
 
+/* It stays for long, so it is clear of the rows at the top */
+.jl-bar-low {
+    top: auto;
+    bottom: 40px;
+}
+
+@media (max-width: 767px) {
+    [data-sheet="half"] main:not(.fullscreen) .jl-bar-low {
+        bottom: calc(55% + 4px);
+    }
+
+    /* Nothing left to measure between the bar and the panel */
+    main:has(.jl-bar-low) .leaflet-control-scale {
+        display: none;
+    }
+}
+
 /* Toasts start below the endgame bar */
 main:has(.jl-endgame) .Toastify .Toastify__toast-container {
     top: 168px;

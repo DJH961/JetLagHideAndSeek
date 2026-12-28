@@ -1,0 +1,166 @@
+/** Small pieces the curse sheets share. */
+import { useStore } from "@nanostores/react";
+import { ChevronDown } from "lucide-react";
+import { type ReactNode, useState } from "react";
+
+import { distanceText } from "@/components/EndgameBanner";
+import { actionClass, inputClass } from "@/components/hider/styles";
+import { edition } from "@/lib/edition";
+import { taskText } from "@/lib/game/curses";
+import { forSize, type HandOver, specOf } from "@/lib/game/curseSpecs";
+import { gameNow, second, sizeNow } from "@/lib/game/ledger";
+import { hider, hidesLocation } from "@/lib/hider";
+import { seekerDistances } from "@/lib/seekersOnMap";
+import { players } from "@/lib/share/gameRoom";
+import { cn } from "@/lib/utils";
+
+/** Puts a sheet away while something is tapped on the map. */
+export type CustomShown = (hidden: boolean) => void;
+
+export const Fold = ({
+    title,
+    children,
+}: {
+    title: string;
+    children: ReactNode;
+}) => {
+    const [open, setOpen] = useState(false);
+    return (
+        <div className="border-t border-border">
+            <button
+                type="button"
+                aria-expanded={open}
+                className="flex min-h-11 w-full items-center gap-2 text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => setOpen(!open)}
+            >
+                <span className="min-w-0 flex-1">{title}</span>
+                <ChevronDown
+                    aria-hidden
+                    className={cn("size-5 shrink-0", open && "rotate-180")}
+                />
+            </button>
+            {open && children}
+        </div>
+    );
+};
+
+/** The finer rules of a card, folded away. */
+export const FinePrint = ({ card }: { card: string | undefined }) => {
+    const size = useStore(sizeNow);
+    useStore(edition);
+    const { details, link } = specOf(card);
+    if (!details.length) return null;
+    return (
+        <Fold title="Rules in detail">
+            <ul className="flex list-disc flex-col gap-1 pb-2 pl-5 text-[15px]">
+                {details.map((line) => (
+                    <li key={line}>{taskText(line, size)}</li>
+                ))}
+            </ul>
+            {link && (
+                <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn(actionClass, "mb-2")}
+                >
+                    {link.label}
+                </a>
+            )}
+        </Fold>
+    );
+};
+
+export const HandOverFields = ({
+    fields,
+    values,
+    onChange,
+}: {
+    fields: HandOver[];
+    values: Record<string, string>;
+    onChange: (values: Record<string, string>) => void;
+}) => (
+    <div className="flex flex-wrap gap-2">
+        {fields.map(({ id, label, type, unit, options = [] }) => {
+            const props = {
+                value: values[id] ?? "",
+                "aria-label": unit ? `${label}, ${unit}` : label,
+                onChange: (
+                    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+                ) => onChange({ ...values, [id]: e.target.value }),
+            };
+            return type === "choice" ? (
+                <select key={id} className={inputClass} {...props}>
+                    <option value="">{label}</option>
+                    {options.map((option) => (
+                        <option key={option}>{option}</option>
+                    ))}
+                </select>
+            ) : (
+                <label
+                    key={id}
+                    className="flex min-w-0 basis-full items-center gap-2 text-[15px]"
+                >
+                    {type === "number" && (
+                        <span className="min-w-0 flex-1">{label}</span>
+                    )}
+                    <input
+                        type={type}
+                        inputMode={type === "number" ? "decimal" : undefined}
+                        min={type === "number" ? 0 : undefined}
+                        maxLength={80}
+                        placeholder={type === "text" ? label : undefined}
+                        className={cn(inputClass, type === "number" && "w-24")}
+                        {...props}
+                    />
+                    {unit}
+                </label>
+            );
+        })}
+    </div>
+);
+
+export const PlaceHidden = () => (
+    <p className="text-[15px] font-semibold">
+        Your location is hidden on this phone. Show it again first, in the Hider
+        panel.
+    </p>
+);
+
+/** How far the seekers are now, for a card which asks for a distance. */
+export const SeekersFar = ({ far }: { far: [number, number, number] }) => {
+    useStore(second);
+    const state = useStore(hider);
+    const size = useStore(sizeNow);
+    const found = seekerDistances(useStore(players), state, gameNow());
+    // For screenshots nothing may tell where the hider is
+    const secret = useStore(hidesLocation);
+    const known = secret
+        ? []
+        : (found?.seekers.filter((s) => s.metres !== null) ?? []);
+    const need = forSize(far, size);
+    if (!known.length) {
+        return (
+            <p className="text-[15px]">
+                Check that the seekers are at least {distanceText(need)} away.
+            </p>
+        );
+    }
+    const near = known[0].metres!;
+    return (
+        <p role="status" className="text-[15px]">
+            {known
+                .map(
+                    (s) =>
+                        `${s.name} ${distanceText(s.metres!)}${s.stale ? " (old)" : ""}`,
+                )
+                .join(", ")}{" "}
+            from your {found!.from}.{" "}
+            <b>
+                {near >= need
+                    ? "Far enough."
+                    : `Not far enough, it takes ${distanceText(need)}.`}
+            </b>
+        </p>
+    );
+};

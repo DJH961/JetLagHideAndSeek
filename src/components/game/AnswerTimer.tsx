@@ -9,6 +9,8 @@ import {
     deadlineOf,
     formatClock,
     isBeforeRound,
+    isPaused,
+    timeLeft,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
@@ -68,9 +70,9 @@ export const AnswerTimer = () => {
                   ]
                 : [];
         }
-        const left = deadlineOf(ask, clock) - now;
+        const left = timeLeft(deadlineOf(ask, clock), now, clock);
         const time =
-            left === Infinity
+            left === Infinity || (left > 0 && isPaused(clock, now))
                 ? "paused"
                 : left < 0
                   ? `${formatClock(-left)} late`

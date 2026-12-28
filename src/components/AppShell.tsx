@@ -18,6 +18,8 @@ import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
 import { gameClock, startLedger } from "@/lib/game/ledger";
+import { blockedBy } from "@/lib/game/passenger";
+import { startPlaces } from "@/lib/game/places";
 import { hider, hidesLocation } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
@@ -28,6 +30,7 @@ import { startWakeLock } from "@/lib/wakeLock";
 
 import { BottomBar } from "./BottomBar";
 import { CurseBanner, CursePopup } from "./curses/Curses";
+import { PassengerScreen } from "./curses/Passenger";
 import { EndgameBanner, EndgameChip, endgameNews } from "./EndgameBanner";
 import { FlowScreens } from "./flow/FlowScreens";
 import { AnswerTimer } from "./game/AnswerTimer";
@@ -188,6 +191,8 @@ export const AppShell = () => {
     const [typing, setTyping] = useState(false);
     const keyboard = useKeyboardViewport();
     const hiding = useStore(hider).enabled;
+    // This seeker may not use the app: only the clock, alerts and a notice
+    const blocked = !!useStore(blockedBy);
 
     // The Hider tab only exists while hiding
     useEffect(() => {
@@ -196,6 +201,7 @@ export const AppShell = () => {
 
     useEffect(applyDefaultEdition, []);
     useEffect(startSeekersOnMap, []);
+    useEffect(startPlaces, []);
     useEffect(startWakeLock, []);
     useEffect(startRoomPrepare, []);
     useEffect(startLedger, []);
@@ -218,30 +224,43 @@ export const AppShell = () => {
             <Safe>
                 <EndgameBanner />
             </Safe>
-            <Safe>
-                <GameStrip />
-            </Safe>
-            <Safe>
-                <RequestPrompt />
-            </Safe>
-            <Safe>
-                <CurseBanner />
-            </Safe>
-            <Safe>
-                <StopStrip />
-            </Safe>
+            <div className="contents" inert={blocked}>
+                <Safe>
+                    <GameStrip />
+                </Safe>
+            </div>
+            {!blocked && (
+                <>
+                    <Safe>
+                        <RequestPrompt />
+                    </Safe>
+                    <Safe>
+                        <CurseBanner />
+                    </Safe>
+                    <Safe>
+                        <StopStrip />
+                    </Safe>
+                </>
+            )}
             <div
                 className="relative min-h-0 flex-1 md:flex"
                 data-sheet={$panel === "map" ? "closed" : $size}
             >
                 <main className="group relative h-full w-full min-w-0 md:flex-1">
-                    <Safe name="the top bar">
-                        <TopBar />
-                    </Safe>
+                    {blocked ? (
+                        <Safe>
+                            <PassengerScreen />
+                        </Safe>
+                    ) : (
+                        <Safe name="the top bar">
+                            <TopBar />
+                        </Safe>
+                    )}
                     <div
                         ref={mapArea}
+                        inert={blocked}
                         id="map-modal-dialog-container-leaflet"
-                        className="h-full w-full"
+                        className={cn("h-full w-full", blocked && "invisible")}
                     >
                         <Safe name="the map">
                             <Map className="h-full w-full" />
@@ -262,69 +281,81 @@ export const AppShell = () => {
                         theme={$isDark ? "dark" : "light"}
                     />
                 </main>
-                <PanelSheet
-                    typing={typing && $panel !== "map"}
-                    onTypingChange={setTyping}
-                    panels={{
-                        questions: (
-                            <Safe name="the questions">
-                                <QuestionList />
-                            </Safe>
-                        ),
-                        stations: (
-                            <Safe name="the stations">
-                                <StationsPanel />
-                            </Safe>
-                        ),
-                        hider: (
-                            <Safe name="the hider panel">
-                                <HiderPanel />
-                            </Safe>
-                        ),
-                        share: (
-                            <Safe name="the room panel">
-                                <SharePanel />
-                            </Safe>
-                        ),
-                        settings: (
-                            <Safe name="the settings">
-                                <SettingsPanel />
-                            </Safe>
-                        ),
-                    }}
-                />
+                {!blocked && (
+                    <PanelSheet
+                        typing={typing && $panel !== "map"}
+                        onTypingChange={setTyping}
+                        panels={{
+                            questions: (
+                                <Safe name="the questions">
+                                    <QuestionList />
+                                </Safe>
+                            ),
+                            stations: (
+                                <Safe name="the stations">
+                                    <StationsPanel />
+                                </Safe>
+                            ),
+                            hider: (
+                                <Safe name="the hider panel">
+                                    <HiderPanel />
+                                </Safe>
+                            ),
+                            share: (
+                                <Safe name="the room panel">
+                                    <SharePanel />
+                                </Safe>
+                            ),
+                            settings: (
+                                <Safe name="the settings">
+                                    <SettingsPanel />
+                                </Safe>
+                            ),
+                        }}
+                    />
+                )}
             </div>
-            {!typing && (
+            {!typing && !blocked && (
                 <Safe name="the menu">
                     <BottomBar />
                 </Safe>
             )}
-            <Safe>
-                <LinkOpener />
-            </Safe>
-            <Safe>
-                <TutorialDialog />
-            </Safe>
+            {!blocked && (
+                <>
+                    <Safe>
+                        <LinkOpener />
+                    </Safe>
+                    <Safe>
+                        <TutorialDialog />
+                    </Safe>
+                </>
+            )}
             <Safe>
                 <EventNotices />
             </Safe>
             <Safe>
                 <NewRoundNews />
             </Safe>
-            <Safe>
-                <CardReminder />
-                <AskSheet />
-                <DrawShow />
-            </Safe>
+            {!blocked && (
+                <Safe>
+                    <CardReminder />
+                    <AskSheet />
+                    <DrawShow />
+                </Safe>
+            )}
             <Safe>
                 <CursePopup />
             </Safe>
-            <Safe name="the game screens">
-                <FlowScreens />
-            </Safe>
-            <Safe name="the rules">
-                <Rulebook />
-            </Safe>
+            {!blocked && (
+                <>
+                    <Safe name="the game screens">
+                        <FlowScreens />
+                    </Safe>
+                    <Safe name="the rules">
+                        <Rulebook />
+                    </Safe>
+                </>
+            )}
         </div>
     );
 };

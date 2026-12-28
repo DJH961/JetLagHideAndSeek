@@ -22,6 +22,7 @@ import { poolFor } from "@/lib/game/draw";
 import { asks, gameClock, houseRules, replies, reply } from "@/lib/game/ledger";
 import type { HouseRules, Outcome, PhotoRef } from "@/lib/game/model";
 import { playWithProof, type Upload } from "@/lib/game/proof";
+import { standstill } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
 import { undoSent } from "@/lib/hiderController";
 import { room } from "@/lib/share/roomSession";
@@ -102,7 +103,16 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
     const [proof, setProof] = useState<PhotoRef>();
     const [upload, setUpload] = useState<Upload>();
     const edition = useEdition();
+    const stopped = useStore(standstill);
     if (!enabled || !(inRoom || clock) || !ask || replied) return null;
+    if (stopped) {
+        return (
+            <p className="text-[15px] font-semibold">
+                {stopped.kind === "rest" ? "Rest" : "Paused"}. You can answer
+                when the game goes on, your time stands still.
+            </p>
+        );
+    }
 
     // Under the printed rule there must be another one to draw
     const kept =

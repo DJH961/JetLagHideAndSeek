@@ -15,7 +15,11 @@ export default defineConfig({
             // Otherwise a new version waits until every tab is closed
             registerType: "autoUpdate",
             // Push and taps on notifications; public/push-sw.js
-            workbox: { importScripts: ["push-sw.js"] },
+            workbox: {
+                importScripts: ["push-sw.js"],
+                // The app is one file of over 2 MB, which must work offline too
+                maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+            },
             manifest: {
                 name: "Jet Lag Hide and Seek Map Generator",
                 short_name: "Map Generator",

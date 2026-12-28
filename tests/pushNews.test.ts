@@ -19,10 +19,13 @@ import {
     enteredNotice,
     noticeFor,
     ownSends,
+    pauseNotice,
     planMinutes,
     recordNews,
     requestNotice,
+    restNotice,
     type SentRecord,
+    shotNotice,
     shouldShowSystem,
     trapNotice,
     VIBRATIONS,
@@ -146,6 +149,49 @@ describe("the same words on the lock screen", () => {
         expect(newsFrom(records, ctx("hider"), NOW)).toEqual([]);
     });
 
+    it("for a Long Shot: the last minute, the guess and a wrong one", () => {
+        const shot = { lat: 1, lng: 2, km: 3, guessMinutes: 5 };
+        const guess = { id: "s", name: "Gare", lat: 1, lng: 2, at: NOW };
+        const of = (at: number, more: object = {}) =>
+            ({
+                ...{ id: "a", name: "Shot", task: "Guess", at },
+                until: at + 20 * 60_000,
+                shot: { ...shot, freezeMinutes: 15, ...more },
+            }) as any;
+        const said = (role: "hider" | "seeker", curse: any) =>
+            words(
+                newsFrom({ "q:curse-a": theirs(curse) }, ctx(role), NOW),
+            ).filter((x) => !x.tag.endsWith("-played"));
+        const soon = of(NOW - 4.5 * 60_000);
+        expect(said("seeker", soon)).toEqual(
+            app(shotNotice(soon, false, NOW)),
+        );
+        expect(said("seeker", soon)).toHaveLength(1);
+        expect(said("hider", soon)).toEqual([]);
+        const guessed = of(NOW - 60_000, { guess });
+        expect(said("hider", guessed)).toEqual(
+            app(shotNotice(guessed, true, NOW)),
+        );
+        const wrong = of(NOW - 60_000, { guess, verdict: "wrong" });
+        expect(said("seeker", wrong)).toEqual(
+            app(shotNotice(wrong, false, NOW)),
+        );
+        expect(said("hider", wrong)).toEqual([]);
+    });
+
+    it("for the Move card, not that the game goes on", () => {
+        const pause = { from: NOW, to: NOW + 1_200_000, kind: "move" };
+        const clock = {
+            hidingFrom: NOW - 90 * 60_000,
+            hidingMinutes: 30,
+            foundAt: null,
+            pauses: [pause],
+        } as any;
+        const said = newsFrom({ "q:game": theirs(clock) }, ctx("seeker"), NOW);
+        expect(words(said)).toEqual(app(pauseNotice(clock, NOW)));
+        expect(said[0].title).toBe("The hiders move to another zone");
+    });
+
     it("for requests, traps and the clock, as the app has them", () => {
         const request = (patch: object) =>
             ({
@@ -182,6 +228,22 @@ describe("the same words on the lock screen", () => {
                 foundAt: null,
             }),
         });
+        const paused = (pause: object) => ({
+            "q:game": theirs({
+                hidingFrom: 0,
+                hidingMinutes: 30,
+                foundAt: null,
+                pauses: [{ from: NOW - 1000, to: null, by: "Ann", ...pause }],
+            }),
+        });
+        cases.push(
+            paused({}),
+            paused({ kind: "rest" }),
+            paused({ to: NOW }),
+            { "q:cut-9": theirs({ id: 9, at: NOW, by: "Ann" }) },
+            { "q:cut-9": theirs({ id: 9, at: NOW, by: "Ann", to: NOW + 9 }) },
+            { "q:cut-9": theirs({ id: NOW + 9, at: NOW, by: "" }) },
+        );
         for (const records of cases) {
             for (const role of ["seeker", "hider"] as const) {
                 const own = recordNews(records, {
@@ -193,6 +255,34 @@ describe("the same words on the lock screen", () => {
                     words(own),
                 );
             }
+        }
+    });
+
+    it("before a planned rest starts and ends", () => {
+        const game = {
+            hidingFrom: 0,
+            hidingMinutes: 30,
+            foundAt: null,
+            pauses: [],
+        };
+        const records = { "q:game": theirs(game) };
+        const MIN = 60_000;
+        for (const [from, to, what, minutes] of [
+            [NOW + 5 * MIN, NOW + 50 * MIN, "start", 5],
+            [NOW - 50 * MIN, NOW + MIN, "end", 1],
+        ] as const) {
+            const rests = [{ from, to, id: from }];
+            const at = what === "start" ? from : to;
+            const said = newsFrom(records, ctx("seeker", { rests }), NOW);
+            const id = `rest-${what}-${at}-${minutes}`;
+            expect(words(said)).toEqual(
+                app(restNotice({ id, what, minutes, at, until: to })),
+            );
+            // Left out by somebody while this phone was locked
+            const cut = { id: from, at: from - 1, by: "" };
+            const less = { ...records, [`q:cut-${from}`]: { value: cut, clientId: "me" } };
+            const none = newsFrom(less, ctx("seeker", { rests }), NOW);
+            expect(none.filter((x) => x.tag.includes("rest"))).toEqual([]);
         }
     });
 

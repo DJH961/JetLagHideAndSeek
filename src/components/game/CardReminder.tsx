@@ -9,6 +9,7 @@ import { actionClass, primaryClass } from "@/components/hider/styles";
 import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
 import { Sheet } from "@/components/share/parts";
 import { cardEffect } from "@/lib/game/curseEffects";
+import { extraCards, HAND_LIMIT } from "@/lib/game/hand";
 import {
     asks,
     confirmDrawn,
@@ -163,6 +164,7 @@ const useNoCardsNotice = () => {
 function DrawSheet() {
     const due = useCardsDue();
     const later = useStore(postponed);
+    const extra = useStore(extraCards);
     const next = due.find((d) => !later.includes(d.key));
     useNoCardsNotice();
     const list = useStore(asks);
@@ -187,6 +189,11 @@ function DrawSheet() {
             </div>
             {next.cards.times > 1 && (
                 <p className="text-[15px]">{repeatText(next.cards)}</p>
+            )}
+            {extra > 0 && (
+                <p className="text-[13px] text-muted-foreground">
+                    You can hold {HAND_LIMIT + extra} cards.
+                </p>
             )}
             <button
                 type="button"

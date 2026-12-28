@@ -21,7 +21,15 @@ import type { APILocations } from "@/maps/schema";
 
 import { bannedBy } from "./curseEffects";
 import { pickIndex, randomSeed } from "./drawPick";
-import { asks, curses, gameNow, houseRules, replies, sizeNow } from "./ledger";
+import {
+    asks,
+    curses,
+    gameClock,
+    gameNow,
+    houseRules,
+    replies,
+    sizeNow,
+} from "./ledger";
 import {
     type Ask,
     type Blocked,
@@ -30,9 +38,11 @@ import {
     isVetoed,
     type PhotoSettings,
     type Reply,
+    timeLeft,
     timesAsked,
 } from "./model";
 import { photosInPlay } from "./photoRules";
+import { timeText } from "./rests";
 import {
     type AskType,
     CARDS,
@@ -336,15 +346,15 @@ export const askWhen = (blocked: Blocked, number = 0) => {
 export const reasonText = (blocked: Blocked, now: number, number: number) => {
     switch (blocked.why) {
         case "hiding":
-            return `Hiding time, ${formatClock(blocked.until - now)} left`;
+            return `Hiding time, ${formatClock(timeLeft(blocked.until, now, gameClock.get()))} left`;
         case "hold":
             return `${blocked.count ? `${blocked.count} curses block questions` : blocked.label === "Curse" ? "Curse" : `Curse: ${blocked.label}`}, ${
                 blocked.until === null
                     ? "until lifted"
-                    : `${formatClock(blocked.until - now)} left`
+                    : `${formatClock(timeLeft(blocked.until, now, gameClock.get()))} left`
             }`;
         case "paused":
-            return "Game paused";
+            return `${blocked.rest ? "Rest" : "Game paused"}${blocked.until ? ` until ${timeText(blocked.until)}` : ""}`;
         case "found":
             return "The round is over";
         case "waiting":
@@ -367,7 +377,7 @@ export const queuedText = (
               ? "when the game resumes"
               : blocked.until === null
                 ? `as soon as the ${"count" in blocked && blocked.count ? "curses are" : "curse is"} lifted`
-                : `in ${formatClock(blocked.until - now)}`;
+                : `in ${formatClock(timeLeft(blocked.until, now, gameClock.get()))}`;
     return `Asked automatically ${when}`;
 };
 

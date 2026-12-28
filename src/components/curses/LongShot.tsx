@@ -1,0 +1,311 @@
+/** Curse of the Long Shot: the circle, the guess, the verdict and the freeze. */
+import { useStore } from "@nanostores/react";
+import { MapPin } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { distanceText } from "@/components/EndgameBanner";
+import {
+    actionClass,
+    inputClass,
+    primaryClass,
+} from "@/components/hider/styles";
+import {
+    pickOnMap,
+    stationOf,
+    useStationList,
+} from "@/components/hider/useStationList";
+import { Note } from "@/components/share/parts";
+import { trainStations } from "@/lib/context";
+import { metres } from "@/lib/game/cursePlace";
+import { forSize } from "@/lib/game/curseSpecs";
+import { gameNow, second, sizeNow } from "@/lib/game/ledger";
+import {
+    FREEZE_MINUTES,
+    giveVerdict,
+    GUESS_MINUTES,
+    guessUntil,
+    sendGuess,
+    SHOT_KM,
+    shotState,
+} from "@/lib/game/longShot";
+import { type Curse, formatClock, type LongShot } from "@/lib/game/model";
+import { seekersAt } from "@/lib/game/travelAgent";
+import { hider, hidesLocation } from "@/lib/hider";
+import { players } from "@/lib/share/gameRoom";
+import { cn } from "@/lib/utils";
+
+import { type CustomShown, PlaceHidden } from "./parts";
+
+/* For the hiders, before playing it */
+
+const Minutes = ({
+    label,
+    value,
+    onChange,
+}: {
+    label: string;
+    value: number;
+    onChange: (value: number) => void;
+}) => (
+    <label className="flex min-w-0 flex-1 flex-col gap-1 text-[13px]">
+        {label}
+        <input
+            type="number"
+            inputMode="decimal"
+            min={0}
+            className={inputClass}
+            value={value || ""}
+            onChange={(e) => onChange(Number(e.target.value))}
+        />
+    </label>
+);
+
+/** What is sent along; null while it cannot be played. */
+export const LongShotCast = ({
+    onChange,
+    hide,
+}: {
+    onChange: (shot: LongShot | null) => void;
+    hide: CustomShown;
+}) => {
+    const { station } = useStore(hider);
+    const secret = useStore(hidesLocation);
+    const list = useStore(players);
+    const size = useStore(sizeNow);
+    useStore(second);
+    const live = seekersAt(list, gameNow());
+    const [tapped, setTapped] = useState<{ lat: number; lng: number }>();
+    const [km, setKm] = useState(SHOT_KM[size]);
+    const [guess, setGuess] = useState(GUESS_MINUTES);
+    const [freeze, setFreeze] = useState(
+        forSize(
+            Object.values(FREEZE_MINUTES) as [number, number, number],
+            size,
+        ),
+    );
+    const at = tapped ?? (live && !live.old ? live : null);
+    const away = at && station ? metres(at, station) : null;
+    const inside = away !== null && away <= km * 1000;
+    const ready = !secret && !!at && inside && guess > 0 && freeze > 0;
+    const place = at && `${at.lat.toFixed(5)},${at.lng.toFixed(5)}`;
+    useEffect(() => {
+        onChange(
+            ready
+                ? {
+                      lat: +at.lat.toFixed(5),
+                      lng: +at.lng.toFixed(5),
+                      km,
+                      guessMinutes: guess,
+                      freezeMinutes: freeze,
+                  }
+                : null,
+        );
+    }, [ready, place, km, guess, freeze]);
+    if (secret) return <PlaceHidden />;
+    return (
+        <>
+            <div className="flex gap-2">
+                <Minutes label="Circle, km" value={km} onChange={setKm} />
+                <Minutes label="Guess, min" value={guess} onChange={setGuess} />
+                <Minutes
+                    label="Frozen, min"
+                    value={freeze}
+                    onChange={setFreeze}
+                />
+            </div>
+            <p role="status" className="text-[15px] font-semibold">
+                {!station
+                    ? "Choose your station first."
+                    : away === null
+                      ? live
+                          ? "The seekers' location is old. Ask them, then tap it."
+                          : "The seekers share no location. Ask them, then tap it."
+                      : inside
+                        ? `Allowed: your station is ${distanceText(away)} from ${tapped ? "that point" : live!.name}.`
+                        : `Not allowed: your station is ${distanceText(away)} away.`}
+            </p>
+            <button
+                type="button"
+                className={cn(actionClass, "self-start")}
+                onClick={() => {
+                    hide(true);
+                    pickOnMap("Tap where the seekers are", (lat, lng) => {
+                        setTapped({ lat, lng });
+                        hide(false);
+                    });
+                }}
+            >
+                <MapPin aria-hidden className="size-4" />
+                {tapped ? "Tap again" : "Tap where they are"}
+            </button>
+            <Note>
+                They get this circle on their map as if they had asked, so they
+                learn that you are inside.
+            </Note>
+        </>
+    );
+};
+
+/* While it lasts */
+
+const Guess = ({ curse }: { curse: Curse }) => {
+    const { stations, error, reload } = useStationList();
+    // Those left by the answers, if the map has worked them out
+    const left = useStore(trainStations);
+    const [query, setQuery] = useState("");
+    const [all, setAll] = useState(false);
+    const [chosen, setChosen] = useState<ReturnType<typeof stationOf>>();
+    const shot = curse.shot!;
+    const possible = new Set(left.map((s) => s.properties.properties.id));
+    const known = (stations ?? []).map(stationOf);
+    const inCircle = known.filter((s) => metres(shot, s) <= shot.km * 1000);
+    const fitting = inCircle.filter((s) => possible.has(s.id));
+    const narrowed = fitting.length > 0 && fitting.length < inCircle.length;
+    const wanted = query.trim().toLowerCase();
+    const list = (all || !narrowed ? inCircle : fitting)
+        .filter((s) => s.name.toLowerCase().includes(wanted))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+    if (chosen) {
+        return (
+            <>
+                <p className="text-[17px] font-semibold">
+                    Guess {chosen.name}? You have one guess.
+                </p>
+                <div className="flex gap-2 [&>button]:flex-1">
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={() => setChosen(undefined)}
+                    >
+                        Back
+                    </button>
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        onClick={() => sendGuess(curse.id, chosen)}
+                    >
+                        Send the guess
+                    </button>
+                </div>
+            </>
+        );
+    }
+    return (
+        <>
+            <input
+                type="search"
+                className={inputClass}
+                aria-label="Name of the station"
+                placeholder="Station"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+            />
+            {error ? (
+                <button type="button" className={actionClass} onClick={reload}>
+                    Stations did not load. Try again
+                </button>
+            ) : (
+                !stations && <Note>Loading stations…</Note>
+            )}
+            {narrowed && (
+                <button
+                    type="button"
+                    aria-expanded={all}
+                    className="min-h-11 self-start text-left text-[13px] underline"
+                    onClick={() => setAll(!all)}
+                >
+                    {all
+                        ? `Only the ${fitting.length} still possible`
+                        : `${fitting.length} still possible. Show all ${inCircle.length} in the circle`}
+                </button>
+            )}
+            <ul className="flex max-h-[32dvh] flex-col divide-y divide-border overflow-y-auto">
+                {list.map((station) => (
+                    <li key={station.id} className="flex">
+                        <button
+                            type="button"
+                            className="min-h-11 min-w-0 flex-1 truncate text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                            onClick={() => setChosen(station)}
+                        >
+                            {station.name}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </>
+    );
+};
+
+export const LongShotStatus = ({
+    curse,
+    hiding,
+}: {
+    curse: Curse;
+    hiding: boolean;
+}) => {
+    const now = useStore(second) || gameNow();
+    const { station } = useStore(hider);
+    const { guess, verdict, freezeMinutes } = curse.shot!;
+    const state = shotState(curse, now);
+    const until = guessUntil(curse);
+    if (state === "guessing") {
+        return (
+            <>
+                <p role="timer" className="text-2xl font-bold tabular-nums">
+                    {Number.isFinite(until)
+                        ? `${formatClock(until - now)} to guess`
+                        : "Paused"}
+                </p>
+                {hiding ? (
+                    <Note>
+                        Your phone judges the guess by itself while the app is
+                        open.
+                    </Note>
+                ) : (
+                    <Guess curse={curse} />
+                )}
+            </>
+        );
+    }
+    if (state === "checking") {
+        return (
+            <>
+                <p role="status" className="text-[17px] font-semibold">
+                    Guess: {guess!.name}
+                </p>
+                {hiding ? (
+                    <>
+                        {!station && <Note>You have chosen no station.</Note>}
+                        <div className="flex gap-2 [&>button]:flex-1">
+                            <button
+                                type="button"
+                                className={actionClass}
+                                onClick={() => giveVerdict(curse.id, "wrong")}
+                            >
+                                Wrong
+                            </button>
+                            <button
+                                type="button"
+                                className={actionClass}
+                                onClick={() => giveVerdict(curse.id, "right")}
+                            >
+                                Right
+                            </button>
+                        </div>
+                    </>
+                ) : (
+                    <Note>Waiting for the hiders&apos; phone</Note>
+                )}
+            </>
+        );
+    }
+    return state === "frozen" ? (
+        <p role="status" className="text-[17px] font-semibold">
+            {verdict === "wrong"
+                ? `${guess!.name} is wrong. `
+                : "No guess in time. "}
+            {hiding ? "They are" : "You are"} frozen for {freezeMinutes} min.
+        </p>
+    ) : null;
+};
