@@ -17,7 +17,6 @@ import {
     questions,
 } from "@/lib/context";
 import { asks, houseRules, replies } from "@/lib/game/ledger";
-import { mapCuts } from "@/lib/game/trips";
 import {
     hider,
     type HiderState,
@@ -484,7 +483,6 @@ export function HiderPanel() {
     const state = useStore(hider);
     const hidden = useStore(hidesLocation);
     const list = useStore(questions);
-    const cuts = useStore(mapCuts);
     const radius = useStore(zoneRadius);
     const unit = useStore(hidingRadiusUnits);
     const mask = useStore(questionFinishedMapData);
@@ -529,7 +527,7 @@ export function HiderPanel() {
             spotQuestions(list, state, radius, unit).length > 0);
     const culprits =
         eliminated && state.station
-            ? rulingOutQuestions(state.station, cuts, radius, unit)
+            ? rulingOutQuestions(state.station, list, radius, unit)
             : [];
 
     const away = useStore(awayFromSpot);

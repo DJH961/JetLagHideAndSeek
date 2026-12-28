@@ -427,7 +427,6 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     heading: "Curses the app applies",
                     list: [
                         "Prosperous Home: the hiding zone grows by half.",
-                        "Mediocre Travel Agent: the place is farther from the hiders than the seekers were, so the map loses the half nearer to it. The hiders enter the place when they play it; the seekers can add or change it later, too.",
                         "Tiny Home: the zone is halved and time bonus cards count one and a half times. Not in the endgame.",
                     ],
                 },

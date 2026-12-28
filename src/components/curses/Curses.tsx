@@ -42,7 +42,6 @@ import {
     isActive,
     isPaused,
 } from "@/lib/game/model";
-import { isTripCurse } from "@/lib/game/trips";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { room, roomStatus } from "@/lib/share/roomSession";
@@ -55,7 +54,6 @@ import { QuestionSelect, SECRET } from "./QuestionSelect";
 import { RulesIcon } from "./RulesIcon";
 import { CurseTools } from "./Tools";
 import { TrapLine, TrapWatch } from "./Traps";
-import { TripLine, TripWatch } from "./Trip";
 
 /** Those still to be followed; none once the round is over. */
 const useActive = () => {
@@ -436,7 +434,6 @@ const Details = ({
                     )}
                 </>
             )}
-            {isTripCurse(curse) && <TripLine curse={curse} onOpen={onClose} />}
             {!hiding && <PlaceStatus curse={curse} />}
             {!hiding && <CurseTools curse={curse} />}
             {hiding ? (
@@ -579,7 +576,6 @@ export const CursePopup = () => {
         <>
             <TrapWatch />
             <PlaceWatch curses={list} />
-            <TripWatch />
             <Popup />
         </>
     );

@@ -234,7 +234,7 @@ export function SearchView() {
                                 >
                                     <span className="min-w-0 break-words text-[13px] leading-tight">
                                         <b className="tabular-nums">
-                                            {row.number > 0 && `${row.number}.`}
+                                            {row.number}.
                                         </b>{" "}
                                         {row.text}
                                         {row.problem && " (does not fit)"}
@@ -245,7 +245,7 @@ export function SearchView() {
                                         </span>
                                     ) : (
                                         <Choice
-                                            label={`${row.number ? `Question ${row.number}` : row.text} counted from`}
+                                            label={`Question ${row.number} counted from`}
                                             options={BASES}
                                             value={basis}
                                             onChange={(value) =>
