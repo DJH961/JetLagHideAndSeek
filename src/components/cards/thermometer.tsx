@@ -130,7 +130,6 @@ const Planned = ({
         >
             <Icon aria-hidden className="size-4 shrink-0" />
             <span className="min-w-0">
-                About{" "}
                 {formatDistance(asDistance(metersBetween(from, aim), distance))}{" "}
                 away, {short > 0 ? "probably too short" : "should be enough"}
             </span>

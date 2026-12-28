@@ -6,6 +6,7 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { atom } from "nanostores";
 
+import { formatDistance } from "@/lib/edition";
 import type { Ask, GameClock, Reply, Request, Trap } from "@/lib/game/model";
 import { deadlineOf, isRevealed } from "@/lib/game/model";
 
@@ -240,7 +241,7 @@ export function requestNotice(request: Request): Notice {
     if (request.type === "delete" && request.short) {
         return makeNotice(
             "Thermometer rejected: too short",
-            `${request.short} m missing. Travel on from the same start`,
+            `${formatDistance({ value: request.short, unit: "meters" })} missing. Travel on from the same start`,
             `${id}-${request.at}`,
             "answer",
         );

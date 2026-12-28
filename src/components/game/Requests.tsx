@@ -7,6 +7,7 @@ import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
+import { formatDistance } from "@/lib/edition";
 import { mySide } from "@/lib/game/clock";
 import { ruleChangeText } from "@/lib/game/flow";
 import {
@@ -129,8 +130,8 @@ export const RequestPrompt = () => {
             if (request.type === "delete" && request.short) {
                 if (side === "seekers" && !before.has(rejected(request))) {
                     noticeToast(Ban, "Thermometer rejected", {
-                        detail: `${request.short} m too short. Travel on.`,
-                        sentence: `The hiders rejected the thermometer: it was ${request.short} m too short. Travel on from the same start.`,
+                        detail: `${formatDistance({ value: request.short, unit: "meters" })} too short. Travel on.`,
+                        sentence: `The hiders rejected the thermometer: it was ${formatDistance({ value: request.short, unit: "meters" })} too short. Travel on from the same start.`,
                     });
                 }
                 continue;

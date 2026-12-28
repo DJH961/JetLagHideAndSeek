@@ -21,6 +21,7 @@ import {
     requests,
     solo,
     travels,
+    waiting,
     writeRecords,
 } from "./ledger";
 import {
@@ -205,7 +206,9 @@ const lostUntil = (request: BlockRequest, now: number) => {
 export const makeGood = (
     request: BlockRequest,
     now = gameNow(),
-    waits = queue.get()?.key === request.key && !askOf(request.key),
+    waits = [queue.get(), ...waiting.get()].some(
+        (x) => x?.key === request.key,
+    ) && !askOf(request.key),
 ) => {
     const clock = gameClock.get();
     const { why, since, at, key } = request;
