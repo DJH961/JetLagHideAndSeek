@@ -5,8 +5,10 @@ import { useState } from "react";
 
 import { PlayCurse } from "@/components/curses/PlayCurse";
 import { LayTrap, TimeTraps } from "@/components/curses/Traps";
+import { Hand } from "@/components/deck/Hand";
 import { actionClass } from "@/components/hider/styles";
 import { cancelNext, playNow } from "@/lib/game/curses";
+import { usesDeck } from "@/lib/game/hiderDeck";
 import { asks, curseNext, gameClock } from "@/lib/game/ledger";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
@@ -48,8 +50,20 @@ const Waiting = () => {
 export const HoldControls = () => {
     const inRoom = !!useStore(room);
     const clock = useStore(gameClock);
+    const dealt = useStore(usesDeck);
     const [open, setOpen] = useState<"curse" | "trap" | null>(null);
     if ((!inRoom && !clock) || clock?.foundAt != null) return null;
+
+    // Curses and traps come from the hand then
+    if (dealt) {
+        return (
+            <>
+                <Waiting />
+                <Hand />
+                <TimeTraps />
+            </>
+        );
+    }
 
     return (
         <>

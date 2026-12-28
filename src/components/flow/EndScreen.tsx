@@ -28,6 +28,7 @@ import {
     setupScreen,
     suggestNextHiders,
 } from "@/lib/game/flow";
+import { deckNow, handWorth, usesDeck } from "@/lib/game/hiderDeck";
 import {
     asks,
     bonusEntry,
@@ -37,6 +38,7 @@ import {
     replies,
     results,
     reveals,
+    sizeNow,
     writeRecords,
 } from "@/lib/game/ledger";
 import {
@@ -133,6 +135,19 @@ const Count = ({ clock }: { clock: GameClock }) => {
     const shown = useCountUp(result.hidden, skip);
     const enters = !inRoom || iHid || here;
 
+    // From the hand in the app, unless something was entered already
+    const dealt = useStore(usesDeck);
+    const deck = useStore(deckNow);
+    const size = useStore(sizeNow);
+    const fromHand =
+        dealt && iHid && deck?.round === clock.hidingFrom
+            ? handWorth(deck.hand, size, result.hidden)
+            : null;
+    const entered = typed?.round === clock.hidingFrom;
+    useEffect(() => {
+        if (fromHand && !entered) write(fromHand.minutes, fromHand.percent);
+    }, [!!fromHand, entered]);
+
     const lines = [
         ...$asks
             .map((ask) => ({
@@ -214,6 +229,14 @@ const Count = ({ clock }: { clock: GameClock }) => {
                     </p>
                     {enters ? (
                         <div className="flex flex-col gap-2">
+                            {fromHand && (
+                                <Note>
+                                    Your cards in the app: {fromHand.minutes}{" "}
+                                    min
+                                    {fromHand.percent > 0 &&
+                                        ` and ${fromHand.percent}%`}
+                                </Note>
+                            )}
                             <Minutes
                                 label="Minutes on the cards in hand"
                                 value={bonus}

@@ -4,11 +4,18 @@ import { atom } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { RulesIcon } from "@/components/curses/RulesIcon";
+import { DeckDraw } from "@/components/deck/DeckDraw";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
 import { Sheet } from "@/components/share/parts";
 import { cardEffect } from "@/lib/game/curseEffects";
+import {
+    deckNow,
+    drawForQuestion,
+    handLimit,
+    usesDeck,
+} from "@/lib/game/hiderDeck";
 import {
     asks,
     confirmDrawn,
@@ -111,6 +118,10 @@ export const CardsLine = ({ askKey }: { askKey?: number }) => {
     const due = useCardsDue().filter(
         (d) => askKey === undefined || d.key === askKey,
     );
+    const dealt = useStore(usesDeck);
+    const deck = useStore(deckNow);
+    const limit = useStore(handLimit);
+    const busy = dealt && !!deck && (!!deck.offer || deck.hand.length > limit);
     return due.map(({ key, label, cards }) => (
         <div
             key={key}
@@ -123,9 +134,14 @@ export const CardsLine = ({ askKey }: { askKey?: number }) => {
             <button
                 type="button"
                 className={actionClass}
-                onClick={() => confirmDrawn(key)}
+                disabled={busy}
+                onClick={() =>
+                    dealt
+                        ? drawForQuestion(key, label, cards)
+                        : confirmDrawn(key)
+                }
             >
-                Drawn
+                {dealt ? "Draw" : "Drawn"}
             </button>
         </div>
     ));
@@ -167,11 +183,21 @@ function DrawSheet() {
     useNoCardsNotice();
     const list = useStore(asks);
     const answered = useStore(replies);
+    const dealt = useStore(usesDeck);
     // Not over an answer being picked or a photo being chosen; the line on
     // the card says it meanwhile
     const answering = list.some((a) => !answered.some((r) => r.key === a.key));
+    const putOff = () => next && postponed.set([...postponed.get(), next.key]);
+    if (dealt) {
+        return (
+            <DeckDraw
+                due={due}
+                next={answering ? undefined : next}
+                onLater={putOff}
+            />
+        );
+    }
     if (!next || answering) return null;
-    const putOff = () => postponed.set([...postponed.get(), next.key]);
 
     return (
         <Sheet key={next.key} label="Draw your cards" onDismiss={putOff}>

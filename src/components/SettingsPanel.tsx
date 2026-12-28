@@ -56,6 +56,7 @@ import { room } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
 import { CARTO_API_KEY, OVERPASS_HOSTS } from "@/maps/api/constants";
 
+import { DeckSettings } from "./deck/DeckSettings";
 import { Resets } from "./flow/Resets";
 import { AskBar } from "./game/AskBar";
 import { HouseRules } from "./game/HouseRules";
@@ -406,6 +407,7 @@ export const SettingsPanel = () => {
             </Section>
 
             <HouseRules />
+            <DeckSettings />
 
             <Section title="Appearance">
                 <Row label="Theme">

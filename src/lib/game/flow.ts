@@ -783,6 +783,8 @@ export const STORED_KEYS = [
     "gameSize",
     "heldSendKnown",
     "hider",
+    "hiderDeck",
+    "hiderDeckSets",
     "hidingRadius",
     "hidingRadiusUnits",
     "includeDefaultStations",

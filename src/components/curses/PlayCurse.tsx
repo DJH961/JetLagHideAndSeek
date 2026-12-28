@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import { Ban, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 
+import { CardPick } from "@/components/deck/CardTile";
 import {
     actionClass,
     boxClass,
@@ -27,6 +28,7 @@ import {
     removeOwnCurse,
     saveOwnCurse,
 } from "@/lib/game/curses";
+import { canPay, isPaid, type Price } from "@/lib/game/hiderDeck";
 import {
     asks,
     curseDeck,
@@ -108,15 +110,23 @@ const BannedPicker = ({
     </fieldset>
 );
 
-const Compose = ({
+export const Compose = ({
     draft,
     onBack,
     onSent,
+    pay,
 }: {
     draft: CurseDraft;
     onBack: () => void;
-    onSent: () => void;
+    /** `paid`: the cards of the deck in the app which were discarded. */
+    onSent: (paid: string[], id: string) => void;
+    /** With the deck in the app: the price, and the rest of the hand. */
+    pay?: { price: Price | null; others: string[] };
 }) => {
+    const size = useStore(sizeNow);
+    const [chosen, setChosen] = useState<string[]>([]);
+    const paid = pay?.price?.count === "hand" ? pay.others : chosen;
+    const owing = !!pay && !isPaid(pay.price, paid, pay.others, size);
     const found = curseCard(draft.card);
     const [name, setName] = useState(draft.name);
     const [task, setTask] = useState(draft.task);
@@ -166,10 +176,10 @@ const Compose = ({
                 ? play({ ...made, photo })
                 : playAfter({ ...made, photo }, after);
         if (ahead && hidden) setSecret(id, hidden);
-        onSent();
+        onSent(paid, id);
     };
 
-    const off = busy || tooLate || (drained && !banned.every(Boolean));
+    const off = busy || owing || tooLate || (drained && !banned.every(Boolean));
 
     return (
         <>
@@ -192,6 +202,16 @@ const Compose = ({
                 <RulesIcon section="curses" />
             </div>
             {found && <Note>You pay: {found.cost}</Note>}
+            {pay?.price && pay.price.count !== "hand" && (
+                <CardPick
+                    cards={pay.others.filter((c) =>
+                        canPay(c, pay.price!, size),
+                    )}
+                    empty="You have no cards to pay with."
+                    chosen={chosen}
+                    onChange={setChosen}
+                />
+            )}
             {tooLate && <Note>Not allowed in the endgame.</Note>}
             {outside && (
                 <p role="alert" className="text-[15px] font-semibold">
@@ -284,7 +304,8 @@ const Compose = ({
                     onChange={setHidden}
                 />
             )}
-            <ProofPicker onPhoto={setPhoto} onBusy={setBusy} />
+            {/* A photo can be the price, but there is no card to show */}
+            {!pay?.price && <ProofPicker onPhoto={setPhoto} onBusy={setBusy} />}
             {openAsk && waits && (
                 <Note>It takes the place of {waits.curse.name}.</Note>
             )}
@@ -300,7 +321,7 @@ const Compose = ({
                 >
                     {openAsk
                         ? "Play now"
-                        : photo
+                        : photo || pay
                           ? "Send"
                           : "Send without photo"}
                 </button>
