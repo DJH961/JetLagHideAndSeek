@@ -353,6 +353,8 @@ export const Map = ({ className }: { className?: string }) => {
         /** Shade and border of the zone while a station is searched. */
         let search: L.LayerGroup | null = null;
         let fitted = "";
+        /** Whether the map ever went to the game area by itself. */
+        let zoomed = false;
         const restyle = () => {
             shade?.setStyle(shadeStyle());
             drawSearch();
@@ -370,8 +372,18 @@ export const Map = ({ className }: { className?: string }) => {
             if (!stationSearch.get() || found?.state !== "ready") {
                 shade?.addTo(map);
                 if (!stationSearch.get() && fitted) {
-                    view.restore();
                     fitted = "";
+                    const area = mapGeoJSON.get();
+                    // Opened right into the zone, as after a reload, there is
+                    // no view to go back to
+                    if (!zoomed && autoZoom.get() && area) {
+                        const [w, s, e, n] = turf.bbox(area);
+                        zoomed = true;
+                        view.showAll([
+                            [s, w],
+                            [n, e],
+                        ]);
+                    } else view.restore();
                 }
                 return;
             }
@@ -511,6 +523,7 @@ export const Map = ({ className }: { className?: string }) => {
                         [bbox[3], bbox[2]],
                     ];
 
+                    zoomed = true;
                     view.autoZoom(
                         bounds as L.LatLngBoundsExpression,
                         animateMapMovements.get(),
