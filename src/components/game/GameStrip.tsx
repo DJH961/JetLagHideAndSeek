@@ -7,7 +7,7 @@ import {
     TriangleAlert,
 } from "lucide-react";
 
-import { CurseLine, useCurseLine } from "@/components/curses/Curses";
+import { CurseLine, CurseMark, useCurseLine } from "@/components/curses/Curses";
 import { panel, panelSize } from "@/lib/appearance";
 import { savedResult } from "@/lib/game/clock";
 import { endScreen } from "@/lib/game/flow";
@@ -94,7 +94,8 @@ const Strip = ({ clock }: { clock: GameClock }) => {
     const { phase, paused, late, text, Icon } = useClockText(clock);
     const saved = savedResult(clock, useStore(results));
     const over = phase === "found";
-    const cursed = useCurseLine();
+    const curses = useCurseLine();
+    const cursed = curses === "line";
     return (
         <div
             className={cn(
@@ -111,6 +112,7 @@ const Strip = ({ clock }: { clock: GameClock }) => {
                         "flex h-9 min-w-0 flex-1 items-center justify-center gap-2 px-3 text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                         // Joined by the curses, in one line
                         cursed && "h-11 max-w-[55%] flex-none",
+                        curses === "mark" && "px-14",
                     )}
                     onClick={() => {
                         if (over) return endScreen.set("open");
@@ -133,6 +135,15 @@ const Strip = ({ clock }: { clock: GameClock }) => {
                     </span>
                 </button>
                 {cursed && <CurseLine className="flex-1" />}
+                {curses === "mark" && (
+                    // Over the free end, so that the clock stays in the middle
+                    <CurseMark
+                        className={cn(
+                            "absolute right-0",
+                            over && "text-primary-foreground",
+                        )}
+                    />
+                )}
             </div>
             <PenaltyPrompt />
         </div>
