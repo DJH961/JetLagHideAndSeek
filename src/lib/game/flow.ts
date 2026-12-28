@@ -203,7 +203,8 @@ const ruleParts = (rules: HouseRules, size: GameSize) => ({
         rules.distances?.thermometer?.map(metres) ?? null,
         rules.longRadars === true,
         rules.freeThermometer === true,
-        size === "small" && rules.smallTentacles === true,
+        // Only when on, so that phones without this entry read the same text
+        ...(size === "small" && rules.smallTentacles === true ? [true] : []),
     ],
     photos: print([
         photosInPlay(size, rules.photos)

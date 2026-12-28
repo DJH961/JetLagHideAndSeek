@@ -183,7 +183,7 @@ export const photoText = (
 
 /* Numbered curse cards */
 
-const byNumber = (a: DeckCard, b: DeckCard) =>
+export const byNumber = (a: DeckCard, b: DeckCard) =>
     a.number.localeCompare(b.number, undefined, { numeric: true });
 
 export const deckDelta = (

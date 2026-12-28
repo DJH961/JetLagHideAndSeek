@@ -125,6 +125,36 @@ describe("saved rules", () => {
         expect(rulesNow.get().rules).not.toHaveProperty("minutesBefore");
     });
 
+    it("keeps nothing it could not read again", () => {
+        writeRecords({
+            "q:deck": {
+                cards: [{ ...card, task: "x".repeat(6000) }],
+                by: "",
+                at: 1,
+            },
+        });
+        expect(saveRuleSet("Long")).toBe(false);
+        expect(ruleSets.get()).toEqual([]);
+    });
+
+    it("is in use whatever the order of cards and photo questions", () => {
+        const photo = (id: string) => ({ id, name: id });
+        const cards = ["10", "2"].map((number) => ({ ...card, number }));
+        const set = {
+            ...full(),
+            deck: cards,
+            rules: { ...own, photos: { custom: ["b", "a"].map(photo) } },
+        };
+        changeHouseRules({ photos: { custom: [photo("a")] } });
+        expect(applyRuleSet(set)).toBe("changed");
+        expect(curseDeck.get()?.cards.map((x) => x.number)).toEqual([
+            "2",
+            "10",
+        ]);
+        expect(ruleSetChanges(set)).toEqual([]);
+        expect(applyRuleSet(set)).toBe("same");
+    });
+
     it("has one of each name", () => {
         saveRuleSet("Ours");
         changeHouseRules({ undoSeconds: 60 });

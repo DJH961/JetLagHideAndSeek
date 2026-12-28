@@ -245,7 +245,10 @@ export const SavedRules = () => {
     const save = (event: FormEvent) => {
         event.preventDefault();
         if (!name.trim()) return;
-        saveRuleSet(name);
+        if (!saveRuleSet(name)) {
+            toast.error("Too long to save. Shorten your curse cards first.");
+            return;
+        }
         toast.success(`Saved “${name.trim()}”`);
         setName("");
     };

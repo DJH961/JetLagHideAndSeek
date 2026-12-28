@@ -4,6 +4,7 @@
  * curse cards. Never the area, the stations or anything of a running game.
  */
 import { persistentAtom } from "@nanostores/persistent";
+import _ from "lodash";
 import { computed } from "nanostores";
 import { z } from "zod";
 
@@ -16,7 +17,7 @@ import { curseDeck, houseRules, isLocked, roundPlan, sizeNow } from "./ledger";
 import { type HouseRules, type SetupChange, UNDO_SECONDS } from "./model";
 import { MAX_CUSTOM_PHOTOS } from "./photoRules";
 import { requestSetup } from "./requests";
-import { deckDelta, photoDelta } from "./setupChange";
+import { byNumber, deckDelta, photoDelta } from "./setupChange";
 
 const units = z.enum(["meters", "kilometers", "miles"]);
 const distance = z.object({
@@ -144,10 +145,17 @@ const keep = (set: RuleSet) =>
         ),
     );
 
-/** Keeps the rules of now; a set with the same name is replaced. */
+/**
+ * Keeps the rules of now; a set with the same name is replaced. False when they
+ * could not be read again, such as with a card far too long.
+ */
 export const saveRuleSet = (name: string) => {
-    const short = name.trim().slice(0, MAX_NAME).trim();
-    if (short) keep({ ...rulesNow.get(), name: short });
+    const set = setSchema.safeParse({
+        ...rulesNow.get(),
+        name: name.trim().slice(0, MAX_NAME),
+    }).data;
+    if (set) keep(set);
+    return !!set;
 };
 
 export const deleteRuleSet = (name: string) =>
@@ -198,13 +206,28 @@ export const importRuleSet = (text: string): RuleSet => {
 
 /* Using one */
 
+/** Lists keep the order in which they were made, which is no difference. */
+const inOrder = ({ rules, deck }: RuleContent) => {
+    const { custom } = rules.photos ?? {};
+    return {
+        rules: custom
+            ? {
+                  ...rules,
+                  photos: { ...rules.photos, custom: _.sortBy(custom, "id") },
+              }
+            : rules,
+        deck: [...deck].sort(byNumber),
+    };
+};
+
 /** For people: "Undo time is now 15 s", one for each thing which changes. */
 export const ruleSetChanges = (set: RuleContent, now = rulesNow.get()) => {
     const area = readGameArea();
     const stations = readStations();
     const locked = isLocked.get();
-    const text = (x: RuleContent) =>
-        setupText({
+    const text = (x: RuleContent) => {
+        const { rules, deck } = inOrder(x);
+        return setupText({
             area,
             stations: {
                 ...stations,
@@ -222,9 +245,10 @@ export const ruleSetChanges = (set: RuleContent, now = rulesNow.get()) => {
                       >[0],
                       x.size,
                   ),
-            rules: x.rules,
-            deck: x.deck.length ? { cards: x.deck, by: "", at: 0 } : null,
+            rules,
+            deck: deck.length ? { cards: deck, by: "", at: 0 } : null,
         });
+    };
     return setupSentences(text(now), text(set));
 };
 
