@@ -366,6 +366,32 @@ describe("a push with the app closed", () => {
     });
 });
 
+describe("a thermometer turned down as too short", () => {
+    const request: Request = {
+        id: "back-1",
+        type: "delete",
+        back: true,
+        short: 240,
+        key: 1,
+        label: "Thermometer 1 km",
+        by: "hiders",
+        at: NOW,
+        state: "agreed",
+    };
+    const records = { "q:request-back-1": theirs(request) };
+
+    it("reaches a seeker whose app is closed, as in the app", () => {
+        const { title, body, tag, kind } = requestNotice(request);
+        const news = newsFrom(records, ctx("seeker"), NOW);
+        expect(news).toMatchObject([{ title, body, tag }]);
+        expect(load().kindFor(news[0].tag)).toBe(kind);
+    });
+
+    it("is no news for another hider", () => {
+        expect(newsFrom(records, ctx("hider"), NOW)).toEqual([]);
+    });
+});
+
 describe("sound and vibration", () => {
     const base = {
         number: 4,

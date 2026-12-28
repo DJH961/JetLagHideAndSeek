@@ -211,9 +211,14 @@ describe("replies of the hiders", () => {
             unit: "kilometers",
             atDeadline: true,
         });
+        await vi.advanceTimersByTimeAsync(0);
         expect(isChanging(key)).toBe(false);
-        expect(picks.at(-1)).toEqual([key, "yes"]);
-        expect(replyOf(key)).toEqual({ ...sent, label: "Inside" });
+        expect(data()).toMatchObject({ answered: true, within: true });
+        expect(replyOf(key)).toEqual({
+            ...sent,
+            label: "Inside",
+            patch: { answered: true, within: true },
+        });
         expect(late()).toBe(3 * MINUTE);
     });
 
@@ -243,7 +248,8 @@ describe("replies of the hiders", () => {
         sendAnswer(key, { atDeadline: true });
         expect(picks).toEqual([[key, "no"]]);
         expect(replyOf(key)!.revealAt).toBe(start + 8 * MINUTE);
-        expect(replyOf(key)!.patch).toBeUndefined();
+        // Goes along, in case a seeker enters another answer meanwhile
+        expect(replyOf(key)!.patch).toEqual({ within: false });
     });
 
     it("keeps nothing without a room and without a clock", async () => {

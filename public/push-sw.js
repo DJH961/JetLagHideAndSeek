@@ -319,12 +319,19 @@ const newsFrom = (records, ctx, now) => {
             }
         } else if (key.startsWith("q:request-")) {
             const mine = (it.by === "hiders") === hiding;
-            if (mine === (it.state === "open") || now - it.at > SLOW_MS) {
-                continue;
-            }
+            const skip = it.short ? mine : mine === (it.state === "open");
+            if (skip || now - it.at > SLOW_MS) continue;
             const id = `request-${it.id}-${it.state}`;
             const text = requestText(it);
-            if (it.state !== "open") {
+            if (it.type === "delete" && it.short) {
+                const missing = distance({ value: it.short, unit: "meters" });
+                say(
+                    it.at,
+                    `${id}-${it.at}`,
+                    "Thermometer rejected: too short",
+                    `${missing} missing. Travel on from the same start`,
+                );
+            } else if (it.state !== "open") {
                 const title = it.state === "agreed" ? "Agreed" : "Declined";
                 say(it.at, id, title, text);
             } else if (it.type === "zone") {
@@ -472,6 +479,8 @@ const kindFor = (tag) => {
         return "question";
     }
     if (what === "request") {
+        // A thermometer turned down as too short ends with its time
+        if (/-agreed-\d+$/.test(tag)) return "answer";
         return tag.endsWith("-open") ? "question" : "info";
     }
     if (what === "trap") return "curse";

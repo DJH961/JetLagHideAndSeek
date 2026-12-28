@@ -59,6 +59,7 @@ import {
 import {
     groupOf,
     isCombinable,
+    mergeCurse,
     type MergedQuestion,
     mergeQuestion,
     mergeSettings,
@@ -227,9 +228,10 @@ const PHOTO_ASK = "q:ask-";
 /** When the list sent a question: of the same phone as the question itself. */
 const QUEUED = "q:queued-";
 const RULES = "q:rules";
+const CURSE = "q:curse-";
 
 const combinable: Combinable = (key, base, value) =>
-    key === RULES
+    key === RULES || key.startsWith(CURSE)
         ? value !== null
         : key.startsWith(PHOTO_ASK)
           ? base === null
@@ -894,6 +896,11 @@ function tellDrafts(
             }
             lost[field] ??= value;
         }
+        if (data.endAtStart && !dataOf(before ?? undefined).endAtStart) {
+            // The start was sent: an aim must not become the real end
+            delete lost.latB;
+            delete lost.lngB;
+        }
         const id = Number(key.slice(QUESTION.length));
         draftHooks.changed?.({
             key: id,
@@ -1153,9 +1160,10 @@ function pollDelay(role: Role) {
 const mergeInto =
     (replaced: Map<string, MergedQuestion>): Merge =>
     (key, base, mine, theirs, options) => {
-        if (key === RULES) {
+        if (key === RULES || key.startsWith(CURSE)) {
+            const combine = key === RULES ? mergeSettings : mergeCurse;
             return mine && theirs
-                ? mergeSettings(base, mine as any, theirs as any, options)
+                ? combine(base, mine as any, theirs as any, options)
                 : undefined;
         }
         // The first one counts, as with a question two phones sent at once

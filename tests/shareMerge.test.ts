@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { isCombinable, mergeQuestion } from "@/lib/share/merge";
+import { isCombinable, mergeCurse, mergeQuestion } from "@/lib/share/merge";
 import {
     applyResponse,
     createRoomState,
@@ -48,7 +48,60 @@ const matching = (data: Data = {}) => ({
     },
 });
 
+/* mergeCurse */
+
+const curse = { id: "a", name: "Fog", at: 1, blocks: true, until: null };
+
+test("a lifted curse stays lifted when a seeker says done later", () => {
+    const done = { ...curse, doneAt: 9 };
+    const lifted = { ...curse, liftedAt: 5 };
+    for (const mineIsLater of [true, false]) {
+        const options = { mineIsLater };
+        expect(mergeCurse(curse, done, lifted, options).liftedAt).toBe(5);
+        expect(mergeCurse(curse, lifted, done, options).liftedAt).toBe(5);
+    }
+});
+
+test("an unblocked curse does not block again", () => {
+    const done = { ...curse, doneAt: 9 };
+    const freed = { ...curse, blocks: false, freedAt: 5 };
+    const result = mergeCurse(curse, done, freed, { mineIsLater: true });
+    expect(result).toEqual(freed);
+});
+
+test("two photos of a curse are never mixed", () => {
+    const one = { ...curse, donePhoto: { id: "1", key: "k1" } };
+    const two = { ...curse, donePhoto: { id: "2", key: "k2" } };
+    expect(mergeCurse(curse, one, two, { mineIsLater: true })).toEqual(one);
+    expect(mergeCurse(curse, one, two)).toEqual(two);
+});
+
 /* mergeQuestion */
+
+test("a new aim does not become the end of a thermometer just started", () => {
+    const thermometer = (data: Data) => ({
+        id: "thermometer",
+        key: 1,
+        data: { latA: 1, lngA: 1, latB: 2, lngB: 2, answered: false, ...data },
+    });
+    const started = thermometer({
+        latB: 1,
+        lngB: 1.00001,
+        endAtStart: { lat: 2, lng: 2 },
+    });
+    const moved = thermometer({ latB: 3, lngB: 3 });
+    for (const mineIsLater of [true, false]) {
+        const options = { mineIsLater };
+        for (const [mine, theirs] of [
+            [moved, started],
+            [started, moved],
+        ]) {
+            expect(
+                mergeQuestion(thermometer({}), mine, theirs, options)?.value,
+            ).toEqual(started);
+        }
+    }
+});
 
 test("different fields are both kept", () => {
     expect(

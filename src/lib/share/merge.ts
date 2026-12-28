@@ -141,10 +141,15 @@ export function mergeQuestion(
     // edit was about a type which is gone.
     const type = ["type", "locationType"];
     const [iSwitched, theySwitched] = [changedByMe(type), changedByThem(type)];
+    // Sending the start of a thermometer parks the end pin there: somebody's
+    // new aim must not become the real end.
+    const started = (q: Shared) => !from.data.endAtStart && !!q.data.endAtStart;
     const iWin = (group: string[]) =>
-        TYPE_BOUND.includes(group[0]) && iSwitched !== theySwitched
-            ? iSwitched
-            : mineIsLater;
+        group[0] === "latB" && started(mine) !== started(theirs)
+            ? started(mine)
+            : TYPE_BOUND.includes(group[0]) && iSwitched !== theySwitched
+              ? iSwitched
+              : mineIsLater;
 
     const data = { ...theirs.data };
     for (const group of groups) {
@@ -163,6 +168,35 @@ export function mergeQuestion(
         }
     }
     return { value: { ...theirs, data }, lost, lostBy };
+}
+
+/**
+ * A curse, changed by both sides at once. What the hiders lifted or unblocked
+ * stays so, also if a seeker without signal says later that they are done.
+ */
+export function mergeCurse(
+    base: unknown,
+    mine: Record<string, unknown>,
+    theirs: Record<string, unknown>,
+    options: MergeOptions = {},
+): Record<string, unknown> {
+    const result = mergeSettings(base, mine, theirs, options);
+    // One photo or the other, never half of each
+    for (const field of ["photo", "donePhoto"]) {
+        const either = [mine[field], theirs[field]];
+        if (
+            either[0] &&
+            either[1] &&
+            !either.some((x) => same(x, result[field]))
+        )
+            result[field] = either[options.mineIsLater ? 0 : 1];
+    }
+    const freedAt = (x: unknown) => (isPlain(x) ? x.freedAt : undefined);
+    if (result.freedAt !== undefined && freedAt(base) === undefined) {
+        result.blocks = false;
+        delete result.doneAt;
+    }
+    return result;
 }
 
 const isPlain = (value: unknown): value is Record<string, unknown> =>
