@@ -313,11 +313,14 @@ export type Request = {
       }
     | {
           /**
-           * The hiders want another hiding zone after the hiding time. It must
-           * never say which one, nor where they are.
+           * The hiders want another hiding zone after the hiding time, or
+           * another spot in the endgame. It must never say which of the two,
+           * as that would tell of the endgame, nor where they are.
            */
           type: "zone";
           name?: string;
+          /** They played this card: agreed from the start. */
+          card?: "move";
       }
     | {
           /** The game area, stations or settings during a game. */

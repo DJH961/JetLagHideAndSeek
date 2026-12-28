@@ -36,9 +36,12 @@ export interface HiderState {
     endgameStopped?: boolean;
     /** Seekers counted as in my zone, and when each was last seen there. */
     endgameInside?: Record<string, number>;
-    /** Agreed requests for another zone which this phone has used up. */
+    /** Where I stay in this endgame, from when my spot was set or confirmed. */
+    spotFixed?: { lat: number; lng: number };
+    /** Agreed requests for another zone which this phone has used up,
+     *  for another zone or another spot. */
     usedZoneRequests?: string[];
-    /** Without a room: the seekers said yes to one other zone. */
+    /** Without a room: the seekers said yes to one other zone or spot. */
     zoneAgreed?: boolean;
     /** When a notification last told of a start. */
     endgameToldAt?: number;

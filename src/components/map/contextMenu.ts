@@ -10,7 +10,12 @@ import { edition, EDITIONS } from "@/lib/edition";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { hasTentacles } from "@/lib/game/rules";
 import { hider, hidesLocation } from "@/lib/hider";
-import { setSpot, setStation as chooseStation } from "@/lib/hiderController";
+import {
+    isFixed,
+    setSpot,
+    setStation as chooseStation,
+    spotState,
+} from "@/lib/hiderController";
 import { room } from "@/lib/share/roomSession";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
 
@@ -163,13 +168,13 @@ export const fillContextMenu = (map: L.Map) => {
         });
         add("Set my spot here", (spot) => {
             const set = () => {
-                setSpot(spot.lat, spot.lng);
+                if (!setSpot(spot.lat, spot.lng)) return;
                 noticeToast(LocateFixed, "Spot set", {
                     sentence: "Your spot is set",
                     autoClose: 2000,
                 });
             };
-            if (!hider.get().spot) return set();
+            if (!hider.get().spot || isFixed(spotState.get())) return set();
             confirmAt(
                 map,
                 spot,

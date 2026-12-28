@@ -169,6 +169,7 @@ describe("the same words on the lock screen", () => {
             request({}),
             request({ type: "setup", label: "Game area: City" }),
             request({ by: "seekers", state: "declined" }),
+            request({ card: "move", state: "agreed" }),
             trap,
             { ...trap, sprungAt: NOW, gained: 7 },
         ].map((value) => ({
@@ -209,7 +210,7 @@ describe("the same words on the lock screen", () => {
         };
         const [said] = newsFrom(records, ctx("seeker"), NOW);
         expect(`${said.title} ${said.body}`).toBe(
-            "The hiders ask to change zone Agree or decline",
+            "The hiders ask to change hiding place Agree or decline",
         );
     });
 

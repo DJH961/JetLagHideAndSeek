@@ -15,6 +15,7 @@ import {
     hidesLocation,
     runningEndgame,
 } from "@/lib/hider";
+import { awayFromSpot } from "@/lib/hiderController";
 import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { roundCount } from "@/lib/share/gameEvents";
 import { cn } from "@/lib/utils";
@@ -70,6 +71,7 @@ export function EndgameBanner() {
     const state = useStore(hider);
     const hidden = isHidden(state, useStore(hiddenAt));
     const span = runningEndgame(state);
+    const away = useStore(awayFromSpot);
     const last = lastSpan(state.endgameSpans);
 
     useEffect(() => {
@@ -83,9 +85,11 @@ export function EndgameBanner() {
           ? "Seekers in your zone"
           : `Endgame over since ${timeText(last?.to ?? 0)}`;
     const detail = span
-        ? span.by === "hand"
-            ? "Started by you"
-            : "Seekers are in your zone"
+        ? away > 0
+            ? `You are ${distanceText(away)} from your spot. Go back.`
+            : span.by === "hand"
+              ? "Started by you"
+              : "Seekers are in your zone"
         : inside.length
           ? "No endgame: new questions are from your station"
           : "New questions are from your station";

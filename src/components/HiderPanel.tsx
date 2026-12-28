@@ -25,10 +25,12 @@ import {
     runningEndgame,
 } from "@/lib/hider";
 import {
+    awayFromSpot,
     basisSentence,
     ensureHiderController,
     followGps,
     gpsError,
+    isFixed,
     isOffMap,
     isSentCurrent,
     isZoneEliminated,
@@ -37,8 +39,10 @@ import {
     rulingOutQuestions,
     setSpot,
     spotQuestions,
+    spotState,
     startEndgame,
     stopEndgame,
+    watchesGps,
     zoneState,
 } from "@/lib/hiderController";
 import { parseCoordinates } from "@/lib/parseCoordinates";
@@ -55,6 +59,7 @@ import { AnswerTimer } from "./game/AnswerTimer";
 import { CardsLine } from "./game/CardReminder";
 import { HoldControls } from "./game/HoldControls";
 import { RunningThermometers } from "./game/RunningThermometers";
+import { AskToMove, MoveStatus, PlayMove } from "./hider/AskToMove";
 import { SeekerDistances } from "./hider/SeekerDistances";
 import { choosing, spotWanted, stopChoosing } from "./hider/stationChoice";
 import { StationSection } from "./hider/StationSection";
@@ -95,7 +100,17 @@ const ago = (time: number) => {
 /** Three in a row, the text wrapping where it must. */
 const spotButton = cn(actionClass, "flex-auto gap-1.5 px-2 text-[13px]");
 
-function SpotSection({ state }: { state: HiderState }) {
+function SpotSection({
+    state,
+    withCard = false,
+}: {
+    state: HiderState;
+    /** Also offer the Move card, where the station does not. */
+    withCard?: boolean;
+}) {
+    const lock = useStore(spotState);
+    const fixed = isFixed(lock);
+    const watching = useStore(watchesGps);
     const wanted = useStore(spotWanted);
     const [open, setOpen] = useState(false);
     const follow = useStore(followGps);
@@ -153,10 +168,11 @@ function SpotSection({ state }: { state: HiderState }) {
     const { spot } = state;
     /** The last step of choosing a station. */
     const asking =
+        !fixed &&
         !!state.station &&
         wanted !== null &&
         !(spot && spot.updatedAt >= wanted);
-    const expanded = asking || open;
+    const expanded = !fixed && (asking || open);
 
     return (
         <section className="flex flex-col gap-2">
@@ -167,14 +183,17 @@ function SpotSection({ state }: { state: HiderState }) {
                     </h3>
                     <p className="break-words text-[13px] tabular-nums text-muted-foreground">
                         {spot
-                            ? `Updated ${ago(spot.updatedAt)}${follow ? ", following GPS" : ""}`
+                            ? fixed
+                                ? "Fixed for the endgame."
+                                : `Updated ${ago(spot.updatedAt)}${follow ? ", following GPS" : ""}`
                             : "Not set yet."}
                         {expanded &&
                             spot &&
                             `: ${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}`}
                     </p>
                 </div>
-                {!asking && (
+                {fixed && <AskToMove what="spot" state={lock} />}
+                {!asking && !fixed && (
                     <button
                         type="button"
                         className={cn(actionClass, "shrink-0")}
@@ -185,6 +204,29 @@ function SpotSection({ state }: { state: HiderState }) {
                     </button>
                 )}
             </div>
+            <MoveStatus
+                state={lock}
+                locked="Stay here until the endgame is over."
+            />
+            {fixed && withCard && <PlayMove />}
+            {fixed &&
+                (watching ? (
+                    <p className="text-[13px]">
+                        GPS warns you when you leave it, while the app is open.
+                    </p>
+                ) : (
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={() => {
+                            gpsError.set(null);
+                            followGps.set(true);
+                        }}
+                    >
+                        <Crosshair className="size-4 shrink-0" aria-hidden />
+                        Warn me with GPS when I leave it
+                    </button>
+                ))}
             {asking && (
                 <p className="text-[13px]">
                     In the endgame answers count from this spot. It stays on
@@ -488,6 +530,17 @@ export function HiderPanel() {
             ? rulingOutQuestions(state.station, list, radius, unit)
             : [];
 
+    const away = useStore(awayFromSpot);
+    /** An old spot, or one from another zone, is not fixed until confirmed. */
+    const zone = useStore(zoneState);
+    const unconfirmed =
+        // Nothing is fixed outside of a game
+        zone !== "free" &&
+        !!runningEndgame(state) &&
+        !!state.spot &&
+        !state.spotFixed &&
+        outside === 0;
+
     const wanted = useStore(spotWanted);
     const near = isHiderEndgame(state, list, radius, unit, seekers.length);
     // Also after choosing the station, until the spot is set or put off
@@ -512,6 +565,34 @@ export function HiderPanel() {
 
     const warnings = (
         <>
+            {away > 0 && (
+                <Warning>
+                    You are {distanceText(away)} from your spot. Go back, or ask
+                    to change it.
+                </Warning>
+            )}
+            {unconfirmed && (
+                <Warning>
+                    Your spot was set {ago(state.spot!.updatedAt)}. Are you
+                    still there? It is fixed then.{" "}
+                    <button
+                        type="button"
+                        className="min-h-11 font-semibold underline underline-offset-4"
+                        onClick={() =>
+                            setSpot(state.spot!.lat, state.spot!.lng)
+                        }
+                    >
+                        Yes
+                    </button>{" "}
+                    <button
+                        type="button"
+                        className="ml-3 min-h-11 font-semibold underline underline-offset-4"
+                        onClick={() => setView("endgame")}
+                    >
+                        No, update it
+                    </button>
+                </Warning>
+            )}
             {outside > 0 && (
                 <Warning>
                     Your spot is {distanceText(outside)} outside your hiding
@@ -646,7 +727,7 @@ export function HiderPanel() {
                                     there.
                                 </p>
                             )}
-                            <SpotSection state={state} />
+                            <SpotSection state={state} withCard />
                             {inRoom && <RoomNotes />}
                         </>
                     )}

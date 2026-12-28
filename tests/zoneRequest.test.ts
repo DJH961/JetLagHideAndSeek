@@ -240,3 +240,147 @@ it("tells the seekers nothing about where", async () => {
         "type",
     ]);
 }, 30_000);
+
+/** Metres north of a place. */
+const north = ({ lat, lng }: { lat: number; lng: number }, metres: number) =>
+    [lat + metres / 111_195, lng] as const;
+const at = ([lat, lng]: readonly [number, number]) => ({ lat, lng });
+const inEndgame = async () => {
+    const phones = await game();
+    phones.hal.setSpot(old.lat, old.lng);
+    phones.hal.startEndgame();
+    return phones;
+};
+
+it("fixes the spot in the endgame until the seekers agree or it ends", async () => {
+    const { ann, hal } = await game();
+    expect(hal.setSpot(...north(old, 200))).toBe(true);
+    expect(hal.setSpot(old.lat, old.lng)).toBe(true);
+    expect(hal.spotState.get()).toBe("free");
+    hal.startEndgame();
+    expect(hal.spotState.get()).toBe("locked");
+    expect(hal.setSpot(...north(old, 100))).toBe(false);
+    // Small corrections are fine, but never add up
+    expect(hal.setSpot(...north(old, 25))).toBe(true);
+    expect(hal.setSpot(...north(old, 50))).toBe(false);
+
+    hal.asking.requestZone();
+    expect(hal.spotState.get()).toBe("asked");
+    await all(hal, ann);
+    ann.asking.agreeRequest(request(ann).id);
+    await all(ann, hal);
+    expect(hal.spotState.get()).toBe("agreed");
+    expect(hal.setSpot(...north(old, 100))).toBe(true);
+    // Used up, for the zone too
+    expect(hal.setSpot(old.lat, old.lng)).toBe(false);
+    expect(hal.setStation(other)).toBe(false);
+
+    hal.stopEndgame();
+    expect(hal.setSpot(old.lat, old.lng)).toBe(true);
+}, 30_000);
+
+it("has an old spot confirmed before it is fixed", async () => {
+    const { hal } = await game();
+    hal.setSpot(old.lat, old.lng);
+    vi.setSystemTime(Date.now() + 20 * 60_000);
+    hal.startEndgame();
+    expect(hal.hider.get().spotFixed).toBeUndefined();
+    expect(hal.setSpot(...north(old, 300))).toBe(true);
+    expect(hal.setSpot(old.lat, old.lng)).toBe(false);
+}, 30_000);
+
+it("asks the same for a spot as for a zone, telling nothing of the endgame", async () => {
+    const shape = async (endgame: boolean) => {
+        server.rev = 0;
+        server.stored.clear();
+        server.names.clear();
+        const { ann, hal } = await game();
+        hal.setSpot(old.lat, old.lng);
+        if (endgame) hal.startEndgame();
+        const before = new Set(Object.keys(ann.room.get()!.state.records));
+        hal.takeFix(at(north(old, 200)), 5);
+        hal.takeFix(at(north(old, 200)), 5);
+        hal.asking.requestZone();
+        await all(hal, ann);
+        const added = Object.entries(ann.room.get()!.state.records).filter(
+            ([key]) => !before.has(key),
+        );
+        return added.map(([, x]) => ({
+            ...(x.value as object),
+            id: "",
+            at: 0,
+        }));
+    };
+    const zone = await shape(false);
+    expect(zone).toHaveLength(1);
+    expect(await shape(true)).toEqual(zone);
+}, 60_000);
+
+it("lifts both blocks once with the Move card, and tells the seekers", async () => {
+    const { ann, hal, ida } = await inEndgame();
+    ida.setSpot(old.lat, old.lng);
+    ida.startEndgame();
+    hal.asking.playMove();
+    await all(hal, ann, ida);
+    expect(request(ann)).toMatchObject({ state: "agreed", card: "move" });
+    expect(hal.zoneState.get()).toBe("agreed");
+    expect(hal.spotState.get()).toBe("agreed");
+    // One phone moves on to another zone, the other only to another spot
+    expect(hal.setStation(other)).toBe(true);
+    expect(hal.setSpot(other.lat, other.lng)).toBe(true);
+    expect(hal.setStation(third)).toBe(false);
+    expect(ida.setSpot(...north(old, 100))).toBe(true);
+    expect(ida.setSpot(...north(old, 200))).toBe(false);
+}, 30_000);
+
+it("lets an Untethered Spirit move in the zone, but not change it", async () => {
+    const { hal } = await inEndgame();
+    const curse = {
+        id: "a",
+        card: "untethered-spirit",
+        name: "Untethered Spirit",
+        task: "",
+        at: Date.now(),
+        until: null,
+        blocks: false,
+    };
+    hal.ledger.writeRecords({ "q:curse-a": curse });
+    expect(hal.setSpot(...north(old, 100))).toBe(true);
+    expect(hal.setSpot(...north(old, 200))).toBe(true);
+    expect(hal.setStation(other)).toBe(false);
+    hal.ledger.writeRecords({
+        "q:curse-a": { ...curse, liftedAt: Date.now() },
+    });
+    // Fixed where the hider is now
+    expect(hal.setSpot(...north(old, 200))).toBe(true);
+    expect(hal.setSpot(old.lat, old.lng)).toBe(false);
+}, 30_000);
+
+it("warns once when GPS leaves the spot, and keeps the spot", async () => {
+    const { hal } = await inEndgame();
+    hal.followGps.set(true);
+    const spot = hal.hider.get().spot!;
+    const fix = (metres: number, accuracy = 5) =>
+        hal.takeFix(at(north(old, metres)), accuracy);
+    fix(25);
+    fix(80, 60);
+    fix(80, 60);
+    // A single jump
+    fix(90);
+    fix(10);
+    expect(hal.awayFromSpot.get()).toBe(0);
+    fix(80);
+    fix(90);
+    expect(hal.awayFromSpot.get()).toBe(90);
+    fix(120);
+    expect(hal.leftSpot.get()).toBe(1);
+    expect(hal.hider.get().spot).toMatchObject({
+        lat: spot.lat,
+        lng: spot.lng,
+    });
+    fix(5);
+    expect(hal.awayFromSpot.get()).toBe(0);
+    fix(80);
+    fix(80);
+    expect(hal.leftSpot.get()).toBe(2);
+}, 30_000);

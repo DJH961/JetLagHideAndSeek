@@ -366,9 +366,21 @@ const base = (type: string, label: string) => {
     };
 };
 
-/** Asks the seekers for another hiding zone, without a word about where. */
+/**
+ * Asks the seekers for another hiding place, without a word about where, nor
+ * whether it is the zone or, in the endgame, the spot.
+ */
 export const requestZone = () =>
-    write({ ...base("zone", "Change hiding zone"), type: "zone" });
+    write({ ...base("zone", "Change hiding place"), type: "zone" });
+
+/** The Move card: the hiders may change their place without being asked. */
+export const playMove = () =>
+    write({
+        ...base("zone", "Move card"),
+        type: "zone",
+        card: "move",
+        state: "agreed",
+    });
 
 /** Changes the set-up at once, or asks the other side during a game. */
 export const requestSetup = (

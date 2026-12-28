@@ -32,6 +32,7 @@ import {
     askOf,
     confirmDrawn,
     confirmEntered,
+    curses,
     gameClock,
     gameNow,
     houseRules,
@@ -47,6 +48,7 @@ import {
     deadlineOf,
     type GameClock,
     type HouseRules,
+    isActive,
     phaseOf,
 } from "@/lib/game/model";
 import { undoReply } from "@/lib/game/undo";
@@ -104,39 +106,80 @@ const zoneRequests = () => {
         .sort((a, b) => a.at - b.at);
 };
 
-/** After the hiding time the zone stays, unless the seekers agree. */
-const zoneLock = (): "free" | "locked" | "agreed" => {
-    const { station, usedZoneRequests = [], zoneAgreed } = hider.get();
-    if (!station || phaseOf(gameClock.get(), gameNow()) !== "seeking") {
-        return "free";
-    }
-    const agreed =
-        (!room.get() && zoneAgreed) ||
+/** Whether one move is open: the seekers agreed, or a Move card was played. */
+const mayMoveOnce = () => {
+    const { usedZoneRequests = [], zoneAgreed } = hider.get();
+    return (
+        (!room.get() && !!zoneAgreed) ||
         zoneRequests().some(
             (r) => r.state === "agreed" && !usedZoneRequests.includes(r.id),
-        );
-    return agreed ? "agreed" : "locked";
+        )
+    );
+};
+
+/** What to store once that move was made, be it to a zone or to a spot. */
+const moveUsed = () => ({
+    zoneAgreed: false,
+    usedZoneRequests: zoneRequests()
+        .filter((r) => r.state === "agreed")
+        .map((r) => r.id),
+});
+
+type Lock = "free" | "locked" | "agreed";
+const isSeeking = () => phaseOf(gameClock.get(), gameNow()) === "seeking";
+
+/** After the hiding time the zone stays, unless the seekers agree. */
+const zoneLock = (): Lock => {
+    if (!hider.get().station || !isSeeking()) return "free";
+    return mayMoveOnce() ? "agreed" : "locked";
+};
+
+/** This curse lets the hiders move inside their zone during the endgame. */
+const UNTETHERED = "untethered-spirit";
+
+/** In the endgame the spot stays too, once it was set or confirmed. */
+const spotLock = (): Lock => {
+    const state = hider.get();
+    if (!state.enabled || !state.spotFixed || !runningEndgame(state)) {
+        return "free";
+    }
+    const pauses = gameClock.get()?.pauses;
+    const untethered = curses
+        .get()
+        .some((c) => c.card === UNTETHERED && isActive(c, gameNow(), pauses));
+    if (!isSeeking() || untethered) return "free";
+    return mayMoveOnce() ? "agreed" : "locked";
 };
 
 /** "asked" and "declined" are locked too, by the latest request. */
 export type ZoneState = "free" | "locked" | "agreed" | "asked" | "declined";
 
+const withRequest = (lock: Lock): ZoneState => {
+    if (lock !== "locked") return lock;
+    const last = zoneRequests().at(-1);
+    if (last?.state === "open") return "asked";
+    return last?.state === "declined" ? "declined" : "locked";
+};
+
 export const zoneState = computed(
     [hider, room, gameClock, requests, second],
-    (): ZoneState => {
-        const lock = zoneLock();
-        if (lock !== "locked") return lock;
-        const last = zoneRequests().at(-1);
-        if (last?.state === "open") return "asked";
-        return last?.state === "declined" ? "declined" : "locked";
-    },
+    () => withRequest(zoneLock()),
 );
+
+/** The same for the spot. Nobody but the hiders may learn of it. */
+export const spotState = computed(
+    [hider, room, gameClock, requests, curses, second],
+    () => withRequest(spotLock()),
+);
+
+export const isFixed = (state: ZoneState) =>
+    state !== "free" && state !== "agreed";
 
 /** The request which waits for the seekers. */
 export const openZoneRequest = () =>
     zoneRequests().findLast((r) => r.state === "open");
 
-/** Without a room the players talk; this allows one other zone. */
+/** Without a room the players talk; this allows one other zone or spot. */
 export const setZoneAgreed = (zoneAgreed: boolean) => update({ zoneAgreed });
 
 /**
@@ -161,22 +204,43 @@ export const setStation = (station: HiderState["station"]) => {
         update({
             endgameStopped: false,
             endgameInside: {},
-            ...(lock === "agreed" && {
-                zoneAgreed: false,
-                usedZoneRequests: zoneRequests()
-                    .filter((r) => r.state === "agreed")
-                    .map((r) => r.id),
-            }),
+            ...(lock === "agreed" && moveUsed()),
         });
     }
     update({ station });
     return true;
 };
 
-/** A position chosen by hand stops following GPS. */
+/** So far from the fixed spot still counts as staying there, in metres. */
+export const SPOT_TOLERANCE = 30;
+
+/** A spot older than this has to be confirmed when the endgame starts. */
+export const SPOT_FRESH_MS = 10 * 60_000;
+
+/**
+ * A position chosen by hand stops following GPS. False when the spot is fixed,
+ * as in the endgame, and this is another one.
+ */
 export const setSpot = (lat: number, lng: number) => {
-    followGps.set(false);
-    update({ spot: { lat, lng, updatedAt: Date.now() } });
+    const lock = spotLock();
+    const { spotFixed } = hider.get();
+    const running = !!runningEndgame(hider.get());
+    const stays =
+        lock !== "free" && metres(spotFixed!, { lat, lng }) <= SPOT_TOLERANCE;
+    if (lock === "locked" && !stays) {
+        toast.info("Your spot is fixed. The seekers have to agree first.", {
+            toastId: "spot-locked",
+        });
+        return false;
+    }
+    // In the endgame GPS only checks that the hider stays
+    if (!running) followGps.set(false);
+    update({
+        spot: { lat, lng, updatedAt: Date.now() },
+        ...(running && !stays && { spotFixed: { lat, lng } }),
+        ...(lock === "agreed" && !stays && moveUsed()),
+    });
+    return true;
 };
 
 /**
@@ -200,6 +264,7 @@ export const removeHidingPlace = () => {
         endgameStopped: false,
         endgameInside: {},
         endgameToldAt: undefined,
+        spotFixed: undefined,
         zoneAgreed: false,
         basisOverrides: {},
     });
@@ -226,7 +291,16 @@ const openSpan = (by: "auto" | "hand") => {
     if (runningEndgame(hider.get())) return;
     stampSeen();
     const from = Math.round(gameNow());
+    const state = hider.get();
+    const { spot } = state;
+    // An older one, or one from before a move, is asked for first
+    const known =
+        !!spot &&
+        Date.now() - spot.updatedAt <= SPOT_FRESH_MS &&
+        metresOutsideZone(state, zoneRadius.get(), hidingRadiusUnits.get()) ===
+            0;
     update({
+        spotFixed: known ? { lat: spot.lat, lng: spot.lng } : undefined,
         endgame: "auto",
         endgameSpans: [
             ...(hider.get().endgameSpans ?? []),
@@ -240,6 +314,7 @@ const closeSpan = () => {
     stampSeen();
     const to = Math.round(gameNow());
     update({
+        spotFixed: undefined,
         endgameSpans: hider
             .get()
             .endgameSpans!.map((span) =>
@@ -1054,7 +1129,8 @@ export const hiderOverlays = (
             lat: spot.lat,
             lng: spot.lng,
             label: "You",
-            onMove: setSpot,
+            // A fixed one can't be dragged away
+            onMove: spotLock() === "locked" ? undefined : setSpot,
         });
     }
     return overlays;
@@ -1077,6 +1153,89 @@ const draw = () => {
 
 /* ----------------------------------------------------------------- running */
 
+/** Metres between me and my fixed spot by GPS; 0 while I am there. */
+export const awayFromSpot = atom(0);
+/** Counts how often I left it, for the sound and the toast. */
+export const leftSpot = atom(0);
+/** GPS fixes in a row which were too far away. */
+let far = 0;
+
+const backAtSpot = () => {
+    far = 0;
+    awayFromSpot.set(0);
+};
+
+/** Only on this phone: that a hider must not move tells of the endgame. */
+const checkSpot = (here: LatLng, accuracy: number) => {
+    const { spotFixed } = hider.get();
+    if (!spotFixed || spotLock() !== "locked") return backAtSpot();
+    const gap = metres(spotFixed, here);
+    if (gap <= SPOT_TOLERANCE) return backAtSpot();
+    // It may still be the spot, or the jump of a single fix
+    if (gap - accuracy > SPOT_TOLERANCE) far++;
+    if (far < 2) return;
+    const before = awayFromSpot.get();
+    awayFromSpot.set(Math.round(gap / 10) * 10);
+    if (before > 0 || hidesLocation.get()) return;
+    leftSpot.set(leftSpot.get() + 1);
+    if (typeof document === "undefined") return;
+    void showSystemNotice(
+        {
+            title: "You left your spot",
+            body: "Go back to it, or ask the seekers",
+            tag: "jetlag-left-spot",
+            kind: "warning",
+        },
+        null,
+        { vibrate: alertVibrate.get() },
+    );
+};
+
+/** A GPS position moves the spot, or during the endgame only checks it. */
+export const takeFix = (here: LatLng, accuracy = 0) => {
+    checkSpot(here, accuracy);
+    const now = Date.now();
+    const state = hider.get();
+    const { spot } = state;
+    if (!followGps.get()) return;
+    const fixed = spotLock() !== "free";
+    const near = fixed ? SPOT_TOLERANCE : 5;
+    // Ignore jitter, but keep the "updated" time honest
+    if (spot && metres(spot, here) < near) {
+        if (now - spot.updatedAt > 10_000) {
+            update({ spot: { ...spot, updatedAt: now } });
+        }
+        return;
+    }
+    if (fixed) return;
+    update({
+        spot: { ...here, updatedAt: now },
+        ...(runningEndgame(state) &&
+            accuracy <= SPOT_TOLERANCE && { spotFixed: here }),
+    });
+};
+
+/** Whether the browser gives the position without asking first. */
+const gpsAllowed = atom(false);
+const askWhetherAllowed = () => {
+    if (typeof navigator === "undefined") return;
+    navigator.permissions
+        ?.query({ name: "geolocation" })
+        .then((status) => {
+            const look = () => gpsAllowed.set(status.state === "granted");
+            look();
+            status.onchange = look;
+        })
+        // Some browsers don't know it; then only following checks the spot
+        .catch(() => {});
+};
+
+/** Whether GPS runs: to follow me, or to check that I stay in my spot. */
+export const watchesGps = computed(
+    [followGps, gpsAllowed, spotState],
+    (follow, allowed, state) => follow || (allowed && isFixed(state)),
+);
+
 const watchGps = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
         gpsError.set("This device has no GPS. Tap the map or paste instead.");
@@ -1086,17 +1245,10 @@ const watchGps = () => {
     const id = navigator.geolocation.watchPosition(
         ({ coords }) => {
             gpsError.set(null);
-            const here = { lat: coords.latitude, lng: coords.longitude };
-            const { spot } = hider.get();
-            const now = Date.now();
-            // Ignore jitter, but keep the "updated" time honest
-            if (spot && metres(spot, here) < 5) {
-                if (now - spot.updatedAt > 10_000) {
-                    update({ spot: { ...spot, updatedAt: now } });
-                }
-                return;
-            }
-            update({ spot: { ...here, updatedAt: now } });
+            takeFix(
+                { lat: coords.latitude, lng: coords.longitude },
+                coords.accuracy,
+            );
         },
         (error) => {
             gpsError.set(
@@ -1168,11 +1320,16 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
             const had = before.station || before.spot;
             if (had && !now.station && !now.spot) locationHidden.set(false);
         }),
-        followGps.listen((follow) => {
+        watchesGps.subscribe((watch) => {
             stopGps?.();
-            stopGps = follow ? watchGps() : undefined;
+            stopGps = watch ? watchGps() : undefined;
+        }),
+        spotState.listen((state) => {
+            if (!isFixed(state)) backAtSpot();
+            draw();
         }),
     ];
+    askWhetherAllowed();
 
     draw();
     schedule();
