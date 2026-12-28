@@ -322,11 +322,12 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
             edge === "zone" ? "in the full zone" : "only inside the map",
         ],
     ],
-    distances: ([radar, thermometer, long, free]) => [
+    distances: ([radar, thermometer, long, free, tentacles]) => [
         ["Radar list", lengths(radar)],
         ["Thermometer list", lengths(thermometer)],
         ["Wide radars", onOff(long)],
         ["Any thermometer distance", onOff(free)],
+        ["Tentacles", onOff(tentacles)],
     ],
 };
 
@@ -808,6 +809,7 @@ export const STORED_KEYS = [
     "roomMembership",
     "roomName",
     "roomSeenCheck",
+    "ruleSets",
     "serviceFilter",
     "serviceFilterAsked",
     "setupCardClosed",
