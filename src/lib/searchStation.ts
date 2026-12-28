@@ -12,6 +12,7 @@ import { toast } from "react-toastify";
 
 import { stationOf, stopsOf } from "@/components/hider/useStationList";
 import { narrowZone, spreadOf } from "@/components/hider/zones";
+import { focusedQuestion } from "@/lib/appearance";
 import {
     additionalMapGeoLocations,
     customStations,
@@ -26,12 +27,13 @@ import {
     questions,
     useCustomStations,
 } from "@/lib/context";
-import { houseRules } from "@/lib/game/ledger";
+import { gameClock, houseRules } from "@/lib/game/ledger";
 import type { HouseRules } from "@/lib/game/model";
 import {
     hider,
     type HiderBasis,
     type HiderState,
+    hidesLocation,
     INITIAL_HIDER,
     runningEndgame,
 } from "@/lib/hider";
@@ -206,7 +208,9 @@ export const startSearch = (
 
 export const showMyZone = () => {
     const { enabled, station } = hider.get();
-    if (!enabled || !station) return;
+    if (!enabled || !station || hidesLocation.get()) return;
+    // The zone is what matters now, not the question looked at last
+    focusedQuestion.set(null);
     stationSearch.set({
         stationId: station.id,
         stopId: station.id,
@@ -380,6 +384,44 @@ export const hiderBasisOf = (
         : isSentCurrent(question, state)
           ? state.sent[question.key].basis
           : determineBasis(question, state, radius, unit);
+
+const NONE: ReadonlySet<number> = new Set();
+let leftOut = NONE;
+/**
+ * Questions which have no place on the map while a hider looks at their own
+ * zone: those counted from the station. One tapped in the list still shows.
+ */
+export const offZoneMap = computed(
+    [stationSearch, questions, hider, focusedQuestion],
+    (search, list, state, focus): ReadonlySet<number> => {
+        if (!search?.hider) return (leftOut = NONE);
+        const next = list
+            .filter(
+                (q) =>
+                    q.key !== focus && zoneBasisOf(q, search, state) !== "spot",
+            )
+            .map((q) => q.key);
+        // The hider's spot moves all the time, this hardly ever changes
+        if (!_.isEqual(next, [...leftOut])) leftOut = new Set(next);
+        return leftOut;
+    },
+);
+
+/** What a question counts from on the map of the hider's own zone. */
+export const zoneBasisOf = (
+    question: Question,
+    search: StationSearch,
+    state: HiderState,
+): HiderBasis =>
+    hasFixedBasis(question)
+        ? "station"
+        : (search.basis[question.key] ??
+          hiderBasisOf(
+              question,
+              state,
+              zoneRadius.get(),
+              hidingRadiusUnits.get(),
+          ));
 
 /** Whether "Show my zone" is worth offering. */
 export const isHiderEndgame = (
@@ -965,10 +1007,37 @@ const leaveIfOver = () => {
     if (!search) return false;
     const { enabled, station } = hider.get();
     const over = search.hider
-        ? !enabled || station?.id !== search.stationId
+        ? hidesLocation.get() || !enabled || station?.id !== search.stationId
         : enabled;
-    if (over) stopSearch();
+    if (over) {
+        // Hidden for a screenshot only: it comes back with the location
+        if (search.hider && hidesLocation.get()) followed = null;
+        stopSearch();
+    }
     return over;
+};
+
+/** The start of the endgame for which the hider's map was opened by itself. */
+let followed: number | null = null;
+
+/**
+ * The hider's map goes to their zone when their endgame starts, and back when
+ * it ends. Closed by hand it stays closed until the next start.
+ */
+const followEndgame = () => {
+    const state = hider.get();
+    const span =
+        state.enabled && state.station && gameClock.get()?.foundAt == null
+            ? runningEndgame(state)
+            : null;
+    if (!span) {
+        if (followed !== null && stationSearch.get()?.hider) stopSearch();
+        followed = null;
+        return;
+    }
+    if (hidesLocation.get() || followed === span.from) return;
+    followed = span.from;
+    if (!stationSearch.get()?.hider) showMyZone();
 };
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -989,6 +1058,13 @@ export const startStationSearch = () => {
     hider.listen(() => {
         if (!leaveIfOver() && stationSearch.get()) schedule();
     });
+    hidesLocation.listen(leaveIfOver);
+    [hider, hidesLocation, gameClock].forEach((store) =>
+        (store as { listen: (fn: () => void) => () => void }).listen(
+            followEndgame,
+        ),
+    );
+    followEndgame();
     roundCount.listen(stopSearch);
     sharedEndgame.listen(followShared);
     sharedEndgame.subscribe(resumeSearch);

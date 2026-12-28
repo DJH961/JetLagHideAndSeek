@@ -1,4 +1,5 @@
 import { persistentAtom } from "@nanostores/persistent";
+import { computed } from "nanostores";
 
 /**
  * Everything about the hider lives here and only on this phone. It must never
@@ -81,3 +82,18 @@ export const hider = persistentAtom<HiderState>("hider", INITIAL_HIDER, {
     // Older versions offered "Always" and "Never"
     decode: (x) => ({ ...INITIAL_HIDER, ...JSON.parse(x), endgame: "auto" }),
 });
+
+/**
+ * For screenshots: nothing on the screen may tell where the hider is. Kept
+ * past a reload, which must not bring the place back unasked.
+ */
+export const locationHidden = persistentAtom<boolean>("locationHidden", false, {
+    encode: JSON.stringify,
+    decode: JSON.parse,
+});
+
+/** Whether to leave out all that gives the hider's place away. */
+export const hidesLocation = computed(
+    [locationHidden, hider],
+    (hidden, { enabled }) => hidden && enabled,
+);

@@ -26,6 +26,7 @@ import {
     type Curse,
     type CurseDeck,
     type CurseNext,
+    endOf,
     type GameClock,
     type Hold,
     isActive,
@@ -1040,6 +1041,35 @@ export const canBeDone = (curse: Curse) => {
     if (!found && curse.blocks) return true;
     // Cards the hiders lift last for the round, unless they block
     return curse.until === null && (found?.ends !== "lifted" || curse.blocks);
+};
+
+/**
+ * On for the rest of the round with nothing to do, wait for or count, such as
+ * Prosperous Home: good to know, but no reason to warn all the time.
+ */
+export const isLasting = (curse: Curse) =>
+    curse.until === null &&
+    !curse.blocks &&
+    curse.questions === undefined &&
+    !curse.doneAt &&
+    !canBeDone(curse);
+
+/**
+ * What the line at the top says. The time which runs out first always shows,
+ * however many other curses there are.
+ */
+export const curseLineOf = (list: Curse[], pauses?: GameClock["pauses"]) => {
+    const lasting = list.filter(isLasting);
+    const urgent = list.filter((c) => !isLasting(c));
+    const timed = urgent
+        .filter((c) => c.until !== null)
+        .sort((a, b) => endOf(a, pauses) - endOf(b, pauses))[0];
+    return {
+        lasting,
+        urgent,
+        /** Shown by name; none if several are on and none has a time. */
+        lead: timed ?? (urgent.length === 1 ? urgent[0] : undefined),
+    };
 };
 
 /** The seekers' optional proof that they are done. */

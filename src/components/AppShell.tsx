@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { EyeOff, Search } from "lucide-react";
+import { EyeOff, MapPinOff, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ToastContainer } from "react-toastify";
 
@@ -18,7 +18,7 @@ import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
 import { gameClock, startLedger } from "@/lib/game/ledger";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
 import { startRoomPrepare } from "@/lib/share/roomPrepare";
@@ -84,6 +84,22 @@ const useKeyboardViewport = () => {
     return area;
 };
 
+/** So that nobody wonders where their zone went. It tells nothing itself. */
+const HiddenChip = () =>
+    useStore(hidesLocation) ? (
+        <button
+            type="button"
+            aria-label="Your location is hidden. Open the hider panel"
+            onClick={() => {
+                panelSize.set("half");
+                panel.set("hider");
+            }}
+            className="pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-card text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+            <MapPinOff aria-hidden className="size-4" />
+        </button>
+    ) : null;
+
 const TopBar = () => {
     const { enabled } = useStore(hider);
     const inRoom = !!useStore(room);
@@ -113,6 +129,7 @@ const TopBar = () => {
             <div className="flex w-full gap-2">
                 <PlacePicker className="pointer-events-auto min-w-0 flex-1" />
                 <EndgameChip />
+                <HiddenChip />
                 <div
                     className="pointer-events-auto shrink-0"
                     data-tutorial-id="role-switch"

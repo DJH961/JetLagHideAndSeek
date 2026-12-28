@@ -158,6 +158,10 @@ export const attachView = (map: L.Map) => {
     let reference: L.LatLng | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let run = 0;
+    /** The zone fitted beside a sheet, until anything else moves the map. */
+    let beside: { bounds: L.LatLngBoundsExpression; zoom: number } | null =
+        null;
+    let flying = false;
 
     const covered = () => {
         // A full sheet hides everything: aim for the half sheet it opens from
@@ -170,6 +174,15 @@ export const attachView = (map: L.Map) => {
         if (panel.get() !== "map" && panelSize.get() === "full") return;
         const next = coveredHeight(map);
         if (next === applied) return;
+        const zone = beside;
+        if (next === 0 && zone) {
+            beside = null;
+            // Zoomed by hand it stays as it is
+            if (flying || map.getZoom() === zone.zoom) {
+                fitVisible(zone.bounds, false);
+                return;
+            }
+        }
         if (next === 0 && panned) {
             applied = shift = 0;
             return;
@@ -214,6 +227,7 @@ export const attachView = (map: L.Map) => {
         }
 
         nextMove(map);
+        beside = null;
         const hidden = hiddenPart(map, covered());
         let zoom = map.getZoom();
         if (!bounds.getSouthWest().equals(bounds.getNorthEast())) {
@@ -272,6 +286,7 @@ export const attachView = (map: L.Map) => {
     };
     const onDrag = () => {
         panned = true;
+        beside = null;
         release();
     };
 
@@ -293,13 +308,18 @@ export const attachView = (map: L.Map) => {
     /** The view before something else was fitted. */
     let before: { center: L.LatLng; zoom: number } | null = null;
     let fits = 0;
-    const fitVisible = (bounds: L.LatLngBoundsExpression, animate: boolean) => {
+    const fitVisible = (
+        bounds: L.LatLngBoundsExpression,
+        animate: boolean,
+        isZone = false,
+    ) => {
         const mine = ++fits;
+        beside = null;
         // Leaflet drops view changes while it animates a zoom
         if ((map as any)._animatingZoom) {
             map.once("zoomend", () =>
                 setTimeout(() => {
-                    if (mine === fits) fitVisible(bounds, animate);
+                    if (mine === fits) fitVisible(bounds, animate, isZone);
                 }),
             );
             return;
@@ -313,6 +333,19 @@ export const attachView = (map: L.Map) => {
         applied = covered();
         shift = offsetOf(hidden);
         panned = false;
+        if (isZone && applied) {
+            const padding = L.point(0, hidden.top + hidden.bottom);
+            beside = {
+                bounds,
+                zoom: map.getBoundsZoom(
+                    L.latLngBounds(bounds as any),
+                    false,
+                    padding,
+                ),
+            };
+            flying = true;
+            map.once("moveend", () => (flying = false));
+        }
         if (animate) map.flyToBounds(bounds, options);
         else map.fitBounds(bounds, options);
     };
@@ -320,6 +353,7 @@ export const attachView = (map: L.Map) => {
     views.set(map, (offset) => {
         clearTimeout(timer);
         release();
+        beside = null;
         applied = coveredHeight(map);
         shift = offset;
         panned = false;
@@ -347,10 +381,19 @@ export const attachView = (map: L.Map) => {
             clearTimeout(timer);
             release();
             before ??= { center: map.getCenter(), zoom: map.getZoom() };
-            fitVisible(bounds, animate);
+            fitVisible(bounds, animate, true);
+        },
+        /** At once, and with no way back to what was shown before. */
+        showAll(bounds: L.LatLngBoundsExpression) {
+            clearTimeout(timer);
+            release();
+            before = null;
+            // Not `map.stop()`: its own zoom would win over this one
+            fitVisible(bounds, false);
         },
         /** Goes back to the view from before `fit`. */
         restore() {
+            beside = null;
             if (before) {
                 map.setView(before.center, before.zoom, { animate: false });
             }

@@ -2,7 +2,7 @@
 import { useStore } from "@nanostores/react";
 
 import { gameNow, replies, replyOf, sentReplies } from "@/lib/game/ledger";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { hiderAnswers, holdPicks } from "@/lib/hiderController";
 import { stageOf } from "@/lib/share/gameRoom";
 import { enterAnswer } from "@/lib/share/manualAnswers";
@@ -15,9 +15,12 @@ import { TEXT_BUTTON, useAnswerMode } from "./shared";
 /** The answer the app worked out, for a hider; else null. */
 export const useAppAnswer = (question: Question) => {
     const hiding = useStore(hider).enabled;
+    const hidden = useStore(hidesLocation);
     const entry = useStore(hiderAnswers)[question.key];
     const answer = entry?.state === "ready" ? entry.answer : entry?.previous;
-    return hiding && answer?.status === "ok" ? answer.answerId : null;
+    return hiding && !hidden && answer?.status === "ok"
+        ? answer.answerId
+        : null;
 };
 
 /** What a tap on one of the answers below does. */

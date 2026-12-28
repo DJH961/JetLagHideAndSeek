@@ -27,7 +27,7 @@ import {
     sendCheck,
 } from "@/lib/game/check";
 import { replies } from "@/lib/game/ledger";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -326,6 +326,7 @@ const Corrected = () => {
 /** Seekers and hiders check together that every answer is right. */
 export const CheckAnswers = () => {
     const $hider = useStore(hider);
+    const hidden = useStore(hidesLocation);
     const $room = useStore(room);
     const $players = useStore(players);
     const $questions = useStore(questions);
@@ -355,7 +356,11 @@ export const CheckAnswers = () => {
                     {checkSummary(result, total)}
                 </p>
             )}
-            {$hider.enabled ? (
+            {hidden ? (
+                <Note>
+                    Your location is hidden. Show it in the Hider tab to check.
+                </Note>
+            ) : $hider.enabled ? (
                 <HiderCheck pending={pending} />
             ) : (
                 <>

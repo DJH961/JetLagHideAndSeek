@@ -788,6 +788,7 @@ export const STORED_KEYS = [
     "includeDefaultStations",
     "keepScreenOn",
     "lineColourWords",
+    "locationHidden",
     "mapBackup",
     "mapGeoLocation",
     "mapStyle",

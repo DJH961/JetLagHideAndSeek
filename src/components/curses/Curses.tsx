@@ -23,6 +23,7 @@ import {
     canBeDone,
     CURSE_LIST,
     curseCard,
+    curseLineOf,
     extend,
     fail,
     lift,
@@ -122,17 +123,35 @@ const useDone = (list: Curse[]) => {
     return hiding ? list.find((c) => c.doneAt) : undefined;
 };
 
-/** Whether the line of the running curses is to be shown. */
-export const useCurseLine = () => {
-    const { list } = useActive();
+/**
+ * What the line of the running curses says; null for no line. One the hiders
+ * decide on has a banner of its own, beside which only a time is worth a line.
+ */
+const useLine = () => {
+    const { list, now } = useActive();
     const done = useDone(list);
-    return list.length > 0 && !done;
+    const pauses = useStore(gameClock)?.pauses;
+    if (list.length === 0) return null;
+    const line = curseLineOf(
+        list.filter((c) => c !== done),
+        pauses,
+    );
+    if (done && line.lead?.until == null) return null;
+    return { ...line, list, now };
+};
+
+/** How the running curses show: as a line, as a small mark, or not at all. */
+export const useCurseLine = () => {
+    const line = useLine();
+    return line && (line.urgent.length ? "line" : "mark");
 };
 
 /** The running curses in one line, there until they end. A tap opens them. */
 export const CurseLine = ({ className }: { className?: string }) => {
-    const { list, now } = useActive();
-    const one = list.length === 1 ? list[0] : undefined;
+    const line = useLine();
+    if (!line?.urgent.length) return null;
+    const { urgent, lead, list, now } = line;
+    const more = lead ? list.length - 1 : 0;
     return (
         <button
             type="button"
@@ -140,25 +159,56 @@ export const CurseLine = ({ className }: { className?: string }) => {
                 "flex h-11 min-w-0 items-center gap-2 bg-primary px-3 text-left text-[15px] text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 className,
             )}
-            onClick={() => openedCurse.set(one?.id ?? CURSE_LIST)}
+            onClick={() =>
+                openedCurse.set(list.length === 1 ? list[0].id : CURSE_LIST)
+            }
         >
             <Skull aria-hidden className="size-4 shrink-0" />
             <span className="min-w-0 flex-1 truncate font-semibold">
-                {one ? one.name : `${list.length} curses`}
+                {lead ? lead.name : `${list.length} curses`}
             </span>
-            {list.some((c) => c.blocks) && (
+            {urgent.some((c) => c.blocks) && (
                 <Ban
                     role="img"
                     aria-label="No questions"
                     className="size-4 shrink-0"
                 />
             )}
-            {one?.until != null && (
+            {lead?.until != null && (
                 <span className="shrink-0 tabular-nums">
-                    {timeText(one, now)}
+                    {timeText(lead, now)}
                 </span>
             )}
-            <ChevronRight aria-hidden className="size-4 shrink-0" />
+            {more > 0 ? (
+                <span className="shrink-0 text-[13px]">
+                    +{more}
+                    <span className="sr-only"> more</span>
+                </span>
+            ) : (
+                <ChevronRight aria-hidden className="size-4 shrink-0" />
+            )}
+        </button>
+    );
+};
+
+/** Curses for the rest of the round, once no other is on. */
+export const CurseMark = ({ className }: { className?: string }) => {
+    const { list } = useActive();
+    if (list.length === 0) return null;
+    return (
+        <button
+            type="button"
+            aria-label={`On for the round: ${list.map((c) => c.name).join(", ")}`}
+            className={cn(
+                "flex h-9 min-w-11 shrink-0 items-center justify-center gap-1 px-3 text-[13px] tabular-nums text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                className,
+            )}
+            onClick={() =>
+                openedCurse.set(list.length === 1 ? list[0].id : CURSE_LIST)
+            }
+        >
+            <Skull aria-hidden className="size-4 shrink-0" />
+            {list.length > 1 && list.length}
         </button>
     );
 };
@@ -176,43 +226,48 @@ const DoneBanner = () => {
     const { list } = useActive();
     const clock = useStore(gameClock);
     const done = useDone(list);
-    if (list.length === 0) return null;
-    if (!done) {
-        return clock ? null : (
-            <CurseLine className="relative z-[1040] w-full shrink-0" />
-        );
-    }
+    const shown = useCurseLine();
+    // With a clock they are beside it, see `GameStrip.tsx`
+    const line = clock ? null : shown === "line" ? (
+        <CurseLine className="relative z-[1040] w-full shrink-0" />
+    ) : shown === "mark" ? (
+        <CurseMark className="relative z-[1040] w-full border-b bg-card" />
+    ) : null;
+    if (!done) return line;
     return (
-        <div className="relative z-[1040] shrink-0 border-b-2 border-primary bg-card text-card-foreground">
-            <div className="mx-auto flex w-full max-w-2xl items-center gap-2 px-3">
-                <button
-                    type="button"
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    onClick={() => openedCurse.set(done.id)}
-                >
-                    <Skull aria-hidden className="size-5 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-                        <Numbered curse={done} />
-                        {done.name}
-                        {done.blocks && (
-                            <span className="sr-only">, no questions</span>
-                        )}
-                    </span>
-                    <span className="shrink-0 text-[15px]">Done?</span>
-                </button>
-                <Answer curse={done} />
-                {list.length > 1 && (
+        <>
+            {line}
+            <div className="relative z-[1040] shrink-0 border-b-2 border-primary bg-card text-card-foreground">
+                <div className="mx-auto flex w-full max-w-2xl items-center gap-2 px-3">
                     <button
                         type="button"
-                        aria-label={`All ${list.length} curses`}
-                        className={cn(actionClass, small, "min-w-11")}
-                        onClick={() => openedCurse.set(CURSE_LIST)}
+                        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        onClick={() => openedCurse.set(done.id)}
                     >
-                        {list.length - 1} more
+                        <Skull aria-hidden className="size-5 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+                            <Numbered curse={done} />
+                            {done.name}
+                            {done.blocks && (
+                                <span className="sr-only">, no questions</span>
+                            )}
+                        </span>
+                        <span className="shrink-0 text-[15px]">Done?</span>
                     </button>
-                )}
+                    <Answer curse={done} />
+                    {list.length > 1 && (
+                        <button
+                            type="button"
+                            aria-label={`All ${list.length} curses`}
+                            className={cn(actionClass, small, "min-w-11")}
+                            onClick={() => openedCurse.set(CURSE_LIST)}
+                        >
+                            {list.length - 1} more
+                        </button>
+                    )}
+                </div>
             </div>
-        </div>
+        </>
     );
 };
 

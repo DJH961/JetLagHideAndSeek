@@ -17,7 +17,7 @@ import {
     updateQuestionData,
 } from "@/lib/context";
 import { closedKeys } from "@/lib/game/ledger";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { hiderAnswers } from "@/lib/hiderController";
 import {
     mapOverlays,
@@ -31,11 +31,13 @@ import { questionCommand } from "@/lib/questionStatus";
 import { type Pattern, pinStyle } from "@/lib/questionStyle";
 import {
     areaText,
+    offZoneMap,
     previewBasis,
     searchState,
     shareText,
     stationSearch,
     zoneAnswers,
+    zoneBasisOf,
 } from "@/lib/searchStation";
 import { stageOf } from "@/lib/share/gameRoom";
 import {
@@ -51,6 +53,7 @@ import {
     type PossibleAnswer,
     possibleAnswers,
 } from "@/maps/answers";
+import type { StationPlace } from "@/maps/api";
 import {
     type Area,
     combineAreas,
@@ -195,15 +198,26 @@ const slicer = (signal: AbortSignal) => {
 
 type Computed = Omit<AnswerPreview, "stations">;
 
-/** Seekers playing the endgame see only what happens to that one zone. */
-const inEndgame = () => {
+/** In the endgame both sides see only what happens to that one zone. */
+const inEndgame = () => !!stationSearch.get();
+
+/** What a question on the map of one zone counts from. */
+const basisInZone = (question: Question, place: StationPlace) => {
     const search = stationSearch.get();
-    return !!search && !search.hider;
+    return search?.hider
+        ? zoneBasisOf(question, search, hider.get())
+        : previewBasis(
+              question,
+              place,
+              search?.basis ?? {},
+              zoneRadius.get(),
+              hidingRadiusUnits.get(),
+          );
 };
 
 /** The true answer on a hider's phone, to check a question by the map. */
 const truthOf = (key: number) => {
-    if (!hider.get().enabled) return null;
+    if (!hider.get().enabled || hidesLocation.get()) return null;
     const entry = hiderAnswers.get()[key];
     const answer =
         entry?.state === "ready" ? entry.answer : (entry?.previous ?? null);
@@ -333,7 +347,10 @@ export const startAnswerPreviews = (): (() => void) => {
     const drawAnswers = () => {
         const list = visible();
         const focus = focusedQuestion.get();
-        const unanswered = list.filter((q) => q.data.answered === false);
+        const off = offZoneMap.get();
+        const unanswered = list.filter(
+            (q) => q.data.answered === false && !off.has(q.key),
+        );
         const endgame = inEndgame();
         const found = searchState.get();
         const whole =
@@ -352,7 +369,8 @@ export const startAnswerPreviews = (): (() => void) => {
 
         for (const question of list) {
             const answers = entries.get(question.key)?.shown?.answers;
-            if (!answers || !(endgame || affectsArea(question))) continue;
+            if (!answers || off.has(question.key)) continue;
+            if (!(endgame || affectsArea(question))) continue;
             // Once answered, only what remains matters, not inside or outside
             if (question.data.answered !== false) continue;
             // Under way: no end yet, so nothing to split at
@@ -560,13 +578,7 @@ export const startAnswerPreviews = (): (() => void) => {
                 entry.question,
                 found,
                 {
-                    basis: previewBasis(
-                        entry.question,
-                        found.place,
-                        stationSearch.get()?.basis ?? {},
-                        radius,
-                        unit,
-                    ),
+                    basis: basisInZone(entry.question, found.place),
                     radius,
                     unit,
                     mapData,
@@ -730,10 +742,7 @@ export const startAnswerPreviews = (): (() => void) => {
                 signature(question, [...COSMETIC, ...ANSWER]),
                 // In the endgame the zone holds what the others left
                 ...(zone
-                    ? [
-                          idOf(zone.remaining),
-                          stationSearch.get()?.basis[question.key],
-                      ]
+                    ? [idOf(zone.remaining), basisInZone(question, zone.place)]
                     : others.map((q) => signature(q, COSMETIC))),
             ].join("|");
 
@@ -792,9 +801,11 @@ export const startAnswerPreviews = (): (() => void) => {
         stationSearch.listen(schedule),
         searchState.listen(schedule),
         hiderAnswers.listen(drawAnswers),
+        offZoneMap.listen(schedule),
         triedAnswers.listen(drawAnswers),
         makers.listen(drawAnswers),
         hider.listen(drawAnswers),
+        hidesLocation.listen(drawAnswers),
         questionCommand.listen((command) => {
             if (command?.action !== "retry") return;
             if (answerPreviews.get()[command.key]?.state === "error") {

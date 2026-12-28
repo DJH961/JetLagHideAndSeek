@@ -28,6 +28,7 @@ import {
     startPinMove,
 } from "@/lib/pinMove";
 import { type PinColor, pinStyle, QUESTION_LABELS } from "@/lib/questionStyle";
+import { offZoneMap } from "@/lib/searchStation";
 import { locationState } from "@/lib/share/gameRoom";
 import type { Question } from "@/maps/schema";
 
@@ -232,6 +233,8 @@ export const DraggableMarkers = () => {
     useStore(locationState);
     /** Randomized and replaced: the drawn one carries the number now. */
     const gone = useStore(replaced);
+    /** On the map of the hider's own zone only the endgame counts. */
+    const off = useStore(offZoneMap);
     /** The circle stays until the real areas take its place. */
     const isComing = ({ key, data }: Question) => {
         const preview = previews[key];
@@ -259,7 +262,8 @@ export const DraggableMarkers = () => {
                     !question.data ||
                     question.data.hidden ||
                     question.data.pinHidden ||
-                    gone.has(question.key)
+                    gone.has(question.key) ||
+                    off.has(question.key)
                 )
                     return null;
                 if (
