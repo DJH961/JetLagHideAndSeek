@@ -85,7 +85,6 @@ export const mapOverlays = map<{
     curses?: Overlay[];
     travel?: Overlay[];
     traps?: Overlay[];
-    trips?: Overlay[];
 }>({});
 
 /**

@@ -17,7 +17,6 @@ import {
     updateQuestionData,
 } from "@/lib/context";
 import { closedKeys } from "@/lib/game/ledger";
-import { tripClues } from "@/lib/game/trips";
 import { hider, hidesLocation } from "@/lib/hider";
 import { hiderAnswers } from "@/lib/hiderController";
 import {
@@ -735,7 +734,7 @@ export const startAnswerPreviews = (): (() => void) => {
         }
 
         for (const question of mapData && (!endgame || zone) ? targets : []) {
-            const others = [...list, ...tripClues.get()].filter(
+            const others = list.filter(
                 (q) => q.key !== question.key && q.data.answered !== false,
             );
             const next = [
@@ -783,7 +782,6 @@ export const startAnswerPreviews = (): (() => void) => {
 
     const stops = [
         questions.listen(schedule),
-        tripClues.listen(schedule),
         mapGeoJSON.listen(schedule),
         focusedQuestion.listen(schedule),
         trainStations.listen(schedule),

@@ -36,7 +36,6 @@ import {
 } from "@/lib/game/ledger";
 import { curseChoice } from "@/lib/game/localCurses";
 import type { PhotoRef } from "@/lib/game/model";
-import { cleanTrip, isTripCurse, type Trip } from "@/lib/game/trips";
 import { hider, hidesLocation, runningEndgame } from "@/lib/hider";
 import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
@@ -44,7 +43,6 @@ import { zoneRadius } from "@/lib/zoneRadius";
 import { ProofPicker } from "./ProofPicker";
 import { QuestionSelect, SECRET } from "./QuestionSelect";
 import { RulesIcon } from "./RulesIcon";
-import { TripFields } from "./Trip";
 
 const LENGTHS = [5, 10, 15, 30, 60];
 
@@ -132,8 +130,6 @@ const Compose = ({
     const drained = draft.card === "drained-brain";
     const ahead = SECRET[draft.card ?? ""];
     const [hidden, setHidden] = useState("");
-    const agent = isTripCurse(draft);
-    const [trip, setTrip] = useState<Partial<Trip>>({});
     const me = useStore(hider);
     const noPlace = useStore(hidesLocation);
     const radius = useStore(zoneRadius);
@@ -163,19 +159,8 @@ const Compose = ({
             blocks,
             failMinutes: Number(failing) > 0 ? Number(failing) : undefined,
             ...(drained && { banned: banned.filter(Boolean) }),
-            // Played later, the seekers may be elsewhere: they say where
-            ...(trip.to && {
-                trip: cleanTrip(
-                    after === undefined ? (trip as Trip) : { to: trip.to },
-                ),
-            }),
         };
-        if (keep)
-            saveOwnCurse({
-                ...made,
-                name: name.trim() || "Curse",
-                trip: undefined,
-            });
+        if (keep) saveOwnCurse({ ...made, name: name.trim() || "Curse" });
         const id =
             after === undefined
                 ? play({ ...made, photo })
@@ -184,11 +169,7 @@ const Compose = ({
         onSent();
     };
 
-    const off =
-        busy ||
-        tooLate ||
-        (drained && !banned.every(Boolean)) ||
-        (agent && !trip.to);
+    const off = busy || tooLate || (drained && !banned.every(Boolean));
 
     return (
         <>
@@ -303,7 +284,6 @@ const Compose = ({
                     onChange={setHidden}
                 />
             )}
-            {agent && <TripFields value={trip} onChange={setTrip} />}
             <ProofPicker onPhoto={setPhoto} onBusy={setBusy} />
             {openAsk && waits && (
                 <Note>It takes the place of {waits.curse.name}.</Note>

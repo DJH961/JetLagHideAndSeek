@@ -29,7 +29,6 @@ import {
 } from "@/lib/context";
 import { gameClock, houseRules } from "@/lib/game/ledger";
 import type { HouseRules } from "@/lib/game/model";
-import { isClue, mapCuts, TRIP_LABEL } from "@/lib/game/trips";
 import {
     hider,
     type HiderBasis,
@@ -486,16 +485,7 @@ export const cutZone = async (
     return next && turf.area(next) > NOTHING ? next : null;
 };
 
-/** 0 for the place of a travel agent, which is no question. */
-const numberIn = (list: Questions, question: Question) =>
-    isClue(question) ? 0 : questionNumber(list, question.key);
-
-/** At the start of a sentence. */
-const nameOf = (number: number) =>
-    number ? `Question ${number}` : `The ${TRIP_LABEL}`;
-
 const describe = async (question: Question, signal: AbortSignal) => {
-    if (isClue(question)) return "Travel agent: nearer to the seekers";
     const data = question.data as any;
     let label = "";
     try {
@@ -628,7 +618,7 @@ export const computeSearch = async (
 
     /** Which locations the answer is true at, taken as the station. */
     const locationFits = async (question: Question) => {
-        const number = numberIn(list, question);
+        const number = questionNumber(list, question.key);
         const fits: boolean[] = [];
         for (const location of searched) {
             const at = stationOf(location);
@@ -649,11 +639,11 @@ export const computeSearch = async (
                 result.answerId === currentAnswerId(question);
             if (result.status !== "ok") {
                 notices.push(
-                    `${nameOf(number)} can't be checked: ${result.message}`,
+                    `Question ${number} can't be checked: ${result.message}`,
                 );
             } else if (!truth && result.closeCall) {
                 notices.push(
-                    `${nameOf(number)} is a close call at this station.`,
+                    `Question ${number} is a close call at this station.`,
                 );
             }
             // Only a clear contradiction rules a location out
@@ -677,7 +667,7 @@ export const computeSearch = async (
                         radius,
                         unit,
                     )));
-        const number = numberIn(list, question);
+        const number = questionNumber(list, question.key);
         const row: SearchRow = {
             key: question.key,
             number,
@@ -719,14 +709,14 @@ export const computeSearch = async (
                     remaining = next;
                 } else if (stationFits) {
                     notices.push(
-                        `${nameOf(number)} fits the station, not what is left.`,
+                        `Question ${number} fits the station, not what is left.`,
                     );
                 } else {
                     emptied = true;
                     remaining = zone;
                     row.problem = true;
                     problems.push(
-                        `${nameOf(number)} leaves nothing of this zone.`,
+                        `Question ${number} leaves nothing of this zone.`,
                     );
                 }
             } else if (input.check && fitting.length > 0) {
@@ -738,8 +728,8 @@ export const computeSearch = async (
                     row.problem = true;
                     problems.push(
                         passing.length === 0
-                            ? `${nameOf(number)} rules this ${what} out.`
-                            : `${nameOf(number)} rules out every location which fits the earlier answers.`,
+                            ? `Question ${number} rules this ${what} out.`
+                            : `Question ${number} rules out every location which fits the earlier answers.`,
                     );
                 }
                 if (next.length) fitting = next;
@@ -747,7 +737,7 @@ export const computeSearch = async (
         } catch (error) {
             signal.throwIfAborted();
             notices.push(
-                `${nameOf(number)} could not be applied: ${errorText(error)}`,
+                `Question ${number} could not be applied: ${errorText(error)}`,
             );
         }
         signal.throwIfAborted();
@@ -779,10 +769,8 @@ export const checkStation = (found: Pick<SearchResult, "rows">) => {
 
 export const againstText = (against: number[]) =>
     against.length === 1
-        ? `${nameOf(against[0])} speaks against it`
-        : against.includes(0)
-          ? `${against.filter(Boolean).map(nameOf).join(", ")} and the ${TRIP_LABEL} speak against it`
-          : `Questions ${against.join(", ")} speak against it`;
+        ? `Question ${against[0]} speaks against it`
+        : `Questions ${against.join(", ")} speak against it`;
 
 let watched = { station: "", against: [] as number[] };
 
@@ -998,7 +986,7 @@ const run = () => {
     if (!search) return clear();
     const own = hider.get();
     compute({
-        questions: mapCuts.get(),
+        questions: questions.get(),
         radius: zoneRadius.get(),
         unit: hidingRadiusUnits.get(),
         mapData: mapGeoJSON.get() as MapArea | null,
@@ -1080,7 +1068,7 @@ export const startStationSearch = () => {
     roundCount.listen(stopSearch);
     sharedEndgame.listen(followShared);
     sharedEndgame.subscribe(resumeSearch);
-    [mapCuts, zoneRadius, hidingRadiusUnits, houseRules].forEach((store) =>
+    [questions, zoneRadius, hidingRadiusUnits, houseRules].forEach((store) =>
         (store as { listen: (fn: () => void) => () => void }).listen(schedule),
     );
     [

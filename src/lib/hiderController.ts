@@ -51,7 +51,6 @@ import {
     isActive,
     phaseOf,
 } from "@/lib/game/model";
-import { isClue, TRIP_LABEL } from "@/lib/game/trips";
 import { undoReply } from "@/lib/game/undo";
 import {
     hider,
@@ -1065,7 +1064,6 @@ export const rulingOutQuestions = (
             out = (warmer ? -gain : gain) > 2 * zone;
         }
         if (!out) return [];
-        if (isClue(q)) return [`the ${TRIP_LABEL}`];
         const number = questionNumber(list, q.key);
         return [`question ${number} (${QUESTION_LABELS[q.id]})`];
     });

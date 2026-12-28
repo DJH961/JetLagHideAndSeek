@@ -889,8 +889,6 @@ export interface CurseDraft {
     /** As on a numbered card. */
     number?: string;
     photo?: PhotoRef;
-    /** Where a Mediocre Travel Agent sends the seekers. */
-    trip?: Curse["trip"];
 }
 
 export const draftOf = (found: CurseCard, size: GameSize): CurseDraft => ({
