@@ -5,6 +5,7 @@ import {
     Camera,
     ClipboardPaste,
     ListChecks,
+    Plane,
     Plus,
     X,
 } from "lucide-react";
@@ -58,6 +59,7 @@ import {
     solo,
 } from "@/lib/game/ledger";
 import { CARDS, freeDistance, hasTentacles, measure } from "@/lib/game/rules";
+import { editedTrip, tripCurses } from "@/lib/game/trips";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
@@ -407,6 +409,20 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                     >
                         <ListChecks aria-hidden className="size-4" />
                         What is left
+                    </button>
+                    <button
+                        type="button"
+                        className={`${BUTTON} col-span-2`}
+                        onClick={() => {
+                            onClose();
+                            const open = tripCurses
+                                .get()
+                                .findLast((c) => !c.trip);
+                            editedTrip.set({ id: open?.id ?? null });
+                        }}
+                    >
+                        <Plane aria-hidden className="size-4" />
+                        Place from Mediocre Travel Agent
                     </button>
                 </div>
             )}

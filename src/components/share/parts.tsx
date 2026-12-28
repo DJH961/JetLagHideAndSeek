@@ -1,6 +1,8 @@
+import { useStore } from "@nanostores/react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import { pairedClass } from "@/components/hider/styles";
+import { mapPick } from "@/lib/mapOverlays";
 import { encodeQr } from "@/lib/qr";
 
 export const inputClass =
@@ -83,6 +85,16 @@ export const Sheet = ({
         dialog.focus();
         return () => dialog.close();
     }, []);
+    // Out of the way while a tap on the map is waited for
+    const picking = !!useStore(mapPick).pick;
+    useEffect(() => {
+        const dialog = ref.current!;
+        if (picking) dialog.close();
+        else if (!dialog.open) {
+            dialog.showModal();
+            dialog.focus();
+        }
+    }, [picking]);
     return (
         <dialog
             ref={ref}

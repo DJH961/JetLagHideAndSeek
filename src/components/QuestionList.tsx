@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect } from "react";
 
+import { TripList } from "@/components/curses/Trip";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { QueueNotice } from "@/components/game/QueueNotice";
 import {
@@ -211,6 +212,7 @@ export const QuestionList = () => {
                     </p>
                 )}
                 <RunningThermometers className="mx-2 my-1" />
+                <TripList />
                 {inRoom
                     ? grouped(items, hiding, $numbers)
                     : [...items]
