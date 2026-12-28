@@ -1,16 +1,18 @@
 import { useStore } from "@nanostores/react";
 
-import {
-    defaultUnit,
-    hidingRadiusUnits,
-} from "@/lib/context";
+import { defaultUnit, hidingRadiusUnits } from "@/lib/context";
 import { type Edition, edition, EDITIONS } from "@/lib/edition";
-import { replyOf } from "@/lib/game/ledger";
+import { replyOf, sentReplies, solo } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { sendChosen } from "@/lib/hiderController";
 import { mapOverlays } from "@/lib/mapOverlays";
 import { stageOf } from "@/lib/share/gameRoom";
-import { manualAnswers } from "@/lib/share/manualAnswers";
+import {
+    answerUse,
+    manualAnswers,
+    offerAnswer,
+    triedAnswers,
+} from "@/lib/share/manualAnswers";
 import { room } from "@/lib/share/roomSession";
 import { zoneRadius } from "@/lib/zoneRadius";
 import type { Question } from "@/maps/schema";
@@ -45,14 +47,25 @@ export const FIELD =
 export const useAnswerMode = (question: Question) => {
     const inRoom = !!useStore(room);
     const isHider = useStore(hider).enabled;
-    const manual = useStore(manualAnswers).includes(question.key);
+    useStore(manualAnswers);
+    useStore(solo);
+    useStore(sentReplies);
+    const tried = useStore(triedAnswers)[question.key];
+    const use = answerUse(question);
     return {
         inRoom,
+        use,
         /** The possible answers are shown, but tapping does nothing. */
-        infoOnly:
-            inRoom && !isHider && !manual && stageOf(question) !== "answered",
+        infoOnly: use === "none",
+        /** A hider's draft for absent seekers, which has no answers yet. */
+        unasked: inRoom && isHider && stageOf(question) === "draft",
+        /** Whether this answer is being tried on a draft. */
+        isMarked: (id: string) => use === "try" && tried === id,
     };
 };
+
+/** A tried answer: chosen, but not on the question. */
+export const ANSWER_MARKED = "border-dashed border-primary font-semibold";
 
 /** A tap on an answer: in a room, a hider's tap sends it. */
 export const chooseAnswer = (
@@ -61,7 +74,10 @@ export const chooseAnswer = (
     label: string,
     pick: (key: number, answerId: string | null) => void,
 ) => {
-    if (!room.get() || !hider.get().enabled) return pick(questionKey, answerId);
+    if (!room.get() || !hider.get().enabled) {
+        offerAnswer(questionKey, answerId, label, pick);
+        return;
+    }
     if (answerId !== null) {
         sendChosen(questionKey, {
             answerId,

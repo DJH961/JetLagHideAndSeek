@@ -3,7 +3,10 @@
  * notices and what the single alarm of an object is for. Without Cloudflare
  * APIs, so that it can be tested.
  */
-import type { NotifyRequest, PushSubscribeRequest } from "../../src/lib/share/types";
+import type {
+    NotifyRequest,
+    PushSubscribeRequest,
+} from "../../src/lib/share/types";
 
 import { CLIENT_ID, EXPIRY_MS } from "./logic";
 
@@ -12,7 +15,11 @@ export const MAX_SUBSCRIPTIONS = 20;
 export const MAX_DELAY_MS = 60 * 60_000;
 /** Allowed wrongness of the clock of a phone. */
 const DELAY_SLACK_MS = 60_000;
-export const NOTIFY_GAP_MS = 3000;
+/** A question, a curse and an answer may well come within seconds. */
+export const NOTIFY_BURST = 8;
+export const NOTIFY_BURST_MS = 10_000;
+/** Delayed notices of a room, both sides together. */
+export const MAX_WAITING = 20;
 export const NOTIFY_PER_HOUR = 200;
 const HOUR_MS = 60 * 60_000;
 
@@ -46,6 +53,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 const isClientId = (value: unknown): value is string =>
     typeof value === "string" && CLIENT_ID.test(value);
+const NOTICE_ID = /^[A-Za-z0-9._:-]{1,64}$/;
 const isRole = (value: unknown): value is "seeker" | "hider" =>
     value === "seeker" || value === "hider";
 
@@ -66,14 +74,17 @@ export const parseUnsubscribe = (body: unknown) =>
 
 export function parseNotify(body: unknown, now: number): NotifyRequest | null {
     if (!isObject(body)) return null;
-    const { to, from, at, cancel } = body;
+    const { to, from, at, cancel, id, only } = body;
     if (!isRole(to) || !isClientId(from)) return null;
     if (cancel !== undefined && typeof cancel !== "boolean") return null;
+    if (id !== undefined && !(typeof id === "string" && NOTICE_ID.test(id)))
+        return null;
+    if (only !== undefined && !isClientId(only)) return null;
     if (at !== undefined) {
         if (!Number.isSafeInteger(at) || (at as number) < 0) return null;
         if ((at as number) > now + MAX_DELAY_MS + DELAY_SLACK_MS) return null;
     }
-    return { to, from, at: at as number | undefined, cancel };
+    return { to, from, at: at as number | undefined, cancel, id, only };
 }
 
 /* VAPID */
@@ -145,11 +156,16 @@ export interface PushStorage {
 
 type Role = NotifyRequest["to"];
 
+type Waiting = Pick<NotifyRequest, "to" | "from" | "id" | "only"> & {
+    at: number;
+};
+
 interface State {
     subs: { clientId: string; role: Role; endpoint: string }[];
-    /** At most one per side: there is one question at a time. */
-    pending: { to: Role; from: string; at: number }[];
-    sent: { to: Role; at: number }[];
+    /** Per side at most one of each `id`, and one without. */
+    pending: Waiting[];
+    /** Asked for in the last hour; `later` if delayed. */
+    sent: { to: Role; at: number; later?: boolean }[];
 }
 
 const EXPIRES = "expiresAt";
@@ -214,40 +230,57 @@ export class PushRoom {
         await this.storage.put(PUSH, state);
     }
 
-    async notify({ to, from, at, cancel }: NotifyRequest) {
+    async notify({ to, from, at, cancel, id, only }: NotifyRequest) {
         const now = this.now();
         const state = await this.state();
         const expiresAt = await this.expiresAt();
-        const waiting = state.pending.filter((p) => p.to !== to);
+        const later = !cancel && at !== undefined && at > now;
         if (!cancel) {
             state.sent = state.sent.filter((s) => now - s.at < HOUR_MS);
+            const recent = state.sent.filter(
+                (s) => s.to === to && !s.later && now - s.at < NOTIFY_BURST_MS,
+            );
             if (
                 state.sent.length >= NOTIFY_PER_HOUR ||
-                state.sent.some(
-                    (s) => s.to === to && now - s.at < NOTIFY_GAP_MS,
-                )
+                (!later && recent.length >= NOTIFY_BURST)
             ) {
                 return "limit" as const;
             }
-            state.sent.push({ to, at: now });
+            state.sent.push({ to, at: now, ...(later && { later }) });
         }
-        const later = !cancel && at !== undefined && at > now;
-        state.pending = later ? [...waiting, { to, from, at }] : waiting;
+        // One at once leaves those that wait alone
+        if (cancel || later) {
+            state.pending = state.pending.filter(
+                (p) => p.to !== to || p.id !== id,
+            );
+        }
+        if (later) {
+            if (state.pending.length >= MAX_WAITING) return "limit" as const;
+            state.pending.push({ to, from, at, id, only });
+        }
         await this.storage.put(EXPIRES, expiresAt);
         await this.storage.put(PUSH, state);
         await this.plan(expiresAt, state);
-        if (!cancel && !later) await this.deliver(to, from);
+        if (!cancel && !later) await this.deliver({ to, from, only });
         return "ok" as const;
     }
 
-    private async deliver(to: Role, from: string) {
+    private async deliver({
+        to,
+        from,
+        only,
+    }: Pick<Waiting, "to" | "from" | "only">) {
         const vapid = this.vapid;
         if (!vapid) return;
         const { subs } = await this.state();
         const gone = new Set<string>();
         await Promise.all(
             subs
-                .filter((s) => s.role === to && s.clientId !== from)
+                .filter((s) =>
+                    only
+                        ? s.clientId === only
+                        : s.role === to && s.clientId !== from,
+                )
                 .map(async ({ endpoint }) => {
                     try {
                         const response = await this.send(endpoint, {
@@ -260,7 +293,7 @@ export class PushRoom {
                                     endpoint,
                                     this.now(),
                                 ),
-                                TTL: "600",
+                                TTL: "900",
                                 Urgency: "high",
                                 Topic: to,
                             },
@@ -296,6 +329,6 @@ export class PushRoom {
         state.pending = state.pending.filter((p) => p.at > now);
         await this.storage.put(PUSH, state);
         await this.plan(expiresAt, state);
-        for (const { to, from } of due) await this.deliver(to, from);
+        for (const notice of due) await this.deliver(notice);
     }
 }

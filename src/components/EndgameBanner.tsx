@@ -53,7 +53,7 @@ export const timeText = (at: number) =>
         minute: "2-digit",
     });
 
-const distanceText = (value: number) =>
+export const distanceText = (value: number) =>
     value < 1000
         ? formatDistance({ value: Math.round(value), unit: "meters" })
         : formatDistance({ value: value / 1000, unit: "kilometers" });

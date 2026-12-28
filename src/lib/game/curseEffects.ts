@@ -4,17 +4,20 @@
  */
 import { persistentAtom } from "@nanostores/persistent";
 
+import type { GameSize } from "@/lib/edition";
+
 import {
     asks,
     curses,
     gameClock,
     gameNow,
+    houseRules,
     records,
     replies,
     undone,
 } from "./ledger";
 import type { Ask, CardEffect, Curse, DrawMark, Reply } from "./model";
-import type { AskType } from "./rules";
+import { type AskType, hasTentacles } from "./rules";
 
 /**
  * What a curse such as Tiny Home does to the zones. `others`: how many more
@@ -106,17 +109,18 @@ const TYPES: AskType[] = [
     "photo",
 ];
 
+const sizeOfGame = () =>
+    (records.get()["q:game"] as { size?: GameSize } | undefined)?.size;
+
 /** The category Spotty Memory has off now; drawn anew after every question. */
-export const offType = (curse: Curse, small: boolean): AskType => {
-    const types = small ? TYPES.filter((t) => t !== "tentacles") : TYPES;
+export const offType = (curse: Curse): AskType => {
+    const types = hasTentacles(sizeOfGame(), houseRules.get())
+        ? TYPES
+        : TYPES.filter((t) => t !== "tentacles");
     return types[
         hashOf(`${curse.id}:${askedSince(curse).length}`) % types.length
     ];
 };
-
-const isSmall = () =>
-    (records.get()["q:game"] as { size?: string } | undefined)?.size ===
-    "small";
 
 /** The name of the curse which keeps this question from being asked. */
 export const bannedBy = (subject: string) => {
@@ -129,7 +133,7 @@ export const bannedBy = (subject: string) => {
                     curse.liftedAt === undefined &&
                     (curse.banned?.includes(subject) ||
                         (curse.card === "spotty-memory" &&
-                            offType(curse, isSmall()) === type)),
+                            offType(curse) === type)),
             )?.name ?? null
     );
 };

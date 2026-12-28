@@ -180,8 +180,19 @@ export const factorAt = (all: Curse[], at: number, pauses: Span[] = []) =>
         "bonusFactor",
     );
 
+/**
+ * What percentage cards give: of the hiding time alone, never of other bonuses
+ * or gains. They add up, and Tiny Home leaves them as they are.
+ */
+export const shareOf = (hidden: number, percent = 0) =>
+    Math.round((hidden * Math.max(0, percent)) / 100);
+
 /** The times of the round with these bonus minutes, as they would be saved. */
-export const resultTimes = (clock: GameClock, bonusMinutes: number) => {
+export const resultTimes = (
+    clock: GameClock,
+    bonusMinutes: number,
+    percent = 0,
+) => {
     const { hidden, late, penalty } = hidingTime(
         clock,
         asks.get(),
@@ -196,9 +207,13 @@ export const resultTimes = (clock: GameClock, bonusMinutes: number) => {
         clock.pauses,
     );
     const gains = gainsOf(penalties.get());
+    const share = shareOf(hidden, percent);
     const bonus =
-        Math.round(Math.max(0, bonusMinutes) * factor * MINUTE) + gainMs(gains);
+        Math.round(Math.max(0, bonusMinutes) * factor * MINUTE) +
+        share +
+        gainMs(gains);
     return {
+        share,
         factor,
         hidden,
         late,
@@ -209,7 +224,13 @@ export const resultTimes = (clock: GameClock, bonusMinutes: number) => {
     };
 };
 
-export const saveResult = ({ bonusMinutes }: { bonusMinutes: number }) => {
+export const saveResult = ({
+    bonusMinutes,
+    percent = 0,
+}: {
+    bonusMinutes: number;
+    percent?: number;
+}) => {
     const clock = gameClock.get();
     if (!clock || clock.foundAt === null) return false;
     if (savedResult(clock, results.get())) return false;
@@ -217,6 +238,7 @@ export const saveResult = ({ bonusMinutes }: { bonusMinutes: number }) => {
     const { hidden, bonus, gains, factor, penalty, total } = resultTimes(
         clock,
         bonusMinutes,
+        percent,
     );
     writeRecords(
         {
@@ -228,6 +250,7 @@ export const saveResult = ({ bonusMinutes }: { bonusMinutes: number }) => {
                 hidden,
                 bonus,
                 ...(factor !== 1 && { factor }),
+                ...(percent > 0 && { percent }),
                 ...(gains.length > 0 && { gains }),
                 penalty,
                 at: stamp(),
@@ -239,14 +262,30 @@ export const saveResult = ({ bonusMinutes }: { bonusMinutes: number }) => {
 };
 
 /** Only this result changes; the others stay as they are. */
-export const correctBonus = (id: string, bonusMinutes: number) => {
+export const correctBonus = (
+    id: string,
+    bonusMinutes: number,
+    percent?: number,
+) => {
     const old = results.get().find((r) => r.id === id);
     if (!old) return;
+    const share = percent ?? old.percent ?? 0;
     const bonus =
         Math.round(Math.max(0, bonusMinutes) * (old.factor ?? 1) * MINUTE) +
+        shareOf(old.hidden, share) +
         gainMs(old.gains);
     const total = Math.max(0, old.hidden + bonus - old.penalty);
-    writeRecords({ [`q:result-${id}`]: { ...old, bonus, total } }, soon);
+    writeRecords(
+        {
+            [`q:result-${id}`]: {
+                ...old,
+                bonus,
+                total,
+                percent: share > 0 ? share : undefined,
+            },
+        },
+        soon,
+    );
 };
 
 export const deleteResult = (id: string) =>

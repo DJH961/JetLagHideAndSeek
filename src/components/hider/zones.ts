@@ -6,13 +6,10 @@ import type {
     MultiPolygon,
     Polygon,
 } from "geojson";
-import type * as L from "leaflet";
 import _ from "lodash";
 import { toast } from "react-toastify";
 
 import {
-    animateMapMovements,
-    autoZoom,
     hidingRadiusUnits,
     includeDefaultStations as includeDefaultStationsAtom,
     mapGeoJSON,
@@ -602,15 +599,12 @@ export async function narrowZone(
 
 export async function selectionProcess(
     station: any,
-    map: L.Map,
     stations: any[],
     showGeoJSON: (geoJSONData: any) => void,
     $questionFinishedMapData: any,
     $zoneRadius: number,
     $hidingRadiusUnits: Units,
     signal: AbortSignal,
-    /** Keeps the zone within the part of the map which is not covered. */
-    visible: L.FitBoundsOptions = {},
 ): Promise<string[]> {
     assertRadius($zoneRadius);
     const notices: string[] = [];
@@ -618,12 +612,6 @@ export async function selectionProcess(
     const points = allStops(stations.map((x) => x.properties));
     // Places count from every location of this station
     const spread = spreadOf(station);
-    const bbox = turf.bbox(station);
-
-    const bounds: [[number, number], [number, number]] = [
-        [bbox[1], bbox[0]],
-        [bbox[3], bbox[2]],
-    ];
 
     let mapData: any = turf.featureCollection([
         safeUnion(
@@ -664,14 +652,6 @@ export async function selectionProcess(
     }
 
     showGeoJSON(mapData);
-
-    if (autoZoom.get()) {
-        if (animateMapMovements.get()) {
-            map?.flyToBounds(bounds, visible);
-        } else {
-            map?.fitBounds(bounds, visible);
-        }
-    }
 
     const element: HTMLDivElement | null = document.querySelector(
         `[data-station-id="${station.properties.properties.id}"]`,

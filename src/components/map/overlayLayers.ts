@@ -1,6 +1,6 @@
 import * as L from "leaflet";
 
-import { panel, panelSize } from "@/lib/appearance";
+import { isDark, panel, panelSize } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import {
     mapOverlays,
@@ -15,6 +15,7 @@ import type { SeekerPoint } from "@/lib/seekersOnMap";
 
 import { fadeIn, fadeOut } from "./fade";
 import { findLabelSpot, labelWidth, screenRings } from "./labels";
+import { splitLayers } from "./splitLayers";
 import { coveredHeight, TOP_INSET } from "./view";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -40,6 +41,8 @@ const signatureOf = (overlay: Overlay) => {
             permanent,
         ]);
     }
+    if (overlay.type === "split")
+        return JSON.stringify([overlay, isDark.get()]);
     if (!areaIds.has(overlay.area)) areaIds.set(overlay.area, ++nextAreaId);
     const { fill, fillOpacity, stroke, dashed, strong, pattern, label, short } =
         overlay;
@@ -52,6 +55,7 @@ const signatureOf = (overlay: Overlay) => {
         strong,
         pattern,
         label,
+        overlay.quiet,
         short,
         !!(overlay.onTap || overlay.popup),
     ]);
@@ -60,6 +64,7 @@ const signatureOf = (overlay: Overlay) => {
 const GLYPHS = {
     station:
         '<rect x="7" y="4" width="10" height="13" rx="2"/><path d="M7 11h10M9 20l2-3M15 20l-2-3"/>',
+    trap: '<path d="M7 4h10M7 20h10M8 4c0 6 8 9 8 16M16 4c0 6-8 9-8 16"/>',
     person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-5 4-7 7-7s6 2 7 7"/>',
 };
 
@@ -192,8 +197,14 @@ export const attachOverlays = (map: L.Map) => {
                     style: {
                         renderer,
                         stroke: false,
-                        fillColor: patternUrl(overlay.pattern, overlay.stroke),
-                        fillOpacity: 0.4,
+                        fillColor: patternUrl(
+                            overlay.pattern,
+                            overlay.stroke === "none"
+                                ? overlay.fill
+                                : overlay.stroke,
+                        ),
+                        // Over a full tint in the same colour it would vanish
+                        fillOpacity: overlay.strong ? 0.85 : 0.4,
                         interactive: false,
                     } as L.PathOptions,
                 }),
@@ -320,7 +331,7 @@ export const attachOverlays = (map: L.Map) => {
         const taken = obstacles();
         const areas = [...drawn.values()].flatMap((record) => {
             const { overlay } = record;
-            return overlay.type === "area" && overlay.label
+            return overlay.type === "area" && overlay.label && !overlay.quiet
                 ? [{ record, overlay, rings: screenRings(map, overlay.area) }]
                 : [];
         });
@@ -424,7 +435,9 @@ export const attachOverlays = (map: L.Map) => {
             const record: Drawn = { overlay, signature, layers: [] };
             try {
                 if (overlay.type === "area") createArea(record, overlay);
-                else createPoint(record, overlay);
+                else if (overlay.type === "split") {
+                    record.layers.push(...splitLayers(map, renderer, overlay));
+                } else createPoint(record, overlay);
                 record.layers.forEach((layer) => layer.addTo(map));
                 if (overlay.type === "area") record.layers.forEach(fadeIn);
             } catch (error) {
@@ -479,6 +492,7 @@ export const attachOverlays = (map: L.Map) => {
     };
     const stops = [
         mapOverlays.listen(draw),
+        isDark.listen(draw),
         panel.listen(relabel),
         panelSize.listen(relabel),
         questions.listen(relabel),

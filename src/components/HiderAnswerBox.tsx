@@ -18,15 +18,18 @@ import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel } from "@/lib/appearance";
 import { hidingRadiusUnits, questions } from "@/lib/context";
+import { formatDistance } from "@/lib/edition";
 import { cardEffect } from "@/lib/game/curseEffects";
 import {
     asks,
+    confirmEntered,
     curses,
     gameClock,
     gameNow,
     houseRules,
     isSentReply,
     replies,
+    replyOf,
     second,
 } from "@/lib/game/ledger";
 import {
@@ -51,6 +54,7 @@ import {
     isSentCurrent,
     retryAnswer,
     sendAnswer,
+    sendChosen,
     setBasis,
     showNow,
 } from "@/lib/hiderController";
@@ -58,7 +62,11 @@ import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
-import { currentAnswerId } from "@/maps/answers";
+import {
+    type AnswerChoice,
+    answerChoices,
+    currentAnswerId,
+} from "@/maps/answers";
 import {
     askedAt,
     determineBasis,
@@ -69,6 +77,7 @@ import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 import { answerText as savedAnswer } from "./cards/answerLabels";
+import { asDistance, rejectShort, shortOfAsked } from "./cards/travel";
 import { DeadlineLabel } from "./game/AnswerTimer";
 import { CardCount } from "./game/CardCount";
 import { CardsLine } from "./game/CardReminder";
@@ -146,6 +155,91 @@ function CopyButton({ text }: { text: string }) {
     );
 }
 
+/**
+ * Sends another answer than the seekers hold, as a tap below the card does, so
+ * that the reply says the same and they hear of the correction.
+ */
+const correct = (key: number, answerId: string, label: string) =>
+    attempt(() =>
+        sendChosen(key, {
+            answerId,
+            label,
+            radius: zoneRadius.get(),
+            unit: hidingRadiusUnits.get(),
+        }),
+    );
+
+/** What a seeker typed in, for the hiders to confirm or correct. */
+function Entered({ question, told }: { question: Question; told: Reply }) {
+    const key = question.key;
+    const entry = useStore(hiderAnswers)[key];
+    const answer = entry?.state === "ready" ? entry.answer : entry?.previous;
+    const [choices, setChoices] = useState<AnswerChoice[] | null>(null);
+    const mine =
+        answer?.status === "ok" &&
+        answer.answerId !== currentAnswerId(question) &&
+        answer.label !== told.label
+            ? answer.label
+            : null;
+    const choose = () => {
+        if (choices) return setChoices(null);
+        answerChoices(question).then(setChoices, () =>
+            toast.error("Could not load the answers. Try again."),
+        );
+    };
+
+    return (
+        <>
+            <Verdict
+                heading="The seekers entered"
+                label={told.label ?? savedAnswer(question) ?? ""}
+            />
+            {mine && (
+                <p className="flex gap-2 text-[13px] font-semibold">
+                    <TriangleAlert
+                        className="size-4 shrink-0 text-destructive"
+                        aria-hidden
+                    />
+                    Your answer is {mine}.
+                </p>
+            )}
+            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+                <button
+                    type="button"
+                    className={mine ? actionClass : primaryClass}
+                    onClick={() => confirmEntered(key)}
+                >
+                    Confirm
+                </button>
+                <button
+                    type="button"
+                    className={mine ? primaryClass : actionClass}
+                    aria-expanded={!!choices}
+                    onClick={choose}
+                >
+                    Correct
+                </button>
+            </div>
+            {choices && (
+                <div className="grid grid-cols-2 gap-1">
+                    {choices
+                        .filter((x) => x.id !== currentAnswerId(question))
+                        .map((x) => (
+                            <button
+                                key={x.id}
+                                type="button"
+                                className={cn(actionClass, "min-w-0")}
+                                onClick={() => correct(key, x.id, x.label)}
+                            >
+                                {x.label}
+                            </button>
+                        ))}
+                </div>
+            )}
+        </>
+    );
+}
+
 /** Says when the question's saved answer isn't the hider's one. */
 function Mismatch({
     question,
@@ -177,7 +271,9 @@ function Mismatch({
                 type="button"
                 className={cn(actionClass, "min-w-0 max-w-[45%] break-words")}
                 onClick={() =>
-                    attempt(() => pickAnswer(question.key, answerId))
+                    inRoom && replyOf(question.key)
+                        ? correct(question.key, answerId, label)
+                        : attempt(() => pickAnswer(question.key, answerId))
                 }
             >
                 {inRoom ? "Send" : "Set card to"} {label}
@@ -386,6 +482,43 @@ function Replied({
     );
 }
 
+/** A thermometer which ended too early: the hiders may turn it down. */
+function TooShort({ question }: { question: Question }) {
+    const [sure, setSure] = useState(false);
+    const short = shortOfAsked(question);
+    if (!short || question.id !== "thermometer") return null;
+    const { distance } = question.data;
+    return (
+        <div className="flex items-center gap-2 rounded-md border border-dashed border-destructive p-2">
+            <TriangleAlert
+                aria-hidden
+                className="size-5 shrink-0 text-destructive"
+            />
+            <p className="min-w-0 flex-1 leading-tight">
+                <b>
+                    Too short by {formatDistance(asDistance(short, distance!))}
+                </b>
+                <span className="block text-[13px]">
+                    {sure
+                        ? "No cards, they travel on"
+                        : `At least ${formatDistance(distance!)} needed`}
+                </span>
+            </p>
+            <button
+                type="button"
+                className={cn(actionClass, "shrink-0")}
+                onClick={() =>
+                    sure
+                        ? attempt(() => rejectShort(question.key))
+                        : setSure(true)
+                }
+            >
+                {sure ? "Yes, reject" : "Reject"}
+            </button>
+        </div>
+    );
+}
+
 export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const state = useStore(hider);
     const list = useStore(questions);
@@ -419,6 +552,17 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     // In a room, "sent" means that the question holds an answer
     const holds = !inRoom || currentAnswerId(question) !== null;
 
+    // Not confirmed yet, so neither sent by me nor by another hider
+    if (inRoom && told?.entered) {
+        return (
+            <div className={box}>
+                <Entered question={question} told={told} />
+                <NotSent keys={records} />
+                <CardsLine askKey={questionKey} />
+            </div>
+        );
+    }
+
     if (
         inRoom &&
         told &&
@@ -439,6 +583,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const open = inRoom && stageOf(question) === "submitted";
     const head = open && ask && <OpenHead ask={ask} clock={clock} now={now} />;
     const actions = <ReplyActions askKey={questionKey} />;
+    const short = open && !told && <TooShort question={question} />;
     const deadline = open ? holdUntil(ask, clock, now) : null;
 
     if (sent && current && holds && !correcting) {
@@ -543,6 +688,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         return (
             <div className={box}>
                 {head}
+                {short}
                 <p>
                     Choose the stop where you arrived, and your answer appears
                     here.
@@ -599,6 +745,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     return (
         <div className={box} aria-busy={loading}>
             {head}
+            {short}
             {correcting && (
                 <div className="flex items-center justify-between gap-2">
                     <p className="min-w-0 break-words text-[13px]">

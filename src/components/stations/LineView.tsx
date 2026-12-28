@@ -31,7 +31,9 @@ function Group({ name, lines }: { name: string; lines: Line[] }) {
                 <button
                     type="button"
                     className={cn(actionClass, "text-[13px]")}
-                    onClick={() => shownLines.set(switched(shownLines.get(), ids, !all))}
+                    onClick={() =>
+                        shownLines.set(switched(shownLines.get(), ids, !all))
+                    }
                 >
                     {all ? "All off" : "All on"}
                 </button>
@@ -53,11 +55,13 @@ function Group({ name, lines }: { name: string; lines: Line[] }) {
                                 on && "border-foreground bg-accent",
                             )}
                             onClick={() =>
-                                shownLines.set(switched(shownLines.get(), [line.id], !on))
+                                shownLines.set(
+                                    switched(shownLines.get(), [line.id], !on),
+                                )
                             }
                         >
                             {on && <Check aria-hidden className="size-4" />}
-                            <LineBadge line={line} />
+                            <LineBadge line={line} stacked />
                         </button>
                     );
                 })}

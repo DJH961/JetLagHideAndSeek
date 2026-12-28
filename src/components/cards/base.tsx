@@ -3,6 +3,7 @@ import {
     BookOpen,
     ChevronDown,
     ChevronUp,
+    Copy,
     Eye,
     EyeOff,
     Lock,
@@ -58,32 +59,52 @@ import {
     gameNow,
     hold,
     houseRules,
-    queue,
     replies,
     second,
+    solo,
     unqueue,
+    waiting,
 } from "@/lib/game/ledger";
 import { deadlineOf, isRevealed } from "@/lib/game/model";
 import { subjectOf } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
+import { commitPinMove } from "@/lib/pinMove";
 import {
     cancelQuestion,
     questionStatus,
     retryQuestion,
 } from "@/lib/questionStatus";
 import { type PinColor, pinStyle, QUESTION_LABELS } from "@/lib/questionStyle";
+import {
+    arrived,
+    copyDraft,
+    dismissLost,
+    overtaken,
+    release,
+    restoreLost,
+    touches,
+} from "@/lib/share/drafting";
 import { stageOf, visibleTo } from "@/lib/share/gameRoom";
-import { room } from "@/lib/share/roomSession";
+import { askForSeekers, room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 import { Disc } from "./Disc";
+import { Held } from "./Held";
+import { busyWith, clashText, makers } from "./holding";
 import { BUTTON, useEdition } from "./shared";
 
 /** The one expanded card; undefined until chosen, which means the newest. */
 const openCard = atom<number | null | undefined>(undefined);
+
+// A draft another seeker adds must neither open nor close a card here
+arrived.listen((added) => {
+    if (!added || openCard.get() !== undefined) return;
+    const mine = questions.get().findLast((q) => q.key !== added.key);
+    openCard.set(mine?.key ?? null);
+});
 
 const FOOTER_BUTTON =
     "inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground";
@@ -162,10 +183,18 @@ const DraftActions = ({
 }) => {
     const now = useStore(second) || gameNow();
     const game = useAsked();
-    const waiting = useStore(queue);
     useStore(gameClock);
     useStore(hold);
     const blocked = blockedNow(now, question.key);
+    const list = useStore(waiting);
+    const place = list.findIndex((w) => w.key === question.key);
+    const others = useStore(touches);
+    /** Another seeker is at it: the next tap sends all the same. */
+    const busy = busyWith(others, question.key);
+    const [anyway, setAnyway] = useState(false);
+    useEffect(() => {
+        if (!busy) setAnyway(false);
+    }, [busy]);
     const state = stateOf(subjectOf(question), game);
     const $numbers = useStore(numbers);
     const chosen = useEdition();
@@ -183,7 +212,23 @@ const DraftActions = ({
     const number =
         blocked?.why === "waiting" ? ($numbers.get(blocked.key) ?? 0) : 0;
 
-    if (waiting?.key === question.key && !state.blocked) {
+    if (place > 0 && !state.blocked) {
+        return (
+            <div className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 text-[15px] font-semibold">
+                    Waiting, number {place + 1} in line
+                </p>
+                <button
+                    type="button"
+                    className={cn(actionClass, "shrink-0 font-normal")}
+                    onClick={() => unqueue(question.key)}
+                >
+                    Do not ask
+                </button>
+            </div>
+        );
+    }
+    if (place === 0 && !state.blocked) {
         return (
             <div className="flex items-center gap-2">
                 <p className="min-w-0 flex-1 text-[15px] font-semibold tabular-nums">
@@ -206,7 +251,7 @@ const DraftActions = ({
                 <button
                     type="button"
                     className={cn(actionClass, "shrink-0 font-normal")}
-                    onClick={unqueue}
+                    onClick={() => unqueue(question.key)}
                 >
                     Do not ask
                 </button>
@@ -229,25 +274,31 @@ const DraftActions = ({
                     state.blocked ||
                     blocked?.why === "found"
                 }
-                onClick={() => askOrExplain({ key: question.key })}
+                onClick={() => {
+                    if (busy && !anyway) return setAnyway(true);
+                    setAnyway(false);
+                    askOrExplain({ key: question.key });
+                }}
             >
                 {state.blocked
                     ? state.curse
                         ? `Cursed off: ${state.curse}`
                         : CLOSED_TEXT.veto
-                    : lineMissing
-                      ? "Choose your line below"
-                      : (problem ??
-                        (blocked
-                            ? start
-                                ? askWhen(blocked, number).replace(
-                                      /^Ask/,
-                                      "Send start",
-                                  )
-                                : askWhen(blocked, number)
-                            : start
-                              ? "Send start"
-                              : "Submit to hiders"))}
+                    : busy && anyway
+                      ? `${busy} is still changing it. Send anyway?`
+                      : lineMissing
+                        ? "Choose your line below"
+                        : (problem ??
+                          (blocked
+                              ? start
+                                  ? askWhen(blocked, number).replace(
+                                        /^Ask/,
+                                        "Send start point",
+                                    )
+                                  : askWhen(blocked, number)
+                              : start
+                                ? "Send start point"
+                                : "Submit to hiders"))}
             </button>
         </>
     );
@@ -256,6 +307,10 @@ const DraftActions = ({
 /** A part of the question which can be changed by tapping it. */
 export interface Picker {
     label: string;
+    /** What another seeker sees me holding. */
+    control?: string;
+    /** Shown after the label. */
+    extra?: React.ReactNode;
     /** Shown before the label. */
     icon?: React.ReactNode;
     /** Call `close` when done. */
@@ -310,11 +365,21 @@ export const QuestionCard = ({
     const status = useStore(questionStatus)[questionKey];
     const $openCard = useStore(openCard);
     const inRoom = !!useStore(room);
+    const seekersGone = useStore(solo)?.absent === "seekers";
     const [picking, setPicking] = useState<number | null>(null);
     const [highlighted, setHighlighted] = useState(false);
     const [closedAlone, setClosedAlone] = useState(false);
     const [more, setMore] = useState(false);
     const root = useRef<HTMLElement>(null);
+    const clash = useStore(overtaken).find((x) => x.key === questionKey);
+    const maker = useStore(makers)[questionKey];
+    const controlOf = (i: number) => pickers[i]?.control ?? "distance";
+    // Closing a picker, also by leaving the card, frees it for the others
+    useEffect(() => {
+        if (picking === null) return;
+        const control = controlOf(picking);
+        return () => release(questionKey, control);
+    }, [picking]);
     const closed = useClosed(questionKey);
 
     const number = useStore(numbers).get(questionKey) ?? 0;
@@ -324,7 +389,10 @@ export const QuestionCard = ({
     const pinHidden = !!question?.data.pinHidden;
     const stage = inRoom && question ? stageOf(question) : null;
     const delivery = useDelivery(`q:${questionKey}`);
-    const hiding = inRoom && $hider.enabled;
+    /** A hider writes this one for seekers who can't use the app. */
+    const forSeekers =
+        inRoom && $hider.enabled && seekersGone && stage === "draft";
+    const hiding = inRoom && $hider.enabled && !forSeekers;
     const lineMissing =
         !!question && isLineQuestion(question) && !(question.data as any).line;
     /** In a room, only drafts of seekers can still be changed. */
@@ -333,7 +401,7 @@ export const QuestionCard = ({
     /** In a room the location goes beside what is asked, to save height. */
     const beside = inRoom && !!color;
     const newest = $questions.findLast(
-        (q) => !hiding || visibleTo("hider", q),
+        (q) => !hiding || seekersGone || visibleTo("hider", q),
     )?.key;
     // Cards outside the list, as in the tutorial, open and close on their own
     const collapsed = number
@@ -411,6 +479,7 @@ export const QuestionCard = ({
         locked && !fixed && "Locked",
     ].filter(Boolean);
     const line = pickers.map((x) => x.label).join(" ");
+    const by = stage === "draft" && maker ? `by ${maker}` : false;
     const open = picking === null ? undefined : pickers[picking];
     const draft = inRoom && !hiding && stage === "draft" && !running;
     const trash = draft && (
@@ -427,7 +496,7 @@ export const QuestionCard = ({
     /** A row below the card, or in a room behind the "More" button. */
     const actions = (
         <div className="flex flex-wrap gap-1 px-2 pb-1">
-            {!hiding && (
+            {!hiding && !forSeekers && (
                 <div className={SEND_LIKE_FOOTER}>
                     <SendQuestionButton questionKey={questionKey} />
                 </div>
@@ -447,6 +516,22 @@ export const QuestionCard = ({
                         <LockOpen aria-hidden className="size-4" />
                     )}
                     {isLocked ? "Locked" : "Lock"}
+                </button>
+            )}
+            {draft && !hiding && !forSeekers && (
+                <button
+                    type="button"
+                    className={FOOTER_BUTTON}
+                    onClick={() => {
+                        const key = copyDraft(questionKey);
+                        if (key === null) return;
+                        setMore(false);
+                        openCard.set(key);
+                        showQuestion(key, "questions");
+                    }}
+                >
+                    <Copy aria-hidden className="size-4" />
+                    Copy
                 </button>
             )}
             <button
@@ -551,6 +636,7 @@ export const QuestionCard = ({
                                                 : "Waiting for answer"
                                             : (answer ?? "Not answered"),
                                     colorblind && style && `${style.name} pin`,
+                                    by,
                                     ...flags,
                                 ]
                                     .filter(Boolean)
@@ -605,6 +691,7 @@ export const QuestionCard = ({
                                 ...flags,
                                 stage === "draft" &&
                                     (running ? "Travelling" : "Draft"),
+                                by,
                                 !inRoom && answer === null && "Not answered",
                             ]
                                 .filter(Boolean)
@@ -681,44 +768,65 @@ export const QuestionCard = ({
                             )}
                         >
                             {pickers.map((picker, i) => (
-                                <button
+                                <Held
                                     key={i}
-                                    type="button"
-                                    disabled={isLocked}
-                                    aria-expanded={picking === i}
-                                    onClick={() =>
-                                        setPicking(picking === i ? null : i)
-                                    }
-                                    className="flex min-h-10 min-w-0 items-center gap-1 rounded-md text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed"
+                                    questionKey={questionKey}
+                                    control={controlOf(i)}
+                                    className="flex min-w-0"
                                 >
-                                    {picker.icon}
-                                    <span className="min-w-0 break-words">
-                                        {picker.label}
-                                    </span>
-                                    {picking === i ? (
-                                        <ChevronUp
-                                            aria-hidden
-                                            className="size-4 shrink-0"
-                                        />
-                                    ) : (
-                                        <ChevronDown
-                                            aria-hidden
-                                            className="size-4 shrink-0"
-                                        />
-                                    )}
-                                </button>
+                                    <button
+                                        type="button"
+                                        disabled={isLocked}
+                                        aria-expanded={picking === i}
+                                        onClick={() =>
+                                            setPicking(picking === i ? null : i)
+                                        }
+                                        className="flex min-h-10 min-w-0 items-center gap-1 rounded-md text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed"
+                                    >
+                                        {picker.icon}
+                                        <span className="min-w-0 break-words">
+                                            {picker.label}
+                                            {picker.extra}
+                                        </span>
+                                        {picking === i ? (
+                                            <ChevronUp
+                                                aria-hidden
+                                                className="size-4 shrink-0"
+                                            />
+                                        ) : (
+                                            <ChevronDown
+                                                aria-hidden
+                                                className="size-4 shrink-0"
+                                            />
+                                        )}
+                                    </button>
+                                </Held>
                             ))}
                         </div>
-                        {beside && location}
+                        {beside && (
+                            <Held
+                                questionKey={questionKey}
+                                control="pin"
+                                className="shrink-0"
+                            >
+                                {location}
+                            </Held>
+                        )}
                     </div>
                 )}
                 {open && !isLocked && (
-                    <div className="relative mb-1 border-y border-border bg-background p-2">
+                    <Held
+                        questionKey={questionKey}
+                        control={controlOf(picking!)}
+                        className="mb-1 border-y border-border bg-background p-2"
+                    >
                         {open.content(() => setPicking(null))}
-                    </div>
+                    </Held>
                 )}
                 {!fixed && !beside && (
-                    <div className="relative">{location}</div>
+                    <Held questionKey={questionKey} control="pin">
+                        {location}
+                    </Held>
                 )}
             </div>
 
@@ -760,6 +868,46 @@ export const QuestionCard = ({
             )}
 
             <div className="flex flex-col gap-2 p-2">
+                {clash && !hiding && (
+                    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                        <p
+                            role="status"
+                            className="min-w-0 flex-1 font-semibold"
+                        >
+                            {clashText(clash.by, clash.fields)}
+                        </p>
+                        <button
+                            type="button"
+                            className={BUTTON}
+                            onClick={() => restoreLost(questionKey)}
+                        >
+                            Use mine
+                        </button>
+                        <button
+                            type="button"
+                            className={BUTTON}
+                            onClick={() => dismissLost(questionKey)}
+                        >
+                            Keep theirs
+                        </button>
+                    </div>
+                )}
+                {forSeekers && question && (
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        disabled={lineMissing}
+                        onClick={() => {
+                            commitPinMove();
+                            const now = questions
+                                .get()
+                                .find((q) => q.key === questionKey);
+                            if (now) askForSeekers(now);
+                        }}
+                    >
+                        Ask for the seekers
+                    </button>
+                )}
                 {stage === "draft" && <DrawnTodo askKey={questionKey} />}
                 {!$hider.enabled &&
                     stage === "draft" &&
@@ -813,10 +961,10 @@ export const QuestionCard = ({
                         />
                     </div>
                 )}
-                {$hider.enabled && number > 0 && (
+                {$hider.enabled && number > 0 && !forSeekers && (
                     <HiderAnswerBox questionKey={questionKey} />
                 )}
-                {$hider.enabled && number > 0 && !closed ? (
+                {$hider.enabled && number > 0 && !closed && !forSeekers ? (
                     <OtherAnswers questionKey={questionKey}>
                         {children}
                         <Instead askKey={questionKey} />

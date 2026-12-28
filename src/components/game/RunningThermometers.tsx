@@ -13,6 +13,7 @@ import type { Travel } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { travelNews } from "@/lib/travelPreview";
 import type { Question } from "@/maps/schema";
 
 /**
@@ -42,6 +43,7 @@ export const useRunningThermometers = () => {
 
 const Running = ({ travel }: { travel: Travel }) => {
     const { from, distance, at } = travel;
+    const news = useStore(travelNews)[travel.key];
     const since = new Date(at).toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
@@ -54,6 +56,12 @@ const Running = ({ travel }: { travel: Travel }) => {
                     Thermometer running, at least {formatDistance(distance)},
                     since {since}
                 </h3>
+                <p className="text-[13px] tabular-nums">
+                    {news?.walked
+                        ? `${news.who}: ${news.walked}`
+                        : "No seeker shares a location now"}
+                    {news?.side && `. You would be ${news.side}`}
+                </p>
                 <p className="text-xs tabular-nums text-muted-foreground">
                     Start {formatCoordinates(from.lat, from.lng)}
                 </p>

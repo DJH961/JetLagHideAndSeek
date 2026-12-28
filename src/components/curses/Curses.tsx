@@ -1,7 +1,7 @@
 /** What a curse shows on every phone: a pop-up once, then a line on top. */
 import { useStore } from "@nanostores/react";
 import { Ban, Check, ChevronRight, Skull, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { CardFace } from "@/components/game/CardCount";
 import { actionClass, primaryClass } from "@/components/hider/styles";
@@ -18,6 +18,7 @@ import {
     zoneText,
 } from "@/lib/game/curseEffects";
 import {
+    addDonePhoto,
     addProof,
     canBeDone,
     CURSE_LIST,
@@ -42,6 +43,7 @@ import {
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
+import { room, roomStatus } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
 
@@ -50,6 +52,7 @@ import { ProofPicker } from "./ProofPicker";
 import { QuestionSelect, SECRET } from "./QuestionSelect";
 import { RulesIcon } from "./RulesIcon";
 import { CurseTools } from "./Tools";
+import { TrapLine, TrapWatch } from "./Traps";
 
 /** Those still to be followed; none once the round is over. */
 const useActive = () => {
@@ -78,7 +81,7 @@ const Numbered = ({ curse }: { curse: Curse }) =>
 
 const timeText = (curse: Curse, now: number) => {
     if (curse.card === "spotty-memory") {
-        const off = offType(curse, gameClock.get()?.size === "small");
+        const off = offType(curse);
         return `${OFF_NAMES[off]} off`;
     }
     const left = questionsLeft(curse);
@@ -160,8 +163,16 @@ export const CurseLine = ({ className }: { className?: string }) => {
     );
 };
 
+/** On top: the seekers' time traps, and what the curses have to say. */
+export const CurseBanner = () => (
+    <>
+        <TrapLine />
+        <DoneBanner />
+    </>
+);
+
 /** For hiders: the seekers say they are done. Without a clock also the line. */
-export const CurseBanner = () => {
+const DoneBanner = () => {
     const { list } = useActive();
     const clock = useStore(gameClock);
     const done = useDone(list);
@@ -273,7 +284,17 @@ const Details = ({
     onClose: () => void;
 }) => {
     const [sure, setSure] = useState(false);
+    const [sent, setSent] = useState(false);
+    const [adding, setAdding] = useState(false);
+    const offline = useStore(roomStatus).state === "offline";
+    const inRoom = !!useStore(room);
     const done = canBeDone(curse);
+    // Long enough to read "Sent"
+    useEffect(() => {
+        if (!sent) return;
+        const timer = setTimeout(onClose, 1200);
+        return () => clearTimeout(timer);
+    }, [sent]);
     const stops = curseCard(curse.card)?.stops;
     const chosen = useStore(secrets);
     return (
@@ -324,6 +345,40 @@ const Details = ({
                     {timeText(curse, now)}
                 </p>
             </div>
+            {hiding && curse.donePhoto && (
+                <Pictures photos={[curse.donePhoto]} />
+            )}
+            {!hiding && done && (
+                <>
+                    {curse.doneAt && (
+                        <p role="status" className="text-[15px] font-semibold">
+                            {inRoom && offline
+                                ? "Sends when you are online"
+                                : sent
+                                  ? "Sent"
+                                  : "Waiting for the hiders to confirm"}
+                        </p>
+                    )}
+                    {curse.donePhoto ? (
+                        <Pictures photos={[curse.donePhoto]} />
+                    ) : adding ? (
+                        <ProofPicker
+                            label="Photo"
+                            onPhoto={(photo) =>
+                                photo && addDonePhoto(curse.id, photo)
+                            }
+                        />
+                    ) : (
+                        <button
+                            type="button"
+                            className="min-h-11 self-start text-[13px] underline"
+                            onClick={() => setAdding(true)}
+                        >
+                            Add a photo (optional)
+                        </button>
+                    )}
+                </>
+            )}
             {!hiding && <PlaceStatus curse={curse} />}
             {!hiding && <CurseTools curse={curse} />}
             {hiding ? (
@@ -361,16 +416,18 @@ const Details = ({
                     )}
                 </div>
             ) : (
-                (done || !!curse.failMinutes) && (
+                ((done && !curse.doneAt) || !!curse.failMinutes) && (
                     <div className="flex gap-2 [&>button]:flex-1">
-                        {done && (
+                        {done && !curse.doneAt && (
                             <button
                                 type="button"
                                 className={primaryClass}
-                                disabled={!!curse.doneAt}
-                                onClick={() => markDone(curse.id)}
+                                onClick={() => {
+                                    markDone(curse.id);
+                                    setSent(true);
+                                }}
                             >
-                                {curse.doneAt ? "Sent" : "We are done"}
+                                We are done
                             </button>
                         )}
                         {!!curse.failMinutes && (
@@ -443,7 +500,11 @@ const Popup = () => {
                                 />
                             )}
                             <span className="shrink-0 text-[15px] tabular-nums">
-                                {curse.doneAt ? "Done?" : timeText(curse, now)}
+                                {!curse.doneAt
+                                    ? timeText(curse, now)
+                                    : hiding
+                                      ? "Done?"
+                                      : "Waiting"}
                             </span>
                             <ChevronRight aria-hidden className="size-4" />
                         </button>
@@ -458,6 +519,7 @@ export const CursePopup = () => {
     const { list } = useActive();
     return (
         <>
+            <TrapWatch />
             <PlaceWatch curses={list} />
             <Popup />
         </>

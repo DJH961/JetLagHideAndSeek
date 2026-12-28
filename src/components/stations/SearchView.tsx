@@ -12,6 +12,7 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { useSure } from "@/components/hider/useSure";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 import type { HiderBasis } from "@/lib/hider";
 import {
@@ -28,6 +29,7 @@ import {
     stopSearch,
     type ZoneStop,
 } from "@/lib/searchStation";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
 const BASES: [HiderBasis, string][] = [
@@ -89,6 +91,7 @@ export function SearchView() {
     const shown = useStore(searchState);
     /** The station whose check is open. */
     const [checked, setChecked] = useState<string | null>(null);
+    const stop = useSure(!!useStore(room), endSearch);
     if (!search) return null;
 
     const found = shown?.state === "ready" ? shown : null;
@@ -140,9 +143,9 @@ export function SearchView() {
                     <button
                         type="button"
                         className={actionClass}
-                        onClick={endSearch}
+                        onClick={stop.tap}
                     >
-                        Stop endgame
+                        {stop.sure ? "Stop for all?" : "Stop endgame"}
                     </button>
                 </div>
             )}

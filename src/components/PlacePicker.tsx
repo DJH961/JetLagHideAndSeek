@@ -4,6 +4,16 @@ import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
     Command,
     CommandEmpty,
     CommandGroup,
@@ -27,8 +37,11 @@ import {
     questions,
 } from "@/lib/context";
 import { isLocked } from "@/lib/game/ledger";
+import { dropProposal, proposals, propose } from "@/lib/game/proposals";
 import { clearQuestions } from "@/lib/game/requests";
+import { areaText } from "@/lib/game/setupChange";
 import { drawArea } from "@/lib/mapOverlays";
+import { type GameArea, sameJson } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import {
@@ -41,6 +54,7 @@ import {
     placeKind,
 } from "@/maps/api";
 
+import { AskBar } from "./game/AskBar";
 import { Button } from "./ui/button";
 
 export const PlacePicker = ({
@@ -55,7 +69,20 @@ export const PlacePicker = ({
     const $mapGeoLocation = useStore(mapGeoLocation);
     const $additionalMapGeoLocations = useStore(additionalMapGeoLocations);
     const $polyGeoJSON = useStore(polyGeoJSON);
+    const gameLocked = useStore(isLocked);
+    const draft = useStore(proposals).area?.change.area as
+        | { area: GameArea }
+        | undefined;
+    /** As it would be, with what was not asked for yet. */
+    const shown: GameArea = (gameLocked && draft?.area) || {
+        location: $mapGeoLocation,
+        additionalLocations: $additionalMapGeoLocations,
+        polygon: $polyGeoJSON,
+    };
+    const places = shown.additionalLocations;
     const [open, setOpen] = useState(false);
+    const [clearing, setClearing] = useState(false);
+    const count = useStore(questions).length;
     const [inputValue, setInputValue] = useState("");
     const debouncedValue = useDebounce<string>(inputValue);
     const [results, setResults] = useState<OpenStreetMap[]>([]);
@@ -111,19 +138,47 @@ export const PlacePicker = ({
                 .join("; ")
           : "Game area";
 
-    const locked = () => {
-        const is = isLocked.get();
-        if (is) toast.error("The area is locked during a game");
-        return is;
-    };
-
-    const areaChanged = () => {
+    /** At once before a game; during one, the other side is asked. */
+    const change = (more: Partial<GameArea>) => {
+        const next = { ...shown, ...more };
+        if (isLocked.get()) {
+            const now: GameArea = {
+                location: mapGeoLocation.get(),
+                additionalLocations: additionalMapGeoLocations.get(),
+                polygon: polyGeoJSON.get(),
+            };
+            if (sameJson(now, next)) return dropProposal("area");
+            propose("area", areaText(now, next), { area: { area: next } });
+            return;
+        }
+        mapGeoLocation.set(next.location!);
+        additionalMapGeoLocations.set(next.additionalLocations);
+        polyGeoJSON.set(next.polygon as any);
         mapGeoJSON.set(null);
-        polyGeoJSON.set(null);
         questions.set([...questions.get()]);
     };
 
-    return (
+    const clear = () => {
+        // Asked before it could change the area of a game
+        if (isLocked.get()) return;
+        mapGeoJSON.set(null);
+        polyGeoJSON.set(null);
+        clearQuestions();
+        clearCache(CacheType.ZONE_CACHE);
+    };
+    const lost = [
+        ...(count
+            ? [
+                  inRoom
+                      ? "your drafts"
+                      : `${count} question${count === 1 ? "" : "s"}`,
+              ]
+            : []),
+        ...($polyGeoJSON ? ["the drawn area"] : []),
+        "the saved map of the game area",
+    ];
+
+    const picker = (
         <Popover open={useTutorialStep(open, [1])} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
                 <Button
@@ -146,16 +201,18 @@ export const PlacePicker = ({
                 data-tutorial-id="place-picker-content"
             >
                 <div className="flex gap-1 border-b p-1 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:whitespace-normal">
-                    {$polyGeoJSON && (
+                    {shown.polygon && (
                         <Button
                             variant="outline"
                             className="h-11 font-normal"
-                            onClick={() => {
-                                if (locked()) return;
-                                polyGeoJSON.set(null);
-                                mapGeoJSON.set(null);
-                                questions.set([...questions.get()]);
-                            }}
+                            onClick={() =>
+                                change({
+                                    location: mapGeoLocation.get(),
+                                    additionalLocations:
+                                        additionalMapGeoLocations.get(),
+                                    polygon: null,
+                                })
+                            }
                         >
                             <Undo2 aria-hidden />
                             Back to selected places
@@ -165,7 +222,6 @@ export const PlacePicker = ({
                         variant="outline"
                         className="h-11 font-normal"
                         onClick={() => {
-                            if (locked()) return;
                             drawArea.set(true);
                             setOpen(false);
                         }}
@@ -177,12 +233,12 @@ export const PlacePicker = ({
                 <ul
                     className={cn(
                         "flex flex-col",
-                        $polyGeoJSON && "bg-muted text-muted-foreground",
+                        shown.polygon && "bg-muted text-muted-foreground",
                     )}
                 >
                     {[
-                        { location: $mapGeoLocation, added: true, base: true },
-                        ...$additionalMapGeoLocations,
+                        { location: shown.location!, added: true, base: true },
+                        ...places,
                     ].map((location) => (
                         <li
                             className="flex min-h-11 items-center gap-1 border-b pl-3 pr-1 text-sm"
@@ -200,18 +256,24 @@ export const PlacePicker = ({
                                     {placeKind(location.location)}
                                 </span>
                             </span>
-                            {!$polyGeoJSON && !location.base && (
+                            {!shown.polygon && !location.base && (
                                 <button
                                     type="button"
                                     aria-pressed={location.added}
-                                    onClick={() => {
-                                        if (locked()) return;
-                                        location.added = !location.added;
-                                        additionalMapGeoLocations.set([
-                                            ...$additionalMapGeoLocations,
-                                        ]);
-                                        areaChanged();
-                                    }}
+                                    onClick={() =>
+                                        change({
+                                            additionalLocations: places.map(
+                                                (x) =>
+                                                    x === location
+                                                        ? {
+                                                              ...x,
+                                                              added: !x.added,
+                                                          }
+                                                        : x,
+                                            ),
+                                            polygon: null,
+                                        })
+                                    }
                                     className="flex h-10 shrink-0 items-center gap-1 rounded-md px-2 text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
                                     {location.added ? (
@@ -222,50 +284,44 @@ export const PlacePicker = ({
                                     {location.added ? "Included" : "Excluded"}
                                 </button>
                             )}
-                            {!$polyGeoJSON && (
+                            {!shown.polygon && (
                                 <button
                                     type="button"
                                     aria-label={`Remove ${location.location.properties.name}, ${placeKind(location.location)}`}
                                     className="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     onClick={() => {
-                                        if (locked()) return;
                                         if (location.base) {
-                                            const addedLocations =
-                                                $additionalMapGeoLocations.filter(
-                                                    (x) => x.added === true,
-                                                );
-
-                                            if (addedLocations.length > 0) {
-                                                addedLocations[0].base = true;
-                                                additionalMapGeoLocations.set(
-                                                    additionalMapGeoLocations
-                                                        .get()
-                                                        .filter(
-                                                            (x) =>
-                                                                x.base !== true,
-                                                        ),
-                                                );
-                                                mapGeoLocation.set(
-                                                    addedLocations[0].location,
-                                                );
-                                            } else {
+                                            const next = places.find(
+                                                (x) => x.added,
+                                            );
+                                            if (!next) {
                                                 return toast.error(
                                                     "Add another place before removing this one.",
                                                 );
                                             }
+                                            change({
+                                                location: next.location,
+                                                additionalLocations:
+                                                    places.filter(
+                                                        (x) => x !== next,
+                                                    ),
+                                                polygon: null,
+                                            });
                                         } else {
-                                            additionalMapGeoLocations.set(
-                                                $additionalMapGeoLocations.filter(
-                                                    (x) =>
-                                                        x.location.properties
-                                                            .osm_id !==
-                                                        location.location
-                                                            .properties.osm_id,
-                                                ),
-                                            );
+                                            change({
+                                                additionalLocations:
+                                                    places.filter(
+                                                        (x) =>
+                                                            x.location
+                                                                .properties
+                                                                .osm_id !==
+                                                            location.location
+                                                                .properties
+                                                                .osm_id,
+                                                    ),
+                                                polygon: null,
+                                            });
                                         }
-
-                                        areaChanged();
                                     }}
                                 >
                                     <X className="size-4" aria-hidden />
@@ -298,21 +354,19 @@ export const PlacePicker = ({
                             {results.map((result) => (
                                 <CommandItem
                                     key={`${result.properties.osm_id}${result.properties.name}`}
-                                    onSelect={() => {
-                                        if (locked()) return;
-                                        additionalMapGeoLocations.set([
-                                            ...additionalMapGeoLocations.get(),
-                                            {
-                                                added: true,
-                                                location: result,
-                                                base: false,
-                                            },
-                                        ]);
-
-                                        mapGeoJSON.set(null);
-                                        polyGeoJSON.set(null);
-                                        questions.set([...questions.get()]);
-                                    }}
+                                    onSelect={() =>
+                                        change({
+                                            additionalLocations: [
+                                                ...places,
+                                                {
+                                                    added: true,
+                                                    location: result,
+                                                    base: false,
+                                                },
+                                            ],
+                                            polygon: null,
+                                        })
+                                    }
                                     className="min-h-10 cursor-pointer"
                                 >
                                     {(() => {
@@ -349,20 +403,58 @@ export const PlacePicker = ({
                     <Button
                         variant="outline"
                         className="m-1 font-normal text-destructive"
+                        // It would bring back the places under a drawn area
+                        disabled={gameLocked}
                         onClick={() => {
-                            if (locked()) return;
-                            mapGeoJSON.set(null);
-                            polyGeoJSON.set(null);
-                            clearQuestions();
-                            clearCache(CacheType.ZONE_CACHE);
+                            setOpen(false);
+                            setClearing(true);
                         }}
                     >
                         {inRoom
                             ? "Clear drafts and cache"
                             : "Clear questions and cache"}
                     </Button>
+                    {gameLocked && (
+                        <p className="px-2 pb-1 text-[13px] text-muted-foreground">
+                            Not during a game: it could change the area.
+                        </p>
+                    )}
                 </Command>
+                <AskBar className="sticky bottom-0 m-1" />
             </PopoverContent>
         </Popover>
+    );
+
+    return (
+        <>
+            {picker}
+            <AlertDialog open={clearing} onOpenChange={setClearing}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            {inRoom
+                                ? "Clear drafts and cache?"
+                                : "Clear questions and cache?"}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                            You lose{" "}
+                            {lost.length > 1
+                                ? `${lost.slice(0, -1).join(", ")} and ${lost[lost.length - 1]}`
+                                : lost[0]}
+                            . The area has to load again, which can take minutes
+                            when the map servers are slow.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel className="h-11">
+                            Keep
+                        </AlertDialogCancel>
+                        <AlertDialogAction className="h-11" onClick={clear}>
+                            Clear
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </>
     );
 };

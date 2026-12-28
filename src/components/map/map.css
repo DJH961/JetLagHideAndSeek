@@ -161,6 +161,39 @@
         inset 0 0 0 3px #fff;
 }
 
+/* The stops to choose from: the likely one is filled */
+.jl-stop {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: 0;
+}
+
+.jl-stop span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background: #fff;
+    color: #14202b;
+    border: 3px solid #14202b;
+    box-shadow: 0 0 0 2px #fff;
+    font:
+        700 14px system-ui,
+        sans-serif;
+}
+
+.jl-stop-near span {
+    min-width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    background: #14202b;
+    color: #fff;
+}
+
 .jl-measure span {
     transform: translate(-50%, -50%);
 }
@@ -302,10 +335,36 @@ main:has(.jl-endgame) .Toastify .Toastify__toast-container {
 
 .leaflet-container .leaflet-bar a,
 .leaflet-container .leaflet-full-screen-specific-name {
-    width: 40px;
-    height: 40px;
-    line-height: 40px;
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
     border-radius: 6px;
+}
+
+/* A low map: the buttons side by side, below the bars at the top */
+.leaflet-control-container .leaflet-top.leaflet-right.jl-corner-row {
+    top: var(--jl-corner-top);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-right: 8px;
+}
+
+.jl-corner-row > .leaflet-control {
+    float: none;
+    margin: 0;
+}
+
+/* No room for what a phone on its side hardly needs */
+.leaflet-container .jl-corner-row > .leaflet-control-easyPrint {
+    display: none;
+}
+
+.jl-corner-row > .jl-corner,
+.jl-corner-row > .leaflet-control-zoom {
+    display: flex;
+    flex-direction: row;
 }
 
 .leaflet-container .leaflet-full-screen-specific-name svg {
@@ -319,7 +378,7 @@ main:has(.jl-endgame) .Toastify .Toastify__toast-container {
 
 .leaflet-container .leaflet-draw-actions {
     left: auto;
-    right: 40px;
+    right: 44px;
     white-space: nowrap;
 }
 
@@ -419,4 +478,29 @@ main:has(.jl-endgame) .Toastify .Toastify__toast-container {
     .jl-soft .leaflet-map-pane > .leaflet-pane:not(.leaflet-tile-pane) {
         transition: none;
     }
+}
+
+/* Warmer and colder, small along the middle line of a thermometer */
+.jl-split-name span {
+    position: absolute;
+    white-space: nowrap;
+    color: #14202b;
+    font:
+        600 12px/14px system-ui,
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+    text-shadow:
+        0 0 2px #fff,
+        0 0 3px #fff,
+        0 0 4px #fff,
+        0 1px 3px #fff;
+}
+
+.dark .jl-split-name span {
+    color: #fff;
+    text-shadow:
+        0 0 2px #14202b,
+        0 0 3px #14202b,
+        0 0 4px #14202b,
+        0 1px 3px #14202b;
 }

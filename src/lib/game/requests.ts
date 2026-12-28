@@ -19,7 +19,9 @@ import {
     records,
     replyOf,
     requests,
+    solo,
     travels,
+    waiting,
     writeRecords,
 } from "./ledger";
 import {
@@ -30,16 +32,29 @@ import {
     type Penalty,
     type Request,
     seekingFrom,
+    type SetupChange,
     type Span,
 } from "./model";
 import { MINUTE } from "./rules";
+import { applySetup } from "./setupChange";
 
 const soon = { soon: true };
 const stamp = () => Math.round(gameNow());
+/** Two phones may ask within the same millisecond. */
+const suffix = () => Math.random().toString(36).slice(2, 6);
 type BlockRequest = Extract<Request, { type: "block" }>;
 
-const write = (request: Request, more: Record<string, unknown> = {}) =>
+const write = (request: Request, more: Record<string, unknown> = {}) => {
     writeRecords({ ...more, [`q:request-${request.id}`]: request }, soon);
+    // Nobody is there to agree
+    if (request.state === "open" && isAlone()) agreeRequest(request.id);
+};
+
+/** Whether the other side has no working phone, so that this one decides. */
+export const isAlone = () => {
+    const absent = solo.get()?.absent;
+    return !!absent && absent !== mySide();
+};
 
 const removeQuestion = (key: number) =>
     questions.set(questions.get().filter((q) => q.key !== key));
@@ -191,7 +206,9 @@ const lostUntil = (request: BlockRequest, now: number) => {
 export const makeGood = (
     request: BlockRequest,
     now = gameNow(),
-    waits = queue.get()?.key === request.key && !askOf(request.key),
+    waits = [queue.get(), ...waiting.get()].some(
+        (x) => x?.key === request.key,
+    ) && !askOf(request.key),
 ) => {
     const clock = gameClock.get();
     const { why, since, at, key } = request;
@@ -301,7 +318,7 @@ export const requestRules = (
     }
     const at = stamp();
     write({
-        id: `rules-${at}`,
+        id: `rules-${at}-${suffix()}`,
         type: "rules",
         name: room.get()?.name,
         change: swap(change, undefined, null),
@@ -324,7 +341,7 @@ export const requestStations = (
     }
     const at = stamp();
     write({
-        id: `stations-${at}`,
+        id: `stations-${at}-${suffix()}`,
         type: "stations",
         name: room.get()?.name,
         on,
@@ -334,6 +351,36 @@ export const requestStations = (
         at,
         state: "open",
     });
+    return "asked";
+};
+
+const base = (type: string, label: string) => {
+    const at = stamp();
+    return {
+        id: `${type}-${at}-${suffix()}`,
+        name: room.get()?.name,
+        label,
+        by: mySide(),
+        at,
+        state: "open" as const,
+    };
+};
+
+/** Asks the seekers for another hiding zone, without a word about where. */
+export const requestZone = () =>
+    write({ ...base("zone", "Change hiding zone"), type: "zone" });
+
+/** Changes the set-up at once, or asks the other side during a game. */
+export const requestSetup = (
+    setup: SetupChange,
+    /** For people: "Game area: Luxembourg City". */
+    label: string,
+): "changed" | "asked" => {
+    if (!isLocked.get()) {
+        applySetup(setup);
+        return "changed";
+    }
+    write({ ...base("setup", label), type: "setup", setup });
     return "asked";
 };
 
@@ -348,7 +395,9 @@ export const agreeRequest = (id: string) => {
         applyRules(swap(request.change, null, undefined));
     }
     if (request.type === "stations") switchStations(request.on, request.off);
-    if (request.type !== "delete") return write({ ...request, state: "agreed" });
+    if (request.type === "setup") applySetup(request.setup);
+    if (request.type !== "delete")
+        return write({ ...request, state: "agreed" });
     // A question on the map is the seekers' to remove, see `ledger.ts`
     write({ ...request, state: "agreed" }, photoRecords(request.key));
 };

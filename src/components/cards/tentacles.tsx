@@ -8,7 +8,6 @@ import { PlaceIcon } from "@/components/PlaceIcon";
 import { answerPreviews, pickAnswer } from "@/lib/answerPreviews";
 import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
 import { EDITIONS, formatDistance, tentacleDistance } from "@/lib/edition";
-import { enterAnswer } from "@/lib/share/manualAnswers";
 import { cn } from "@/lib/utils";
 import {
     type AnswerChoice,
@@ -25,20 +24,21 @@ import type {
 import { answerText } from "./answerLabels";
 import { answerLetter, leftText, Swatch } from "./Answers";
 import { QuestionCard } from "./base";
-import { ByHandHint, useAppAnswer } from "./ByHand";
+import { ByHandHint, RoomAnswerNote, useAppAnswer } from "./ByHand";
 import { findCategory, rememberCategory } from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls } from "./CustomControls";
 import { DistancePicker } from "./DistancePicker";
 import { EdgeWarning } from "./EdgeWarning";
+import { Held } from "./Held";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import {
     ANSWER_INFO,
+    ANSWER_MARKED,
     BUTTON,
     BUTTON_SELECTED,
     chooseAnswer,
     FIELD,
-    TEXT_BUTTON,
     useAnswerMode,
     useEdition,
     useOnMap,
@@ -105,6 +105,7 @@ export const TentacleQuestionComponent = ({
             color={data.color}
             pickers={[
                 {
+                    control: "category",
                     icon: <PlaceIcon value={data.locationType} />,
                     label: category.line,
                     content: (close) => (
@@ -120,6 +121,7 @@ export const TentacleQuestionComponent = ({
                     ),
                 },
                 {
+                    control: "radius",
                     label: `within ${formatDistance(distance)}`,
                     content: (close) => (
                         <DistancePicker
@@ -161,11 +163,13 @@ export const TentacleQuestionComponent = ({
         >
             <PrefillStatus questionKey={questionKey} />
             {data.locationType === "custom" && data.drag && (
-                <CustomControls
-                    questionKey={questionKey}
-                    data={data}
-                    presetTypeHint="custom-tentacles"
-                />
+                <Held questionKey={questionKey} control="places">
+                    <CustomControls
+                        questionKey={questionKey}
+                        data={data}
+                        presetTypeHint="custom-tentacles"
+                    />
+                </Held>
             )}
             <EdgeWarning question={question} />
             <PlaceList question={question} disabled={!data.drag} />
@@ -184,7 +188,7 @@ const PlaceList = ({
 }) => {
     const { data, key } = question;
     const previews = useStore(answerPreviews)[key];
-    const { inRoom, infoOnly } = useAnswerMode(question);
+    const { inRoom, infoOnly, unasked, isMarked } = useAnswerMode(question);
     const [attempt, setAttempt] = useState(0);
     const [all, setAll] = useState(false);
     const [search, setSearch] = useState("");
@@ -255,6 +259,11 @@ const PlaceList = ({
         selected !== "none" &&
         !rows.some((x) => x.id === selected);
 
+    const labelOf = (id: string) =>
+        id === "none"
+            ? "Not within reach"
+            : (rows.find((x) => x.id === id)?.label ?? id);
+
     const row = (
         id: string,
         content: React.ReactNode,
@@ -264,23 +273,22 @@ const PlaceList = ({
     ) => (
         <button
             type="button"
-            aria-pressed={selected === id}
+            aria-pressed={selected === id || isMarked(id)}
             disabled={inRoom ? infoOnly : disabled}
             onClick={() =>
                 chooseAnswer(
                     key,
                     selected === id ? null : id,
-                    id === "none"
-                        ? "Not within reach"
-                        : (rows.find((x) => x.id === id)?.label ?? id),
+                    labelOf(id),
                     pickAnswer,
                 )
             }
             className={cn(
                 BUTTON,
                 "w-full justify-start gap-2 py-1 text-left",
-                selected === id && BUTTON_SELECTED,
                 infoOnly && ANSWER_INFO,
+                selected === id && BUTTON_SELECTED,
+                isMarked(id) && ANSWER_MARKED,
             )}
         >
             {content}
@@ -295,6 +303,9 @@ const PlaceList = ({
             )}
         </button>
     );
+
+    // Nothing to pick on a question which is not asked yet
+    if (unasked) return null;
 
     return (
         <div role="group" aria-label="Answer" className="flex flex-col gap-1">
@@ -385,15 +396,7 @@ const PlaceList = ({
                 </button>
             )}
             {row("none", <span>Not within reach</span>)}
-            {infoOnly && (
-                <button
-                    type="button"
-                    className={TEXT_BUTTON}
-                    onClick={() => enterAnswer(key)}
-                >
-                    Enter the answer yourself
-                </button>
-            )}
+            <RoomAnswerNote question={question} />
         </div>
     );
 };

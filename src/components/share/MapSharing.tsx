@@ -44,7 +44,7 @@ export const MapSharing = () => {
                             onClick={() => {
                                 if (isLocked.get()) {
                                     toast.error(
-                                        "The area is locked during a game",
+                                        "That would replace this game's questions. Restore it after the round.",
                                     );
                                 } else if (undoReplace()) {
                                     toast.success("Your map is back.");

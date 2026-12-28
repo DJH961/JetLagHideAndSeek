@@ -11,8 +11,10 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { selectedStation } from "@/components/hider/stationsController";
+import { useSure } from "@/components/hider/useSure";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 import { Button } from "@/components/ui/button";
+import { panel } from "@/lib/appearance";
 import {
     disabledStations,
     disregardedStations,
@@ -93,6 +95,7 @@ const useSuggestion = () => {
     const list = useStore(players);
     const closed = useStore(dismissed);
     const hiding = useStore(hider).enabled;
+    const open = useStore(panel) !== "map";
 
     const out = new Set([...disregarded, ...disabled]);
     const stations = zones
@@ -112,7 +115,8 @@ const useSuggestion = () => {
         : suggestEndgame({
               current: search?.stationId ?? null,
               shared,
-              selected,
+              // Beside a panel its card would cover what is left of the map
+              selected: open ? "" : selected,
               stations,
               me: own && serverNow() - own.at < LOCATION_FRESH_MS ? own : null,
               radius,
@@ -126,6 +130,10 @@ function Offer({ offer, name }: { offer: Suggestion; name: string }) {
     const myName = useStore(room)?.name;
     const { kind, id, stopId, by, key } = offer;
     const who = by && by !== myName ? by : by ? "You" : "A seeker";
+    // Joining changes nothing for the others
+    const { sure, tap } = useSure(!!useStore(room) && kind !== "join", () =>
+        startSearch(id, stopId),
+    );
     const text =
         kind === "join"
             ? `${who} started the endgame at ${name}`
@@ -144,10 +152,10 @@ function Offer({ offer, name }: { offer: Suggestion; name: string }) {
                         ? `Join the endgame at ${name}`
                         : `Start endgame here: ${name}`
                 }
-                onClick={() => startSearch(id, stopId)}
+                onClick={tap}
             >
                 <Flag aria-hidden />
-                {kind === "join" ? "Join" : "Start endgame"}
+                {kind === "join" ? "Join" : sure ? "For all?" : "Start endgame"}
             </Button>
             <HideButton
                 onClick={() =>
@@ -173,6 +181,7 @@ export const EndgameBar = () => {
     const full = useFullscreen();
     const { offer, nameOf } = useSuggestion();
     const ref = useRef<HTMLDivElement>(null);
+    const stop = useSure(!!useStore(room) && !search?.hider, endSearch);
     // The bar of MapBar takes the same place
     const shown =
         (!!search || !!offer) && !pick && !drawing && drawingKey === -1;
@@ -222,7 +231,7 @@ export const EndgameBar = () => {
         <div ref={ref} className={look} role="status">
             {offer ? (
                 // One row only; hiding it brings the running endgame back
-                <Offer offer={offer} name={nameOf(offer.id)} />
+                <Offer key={offer.key} offer={offer} name={nameOf(offer.id)} />
             ) : (
                 <>
                     <span className="min-w-0 flex-1 leading-tight">
@@ -252,10 +261,18 @@ export const EndgameBar = () => {
                     <Button
                         variant="outline"
                         className="h-11 shrink-0 px-3"
-                        aria-label={search!.hider ? undefined : "Stop endgame"}
-                        onClick={search!.hider ? stopSearch : endSearch}
+                        aria-label={
+                            search!.hider || stop.sure
+                                ? undefined
+                                : "Stop endgame"
+                        }
+                        onClick={search!.hider ? stopSearch : stop.tap}
                     >
-                        {search!.hider ? "Close" : "Stop"}
+                        {search!.hider
+                            ? "Close"
+                            : stop.sure
+                              ? "Stop for all?"
+                              : "Stop"}
                     </Button>
                     <Button
                         variant="ghost"

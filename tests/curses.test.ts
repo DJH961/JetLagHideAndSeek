@@ -752,8 +752,8 @@ describe("curses about questions", () => {
         const seen = new Set<string>();
         for (const key of [11, 12, 13, 14, 15, 16]) {
             const [mine] = ann.ledger.curses.get();
-            const off = ann.effects.offType(mine, false);
-            expect(hal.effects.offType(hal.ledger.curses.get()[0], false)).toBe(
+            const off = ann.effects.offType(mine);
+            expect(hal.effects.offType(hal.ledger.curses.get()[0])).toBe(
                 off,
             );
             expect(ann.effects.bannedBy(`${off}:x`)).toBe("Spotty Memory");

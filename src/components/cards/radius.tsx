@@ -42,6 +42,7 @@ export const RadiusQuestionComponent = ({
             color={data.color}
             pickers={[
                 {
+                    control: "radius",
                     label: `Within ${formatDistance(distance)}`,
                     content: (close) => (
                         <DistancePicker

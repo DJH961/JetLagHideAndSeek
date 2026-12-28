@@ -19,6 +19,7 @@ import {
     updateQuestionData,
     useCustomStations,
 } from "@/lib/context";
+import { crowdedOut } from "@/lib/game/crossing";
 import { hider, INITIAL_HIDER } from "@/lib/hider";
 import { questionHash } from "@/maps/hiderAnswer";
 import { type Question, questionSchema } from "@/maps/schema";
@@ -42,6 +43,7 @@ import {
     stageOf,
     visibleTo,
 } from "./gameRoom";
+import { type Live, type LiveState, openLive, type Touch } from "./live";
 import {
     applyGameArea,
     applyStations,
@@ -55,13 +57,24 @@ import {
     sameJson,
 } from "./mapState";
 import {
+    groupOf,
+    isCombinable,
+    type MergedQuestion,
+    mergeQuestion,
+    mergeSettings,
+} from "./merge";
+import {
     applyResponse,
+    type Combinable,
     createRoomState,
+    markSent,
+    type Merge,
     outgoingChanges,
     type PlainEntry,
     type PlainResponse,
     type RoomRecords,
     type RoomState,
+    same,
     trackLocal,
 } from "./room";
 import {
@@ -117,6 +130,8 @@ export interface RoomDeps {
     /** Each returns a function which removes the listener. */
     onVisibilityChange: (listener: () => void) => () => void;
     onOnline: (listener: () => void) => () => void;
+    /** Absent: polling only. */
+    openLive?: typeof openLive;
 }
 
 const listen = (target: EventTarget | undefined, type: string) => {
@@ -144,12 +159,15 @@ const defaultDeps: RoomDeps = {
             typeof window === "undefined" ? undefined : window,
             "online",
         )(listener),
+    openLive,
 };
 
 let deps = defaultDeps;
 
 export const setRoomDeps = (overrides: Partial<RoomDeps>) => {
-    deps = { ...defaultDeps, ...overrides };
+    // Another server has no live connection unless it brings its own
+    const live = overrides.api ? undefined : openLive;
+    deps = { ...defaultDeps, openLive: live, ...overrides };
 };
 
 const POLL_MS = 10_000;
@@ -162,6 +180,13 @@ const PRESENCE_MS = 5000;
 const MOVED_M = 15;
 const MAX_BACKOFF_MS = 60_000;
 const DEBOUNCE_MS = 1000;
+/** With a live connection, for drafts and what came up during a sync. */
+const LIVE_DEBOUNCE_MS = 200;
+/** Without one, for seekers while somebody works on a draft. */
+const DRAFT_POLL_MS = 1000;
+const DRAFT_BUSY_MS = 30_000;
+/** For so long, an edit replaced by another seeker is worth a word. */
+const RECENT_EDIT_MS = 10_000;
 /** The longest wait while something is unsent and someone is looking. */
 const UNSENT_BACKOFF_MS = 15_000;
 const QUESTION = "q:";
@@ -173,6 +198,10 @@ const QUESTION = "q:";
 const PREPARED = "q:prepared";
 /** The seekers' list; kept from hiders like drafts are. */
 const DISREGARDED = "q:disregarded";
+/** A question the seekers ignore, one record each so that two taps both win. */
+const IGNORED = "q:ignored-";
+/** One side has no working phone; see `lib/game`. */
+const SOLO = "q:solo";
 /** When the current round began, and who started it. */
 const ROUND = "q:round";
 /** What a new round leaves alone, besides the game area; see `lib/game`. */
@@ -192,6 +221,22 @@ const ANSWER_FIELDS = [
     "lengthComparison",
     "hiderCloser",
 ];
+
+/** Written once: whoever asks a photo question first has asked it. */
+const PHOTO_ASK = "q:ask-";
+/** When the list sent a question: of the same phone as the question itself. */
+const QUEUED = "q:queued-";
+const RULES = "q:rules";
+
+const combinable: Combinable = (key, base, value) =>
+    key === RULES
+        ? value !== null
+        : key.startsWith(PHOTO_ASK)
+          ? base === null
+          : key.startsWith(QUEUED) || isCombinable(key, base, value);
+
+const track = (state: RoomState, local: RoomRecords, now: number) =>
+    trackLocal(state, local, now, combinable);
 
 const myRole = (): Role => (hider.get().enabled ? "hider" : "seeker");
 
@@ -242,6 +287,7 @@ const normalize = (key: string, value: unknown): unknown => {
         return parsed && JSON.parse(JSON.stringify(parsed));
     }
     if (key === DISREGARDED) return parseDisregarded(value);
+    if (key.startsWith(IGNORED)) return value === true || null;
     const question = parseQuestion(key, value);
     return question && toRecord(question);
 };
@@ -261,16 +307,50 @@ function storeRecords(): RoomRecords {
     );
     for (const question of questions.get()) {
         add(QUESTION + question.key, toRecord(question));
+        if (question.data.hidden) add(IGNORED + question.key, true);
     }
     const disregarded = disregardedStations.get();
     if (disregarded.length) add(DISREGARDED, disregarded);
     return records;
 }
 
-const isVisibleRecord = (role: Role, key: string, value: unknown) => {
+/** Questions a hider is not shown, as another one was asked first. */
+type Crowd = ReadonlyMap<number, number>;
+const crowdOf = (records: RoomRecords): Crowd =>
+    crowdedOut(records, deps.now() + (room.get()?.state.clockOffset ?? 0));
+
+const isVisibleRecord = (
+    role: Role,
+    key: string,
+    value: unknown,
+    crowd: Crowd,
+) => {
     const question = parseQuestion(key, value);
-    return !!question && visibleTo(role, question);
+    return (
+        !!question &&
+        visibleTo(role, question) &&
+        (role === "seeker" || !crowd.has(question.key))
+    );
 };
+
+/** Whether the seekers can't use the app, so that hiders ask for them. */
+const seekersAbsent = (state: RoomState) =>
+    (state.records[SOLO]?.value as { absent?: string } | null | undefined)
+        ?.absent === "seekers";
+
+/**
+ * A draft a hider writes for absent seekers: on this phone only until asked,
+ * as hiders publish no questions.
+ */
+const isOwnDraft = (key: string, value: unknown) => {
+    const state = room.get()?.state;
+    if (!state || state.records[key] || !seekersAbsent(state)) return false;
+    const question = parseQuestion(key, value);
+    return !!question && stageOf(question) === "draft";
+};
+
+const ignore = (question: Question, hidden: boolean) =>
+    ({ ...question, data: { ...question.data, hidden } }) as Question;
 
 /** `record` with the answer of `answer`. */
 const withAnswer = (record: any, answer: any) => {
@@ -295,13 +375,14 @@ const withAnswer = (record: any, answer: any) => {
 function localRecords(state: RoomState, role: Role): RoomRecords {
     const own = storeRecords();
     const records: RoomRecords = role === "hider" ? { area: own.area } : own;
+    const crowd = role === "hider" ? crowdOf(recordValues(state)) : new Map();
     for (const [key, { value }] of Object.entries(state.records)) {
         if (value === null) continue;
         if (!normalize(key, value)) {
             records[key] = value;
         } else if (role === "hider" && key.startsWith(QUESTION)) {
             records[key] =
-                own[key] && isVisibleRecord(role, key, value)
+                own[key] && isVisibleRecord(role, key, value, crowd)
                     ? normalize(key, withAnswer(value, own[key]))
                     : value;
         }
@@ -344,10 +425,14 @@ function showRecords(before: RoomRecords, after: RoomRecords, role: Role) {
             disregardedStations.set(parseDisregarded(disregarded) ?? []);
         }
 
+        const crowd = role === "hider" ? crowdOf(after) : new Map();
         const visible = (key: string) => {
             const value = after[key];
-            if (role === "seeker" || value === undefined) return value;
-            return isVisibleRecord(role, key, value) ? value : undefined;
+            if (role === "seeker") return value;
+            if (value === undefined) {
+                return isOwnDraft(key, before[key]) ? before[key] : undefined;
+            }
+            return isVisibleRecord(role, key, value, crowd) ? value : undefined;
         };
         const current = questions.get();
         const next: Question[] = [];
@@ -370,8 +455,7 @@ function showRecords(before: RoomRecords, after: RoomRecords, role: Role) {
                 next.push(question);
                 continue;
             }
-            const { collapsed, hidden, pinHidden, drag } =
-                question.data as any;
+            const { collapsed, hidden, pinHidden, drag } = question.data as any;
             Object.assign(remote.data, {
                 collapsed,
                 hidden,
@@ -392,6 +476,21 @@ function showRecords(before: RoomRecords, after: RoomRecords, role: Role) {
                 next.push(lock(remote));
                 modified = true;
             }
+        }
+        // What the seekers ignore, on every seeker's phone
+        if (role === "seeker") {
+            next.forEach((question, i) => {
+                const key = IGNORED + question.key;
+                const hidden = after[key] === true;
+                const arrived = !present.has(QUESTION + question.key);
+                if (
+                    (arrived || (before[key] === true) !== hidden) &&
+                    !!question.data.hidden !== hidden
+                ) {
+                    next[i] = ignore(question, hidden);
+                    modified = true;
+                }
+            });
         }
         if (modified) questions.set(next);
     } finally {
@@ -483,12 +582,25 @@ function syncRole() {
     const old = session?.role ?? "seeker";
     if (!session || role === old) return;
     // Edits made in the old role first.
-    const state = trackLocal(
+    const state = track(
         session.state,
         localRecords(session.state, old),
         deps.now(),
     );
     room.set({ ...session, state, role });
+    // Hiders know nothing of what the seekers ignore
+    if (role === "hider") {
+        applying = true;
+        try {
+            questions.set(
+                questions
+                    .get()
+                    .map((q) => (q.data.hidden ? ignore(q, false) : q)),
+            );
+        } finally {
+            applying = false;
+        }
+    }
     const before = storeRecords();
     showRecords(before, { ...recordValues(state), area: before.area }, role);
 }
@@ -543,7 +655,63 @@ export function takeBackQuestion(key: number): boolean {
     if (ownStage(key) !== "submitted") return false;
     const reply = `q:reply-${key}`;
     if (room.get()?.state.records[reply]) publish(reply, null);
+    // An entered answer is about what was asked
+    const entered = `q:entered-${key}`;
+    if (room.get()?.state.records[entered]) publish(entered, null);
     return setSubmitted(key, undefined);
+}
+
+/**
+ * For seekers who can't use the app: a hider asks their question for them.
+ * It is submitted at once.
+ */
+export function askForSeekers(question: Question): boolean {
+    const session = room.get();
+    if (!session || myRole() !== "hider" || !seekersAbsent(session.state)) {
+        return false;
+    }
+    if (stageOf(question) !== "draft") return false;
+    const offset = session.state.clockOffset ?? 0;
+    const record = toRecord({
+        ...question,
+        data: {
+            ...question.data,
+            submittedAt: Math.round(deps.now() + offset),
+        },
+    } as Question);
+    publishRecords({ [QUESTION + question.key]: record }, { soon: true });
+    const before = storeRecords();
+    showRecords(
+        before,
+        { ...recordValues(room.get()!.state), area: before.area },
+        "hider",
+    );
+    return true;
+}
+
+/**
+ * The game as a phone of `role` takes it along when it leaves to play on by
+ * itself: everything but the questions, which stay on the map, and what only
+ * matters between phones. Answers held back stay held back until their time.
+ */
+export function gameRecordsFor(role: Role): Record<string, unknown> {
+    const session = room.get();
+    if (!session) return {};
+    return Object.fromEntries(
+        Object.entries(recordValues(session.state)).filter(([key, value]) => {
+            if (!key.startsWith(QUESTION) || parseQuestion(key, value)) {
+                return false;
+            }
+            if (key === PREPARED || key === ROUND || key === SOLO) return false;
+            if (key === DISREGARDED || key.startsWith(IGNORED)) return false;
+            // Nobody is left to agree to an open request
+            if (key.startsWith("q:request-")) {
+                return (value as { state?: string }).state !== "open";
+            }
+            // The seekers' plans are none of a hider's business
+            return role === "seeker" || !/^q:(queue|wait-|travel-)/.test(key);
+        }),
+    );
 }
 
 /**
@@ -579,26 +747,39 @@ function carryAnswers(
     }
 }
 
+/** What was hidden from this hider when news was last told. */
+let toldCrowd: Crowd | null = null;
+
 /** Tells about questions others submitted or answered. */
 function announce(
     session: RoomSession,
     incoming: PlainEntry[],
-    merged: RoomRecords,
+    merged: { state: RoomState; records: RoomRecords },
 ) {
     const role = myRole();
-    for (const entry of incoming) {
-        const { key } = entry;
-        if (entry.clientId === session.clientId || !key.startsWith(QUESTION)) {
-            continue;
-        }
-        const now = parseQuestion(key, merged[key]);
+    const { state, records } = merged;
+    const hiddenBefore =
+        toldCrowd ??
+        (role === "hider" ? crowdOf(recordValues(session.state)) : new Map());
+    const crowd = role === "hider" ? crowdOf(records) : new Map();
+    toldCrowd = role === "hider" ? crowd : null;
+    const changed = incoming
+        .filter((e) => e.clientId !== session.clientId)
+        .map((e) => e.key);
+    // One which had to wait for another may be shown without a change to it
+    const shown = [...hiddenBefore.keys()].map((key) => QUESTION + key);
+    for (const key of new Set([...changed, ...shown])) {
+        if (!key.startsWith(QUESTION)) continue;
+        const now = parseQuestion(key, records[key]);
         if (!now || submittedAt(now) === undefined) continue;
         const before = parseQuestion(key, session.state.records[key]?.value);
         const was = before && stageOf(before);
         if (
             role === "hider" &&
             stageOf(now) === "submitted" &&
-            (!was || was === "draft")
+            !crowd.has(now.key) &&
+            state.records[key].clientId !== session.clientId &&
+            (!was || was === "draft" || hiddenBefore.has(now.key))
         ) {
             gameEvent.set({ type: "submitted", key: now.key });
         }
@@ -611,6 +792,169 @@ function announce(
             gameEvent.set({ type: "answered", key: now.key });
         }
     }
+}
+
+/* Drafts, which seekers work on together; `drafting.ts` shows it */
+
+export interface DraftNews {
+    key: number;
+    by: string;
+    clientId: string;
+    /** It was not there before. */
+    added: boolean;
+    /** Edits of this phone which theirs replaced. */
+    lost: Record<string, unknown>;
+}
+
+/** Filled by `drafting.ts`; only ever called on a seeker's phone. */
+export const draftHooks: {
+    touch?: (touch: Touch) => void;
+    changed?: (news: DraftNews) => void;
+} = {};
+
+/** When anyone last changed a draft. */
+let draftTouchedAt = -Infinity;
+/** This phone's own latest edits of drafts, by room key and field. */
+const myEdits = new Map<string, Map<string, { value: unknown; at: number }>>();
+
+const isDraftRecord = (key: string, value: unknown) =>
+    isCombinable(key, value ?? null, null);
+const dataOf = (value: unknown) =>
+    (value as { data?: Record<string, unknown> } | null | undefined)?.data ??
+    {};
+
+/** Keeps what was edited between the two; whether it was only drafts. */
+function noteEdits(before: RoomState, after: RoomState) {
+    let onlyDrafts = true;
+    for (const [key, { value }] of Object.entries(after.records)) {
+        const old = before.records[key]?.value ?? null;
+        if (before.records[key] === after.records[key]) continue;
+        if (!isDraftRecord(key, value)) {
+            onlyDrafts = false;
+            continue;
+        }
+        draftTouchedAt = deps.now();
+        const edits = myEdits.get(key) ?? new Map();
+        const [was, is] = [dataOf(old), dataOf(value)];
+        for (const field of new Set([
+            ...Object.keys(was),
+            ...Object.keys(is),
+        ])) {
+            if (same(was[field], is[field])) continue;
+            for (const f of old ? groupOf(field) : []) {
+                if (f in was || f in is) {
+                    edits.set(f, { value: is[f], at: deps.now() });
+                }
+            }
+        }
+        myEdits.set(key, edits);
+    }
+    return onlyDrafts;
+}
+
+/** Tells `drafting.ts` what the other seekers did to the drafts. */
+function tellDrafts(
+    session: RoomSession,
+    incoming: PlainEntry[],
+    records: RoomRecords,
+    replaced: Map<string, MergedQuestion>,
+) {
+    if (myRole() === "hider") return;
+    const now = deps.now();
+    const names = new Map(players.get().map((p) => [p.clientId, p.name]));
+    const drawn = new Set(
+        Object.entries(records)
+            .filter(([key]) => key.startsWith("q:draw-"))
+            .map(([, value]) => (value as { key: number }).key),
+    );
+    for (const { key, clientId } of incoming) {
+        if (clientId === session.clientId || !key.startsWith(QUESTION)) {
+            continue;
+        }
+        const after = records[key];
+        const before = session.state.records[key]?.value ?? null;
+        const isDraft = isDraftRecord(key, after);
+        if (!isDraft && !isDraftRecord(key, before)) continue;
+        draftTouchedAt = now;
+        const lost: DraftNews["lost"] = {};
+        const merge = replaced.get(key);
+        for (const field of Object.keys(merge?.lost ?? {})) {
+            if (merge!.lostBy[field] === "mine") {
+                lost[field] = merge!.lost[field];
+            }
+        }
+        const edits = myEdits.get(key);
+        const data = dataOf(after);
+        for (const [field, { value, at }] of edits ?? []) {
+            if (after === undefined || same(data[field], value)) continue;
+            edits!.delete(field);
+            if (now - at > RECENT_EDIT_MS) continue;
+            for (const f of groupOf(field)) {
+                if (edits!.has(f)) lost[f] ??= edits!.get(f)!.value;
+            }
+            lost[field] ??= value;
+        }
+        const id = Number(key.slice(QUESTION.length));
+        draftHooks.changed?.({
+            key: id,
+            by: names.get(clientId) || "Another seeker",
+            clientId,
+            added: isDraft && before === null && !drawn.has(id),
+            lost,
+        });
+    }
+}
+
+/* The live connection */
+
+let live: { connection: Live; id: string } | null = null;
+let liveState: LiveState = "off";
+/** The highest revision heard of. */
+let wantedRev = 0;
+
+const closeLive = () => {
+    live?.connection.close();
+    live = null;
+    liveState = "off";
+    wantedRev = 0;
+};
+
+function updateLive() {
+    const session = room.get();
+    const wanted = !!cleanup && !!session && roomStatus.get().state !== "gone";
+    const id = session ? `${session.id}/${session.clientId}` : "";
+    if (live && (!wanted || live.id !== id)) closeLive();
+    if (live || !wanted || !deps.openLive) return;
+    const connection = deps.openLive({
+        roomId: session.id,
+        clientId: session.clientId,
+        key: session.key,
+        onRev: (rev) => {
+            wantedRev = Math.max(wantedRev, rev);
+            const known = room.get()?.state.rev ?? Infinity;
+            // Else the sync under way looks when it is done
+            if (rev > known && !running) schedule(0);
+        },
+        onTouch: (touch) => {
+            // What seekers are drafting is not for the screen of a hider
+            if (myRole() === "seeker") draftHooks.touch?.(touch);
+        },
+        onState: (state) => void (liveState = state),
+    });
+    live = { connection, id };
+}
+
+/** For `drafting.ts`. Never from a hider, and only about a draft. */
+export function sendTouch(
+    touch: Pick<Touch, "key" | "control"> & Partial<Touch>,
+) {
+    const session = room.get();
+    if (!session || !live || ownStage(touch.key) !== "draft") return;
+    live.connection.sendTouch({
+        ...touch,
+        name: session.name,
+        at: Math.round(deps.now() + (session.state.clockOffset ?? 0)),
+    });
 }
 
 /* Rounds */
@@ -645,7 +989,7 @@ export function startNewRound() {
         localRecords(session.state, session.role ?? "seeker"),
     ).filter(([key]) => !key.startsWith(QUESTION) || isLasting(key));
     const at = Math.round(now + (session.state.clockOffset ?? 0));
-    const state = trackLocal(
+    const state = track(
         session.state,
         { ...Object.fromEntries(kept), [ROUND]: { by: session.name, at } },
         now,
@@ -693,11 +1037,7 @@ export function publishRecords(
     const session = room.get();
     if (!session) return;
     const local = localRecords(session.state, session.role ?? "seeker");
-    const state = trackLocal(
-        session.state,
-        { ...local, ...records },
-        deps.now(),
-    );
+    const state = track(session.state, { ...local, ...records }, deps.now());
     room.set({ ...session, state });
     dirty = running !== null;
     if (!failures) schedule(soon ? 0 : DEBOUNCE_MS);
@@ -798,9 +1138,36 @@ function pollDelay(role: Role) {
             ({ isMe, location }) =>
                 !isMe && location && now - location.at < LOCATION_FRESH_MS,
         );
+    if (
+        role === "seeker" &&
+        liveState !== "open" &&
+        deps.now() - draftTouchedAt < DRAFT_BUSY_MS
+    ) {
+        return DRAFT_POLL_MS;
+    }
     if (following) return role === "hider" ? FOLLOW_POLL_MS : BUSY_POLL_MS;
     return deps.now() - changedAt < BUSY_MS ? BUSY_POLL_MS : POLL_MS;
 }
+
+/** Combines edits made at the same time; `replaced` gets what was lost. */
+const mergeInto =
+    (replaced: Map<string, MergedQuestion>): Merge =>
+    (key, base, mine, theirs, options) => {
+        if (key === RULES) {
+            return mine && theirs
+                ? mergeSettings(base, mine as any, theirs as any, options)
+                : undefined;
+        }
+        // The first one counts, as with a question two phones sent at once
+        if (key.startsWith(PHOTO_ASK) || key.startsWith(QUEUED)) {
+            return theirs ?? undefined;
+        }
+        const result = mergeQuestion(base, mine, theirs, options);
+        const value = result && normalize(key, result.value);
+        if (!value) return undefined;
+        replaced.set(key, result);
+        return value;
+    };
 
 async function syncOnce() {
     syncRole();
@@ -816,13 +1183,14 @@ async function syncOnce() {
         const cryptoKey = await importKey(session.key);
         const current = room.get();
         if (mine !== generation || !current) return;
-        const state = trackLocal(
+        const tracked = track(
             current.state,
             localRecords(current.state, current.role ?? "seeker"),
             deps.now(),
         );
+        const sent = outgoingChanges(tracked);
+        const state = markSent(tracked, sent);
         room.set({ ...current, state });
-        const sent = outgoingChanges(state);
         const { plain, clients, others, presence } = await exchange(
             { ...current, state },
             cryptoKey,
@@ -836,7 +1204,15 @@ async function syncOnce() {
         const now = room.get()!;
         const role = now.role ?? "seeker";
         const local = localRecords(now.state, role);
-        const merged = applyResponse(now.state, local, sent, plain, deps.now());
+        const replaced = new Map<string, MergedQuestion>();
+        const merged = applyResponse(
+            now.state,
+            local,
+            sent,
+            plain,
+            deps.now(),
+            { combinable, merge: mergeInto(replaced) },
+        );
         carryAnswers(now, local, plain.changes, merged.records);
         room.set({ ...now, state: merged.state });
         followRound(now, plain.changes, merged.records);
@@ -847,7 +1223,8 @@ async function syncOnce() {
         if (sent.length || plain.changes.length) changedAt = sentAt;
         roomStatus.set({ state: "live", lastSyncAt: sentAt, clients });
         showPlayers(others, plain.now);
-        announce(now, plain.changes, merged.records);
+        announce(now, plain.changes, merged);
+        tellDrafts(now, plain.changes, merged.records, replaced);
         // Picks up an answer which was carried over.
         onLocalChange();
 
@@ -857,12 +1234,21 @@ async function syncOnce() {
             outgoingChanges(merged.state).length > 0;
         if (deps.isVisible()) {
             schedule(unsent ? DEBOUNCE_MS : pollDelay(role));
+            // Combined with what others did: they are waiting for the result
+            const combined = plain.changes.some(
+                (e) =>
+                    e.clientId !== now.clientId &&
+                    merged.state.records[e.key].pending,
+            );
+            if (combined || wantedRev > merged.state.rev) schedule(0);
         }
+        updateLive();
     } catch (error) {
         if (mine !== generation) return;
         if (error instanceof ShareNotFoundError) {
             cancelTimer();
             roomStatus.set({ ...roomStatus.get(), state: "gone", clients: [] });
+            closeLive();
             updateTracking();
             return;
         }
@@ -888,7 +1274,9 @@ export function syncNow(): Promise<void> {
         // Not ours any more after leaving the room.
         if (running !== run) return;
         running = null;
-        if (dirty && !failures) schedule(DEBOUNCE_MS);
+        if (dirty && !failures) {
+            schedule(liveState === "open" ? LIVE_DEBOUNCE_MS : DEBOUNCE_MS);
+        }
     });
     running = run;
     return run;
@@ -901,7 +1289,7 @@ function onLocalChange() {
     const role = session.role ?? "seeker";
     // Stamps the edit with the time it was made, also while offline.
     const local = localRecords(session.state, role);
-    const state = trackLocal(session.state, local, deps.now());
+    const state = track(session.state, local, deps.now());
     const changed = Object.entries(state.records).some(
         ([key, record]) => session.state.records[key] !== record,
     );
@@ -912,10 +1300,12 @@ function onLocalChange() {
         showRecords(before, { ...local, area: before.area }, role);
     }
     if (!changed) return;
+    const fast = noteEdits(session.state, state) && liveState === "open";
     dirty = true;
     // While failing, the backoff decides when to try again.
-    if (!failures) schedule(DEBOUNCE_MS, { replace: true });
-    else retrySoon();
+    if (!failures) {
+        schedule(fast ? LIVE_DEBOUNCE_MS : DEBOUNCE_MS, { replace: true });
+    } else retrySoon();
 }
 
 export function startRoomLoop() {
@@ -957,6 +1347,7 @@ export function startRoomLoop() {
     ];
     onLocalChange();
     updateTracking();
+    updateLive();
     showPlayers();
     if (deps.isVisible()) schedule(0, { replace: true });
 }
@@ -967,6 +1358,7 @@ export function stopRoomLoop() {
     cleanup = null;
     failures = 0;
     updateTracking();
+    closeLive();
 }
 
 /* Membership */
@@ -982,6 +1374,10 @@ function reset() {
     sentPresence = null;
     sentAt = 0;
     changedAt = -Infinity;
+    draftTouchedAt = -Infinity;
+    myEdits.clear();
+    toldCrowd = null;
+    closeLive();
     cancelTimer();
 }
 
@@ -1035,14 +1431,23 @@ export async function startRoom(
     const clientId = newClientId();
     lastMembership.set({ id, clientId });
     // A new room has no hiders yet, so nothing unanswered counts as submitted.
-    for (const question of questions.get()) {
+    questions.get().forEach((question, i) => {
         if (stageOf(question) === "submitted") {
             updateQuestionData(question.key, {
                 submittedAt: undefined,
                 drag: true,
             });
+        } else if (
+            stageOf(question) === "answered" &&
+            submittedAt(question) === undefined
+        ) {
+            // Asked before the room: in this order, before all asked in it
+            updateQuestionData(question.key, {
+                submittedAt: i + 1,
+                drag: false,
+            });
         }
-    }
+    });
     const empty = createRoomState(clientId);
     room.set({
         id,
@@ -1050,7 +1455,7 @@ export async function startRoom(
         clientId,
         name,
         // Everything, also the drafts of a hider.
-        state: trackLocal(empty, localRecords(empty, "seeker"), deps.now()),
+        state: track(empty, localRecords(empty, "seeker"), deps.now()),
         joinedAt: deps.now(),
         role: "seeker",
     });
@@ -1093,13 +1498,23 @@ export async function joinRoom(id: string, key: string, name: string) {
     }
     const merged = applyResponse(session.state, {}, [], plain, deps.now());
 
+    const crowd =
+        role === "hider" ? crowdedOut(merged.records, plain.now) : new Map();
     const own = readMapState();
     const parsed = parseArea(merged.records.area);
     const list = Object.entries(merged.records)
         .filter(([k]) => k.startsWith(QUESTION))
         .map(([k, value]) => parseQuestion(k, value))
-        .filter((q): q is Question => q !== null && visibleTo(role, q))
-        .map(lock);
+        .filter(
+            (q): q is Question =>
+                q !== null && visibleTo(role, q) && !crowd.has(q.key),
+        )
+        .map(lock)
+        .map((q) =>
+            role === "seeker" && merged.records[IGNORED + q.key] === true
+                ? ignore(q, true)
+                : q,
+        );
 
     replaceMap({
         ...own,
@@ -1123,5 +1538,6 @@ export async function joinRoom(id: string, key: string, name: string) {
     showPlayers(others, plain.now);
     onLocalChange();
     updateTracking();
+    updateLive();
     schedule(pollDelay(role));
 }

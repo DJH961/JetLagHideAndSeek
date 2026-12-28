@@ -1,5 +1,5 @@
 import * as turf from "@turf/turf";
-import type * as L from "leaflet";
+import * as L from "leaflet";
 import { LocateFixed, MapPin } from "lucide-react";
 import { toast } from "react-toastify";
 
@@ -7,8 +7,10 @@ import { noticeToast } from "@/components/game/NoticeToast";
 import { measureFrom } from "@/components/map/measure";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { edition, EDITIONS } from "@/lib/edition";
+import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
+import { hasTentacles } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
-import { setStation as chooseStation } from "@/lib/hiderController";
+import { setSpot, setStation as chooseStation } from "@/lib/hiderController";
 import { room } from "@/lib/share/roomSession";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
 
@@ -21,6 +23,39 @@ const presets = () =>
     EDITIONS[
         edition.get() ?? (defaultUnit.get() === "miles" ? "imperial" : "metric")
     ];
+
+/** Asks at the place itself, as the finger may just have rested there. */
+const confirmAt = (
+    map: L.Map,
+    { lat, lng }: Spot,
+    { title, text, action }: { title: string; text: string; action: string },
+    run: () => void,
+) => {
+    const node = document.createElement("div");
+    node.className = "jl-popup";
+    const heading = document.createElement("strong");
+    heading.textContent = title;
+    const body = document.createElement("span");
+    body.textContent = text;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = action;
+    button.onclick = () => {
+        map.closePopup();
+        run();
+    };
+    node.append(heading, body, button);
+    L.popup({ closeButton: true, minWidth: 180 })
+        .setLatLng([lat, lng])
+        .setContent(node)
+        .openOn(map);
+};
+
+/** Without a game only: it counts as an answer nobody gave. */
+const excludesCountry = () => {
+    const clock = gameClock.get();
+    return !room.get() && !(clock && clock.foundAt === null);
+};
 
 const setStation = ({ lat, lng }: Spot) => {
     let station = { id: "custom", name: "Chosen point", lat, lng };
@@ -39,7 +74,8 @@ const setStation = ({ lat, lng }: Spot) => {
             lng: x,
         };
     }
-    chooseStation(station);
+    // The zone may be fixed, which it says itself
+    if (!chooseStation(station)) return;
     noticeToast(MapPin, "Your station", {
         detail: String(station.name),
         autoClose: 2000,
@@ -96,9 +132,11 @@ export const fillContextMenu = (map: L.Map) => {
                 data: { latA: lat, lngA: lng, latB, lngB },
             });
         });
-        add("Add tentacles", (spot) =>
-            addQuestion({ id: "tentacles", data: spot }),
-        );
+        if (hasTentacles(sizeNow.get(), houseRules.get())) {
+            add("Add tentacles", (spot) =>
+                addQuestion({ id: "tentacles", data: spot }),
+            );
+        }
         add("Add matching", (spot) =>
             addQuestion({ id: "matching", data: spot }),
         );
@@ -108,31 +146,67 @@ export const fillContextMenu = (map: L.Map) => {
     }
 
     if (hider.get().enabled) {
-        add("Set my station here", setStation);
+        add("Set my station here", (spot) => {
+            const { station } = hider.get();
+            if (!station) return setStation(spot);
+            confirmAt(
+                map,
+                spot,
+                {
+                    title: "Move your station here?",
+                    text: `Now it is ${station.name || "an unnamed stop"}.`,
+                    action: "Move it",
+                },
+                () => setStation(spot),
+            );
+        });
         add("Set my spot here", (spot) => {
-            hider.set({
-                ...hider.get(),
-                spot: { ...spot, updatedAt: Date.now() },
-            });
-            noticeToast(LocateFixed, "Spot set", {
-                sentence: "Your spot is set",
-                autoClose: 2000,
-            });
+            const set = () => {
+                setSpot(spot.lat, spot.lng);
+                noticeToast(LocateFixed, "Spot set", {
+                    sentence: "Your spot is set",
+                    autoClose: 2000,
+                });
+            };
+            if (!hider.get().spot) return set();
+            confirmAt(
+                map,
+                spot,
+                {
+                    title: "Move your spot here?",
+                    text: "Endgame answers count from it.",
+                    action: "Move it",
+                },
+                set,
+            );
         });
     }
 
-    if (!answering) {
+    if (excludesCountry()) {
         add("Exclude country", (spot) =>
-            addQuestion({
-                id: "matching",
-                data: {
-                    ...spot,
-                    same: false,
-                    answered: true,
-                    cat: { adminLevel: 2 },
-                    type: "zone",
+            confirmAt(
+                map,
+                spot,
+                {
+                    title: "Rule out this whole country?",
+                    text: "Adds an answered question to your list.",
+                    action: "Rule it out",
                 },
-            }),
+                () => {
+                    // A game may have begun meanwhile
+                    if (!excludesCountry()) return;
+                    addQuestion({
+                        id: "matching",
+                        data: {
+                            ...spot,
+                            same: false,
+                            answered: true,
+                            cat: { adminLevel: 2 },
+                            type: "zone",
+                        },
+                    });
+                },
+            ),
         );
     }
     add("Measure from here", measureFrom);

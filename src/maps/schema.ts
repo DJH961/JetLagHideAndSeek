@@ -132,7 +132,7 @@ const thermometerQuestionSchema = z
         warmer: z.boolean().default(true),
         /** The distance chosen to travel; absent in older questions. */
         distance: z.object({ value: z.number(), unit: unitsSchema }).optional(),
-        /** Where the end pin was when the start was sent. */
+        /** The aim: where the end pin was when the start was sent. */
         endAtStart: z.object({ lat: z.number(), lng: z.number() }).optional(),
         colorA: iconColorSchema.default(() => randomColorExcluding(["green"])),
         colorB: iconColorSchema.default(() => randomColorExcluding(["green"])),

@@ -57,6 +57,7 @@ export const showGameToast = (
     type: GameEvent["type"],
     {
         question,
+        label: named,
         ask,
         reply,
         number,
@@ -66,6 +67,8 @@ export const showGameToast = (
     }: {
         /** None for photo questions. */
         question: Question | null | undefined;
+        /** The question with its place. */
+        label?: string;
         ask: Ask | undefined;
         reply: Reply | undefined;
         number: number;
@@ -74,7 +77,8 @@ export const showGameToast = (
         toastId: string;
     },
 ) => {
-    const label = question ? questionTitle(question) : (ask?.label ?? "");
+    const label =
+        named ?? (question ? questionTitle(question) : (ask?.label ?? ""));
     const color = (question?.data as { color?: PinColor } | undefined)?.color;
     const disc = <Disc number={number} color={color} />;
     const kind = question ? (

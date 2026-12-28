@@ -122,6 +122,8 @@ export const replyUndoLeft = (key: number, now = gameNow()) => {
     const session = room.get();
     const told = replyOf(key);
     if (!session || !hider.get().enabled || !told || !askOf(key)) return 0;
+    // The seekers entered it: the hiders confirm or correct it
+    if (told.entered) return 0;
     // Nothing has been seen of a held back answer, so it can go until then
     if (told.revealAt > now && told.revealAt > told.at) {
         return told.revealAt - now;

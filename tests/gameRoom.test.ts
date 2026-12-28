@@ -83,6 +83,10 @@ async function newPhone(disk = new Map<string, string>()) {
     const rules = await import("@/lib/game/clock");
     const travel = await import("@/components/cards/travel");
     const { questionSchema } = await import("@/maps/schema");
+    const manual = await import("@/lib/share/manualAnswers");
+    const alone = await import("@/lib/share/continueAlone");
+    const numbering = await import("@/lib/numbering");
+    const control = await import("@/lib/hiderController");
 
     const net = { online: true };
     const timers = new Map<number, { run: () => void; ms: number }>();
@@ -141,6 +145,10 @@ async function newPhone(disk = new Map<string, string>()) {
         ...location,
         roundNews: events.roundNews,
         ledger,
+        manual,
+        ...alone,
+        numbering,
+        control,
         asking,
         undo,
         proof,
@@ -1261,7 +1269,7 @@ describe("undo of a misclick", () => {
         for (const phone of [ann, bob]) {
             expect(stage(phone)).toBe("submitted");
             expect(phone.stageOf(phone.questions.get()[1])).toBe("draft");
-            expect(phone.ledger.queue.get()).toEqual({ key: 2 });
+            expect(phone.ledger.queue.get()).toMatchObject({ key: 2 });
         }
         expect(hal.keys()).toEqual([1]);
         expect(ida.keys()).toEqual([1]);
@@ -1326,6 +1334,7 @@ describe("house rules for answer times", () => {
         ann.submitQuestion(1);
         await all(ann, hal);
         hal.setAnswerTimes({ minutes: 12, photoMinutes: 3 });
+        hal.ledger.reply(1, "cannot");
         await all(hal, ann);
         ann.submitQuestion(2);
         await all(ann, hal);
@@ -1497,4 +1506,327 @@ describe("stations during a game", () => {
         ).toBe("asked");
         expect(ann.disabledStations.get()).toEqual([]);
     }, 30_000);
+});
+
+describe("playing with one side or without the room", () => {
+    beforeEach(() => {
+        vi.spyOn(Date, "now").mockImplementation(() => serverTime);
+        vi.stubGlobal("document", {
+            visibilityState: "visible",
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        });
+    });
+
+    const tap = (phone: Phone, key: number, id: "yes" | "no") =>
+        phone.manual.offerAnswer(
+            key,
+            id,
+            id === "yes" ? "Inside" : "Outside",
+            () => {
+                throw new Error("Must not be written on the question");
+            },
+        );
+    const written = (phone: Phone, within: boolean) =>
+        vi.waitFor(() =>
+            expect(phone.data(1)).toMatchObject({ answered: true, within }),
+        );
+    const goAlone = (phone: Phone, absent: "seekers" | "hiders") =>
+        phone.ledger.writeRecords({
+            "q:solo": { absent, by: "Ann", at: serverTime },
+        });
+    const numbers = (phone: Phone) =>
+        Object.fromEntries(phone.numbering.numbersOf(phone.questions.get()));
+
+    it("only tries an answer on a draft, on this phone", async () => {
+        const { ann, bob, hal } = await game();
+        const before = numbers(ann);
+        tap(ann, 1, "yes");
+        expect(ann.manual.triedAnswers.get()).toEqual({ 1: "yes" });
+        expect(ann.manual.canPickAnswer(1)).toBe(false);
+        await all(ann, bob, hal);
+        expect(ann.data(1)).toMatchObject({ answered: false });
+        expect(ann.ledger.asks.get()).toEqual([]);
+        expect(numbers(ann)).toEqual(before);
+        expect(bob.manual.triedAnswers.get()).toEqual({});
+        expect(bob.data(1).answered).toBe(false);
+        expect(hal.keys()).toEqual([]);
+
+        tap(ann, 1, "yes");
+        expect(ann.manual.triedAnswers.get()).toEqual({});
+        tap(ann, 1, "no");
+        ann.submitQuestion(1);
+        expect(ann.manual.triedAnswers.get()).toEqual({});
+    });
+
+    /** Question 1 is asked, the hiders drop out and Ann types "Outside" in. */
+    const enteredGame = async () => {
+        const phones = await game();
+        const { ann, bob, hal } = phones;
+        ann.ledger.startLedger();
+        ann.submitQuestion(1);
+        await all(ann, bob, hal);
+        hal.net.online = false;
+        expect(tap(ann, 1, "no")).toBe(false);
+        ann.manual.enterAnswer(1);
+        tap(ann, 1, "no");
+        await written(ann, false);
+        await all(ann, bob);
+        return phones;
+    };
+
+    it("counts an entered answer at once, and the game goes on", async () => {
+        const { ann, bob, hal } = await enteredGame();
+        expect(bob.data(1)).toMatchObject({ answered: true, within: false });
+        expect(bob.ledger.replyOf(1)).toMatchObject({ entered: "Ann" });
+        expect(ann.ledger.blockedNow()).toBeNull();
+        expect(ann.submitQuestion(2)).toBe(true);
+
+        // Still to be changed, and taken off with a second tap
+        ann.manual.offerAnswer(1, null, "", () => {});
+        await vi.waitFor(() => expect(ann.data(1).answered).toBe(false));
+        tap(ann, 1, "no");
+        await written(ann, false);
+
+        serverTime += 60 * 60_000;
+        hal.net.online = true;
+        await all(ann, hal);
+        expect(hal.data(1)).toMatchObject({ answered: true, within: false });
+        hal.ledger.confirmEntered(1);
+        await all(hal, ann, bob, ann);
+        for (const phone of [ann, bob]) {
+            const told = phone.ledger.replyOf(1)!;
+            expect(told.entered).toBeUndefined();
+            // Not late, however long the confirmation took
+            expect(told.at).toBeLessThan(serverTime - 59 * 60_000);
+            expect(phone.data(1)).toMatchObject({ within: false });
+        }
+        expect(ann.manual.offerAnswer(1, "yes", "Inside", () => {})).toBe(
+            false,
+        );
+    });
+
+    it("follows the hiders when they correct an entered answer", async () => {
+        const { ann, bob, hal } = await enteredGame();
+        ann.ledger.withdrawEntered(1);
+        tap(ann, 1, "no");
+        await written(ann, false);
+        hal.net.online = true;
+        await all(ann, hal);
+        hal.control.sendChosen(1, {
+            answerId: "yes",
+            label: "Inside",
+            radius: 0.5,
+            unit: "kilometers",
+        });
+        await vi.waitFor(() =>
+            expect(hal.ledger.replyOf(1)?.label).toBe("Inside"),
+        );
+        await all(hal, ann, bob, ann, bob);
+        for (const phone of [ann, bob]) {
+            expect(phone.data(1)).toMatchObject({ within: true });
+            expect(phone.ledger.replyOf(1)?.entered).toBeUndefined();
+        }
+    });
+
+    it("amends the reply when a hider corrects a sent answer", async () => {
+        const { ann, hal } = await game();
+        ann.ledger.startLedger();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        const send = (answerId: string, label: string) =>
+            hal.control.sendChosen(1, {
+                answerId,
+                label,
+                radius: 0.5,
+                unit: "kilometers",
+            });
+        send("yes", "Inside");
+        await vi.waitFor(() =>
+            expect(hal.ledger.replyOf(1)?.label).toBe("Inside"),
+        );
+        await all(hal, ann, ann);
+        send("no", "Outside");
+        await vi.waitFor(() =>
+            expect(hal.ledger.replyOf(1)?.label).toBe("Outside"),
+        );
+        await all(hal, ann, ann);
+        expect(ann.ledger.replyOf(1)?.label).toBe("Outside");
+        expect(ann.data(1).within).toBe(false);
+    });
+
+    it("prefers the hiders' own answer, also one sent late", async () => {
+        const { ann, bob, hal } = await game();
+        ann.ledger.startLedger();
+        ann.submitQuestion(1);
+        await all(ann, bob, hal);
+        hal.net.online = false;
+        hal.ledger.reply(1, "answered", {
+            patch: { within: true },
+            label: "Inside",
+        });
+        serverTime += 60_000;
+        ann.manual.enterAnswer(1);
+        tap(ann, 1, "no");
+        await written(ann, false);
+        hal.net.online = true;
+        await all(ann, hal, ann);
+        await written(ann, true);
+        await all(ann, bob);
+        expect(bob.data(1).within).toBe(true);
+        expect(ann.ledger.replyOf(1)?.entered).toBeUndefined();
+    });
+
+    it("never numbers an answer first which was not sent", async () => {
+        const { ann } = await game();
+        ann.updateQuestionData(1, { answered: true, within: true });
+        ann.submitQuestion(2);
+        expect(numbers(ann)).toEqual({ 2: 1, 1: 2 });
+    });
+
+    it("keeps the order of questions answered before the room", async () => {
+        const ann = await newPhone();
+        ann.add(1);
+        ann.add(2);
+        ann.updateQuestionData(1, { answered: true, within: true });
+        ann.startRoomLoop();
+        await ann.startRoom("Ann");
+        ann.submitQuestion(2);
+        expect(numbers(ann)).toEqual({ 1: 1, 2: 2 });
+    });
+
+    it("lets seekers enter answers while the hiders are away", async () => {
+        const { ann, bob } = await game();
+        ann.ledger.startLedger();
+        ann.submitQuestion(1);
+        goAlone(ann, "hiders");
+        tap(ann, 1, "no");
+        await vi.waitFor(() =>
+            expect(ann.data(1)).toMatchObject({
+                answered: true,
+                within: false,
+            }),
+        );
+        await all(ann, bob);
+        expect(bob.data(1).answered).toBe(true);
+
+        ann.startNewRound();
+        await all(ann, bob);
+        expect(bob.ledger.solo.get()).toBeNull();
+    });
+
+    it("lets a hider ask for seekers who are away", async () => {
+        const { ann, hal, ida } = await game();
+        hal.add(7);
+        // Not without it: hiders ask nothing
+        expect(hal.askForSeekers(hal.questions.get()[0])).toBe(false);
+        expect(hal.keys()).toEqual([]);
+
+        goAlone(hal, "seekers");
+        await all(hal, ida);
+        hal.add(7);
+        await all(hal, ann);
+        hal.updateQuestionData(7, { radius: 5 });
+        await all(hal, ann);
+        expect(hal.keys()).toEqual([7]);
+        expect(hal.data(7).radius).toBe(5);
+        expect(ann.keys()).toEqual([1, 2]);
+
+        expect(hal.askForSeekers(hal.questions.get()[0])).toBe(true);
+        await all(hal, ida, ann);
+        for (const phone of [hal, ida]) expect(phone.keys()).toEqual([7]);
+        expect(ida.stageOf(ida.questions.get()[0])).toBe("submitted");
+        expect(ann.data(7)).toMatchObject({ radius: 5 });
+        expect(hal.ledger.asks.get()).toHaveLength(1);
+        hal.updateQuestionData(7, { answered: true, within: false });
+        await all(hal, ida);
+        expect(ida.data(7)).toMatchObject({ answered: true, within: false });
+    });
+
+    it("keeps the game for a seeker who plays on alone", async () => {
+        const { ann, hal, id, key } = await game();
+        ann.ledger.startLedger();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        hal.ledger.reply(1, "answered", {
+            atDeadline: true,
+            patch: { within: false },
+        });
+        ann.ledger.writeRecords({ "q:queue": { key: 2 } });
+        await all(hal, ann);
+        ann.continueAlone();
+
+        expect(ann.room.get()).toBeNull();
+        expect(ann.keys()).toEqual([1, 2]);
+        expect(ann.ledger.replyOf(1)).toBeDefined();
+        expect(ann.ledger.queue.get()).toMatchObject({ key: 2 });
+        // Still held back until its time
+        expect(ann.data(1).answered).toBe(false);
+        serverTime += 10 * 60_000;
+        ann.ledger.writeRecords({ "q:queue": null });
+        await vi.waitFor(() => expect(ann.data(1).answered).toBe(true));
+
+        await ann.joinRoom(id, key, "Ann");
+        expect(ann.keys()).toContain(1);
+        expect(ann.stageOf(ann.questions.get()[0])).not.toBe("draft");
+    });
+
+    it("takes along for a hider only what a hider may see", async () => {
+        const { ann, hal } = await game();
+        ann.submitQuestion(1);
+        ann.ledger.writeRecords({
+            "q:queue": { key: 2 },
+            "q:ignored-1": true,
+        });
+        await all(ann, hal);
+        hal.ledger.reply(1, "veto");
+        hal.continueAlone();
+        expect(hal.keys()).toEqual([1]);
+        const kept = Object.keys(hal.ledger.records.get());
+        expect(kept).toContain("q:reply-1");
+        expect(kept.filter((k) => /queue|ignored|^q:\d/.test(k))).toEqual([]);
+    });
+
+    it("shares what seekers ignore with seekers only", async () => {
+        vi.spyOn(Date, "now").mockImplementation(() => serverTime);
+        const { ann, bob, hal } = await game();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        // Only one is open at a time, and hiders see no other
+        hal.ledger.reply(1, "cannot");
+        await all(hal, ann);
+        ann.submitQuestion(2);
+        await all(ann, bob, hal);
+        ann.updateQuestionData(1, { hidden: true });
+        bob.updateQuestionData(2, { hidden: true });
+        await all(ann, bob, ann, hal);
+        for (const phone of [ann, bob]) {
+            expect([phone.data(1).hidden, phone.data(2).hidden]).toEqual([
+                true,
+                true,
+            ]);
+        }
+        expect([hal.data(1).hidden, hal.data(2).hidden]).toEqual([
+            false,
+            false,
+        ]);
+        // A hider's answer does not undo it
+        hal.updateQuestionData(1, { answered: true, within: true });
+        await all(hal, ann, bob, ann);
+        expect(bob.data(1)).toMatchObject({ hidden: true, answered: true });
+
+        const carl = await newPhone();
+        await carl.joinRoom(ann.room.get()!.id, ann.room.get()!.key, "Carl");
+        expect(carl.data(1).hidden).toBe(true);
+
+        bob.updateQuestionData(1, { hidden: false });
+        await all(bob, ann, hal, bob);
+        expect(ann.data(1).hidden).toBe(false);
+        expect(ann.data(2).hidden).toBe(true);
+
+        bob.role("hider");
+        expect(bob.data(2).hidden).toBe(false);
+        await all(bob, ann);
+        expect(ann.data(2).hidden).toBe(true);
+    });
 });

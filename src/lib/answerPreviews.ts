@@ -3,7 +3,9 @@ import { UserX } from "lucide-react";
 import { map } from "nanostores";
 import { toast } from "react-toastify";
 
+import { makers } from "@/components/cards/holding";
 import { noticeToast } from "@/components/game/NoticeToast";
+import { isParked } from "@/lib/aim";
 import { colorblindMode, focusedQuestion } from "@/lib/appearance";
 import {
     disabledStations,
@@ -17,7 +19,11 @@ import {
 import { closedKeys } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { hiderAnswers } from "@/lib/hiderController";
-import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
+import {
+    mapOverlays,
+    type Overlay,
+    type OverlaySplit,
+} from "@/lib/mapOverlays";
 import { nextTask } from "@/lib/nextTask";
 import { questionNumber } from "@/lib/numbering";
 import { isPinMoving, movingPin } from "@/lib/pinMove";
@@ -31,7 +37,12 @@ import {
     stationSearch,
     zoneAnswers,
 } from "@/lib/searchStation";
-import { canPickAnswer } from "@/lib/share/manualAnswers";
+import { stageOf } from "@/lib/share/gameRoom";
+import {
+    answerUse,
+    offerAnswer,
+    triedAnswers,
+} from "@/lib/share/manualAnswers";
 import { zoneRadius } from "@/lib/zoneRadius";
 import {
     affectsArea,
@@ -220,24 +231,32 @@ const hereMark = (
     ];
 };
 
-/** Where warmer turns into colder: square to the way travelled. */
-export const middleLine = ({ data }: Question) => {
-    const { latA, lngA, latB, lngB } = data as unknown as Record<string, number>;
-    const a = [lngA, latA];
-    const b = [lngB, latB];
-    const length = turf.distance(a, b);
-    if (!(length > 0)) return null;
-    const middle = turf.midpoint(a, b);
-    const bearing = turf.bearing(a, b);
+/** How far a middle line goes, to cross the whole game area; kilometres. */
+export const reachOf = (length: number) => {
     const area = mapGeoJSON.get() as MapArea | null;
-    const [w, s, e, n] = area ? turf.bbox(area) : turf.bbox(middle);
-    const reach = Math.max(length, turf.distance([w, s], [e, n]));
-    return turf.lineString(
-        [bearing - 90, bearing + 90].map(
-            (to) => turf.destination(middle, reach, to).geometry.coordinates,
-        ),
-    );
+    if (!area) return length;
+    const [w, s, e, n] = turf.bbox(area);
+    return Math.max(length, turf.distance([w, s], [e, n]));
 };
+
+/** The way travelled; where it turns colder is the edge of the areas. */
+const middleLine = (
+    question: Question & { id: "thermometer" },
+): OverlaySplit => {
+    const { latA, lngA, latB, lngB } = question.data;
+    return {
+        type: "split",
+        id: `${question.key}:middle`,
+        from: { lat: latA, lng: lngA },
+        to: { lat: latB, lng: lngB },
+        reach: 0,
+    };
+};
+
+/** The same for every question, in the endgame or not. */
+export const ANSWER_OPACITY = 0.2;
+/** The largest area is tinted lightly, so streets stay readable. */
+const LARGEST_OPACITY = 0.08;
 
 /** Grey over what is not the true answer. */
 const DIMMED = "#6B7280";
@@ -315,17 +334,31 @@ export const startAnswerPreviews = (): (() => void) => {
         const list = visible();
         const focus = focusedQuestion.get();
         const unanswered = list.filter((q) => q.data.answered === false);
+        const endgame = inEndgame();
+        const found = searchState.get();
+        const whole =
+            found?.state === "ready" && found.remaining === found.zone
+                ? "the whole zone"
+                : "all that is left";
+        // In the endgame a question just answered must not dim the next one
         const target =
-            list.find((q) => q.key === focus) ??
-            unanswered[unanswered.length - 1];
+            (endgame ? unanswered : list).find((q) => q.key === focus) ??
+            // A new draft of another seeker must not take over my map
+            unanswered
+                .filter((q) => !makers.get()[q.key] || stageOf(q) !== "draft")
+                .pop();
         const colorblind = colorblindMode.get();
         const overlays: Overlay[] = [];
 
         for (const question of list) {
             const answers = entries.get(question.key)?.shown?.answers;
-            if (!answers || !affectsArea(question)) continue;
+            if (!answers || !(endgame || affectsArea(question))) continue;
             // Once answered, only what remains matters, not inside or outside
             if (question.data.answered !== false) continue;
+            // Under way: no end yet, so nothing to split at
+            if (question.id === "thermometer" && isParked(question.data)) {
+                continue;
+            }
             const focused = question.key === target?.key;
             const known = focused ? truthOf(question.key) : null;
             const truth =
@@ -333,28 +366,35 @@ export const startAnswerPreviews = (): (() => void) => {
                     ? known
                     : null;
 
-            // The largest area is tinted lightly, so streets stay readable
+            // What would remain with an answer the seekers try on a draft
+            const wish = focused ? triedAnswers.get()[question.key] : undefined;
+            const tried = answers.find((x) => x.id === wish)?.id;
+            const meant = truth?.answerId ?? tried;
+
             const largest = Math.max(...answers.map((x) => x.share));
-            // Seekers stand on the warmer side: that is where they ended
-            const mine =
-                question.id === "thermometer"
-                    ? (truth?.answerId ?? "warmer")
-                    : null;
+            // No side of a thermometer stands out; they are much alike in size
+            const equal = question.id === "thermometer" || answers.length < 2;
+            const alone = answers.filter((x) => x.area).length === 1;
             answers.forEach((answer, i) => {
                 if (!answer.area) return;
-                const opacity =
-                    answers.length > 1 && answer.share === largest ? 0.08 : 0.2;
                 const letter =
                     colorblind || question.id === "tentacles"
                         ? `${LETTERS[i % LETTERS.length]} `
                         : "";
-                const name = letter + answer.label + (mine ? " side" : "");
-                const correct = truth?.answerId === answer.id;
-                const dimmed = !!truth && !correct;
+                const name =
+                    letter +
+                    answer.label +
+                    (endgame && alone ? `: ${whole}` : "");
+                const correct = meant === answer.id;
+                const dimmed = !!meant && !correct;
                 const amount =
-                    answer.squareMetres === undefined
-                        ? `${Math.round(answer.share * 100)}% of the area left`
-                        : `${shareText(answer.share)} of what is left, ${areaText(answer.squareMetres)}`;
+                    answer.fits !== undefined
+                        ? answer.fits
+                            ? "The station stays in"
+                            : "Rules the station out"
+                        : answer.squareMetres === undefined
+                          ? `${Math.round(answer.share * 100)}% of the area left`
+                          : `${shareText(answer.share)} of what is left, ${areaText(answer.squareMetres)}`;
                 overlays.push({
                     type: "area",
                     id: `${question.key}:${answer.id}`,
@@ -362,36 +402,37 @@ export const startAnswerPreviews = (): (() => void) => {
                     fill: dimmed ? DIMMED : answer.color,
                     fillOpacity: !focused
                         ? 0
-                        : mine
-                          ? answer.id === mine
-                              ? 0.4
-                              : 0.14
-                          : truth
+                        : meant
                           ? correct
                               ? 0.35
                               : 0.3
-                          : opacity,
+                          : !equal && answer.share === largest
+                            ? LARGEST_OPACITY
+                            : ANSWER_OPACITY,
                     stroke: answer.color,
                     dashed: !focused || dimmed,
                     strong: correct,
                     ...(focused && {
                         label: name,
                         short: letter.trim() || undefined,
-                        // The side which is not mine is hatched
-                        pattern: mine
-                            ? answer.id === mine
-                                ? undefined
-                                : "diagonal"
-                            : colorblind && !dimmed
-                              ? PATTERNS[i % PATTERNS.length]
-                              : undefined,
+                        pattern: !colorblind
+                            ? undefined
+                            : dimmed
+                              ? undefined
+                              : PATTERNS[i % PATTERNS.length],
                         popup: {
                             title: name,
                             text: amount,
-                            action: "Pick this answer",
+                            action:
+                                answerUse(question) !== "try"
+                                    ? "Pick this answer"
+                                    : tried === answer.id
+                                      ? "Stop trying it"
+                                      : "Try this answer",
                             run: () => {
-                                if (canPickAnswer(question.key)) {
-                                    pickAnswer(question.key, answer.id);
+                                const { key } = question;
+                                const { id, label } = answer;
+                                if (offerAnswer(key, id, label, pickAnswer)) {
                                     return;
                                 }
                                 noticeToast(UserX, "Hiders answer this", {
@@ -406,17 +447,8 @@ export const startAnswerPreviews = (): (() => void) => {
                 });
             });
             if (truth) overlays.push(...hereMark(truth));
-            const middle = focused && mine ? middleLine(question) : null;
-            if (middle) {
-                overlays.push({
-                    type: "area",
-                    id: `${question.key}:middle`,
-                    area: middle as unknown as Area,
-                    fill: "#14202B",
-                    fillOpacity: 0,
-                    stroke: "#14202B",
-                    strong: true,
-                });
+            if (focused && question.id === "thermometer") {
+                overlays.push(middleLine(question));
             }
         }
         mapOverlays.setKey("answers", overlays);
@@ -545,7 +577,7 @@ export const startAnswerPreviews = (): (() => void) => {
             const total = turf.area(found.remaining);
             entry.answers = answers.map((answer) => ({
                 ...answer,
-                share: (answer.squareMetres ?? 0) / total,
+                share: answer.area ? turf.area(answer.area) / total : 0,
             }));
             reveal(key, entry);
         } catch (error) {
@@ -760,6 +792,8 @@ export const startAnswerPreviews = (): (() => void) => {
         stationSearch.listen(schedule),
         searchState.listen(schedule),
         hiderAnswers.listen(drawAnswers),
+        triedAnswers.listen(drawAnswers),
+        makers.listen(drawAnswers),
         hider.listen(drawAnswers),
         questionCommand.listen((command) => {
             if (command?.action !== "retry") return;

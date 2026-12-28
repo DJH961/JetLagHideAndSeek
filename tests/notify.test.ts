@@ -44,21 +44,19 @@ const reply = (patch: Partial<Reply> = {}): Reply => ({
 describe("who is told", () => {
     it("tells hiders of questions and seekers of answers only", () => {
         const hiding = context({ hiding: true });
-        expect(noticeFor("submitted", hiding)?.body).toBe(
-            "New question 4: Radar 2 km",
-        );
+        expect(noticeFor("submitted", hiding)?.body).toBe("Radar 2 km");
         expect(noticeFor("answered", hiding)).toBeNull();
         expect(noticeFor("queued", hiding)).toBeNull();
         expect(noticeFor("submitted", context())).toBeNull();
         expect(noticeFor("minute", context())).toBeNull();
     });
 
-    it("keeps the answer off the lock screen", () => {
+    it("says the question and the answer on the lock screen", () => {
         const found = noticeFor("answered", context())!;
-        expect(found.toast).toBe("Question 4 answered: Inside");
-        expect(found.body).toBe("Question 4 is answered");
+        expect(found.title).toBe("Question 4 answered: Inside");
+        expect(found.body).toBe("Radar 2 km");
         const veto = context({ reply: reply({ outcome: "veto" }) });
-        expect(noticeFor("answered", veto)?.body).toBe("Question 4: vetoed");
+        expect(noticeFor("answered", veto)?.title).toBe("Question 4 vetoed");
     });
 
     it("shows system notices only when on and hidden", () => {
@@ -150,15 +148,16 @@ describe("what a phone tells the server", () => {
     it("delays a held back reply and cancels a withdrawn one", () => {
         const told = new Set<string>();
         const held = reply({ revealAt: 9000 });
-        expect(send("q:reply-1", held, "hider", told)).toEqual([
-            { to: "seeker", from: "me", at: 9000 },
-        ]);
+        const toSeekers = (value: unknown) =>
+            send("q:reply-1", value, "hider", told).filter(
+                (n) => n.to === "seeker",
+            );
+        const waiting = { to: "seeker", from: "me", id: "reply-1" };
+        expect(toSeekers(held)).toEqual([{ ...waiting, at: 9000 }]);
         // Cards confirmed: the same reply
         const drawn = { ...held, drawnAt: 1 };
-        expect(send("q:reply-1", drawn, "hider", told)).toEqual([]);
-        expect(send("q:reply-1", null, "hider", told)).toEqual([
-            { to: "seeker", from: "me", cancel: true },
-        ]);
+        expect(toSeekers(drawn)).toEqual([]);
+        expect(toSeekers(null)).toEqual([{ ...waiting, cancel: true }]);
     });
 
     it("does not tell of an answer the reply has told", () => {
@@ -174,13 +173,14 @@ describe("what a phone tells the server", () => {
 
 describe("curses and thermometers", () => {
     it("tells the right side only", () => {
-        expect(curseNotice("played", "Fog", false)?.body).toBe("Curse: Fog");
+        expect(curseNotice("played", "Fog", false)?.title).toBe("Curse: Fog");
         expect(curseNotice("played", "Fog", true)).toBeNull();
         expect(curseNotice("done", "Fog", true)).not.toBeNull();
         expect(curseNotice("done", "Fog", false)).toBeNull();
         expect(
-            noticeFor("travel", context({ hiding: true, label: "1 km" }))?.body,
-        ).toBe("Thermometer started, at least 1 km");
+            noticeFor("travel", context({ hiding: true, label: "1 km" }))
+                ?.toast,
+        ).toBe("Thermometer started. At least 1 km");
         expect(noticeFor("travel", context({ hiding: false }))).toBeNull();
     });
 
@@ -232,10 +232,10 @@ describe("a corrected answer", () => {
         expect(correctedAnswers([changed], next, 9500).news).toEqual([]);
     });
 
-    it("keeps the answer off the lock screen", () => {
-        const { toast, body } = correctionNotice(4, "Outside");
-        expect(toast).toContain("question 4: Outside");
-        expect(body).not.toContain("Outside");
+    it("says the new answer and the question", () => {
+        const found = correctionNotice(4, "Outside", "Radar 2 km");
+        expect(found.title).toBe("Question 4 corrected: Outside");
+        expect(found.body).toBe("Radar 2 km");
     });
 
     it("tells phones with the app closed, too", () => {
@@ -246,7 +246,7 @@ describe("a corrected answer", () => {
                 { "q:reply-1": { value, clientId: "me" } },
                 { clientId: "me", role: "hider", now: 5000 },
                 told,
-            ).length;
+            ).filter((n) => n.to === "seeker").length;
         expect(send(inside)).toBe(1);
         expect(send({ ...inside, drawnAt: 1 })).toBe(0);
         expect(send(outside)).toBe(1);

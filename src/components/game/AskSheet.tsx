@@ -23,10 +23,12 @@ import {
     gameNow,
     houseRules,
     queue,
+    queueWaitsUntil,
     second,
     sizeNow,
+    waiting as waitingList,
 } from "@/lib/game/ledger";
-import type { Blocked, Queue } from "@/lib/game/model";
+import { type Blocked, formatClock, type Queue } from "@/lib/game/model";
 import { previewBlock, reportBlock } from "@/lib/game/requests";
 import { answerMinutes, MINUTE } from "@/lib/game/rules";
 import { numbers } from "@/lib/numbering";
@@ -42,7 +44,8 @@ const wanted = atom<{ question: Queue; report: boolean } | null>(null);
 const put = (question: Queue) =>
     !question.photo &&
     startsTravel(question.key) &&
-    !blockedNow(undefined, question.key)
+    !blockedNow(undefined, question.key) &&
+    queueWaitsUntil() === null
         ? startTravel(question.key)
         : ask(question);
 
@@ -51,7 +54,8 @@ export const askOrExplain = (question: Queue, anyway = false) => {
     // A curse closes circles for asking; the seekers know if they are out
     if (!anyway && inClosedCircle(question)) return closedAsk.set(question);
     const blocked = blockedNow(undefined, question.key);
-    if (blocked && blocked.why !== "found") {
+    const held = !blocked && queueWaitsUntil() !== null;
+    if (held || (blocked && blocked.why !== "found")) {
         wanted.set({ question, report: false });
     } else put(question);
 };
@@ -187,7 +191,7 @@ const Report = ({
 
 export const AskSheet = () => {
     const open = useStore(wanted);
-    const waiting = useStore(queue);
+    const waiting = useStore(waitingList);
     const now = useStore(second) || gameNow();
     const $numbers = useStore(numbers);
     if (!open) return null;
@@ -198,6 +202,13 @@ export const AskSheet = () => {
     const number =
         blocked?.why === "waiting" ? ($numbers.get(blocked.key) ?? 0) : 0;
     const label = labelOf(question);
+    // The minute after a queued question: this one would wait in its place
+    const held = blocked ? null : queueWaitsUntil(now);
+    const later = !!blocked || held !== null;
+    const when =
+        held === null
+            ? queuedText(blocked, now, number).toLowerCase()
+            : `goes out in ${formatClock(held - now)}`;
 
     return (
         <Sheet label="Not possible yet" onDismiss={close}>
@@ -210,9 +221,7 @@ export const AskSheet = () => {
             ) : (
                 <>
                     <h2 className="text-[17px] font-semibold">
-                        {blocked
-                            ? "You cannot ask this yet"
-                            : "You can ask now"}
+                        {later ? "You cannot ask this yet" : "You can ask now"}
                     </h2>
                     {blocked && (
                         <p className="text-[15px] tabular-nums">
@@ -220,15 +229,14 @@ export const AskSheet = () => {
                         </p>
                     )}
                     <p className="text-[15px]">
-                        {blocked ? "Queue " : ""}
+                        {later ? "Queue " : ""}
                         <b>{label}</b>
-                        {blocked &&
-                            `: ${queuedText(blocked, now, number).toLowerCase()}. Keep the app open on one seeker's phone.`}
+                        {later &&
+                            `: ${when}. Keep the app open on one seeker's phone.`}
                     </p>
-                    {blocked && waiting && waiting.key !== question.key && (
+                    {later && waiting[0] && waiting[0].key !== question.key && (
                         <Note>
-                            It takes the place of {labelOf(waiting)}, which
-                            waits now.
+                            It joins the line behind {labelOf(waiting[0])}.
                         </Note>
                     )}
                     <button
@@ -239,7 +247,7 @@ export const AskSheet = () => {
                             close();
                         }}
                     >
-                        {blocked ? "Queue it" : "Ask now"}
+                        {later ? "Queue it" : "Ask now"}
                     </button>
                     {blocked && (
                         <button

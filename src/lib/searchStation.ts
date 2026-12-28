@@ -750,7 +750,10 @@ const watchGuess = (found: SearchResult) => {
 /* ---------------------------------------------------------------- previews */
 
 export interface ZoneAnswer extends AnswerChoice {
-    /** Where in the zone the hider would be; null when nowhere. */
+    /**
+     * Where in the zone the hider would be; null when nowhere. Also there for
+     * a question about the station, only to be looked at.
+     */
     area: Area | null;
     /** For a question counted from the spot. */
     squareMetres?: number;
@@ -776,78 +779,36 @@ export const previewBasis = (
               unit,
           ));
 
-/** How each possible answer would cut what is left of the zone. */
-export const zoneAnswers = async (
+interface ZoneContext {
+    basis: HiderBasis;
+    radius: number;
+    unit: Units;
+    mapData: MapArea;
+}
+type Zone = Pick<SearchResult, "place" | "remaining" | "name" | "mapData">;
+
+/** What is left of the zone, split into the ground of each answer. */
+const splitZone = async (
     question: Question,
-    found: Pick<SearchResult, "place" | "remaining" | "name" | "mapData">,
-    {
-        basis,
-        radius,
-        unit,
-        mapData: gameArea,
-    }: {
-        basis: HiderBasis;
-        radius: number;
-        unit: Units;
-        mapData: MapArea;
-    },
+    { place, remaining, mapData: reached }: Zone,
+    { radius, unit, mapData: gameArea }: ZoneContext,
     signal: AbortSignal,
-): Promise<ZoneAnswer[]> => {
-    const { place, remaining, name } = found;
-    const mapData = found.mapData ?? gameArea;
-
-    if (basis === "station") {
-        const results: HiderAnswer[] = [];
-        for (const location of allStops([place])) {
-            const at = stationOf(location);
-            results.push(
-                await determineHiderAnswer(
-                    question,
-                    {
-                        ...INITIAL_HIDER,
-                        enabled: true,
-                        endgame: "off",
-                        station: { ...at, name: at.name || name },
-                    },
-                    radius,
-                    unit,
-                    signal,
-                ),
-            );
-        }
-        const choices = await answerChoices(question, signal);
-        return choices.map((choice) => ({
-            ...choice,
-            area: null,
-            fits: results.some(
-                (x) =>
-                    x.status !== "ok" ||
-                    x.closeCall ||
-                    x.answerId === choice.id,
-            ),
-        }));
-    }
-
-    const measured = (choice: AnswerChoice, area: Area | null) => ({
-        ...choice,
-        area,
-        squareMetres: area ? turf.area(area) : 0,
-    });
-
+): Promise<(AnswerChoice & { area: Area | null })[]> => {
+    const mapData = reached ?? gameArea;
     if (affectsArea(question)) {
         const possible = await possibleAnswers(question, mapData, signal);
         return possible.map(({ area, ...choice }) => {
             const inside =
                 area &&
                 turf.intersect(turf.featureCollection([remaining, area]));
-            return measured(
-                choice,
-                inside && turf.area(inside) > NOTHING ? inside : null,
-            );
+            return {
+                ...choice,
+                area: inside && turf.area(inside) > NOTHING ? inside : null,
+            };
         });
     }
 
-    const out: ZoneAnswer[] = [];
+    const out: (AnswerChoice & { area: Area | null })[] = [];
     let points: StationPlace[] | null = null;
     for (const choice of await answerChoices(question, signal)) {
         const patched = {
@@ -863,9 +824,63 @@ export const zoneAnswers = async (
             points: async () =>
                 (points ??= allStops(await loadStations(signal))),
         });
-        out.push(measured(choice, area));
+        out.push({ ...choice, area });
     }
     return out;
+};
+
+/** How each possible answer would cut what is left of the zone. */
+export const zoneAnswers = async (
+    question: Question,
+    found: Zone,
+    context: ZoneContext,
+    signal: AbortSignal,
+): Promise<ZoneAnswer[]> => {
+    if (context.basis === "spot") {
+        const split = await splitZone(question, found, context, signal);
+        return split.map((answer) => ({
+            ...answer,
+            squareMetres: answer.area ? turf.area(answer.area) : 0,
+        }));
+    }
+
+    const { radius, unit } = context;
+    const results: HiderAnswer[] = [];
+    for (const location of allStops([found.place])) {
+        const at = stationOf(location);
+        results.push(
+            await determineHiderAnswer(
+                question,
+                {
+                    ...INITIAL_HIDER,
+                    enabled: true,
+                    endgame: "off",
+                    station: { ...at, name: at.name || found.name },
+                },
+                radius,
+                unit,
+                signal,
+            ),
+        );
+    }
+    // By the rules it cuts no ground, yet seekers want to see where it runs
+    let split: Awaited<ReturnType<typeof splitZone>> = [];
+    if (!hasFixedBasis(question)) {
+        try {
+            split = await splitZone(question, found, context, signal);
+        } catch (error) {
+            signal.throwIfAborted();
+            console.log(error);
+        }
+    }
+    const choices = await answerChoices(question, signal);
+    return choices.map((choice) => ({
+        ...choice,
+        area: split.find((x) => x.id === choice.id)?.area ?? null,
+        fits: results.some(
+            (x) => x.status !== "ok" || x.closeCall || x.answerId === choice.id,
+        ),
+    }));
 };
 
 /* ----------------------------------------------------------------- running */

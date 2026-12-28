@@ -6,22 +6,83 @@ import { createPortal } from "react-dom";
 import { useMap } from "react-leaflet";
 import { toast } from "react-toastify";
 
+import { coversOf } from "@/components/map/view";
+import { panel, panelSize } from "@/lib/appearance";
 import { followMe } from "@/lib/context";
+
+/** A button and its gap, in pixels. */
+const STEP = 52;
+/** Where the column starts, as in globals.css. */
+const COLUMN_TOP = 60;
+
+/** Lays the buttons in rows where a column would run out of the map. */
+const fitCorner = (map: L.Map, corner: HTMLElement) => {
+    let frame = 0;
+    const bar = document.querySelector('[data-tutorial-id="role-switch"]')
+        ?.parentElement?.parentElement;
+    const fit = () => {
+        // Without the row itself, which counts as covering the map
+        corner.classList.remove("jl-corner-row");
+        const { top, bottom } = coversOf(map);
+        const buttons = [
+            ...corner.querySelectorAll<HTMLElement>("a, button"),
+        ].filter(
+            (x) =>
+                x.getClientRects().length > 0 &&
+                !x.closest(".leaflet-control-easyPrint"),
+        ).length;
+        const free = map.getSize().y - bottom - COLUMN_TOP;
+        const row = buttons * STEP > free;
+        const right = Math.max(
+            0,
+            ...[...(bar?.children ?? [])].map(
+                (x) => x.getBoundingClientRect().right,
+            ),
+        );
+        const beside =
+            map.getContainer().getBoundingClientRect().right - right >
+            buttons * STEP + 8;
+        corner.classList.toggle("jl-corner-row", row);
+        corner.style.setProperty(
+            "--jl-corner-top",
+            `${(beside ? 0 : top) + 8}px`,
+        );
+    };
+    const soon = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(fit);
+    };
+    const sizes = new ResizeObserver(soon);
+    if (bar) sizes.observe(bar);
+    const buttons = new MutationObserver(soon);
+    buttons.observe(corner, { childList: true, subtree: true });
+    map.on("resize", soon);
+    const stops = [panel.listen(soon), panelSize.listen(soon)];
+    soon();
+    return () => {
+        cancelAnimationFrame(frame);
+        sizes.disconnect();
+        buttons.disconnect();
+        map.off("resize", soon);
+        stops.forEach((stop) => stop());
+    };
+};
 
 /** Puts buttons below the map's own ones in the top right corner. */
 export const CornerButtons = ({ children }: { children: ReactNode }) => {
     const map = useMap();
-    const [corner, setCorner] = useState<Element | null>(null);
+    const [corner, setCorner] = useState<HTMLElement | null>(null);
 
     useEffect(() => {
         setCorner(
             map
                 .getContainer()
-                .querySelector(
+                .querySelector<HTMLElement>(
                     ".leaflet-control-container .leaflet-top.leaflet-right",
                 ),
         );
     }, [map]);
+    useEffect(() => (corner ? fitCorner(map, corner) : undefined), [corner]);
 
     if (!corner) return null;
     return createPortal(
@@ -30,7 +91,7 @@ export const CornerButtons = ({ children }: { children: ReactNode }) => {
             ref={(node) => {
                 if (node) L.DomEvent.disableClickPropagation(node);
             }}
-            className="leaflet-control flex flex-col items-end gap-2"
+            className="leaflet-control jl-corner flex flex-col items-end gap-2"
         >
             {children}
         </div>,
@@ -74,9 +135,7 @@ export const ShowMeButton = () => {
             className="leaflet-full-screen-specific-name flex size-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border border-input bg-card text-foreground shadow-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <Crosshair aria-hidden className="size-5" />
-            {!on && (
-                <span className="text-[11px] leading-none">Me</span>
-            )}
+            {!on && <span className="text-[11px] leading-none">Me</span>}
         </button>
     );
 };

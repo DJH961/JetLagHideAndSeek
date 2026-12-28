@@ -55,9 +55,9 @@ import {
     houseRules,
     second,
     sizeNow,
+    solo,
 } from "@/lib/game/ledger";
-import { CARDS } from "@/lib/game/rules";
-import { freeDistance, measure } from "@/lib/game/rules";
+import { CARDS, freeDistance, hasTentacles, measure } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
@@ -304,9 +304,12 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
         top.current?.scrollIntoView({ block: "start" });
     }, [view]);
 
+    // A hider asks for absent seekers; a photo they can just send
+    const forHider = !!useStore(room) && useStore(hider).enabled;
     const start = (entry: Entry) => {
-        if (entry.type === "photo") setView("photo");
-        else if (startEntry(entry)) onClose();
+        if (entry.type === "photo") {
+            if (!forHider) setView("photo");
+        } else if (startEntry(entry)) onClose();
     };
 
     const distances =
@@ -326,7 +329,9 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
         value: 1,
         unit: EDITIONS[chosen].defaultUnit,
     };
-    const types = TYPES.filter((id) => id !== "tentacles" || size !== "small");
+    const types = TYPES.filter(
+        (id) => id !== "tentacles" || hasTentacles(size, rules),
+    );
 
     return (
         <div ref={top} className="flex flex-col gap-2 text-foreground">
@@ -360,29 +365,31 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
 
             {!view && (
                 <div className="grid grid-cols-2 gap-1">
-                    {[...types, "photo" as const].map((id) => (
-                        <button
-                            key={id}
-                            type="button"
-                            className={TYPE_BUTTON}
-                            onClick={() => setView(id)}
-                        >
-                            {id === "photo" ? (
-                                <Camera aria-hidden className="size-7" />
-                            ) : (
-                                <TypeIcon type={id} />
-                            )}
-                            <span className="text-[15px] font-semibold">
-                                {TITLES[id]}
-                            </span>
-                            <span className="sr-only">{cardLine(id)}</span>
-                            <span className="-my-2 scale-[0.75]">
-                                <PlayingCards
-                                    cards={{ ...CARDS[id], times: 1 }}
-                                />
-                            </span>
-                        </button>
-                    ))}
+                    {[...types, ...(forHider ? [] : ["photo" as const])].map(
+                        (id) => (
+                            <button
+                                key={id}
+                                type="button"
+                                className={TYPE_BUTTON}
+                                onClick={() => setView(id)}
+                            >
+                                {id === "photo" ? (
+                                    <Camera aria-hidden className="size-7" />
+                                ) : (
+                                    <TypeIcon type={id} />
+                                )}
+                                <span className="text-[15px] font-semibold">
+                                    {TITLES[id]}
+                                </span>
+                                <span className="sr-only">{cardLine(id)}</span>
+                                <span className="-my-2 scale-[0.75]">
+                                    <PlayingCards
+                                        cards={{ ...CARDS[id], times: 1 }}
+                                    />
+                                </span>
+                            </button>
+                        ),
+                    )}
                     <button
                         type="button"
                         className={TYPE_BUTTON}
@@ -551,7 +558,8 @@ export const AddQuestionButton = () => {
     useStore(gameClock);
     useStore(hold);
     const cursed = blockedNow(now)?.why === "hold";
-    if (open || (inRoom && isHider)) return null;
+    const forSeekers = useStore(solo)?.absent === "seekers";
+    if (open || (inRoom && isHider && !forSeekers)) return null;
     const show = (view: View) => {
         startView.set(view);
         adding.set(true);
@@ -593,8 +601,9 @@ export const AddQuestion = () => {
     const shown = useStore(panel) === "questions";
     const inRoom = !!useStore(room);
     const isHider = useStore(hider).enabled;
-    // Questions are the seekers' to ask
-    const asking = !(inRoom && isHider);
+    // Questions are the seekers' to ask, unless they can't use the app
+    const forSeekers = useStore(solo)?.absent === "seekers";
+    const asking = !(inRoom && isHider) || forSeekers;
     return (
         <>
             {slot &&

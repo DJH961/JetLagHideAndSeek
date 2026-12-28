@@ -35,6 +35,10 @@ export interface HiderState {
     endgameStopped?: boolean;
     /** Seekers counted as in my zone, and when each was last seen there. */
     endgameInside?: Record<string, number>;
+    /** Agreed requests for another zone which this phone has used up. */
+    usedZoneRequests?: string[];
+    /** Without a room: the seekers said yes to one other zone. */
+    zoneAgreed?: boolean;
     /** When a notification last told of a start. */
     endgameToldAt?: number;
     /** When a question without a time of asking was first seen, by key. */

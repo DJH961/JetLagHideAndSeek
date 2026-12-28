@@ -19,6 +19,8 @@ export interface OverlayArea {
     pattern?: Pattern;
     /** Shown inside the area where it fits, always as tooltip. */
     label?: string;
+    /** The label is only a tooltip. */
+    quiet?: boolean;
     /** Shown instead where the label doesn't fit. */
     short?: string;
     onTap?: () => void;
@@ -32,8 +34,8 @@ export interface OverlayPoint {
     id: string;
     lat: number;
     lng: number;
-    /** Station badge, the hider, a place of a question, or a seeker. */
-    kind: "station" | "person" | "place" | "seeker";
+    /** Station badge, the hider, a place of a question, a seeker, a time trap. */
+    kind: "station" | "person" | "place" | "seeker" | "trap";
     label: string;
     color?: string;
     /** Keeps the label visible. */
@@ -48,7 +50,26 @@ export interface OverlayPoint {
     from?: { lat: number; lng: number };
 }
 
-export type Overlay = OverlayArea | OverlayPoint;
+/**
+ * The way of a thermometer and the line square to its middle, where warmer
+ * turns into colder.
+ */
+export interface OverlaySplit {
+    type: "split";
+    id: string;
+    from: { lat: number; lng: number };
+    to: { lat: number; lng: number };
+    /** How far the middle line goes to each side, in kilometres; 0: none. */
+    reach: number;
+    /** Draws the way too, with an arrow; else only its middle line. */
+    way?: boolean;
+    /** Written at the end of the way. */
+    label?: string;
+    /** For a preview beside something which matters more. */
+    faint?: boolean;
+}
+
+export type Overlay = OverlayArea | OverlayPoint | OverlaySplit;
 
 /**
  * What to draw besides pins and the remaining area, by feature. Each feature
@@ -62,6 +83,8 @@ export const mapOverlays = map<{
     seekers?: Overlay[];
     reveals?: Overlay[];
     curses?: Overlay[];
+    travel?: Overlay[];
+    traps?: Overlay[];
 }>({});
 
 /**

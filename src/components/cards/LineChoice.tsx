@@ -1,12 +1,25 @@
+import { useStore } from "@nanostores/react";
 import { useMemo } from "react";
 
 import { useLines } from "@/components/hider/useLines";
 import { nearestStation } from "@/components/hider/useStationList";
 import { LineBadge } from "@/components/LineBadge";
+import { showColourWords } from "@/lib/appearance";
+import { colourName } from "@/lib/colourName";
 import { allStops } from "@/maps/geo-utils";
 import { type Line, lineFor, linesAt, lineText } from "@/maps/lines";
 
 import { BUTTON } from "./shared";
+
+/** The colour of a line as a word, for those who chose to read it. */
+export const LineWord = ({ id }: { id: string }) =>
+    useStore(showColourWords) && <LineWordOf id={id} />;
+
+const LineWordOf = ({ id }: { id: string }) => {
+    const { lines } = useLines();
+    const word = colourName(lines?.find((x) => x.id === id)?.color);
+    return word && <span className="font-normal"> ({word})</span>;
+};
 
 /** Which line the seekers are on: the ones at the pin first. */
 export const LineChoice = ({
@@ -79,7 +92,11 @@ export const LineChoice = ({
                             onClick={() => onPick(line.id)}
                             className="flex min-h-11 min-w-12 items-center justify-center rounded-md px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                            <LineBadge line={line} />
+                            <LineBadge
+                                line={line}
+                                among={list.map((x) => x.color)}
+                                stacked
+                            />
                         </button>
                     ))}
                 </div>

@@ -9,19 +9,23 @@ import {
 import { colorblindMode } from "@/lib/appearance";
 import { hider } from "@/lib/hider";
 import { areaText, shareText } from "@/lib/searchStation";
-import { enterAnswer } from "@/lib/share/manualAnswers";
 import { cn } from "@/lib/utils";
 import { affectsArea, currentAnswerId } from "@/maps/answers";
 import type { Question } from "@/maps/schema";
 
 import { answerOptions } from "./answerLabels";
-import { AppAnswerMark, ByHandHint, useAppAnswer } from "./ByHand";
+import {
+    AppAnswerMark,
+    ByHandHint,
+    RoomAnswerNote,
+    useAppAnswer,
+} from "./ByHand";
 import {
     ANSWER_INFO,
+    ANSWER_MARKED,
     BUTTON,
     BUTTON_SELECTED,
     chooseAnswer,
-    TEXT_BUTTON,
     useAnswerMode,
     useOnMap,
 } from "./shared";
@@ -92,7 +96,9 @@ export const Answers = ({
     const options = answerOptions(question);
     const worked = useAppAnswer(question);
     const hiding = useStore(hider).enabled;
-    const { inRoom, infoOnly } = useAnswerMode(question);
+    const { inRoom, infoOnly, use, unasked, isMarked } =
+        useAnswerMode(question);
+    if (unasked) return null;
     // Big only while there is still a choice to make
     const compact = infoOnly || current !== null || (inRoom && hiding);
 
@@ -101,7 +107,7 @@ export const Answers = ({
             <ByHandHint question={question} />
             <div
                 role="group"
-                aria-label="Answer"
+                aria-label={use === "try" ? "Try an answer" : "Answer"}
                 className={cn(
                     "grid gap-1",
                     options.length === 3 ? "grid-cols-3" : "grid-cols-2",
@@ -113,11 +119,12 @@ export const Answers = ({
                             ? previews.answers.find((x) => x.id === option.id)
                             : undefined;
                     const selected = current === option.id;
+                    const marked = isMarked(option.id);
                     return (
                         <button
                             key={option.id}
                             type="button"
-                            aria-pressed={selected}
+                            aria-pressed={selected || marked}
                             // In a room the lock is about the question only
                             disabled={inRoom ? infoOnly : disabled}
                             onClick={() =>
@@ -134,8 +141,10 @@ export const Answers = ({
                                 compact
                                     ? "py-0.5 text-[15px] leading-tight"
                                     : "min-h-14 py-1 text-[17px]",
-                                selected && BUTTON_SELECTED,
+                                // First, as the chosen one must stand out
                                 infoOnly && ANSWER_INFO,
+                                selected && BUTTON_SELECTED,
+                                marked && ANSWER_MARKED,
                             )}
                         >
                             <span className="flex items-center gap-1 font-semibold">
@@ -178,15 +187,7 @@ export const Answers = ({
                     );
                 })}
             </div>
-            {infoOnly && (
-                <button
-                    type="button"
-                    className={TEXT_BUTTON}
-                    onClick={() => enterAnswer(question.key)}
-                >
-                    Enter the answer yourself
-                </button>
-            )}
+            <RoomAnswerNote question={question} />
             {previews?.state === "ready" &&
                 previews.answers.some((x) => x.fits !== undefined) && (
                     <p className="text-[13px] text-muted-foreground">

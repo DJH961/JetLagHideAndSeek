@@ -151,6 +151,16 @@ export const currentPosition = () =>
         );
     });
 
+let armed: unknown;
+
+/** Disarms a tap asked for here, but not one another part waits for. */
+export const cancelPick = () => {
+    if (armed && mapPick.get().pick === armed) {
+        mapPick.setKey("pick", undefined);
+    }
+    armed = undefined;
+};
+
 export const pickOnMap = (
     hint: string,
     then: (lat: number, lng: number) => void,
@@ -164,4 +174,5 @@ export const pickOnMap = (
             then(lat, lng);
         },
     });
+    armed = mapPick.get().pick;
 };

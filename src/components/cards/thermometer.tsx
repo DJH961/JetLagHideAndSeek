@@ -1,10 +1,11 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { TriangleAlert } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
+import { aimOf, metersBetween, type Place } from "@/lib/aim";
 import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
 import { type Distance, formatDistance } from "@/lib/edition";
 import { problemOf, stateOf, useAsked } from "@/lib/game/catalog";
@@ -13,7 +14,8 @@ import type { Travel } from "@/lib/game/model";
 import { freeDistance, measure, offeredDistances } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
-import { stageOf } from "@/lib/share/gameRoom";
+import { heldPins, movingPin, pendingPosition } from "@/lib/pinMove";
+import { locationState, stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { arcDistance } from "@/maps/geo-utils";
@@ -28,14 +30,20 @@ import {
     asDistance,
     cancelTravel,
     endOfTravel,
-    metersBetween,
     metersShort,
     sendEnd,
     shareTravelled,
 } from "./travel";
 
-/** The point `distance` from start towards the current end (else east). */
-const endAt = async (data: ThermometerQuestion, distance: Distance) => {
+/**
+ * The point `distance` from start towards the current end (else east).
+ * `plain` measures as the two sends of a room do.
+ */
+const endAt = async (
+    data: ThermometerQuestion,
+    distance: Distance,
+    plain: boolean,
+) => {
     const start = [data.lngA, data.latA];
     const end = [data.lngB, data.latB];
     const bearing =
@@ -45,6 +53,7 @@ const endAt = async (data: ThermometerQuestion, distance: Distance) => {
     const move = (value: number) =>
         turf.destination(start, value, bearing, { units: distance.unit });
     const first = move(distance.value);
+    if (plain) return first.geometry.coordinates;
     // Corrected once, so that the shown distance matches what was chosen
     const measured = await arcDistance(turf.point(start), first, distance.unit);
     return (measured > 0 ? move(distance.value ** 2 / measured) : first)
@@ -57,9 +66,15 @@ const HALF = "min-w-0 flex-1";
 const Pair = ({
     left,
     right,
+    disabled,
+    dim,
 }: {
     left: [string, () => void];
     right: [string, () => void];
+    /** Only the right one. */
+    disabled?: boolean;
+    /** Greyed out, though it can be tapped to learn why. */
+    dim?: boolean;
 }) => (
     <div className="flex gap-2">
         <button
@@ -71,13 +86,56 @@ const Pair = ({
         </button>
         <button
             type="button"
-            className={cn(primaryClass, HALF)}
+            className={cn(
+                dim
+                    ? cn(actionClass, "border-dashed text-muted-foreground")
+                    : primaryClass,
+                HALF,
+            )}
+            disabled={disabled}
             onClick={right[1]}
         >
             {right[0]}
         </button>
     </div>
 );
+
+/** Whether the place they want to go to is far enough, also while dragging. */
+const Planned = ({
+    questionKey,
+    data,
+    distance,
+}: {
+    questionKey: number;
+    data: ThermometerQuestion;
+    distance: Distance;
+}) => {
+    const moving = useStore(movingPin);
+    const held = useStore(heldPins);
+    const place = (pin: "A" | "B"): Place =>
+        pendingPosition(questionKey, pin, moving, held) ?? {
+            lat: data[`lat${pin}`],
+            lng: data[`lng${pin}`],
+        };
+    const from = place("A");
+    const aim = place("B");
+    const short = metersShort({ from, distance }, aim);
+    const Icon = short > 0 ? TriangleAlert : Check;
+    return (
+        <p
+            className={cn(
+                "flex items-center gap-1 px-2 pb-1.5 text-[13px] font-semibold tabular-nums",
+                short > 0 && "text-destructive",
+            )}
+        >
+            <Icon aria-hidden className="size-4 shrink-0" />
+            <span className="min-w-0">
+                {formatDistance(asDistance(metersBetween(from, aim), distance))}{" "}
+                away, {short > 0 ? "probably too short" : "should be enough"}
+            </span>
+        </p>
+    );
+};
 
 /** How far the seekers got, and the second send. */
 const Travelling = ({
@@ -92,6 +150,9 @@ const Travelling = ({
     const end = endOfTravel(data);
     const short = metersShort(travel, end);
     const gone = asDistance(metersBetween(travel.from, end), travel.distance);
+    const aim = aimOf(data);
+    const show = (meters: number) =>
+        formatDistance(asDistance(meters, travel.distance));
 
     return (
         <div className="flex flex-col gap-2">
@@ -110,10 +171,22 @@ const Travelling = ({
                     }}
                 />
             </div>
+            {end.known && (
+                <p className="text-[15px] font-semibold tabular-nums">
+                    {short > 0 ? `${show(short)} to go` : "Far enough"}
+                    {aim && (
+                        <span className="font-normal text-muted-foreground">
+                            , {show(metersBetween(end, aim))} to your aim
+                        </span>
+                    )}
+                </p>
+            )}
             <p className="text-[13px] text-muted-foreground">
                 {end.live
                     ? "Ends where you are now."
-                    : "Ends at the end pin. Set it where you are."}
+                    : end.known
+                      ? "Ends at the end pin. Set it where you are."
+                      : "No location. Set the end pin where you are."}
             </p>
             {asking === "short" && short > 0 && (
                 <p
@@ -124,7 +197,12 @@ const Travelling = ({
                         aria-hidden
                         className="size-6 shrink-0 text-destructive"
                     />
-                    {formatDistance(asDistance(short, travel.distance))} short
+                    <span className="min-w-0">
+                        Too short by {show(short)}
+                        <span className="block text-[13px] font-normal">
+                            Hiders can reject it.
+                        </span>
+                    </span>
                 </p>
             )}
             {asking === "cancel" ? (
@@ -140,9 +218,13 @@ const Travelling = ({
                 />
             ) : (
                 <Pair
+                    disabled={!end.known}
+                    dim={short > 0}
                     left={["Cancel", () => setAsking("cancel")]}
                     right={[
-                        "Send end",
+                        short > 0 && end.known
+                            ? "Too short to send"
+                            : "Send end",
                         () =>
                             short > 0
                                 ? setAsking("short")
@@ -217,16 +299,21 @@ export const ThermometerQuestionComponent = ({
         }
     }, [running, data.latA, data.lngA]);
 
+    // Under way the end follows them
+    useStore(locationState);
+    const now = running ? endOfTravel(data) : null;
+    const live = now?.live ? now : null;
+
     const wanted = twoSteps ? (data.distance ?? null) : distance;
 
     const half = (end: "A" | "B") => (
         <LatitudeLongitude
             banded
             // The same sign as on the pin
-            label={`${number ? `${number}${end} ` : ""}${end === "A" ? "Start" : "End"}`}
+            label={`${number ? `${number}${end} ` : ""}${end === "A" ? "Start" : twoSteps && !running ? "Aim" : "End"}`}
             colorName={data[`color${end}`]}
-            latitude={data[`lat${end}`]}
-            longitude={data[`lng${end}`]}
+            latitude={end === "B" && live ? live.lat : data[`lat${end}`]}
+            longitude={end === "B" && live ? live.lng : data[`lng${end}`]}
             onChange={(lat, lng) =>
                 update({
                     ...(lat !== null && { [`lat${end}`]: lat }),
@@ -280,6 +367,7 @@ export const ThermometerQuestionComponent = ({
                                     const [lngB, latB] = await endAt(
                                         data,
                                         next,
+                                        twoSteps,
                                     );
                                     update({ latB, lngB, distance: next });
                                 }}
@@ -303,10 +391,34 @@ export const ThermometerQuestionComponent = ({
             twoSteps={twoSteps}
             running={running && <Travelling travel={running} data={data} />}
             location={
-                <>
-                    {half("A")}
-                    {(!twoSteps || running) && half("B")}
-                </>
+                twoSteps && !running ? (
+                    <>
+                        <p className="px-2 pb-1 text-[13px] font-semibold">
+                            Send this first
+                        </p>
+                        {half("A")}
+                        <div className="mx-2 mt-3 overflow-hidden rounded-md border border-dashed border-foreground/50">
+                            <p className="px-2 py-1 text-[13px]">
+                                Just a plan, only for you
+                            </p>
+                            {half("B")}
+                            {wanted && (
+                                <div className="pt-1.5">
+                                    <Planned
+                                        questionKey={questionKey}
+                                        data={data}
+                                        distance={wanted}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        {half("A")}
+                        {half("B")}
+                    </>
+                )
             }
         >
             {!twoSteps && <Answers question={question} disabled={!data.drag} />}

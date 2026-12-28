@@ -422,11 +422,13 @@ const Running = ({
     );
 };
 
-const times = (r: Pick<Result, "hidden" | "bonus" | "gains" | "penalty">) =>
+const times = (
+    r: Pick<Result, "hidden" | "bonus" | "gains" | "penalty" | "percent">,
+) =>
     [
         `Hidden ${formatClock(r.hidden)}`,
         r.bonus > gainMs(r.gains) &&
-            `bonus ${formatClock(r.bonus - gainMs(r.gains))}`,
+            `bonus ${formatClock(r.bonus - gainMs(r.gains))}${r.percent ? ` (with ${r.percent}%)` : ""}`,
         ...(r.gains ?? []).map((g) => `+${g.minutes} min, ${g.reason}`),
         r.penalty > 0 && `deducted ${formatClock(r.penalty)}`,
     ]
