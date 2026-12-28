@@ -697,6 +697,31 @@ describe("the game records", () => {
         expect(ann.data(1)).toMatchObject({ answered: true, within: false });
     });
 
+    it("puts the hider's own answer over one entered while offline", async () => {
+        const { ann, bob, hal } = await game();
+        ann.ledger.startLedger();
+        bob.ledger.startLedger();
+        ann.submitQuestion(1);
+        await all(ann, bob, hal);
+        // As sent at once, without signal
+        hal.updateQuestionData(1, { within: false, answered: true });
+        hal.ledger.reply(1, "answered", {
+            label: "Outside",
+            patch: { within: false },
+        });
+        serverTime += 60_000;
+        ann.ledger.enterReply(1, { within: true }, "Inside");
+        await all(ann, bob);
+        expect(bob.data(1).within).toBe(true);
+        for (let i = 0; i < 3; i++) await all(hal, ann, bob);
+        for (const phone of [ann, bob, hal]) {
+            expect(phone.data(1)).toMatchObject({
+                answered: true,
+                within: false,
+            });
+        }
+    });
+
     it("does not use an old answer when a question is asked again", async () => {
         const { ann, hal } = await game();
         ann.ledger.startLedger();

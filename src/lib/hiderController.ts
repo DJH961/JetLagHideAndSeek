@@ -593,15 +593,22 @@ const tell = (
     if (before?.drawnAt || drawn.has(key)) confirmDrawn(key);
 };
 
-/** A correction of what the seekers already saw must not count as late. */
-const tellNow = (key: number, label: string) => {
+/**
+ * A correction of what the seekers already saw must not count as late. The
+ * patch goes along: a seeker may enter another answer before ours arrives.
+ */
+const tellNow = (
+    key: number,
+    label: string,
+    patch: Record<string, unknown>,
+) => {
     const told = replyOf(key);
     if (!keepsReplies()) return;
     if (told && told.revealAt <= gameNow()) {
-        amendReply(key, { label, patch: undefined });
+        amendReply(key, { label, patch });
         return;
     }
-    tell(key, label);
+    tell(key, label, patch);
 };
 
 /** A veto and the like stand instead of an answer. */
@@ -656,7 +663,7 @@ export const sendAnswer = (
         pickAnswer(key, answer.answerId);
     }
     remember(key, sent);
-    if (!held) tellNow(key, answer.label);
+    if (!held) tellNow(key, answer.label, answer.patch);
     return true;
 };
 
@@ -693,7 +700,7 @@ const sendLoaded = async (
             return;
         }
         updateQuestionData(key, { ...choice.patch, answered: true });
-        tellNow(key, sent.label);
+        tellNow(key, sent.label, choice.patch);
     } catch {
         if (picking.get(key) !== sent) return;
         picking.delete(key);
@@ -748,16 +755,9 @@ export const sendChosen = (
         remember(key, sent);
         return;
     }
-    // Places have to load, which can fail; the others are known at once
-    if (held || entered || question.id === "tentacles") {
-        const before = state.sent[key];
-        remember(key, sent);
-        void sendLoaded(question, sent, before, held);
-        return;
-    }
-    pickAnswer(key, answerId);
+    const before = state.sent[key];
     remember(key, sent);
-    tellNow(key, label);
+    void sendLoaded(question, sent, before, held);
 };
 
 /** Lets the seekers see a held back answer at once. */

@@ -281,6 +281,38 @@ describe("drafting together", () => {
         expect(hal.data(1).radius).toBe(1);
     });
 
+    it("never offers an aim again once the start was sent", async () => {
+        // Moved long before the start, just before it, or not heard of yet
+        for (const heard of [true, false]) {
+            const { ann, ben, hal } = await game(false);
+            ann.add(9, "thermometer", {
+                latA: 49.6,
+                lngA: 6.1,
+                latB: 49.62,
+                lngB: 6.1,
+                distance: { value: 1, unit: "kilometers" },
+            });
+            await settle(ann, ben, hal);
+            if (heard) {
+                ben.updateQuestionData(9, { latB: 49.63, lngB: 6.12 });
+                await settle(ben, ann);
+                ann.travel.startTravel(9);
+            } else {
+                ann.travel.startTravel(9);
+                server.now += 100;
+                ben.updateQuestionData(9, { latB: 49.63, lngB: 6.12 });
+            }
+            await settle(ann, ben, hal);
+            expect(ben.overtaken.get()).toEqual([]);
+            ben.restoreLost(9);
+            await settle(ben, ann, hal);
+            for (const phone of [ann, ben]) {
+                const end = phone.travel.endOfTravel(phone.data(9));
+                expect(end.known).toBe(false);
+            }
+        }
+    });
+
     it("says that another seeker added a draft, once", async () => {
         const { ann, ben, hal } = await game(false);
         const told: unknown[] = [];

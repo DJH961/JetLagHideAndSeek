@@ -11,7 +11,7 @@ const PLAIN: Record<string, string[]> = {
     brown: ["#8b5a2b", "#7a4b20", "#a0522d"],
     yellow: ["#ffdd00", "#ffff00", "#ffc800"],
     olive: ["#808000"],
-    beige: ["#d8c7a0"],
+    beige: ["#d8c7a0", "#b6a897"],
     "light green": ["#95c11f", "#8fd14f", "#a8e6a1"],
     green: ["#009640", "#00a000", "#4caf50"],
     "dark green": ["#005a2b", "#0b4d1e"],
@@ -20,6 +20,7 @@ const PLAIN: Record<string, string[]> = {
     blue: ["#0069b4", "#1f4fd8", "#0000ff"],
     "dark blue": ["#00205b", "#002b7f", "#1d2d5c"],
     purple: ["#7b2d8e", "#800080", "#6a3d9a"],
+    "light purple": ["#c3a6d8", "#9e76b3"],
     pink: ["#e5007d", "#ff69b4", "#f4a6c0"],
 };
 
@@ -40,7 +41,6 @@ const FINE: Record<string, string[]> = {
     "royal blue": ["#2a52be"],
     navy: ["#001f54"],
     violet: ["#8f5fd6"],
-    lilac: ["#c3a6d8"],
     magenta: ["#d6008f", "#ff00ff"],
 };
 

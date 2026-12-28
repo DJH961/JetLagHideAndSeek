@@ -8,6 +8,7 @@ import { atom } from "nanostores";
 import { addQuestion, questions, updateQuestionData } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { heldPins, movingPin, type PinMove } from "@/lib/pinMove";
+import type { Question } from "@/maps/schema";
 
 import { roundCount } from "./gameEvents";
 import { stageOf } from "./gameRoom";
@@ -193,7 +194,27 @@ hider.listen(({ enabled }, old) => {
     if (enabled !== old?.enabled) clear();
 });
 roundCount.listen(clear);
-questions.listen((all) => {
+/** Sending the start: an aim offered again would become the real end. */
+const dropAims = (all: readonly Question[], before: readonly Question[]) => {
+    const aim = (list: readonly Question[], key: number) =>
+        (list.find((q) => q.key === key)?.data as any)?.endAtStart;
+    const next = overtaken.get().flatMap((o) => {
+        if (!("latB" in o.lost) || !aim(all, o.key) || aim(before, o.key)) {
+            return [o];
+        }
+        const lost = { ...o.lost };
+        delete lost.latB;
+        delete lost.lngB;
+        const fields = Object.keys(lost);
+        return fields.length ? [{ ...o, lost, fields }] : [];
+    });
+    const old = overtaken.get();
+    if (next.length !== old.length || next.some((o, i) => o !== old[i])) {
+        overtaken.set(next);
+    }
+};
+questions.listen((all, before) => {
+    dropAims(all, before ?? []);
     const left = overtaken
         .get()
         .filter((o) => all.some((q) => q.key === o.key));

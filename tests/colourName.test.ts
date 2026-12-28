@@ -25,6 +25,10 @@ describe("colourName", () => {
         ["#000000", "black"],
         ["#FFFFFF", "white"],
         ["#808080", "grey"],
+        // Buses 7, 19 and 23 in Luxembourg City
+        ["#C7B2D5", "light purple"],
+        ["#B6A897", "beige"],
+        ["#F4A3C8", "pink"],
     ])("calls %s %s", (hex, word) => expect(colourName(hex)).toBe(word));
 
     it("has no word without a colour", () => {
