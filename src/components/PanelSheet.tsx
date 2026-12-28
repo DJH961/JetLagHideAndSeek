@@ -105,7 +105,8 @@ export const snapAfter = (
     if (dy < -DRAG_THRESHOLD || (dy < -PULL && speed < -FLICK)) return "full";
     const flick = dy > 8 && speed > FLICK;
     // Only a long pull goes past half in one go
-    if (full) return dy > room * 0.55 ? "map" : dy > PULL || flick ? "half" : null;
+    if (full)
+        return dy > room * 0.55 ? "map" : dy > PULL || flick ? "half" : null;
     return dy > DRAG_THRESHOLD || flick ? "map" : null;
 };
 
@@ -277,7 +278,7 @@ export const PanelSheet = ({
                     key={id}
                     hidden={$panel !== id}
                     // A size container, so that content can be as tall as `100cqh`
-                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain [container-type:size]"
+                    className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [container-type:size]"
                     // Pulling down content which is at its top moves the sheet
                     onTouchStart={(e) => {
                         const touch = e.touches[0];
