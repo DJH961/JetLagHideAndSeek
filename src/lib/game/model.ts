@@ -291,6 +291,11 @@ export type Request = {
           key: number;
           /** Only makes it a draft again, to be changed or dropped. */
           back?: boolean;
+          /**
+           * The hiders turned down a thermometer which ended this many metres
+           * too early. Agreed from the start; the seekers travel on.
+           */
+          short?: number;
       }
     | {
           /** A house rule to be changed during a game. */

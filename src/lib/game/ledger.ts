@@ -867,7 +867,15 @@ const removeAgreed = () => {
         if (r.type !== "delete" || r.state !== "agreed" || !r.back) continue;
         // Asked again since then, it is another matter
         const asked = askOf(r.key);
-        if (asked && asked.at <= r.at) takeBackQuestion(r.key);
+        if (!asked || asked.at > r.at || !takeBackQuestion(r.key)) continue;
+        // Travelling on from the same start: the end follows them again
+        const from = travels.get().find((t) => t.key === r.key)?.from;
+        if (r.short && from) {
+            updateQuestionData(r.key, {
+                latB: from.lat,
+                lngB: from.lng + 0.00001,
+            });
+        }
     }
     const gone = new Set(
         requests

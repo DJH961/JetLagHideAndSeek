@@ -117,9 +117,24 @@ export const RequestPrompt = () => {
     const states = useRef<Map<string, Request["state"]> | null>(null);
     useEffect(() => {
         const before = states.current;
-        states.current = new Map(all.map((r) => [r.id, r.state]));
+        const rejected = (r: Request) => `${r.id}-${r.at}`;
+        states.current = new Map(
+            all.flatMap((r) => [
+                [r.id, r.state],
+                [rejected(r), r.state],
+            ]),
+        );
         if (!before) return;
         for (const request of all) {
+            if (request.type === "delete" && request.short) {
+                if (side === "seekers" && !before.has(rejected(request))) {
+                    noticeToast(Ban, "Thermometer rejected", {
+                        detail: `${request.short} m too short. Travel on.`,
+                        sentence: `The hiders rejected the thermometer: it was ${request.short} m too short. Travel on from the same start.`,
+                    });
+                }
+                continue;
+            }
             const { id, state, by } = request;
             if (by !== side || before.get(id) !== "open") continue;
             const what = shortText(request);

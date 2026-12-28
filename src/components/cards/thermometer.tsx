@@ -67,11 +67,14 @@ const Pair = ({
     left,
     right,
     disabled,
+    dim,
 }: {
     left: [string, () => void];
     right: [string, () => void];
     /** Only the right one. */
     disabled?: boolean;
+    /** Greyed out, though it can be tapped to learn why. */
+    dim?: boolean;
 }) => (
     <div className="flex gap-2">
         <button
@@ -83,7 +86,12 @@ const Pair = ({
         </button>
         <button
             type="button"
-            className={cn(primaryClass, HALF)}
+            className={cn(
+                dim
+                    ? cn(actionClass, "border-dashed text-muted-foreground")
+                    : primaryClass,
+                HALF,
+            )}
             disabled={disabled}
             onClick={right[1]}
         >
@@ -114,25 +122,22 @@ const Planned = ({
     const short = metersShort({ from, distance }, aim);
     const Icon = short > 0 ? TriangleAlert : Check;
     return (
-        <div className="px-2 py-1.5">
-            <p className="text-2xl font-bold tabular-nums leading-tight">
-                {formatDistance(asDistance(metersBetween(from, aim), distance))}
-                <span className="text-[15px] font-semibold text-muted-foreground">
-                    , at least {formatDistance(distance)}
+        <p
+            className={cn(
+                "flex items-center gap-1 px-2 pb-1.5 text-[13px] font-semibold tabular-nums",
+                short > 0 && "text-destructive",
+            )}
+        >
+            <Icon aria-hidden className="size-4 shrink-0" />
+            <span className="min-w-0">
+                About{" "}
+                {formatDistance(asDistance(metersBetween(from, aim), distance))}{" "}
+                away, {short > 0 ? "probably too short" : "should be enough"}
+                <span className="block font-normal text-muted-foreground">
+                    What counts is where you end.
                 </span>
-            </p>
-            <p
-                className={cn(
-                    "flex items-center gap-1 text-[15px] font-semibold",
-                    short > 0 && "text-destructive",
-                )}
-            >
-                <Icon aria-hidden className="size-5 shrink-0" />
-                {short > 0
-                    ? `Not enough, ${formatDistance(asDistance(short, distance))} short`
-                    : "Far enough"}
-            </p>
-        </div>
+            </span>
+        </p>
     );
 };
 
@@ -173,7 +178,11 @@ const Travelling = ({
             {end.known && (
                 <p className="text-[15px] font-semibold tabular-nums">
                     {short > 0 ? `${show(short)} to go` : "Far enough"}
-                    {aim && `, ${show(metersBetween(end, aim))} to your aim`}
+                    {aim && (
+                        <span className="font-normal text-muted-foreground">
+                            , {show(metersBetween(end, aim))} to your aim
+                        </span>
+                    )}
                 </p>
             )}
             <p className="text-[13px] text-muted-foreground">
@@ -192,7 +201,12 @@ const Travelling = ({
                         aria-hidden
                         className="size-6 shrink-0 text-destructive"
                     />
-                    {show(short)} short
+                    <span className="min-w-0">
+                        Too short by {show(short)}
+                        <span className="block text-[13px] font-normal">
+                            The hiders see that and can reject it.
+                        </span>
+                    </span>
                 </p>
             )}
             {asking === "cancel" ? (
@@ -209,9 +223,12 @@ const Travelling = ({
             ) : (
                 <Pair
                     disabled={!end.known}
+                    dim={short > 0}
                     left={["Cancel", () => setAsking("cancel")]}
                     right={[
-                        "Send end",
+                        short > 0 && end.known
+                            ? "Too short to send"
+                            : "Send end",
                         () =>
                             short > 0
                                 ? setAsking("short")
@@ -378,17 +395,38 @@ export const ThermometerQuestionComponent = ({
             twoSteps={twoSteps}
             running={running && <Travelling travel={running} data={data} />}
             location={
-                <>
-                    {half("A")}
-                    {half("B")}
-                    {twoSteps && !running && wanted && (
-                        <Planned
-                            questionKey={questionKey}
-                            data={data}
-                            distance={wanted}
-                        />
-                    )}
-                </>
+                twoSteps && !running ? (
+                    <>
+                        <p className="px-2 pb-1 pt-0.5 text-[15px] font-semibold">
+                            Set your start point
+                            <span className="block text-[13px] font-normal text-muted-foreground">
+                                Only this is sent now.
+                            </span>
+                        </p>
+                        {half("A")}
+                        <div className="mx-2 mt-3 overflow-hidden rounded-md border border-dashed border-foreground/50">
+                            <p className="px-2 py-1 text-[13px]">
+                                <b>Aim, just a plan.</b> Hiders never see it,
+                                and you can end anywhere.
+                            </p>
+                            {half("B")}
+                            {wanted && (
+                                <div className="pt-1.5">
+                                    <Planned
+                                        questionKey={questionKey}
+                                        data={data}
+                                        distance={wanted}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        {half("A")}
+                        {half("B")}
+                    </>
+                )
             }
         >
             {!twoSteps && <Answers question={question} disabled={!data.drag} />}

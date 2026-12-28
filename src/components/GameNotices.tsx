@@ -36,6 +36,7 @@ import {
     records,
     replies,
     replyOf,
+    requests,
     sizeNow,
     travels,
     unasked,
@@ -240,6 +241,11 @@ const travelNews = (key: number, told: Set<string>) => {
     });
     const id = `travel-${key}-${travel.at}`;
     if (!news || told.has(id)) return;
+    // The same start goes on after the hiders rejected its end
+    const again = requests
+        .get()
+        .some((r) => r.type === "delete" && r.short && r.at === travel.at);
+    if (again) return;
     told.add(id);
     tellOnce(news.tag);
     tell(news, null);

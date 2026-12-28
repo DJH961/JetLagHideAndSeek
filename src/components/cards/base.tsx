@@ -293,11 +293,11 @@ const DraftActions = ({
                               ? start
                                   ? askWhen(blocked, number).replace(
                                         /^Ask/,
-                                        "Send start",
+                                        "Send start point",
                                     )
                                   : askWhen(blocked, number)
                               : start
-                                ? "Send start"
+                                ? "Send start point"
                                 : "Submit to hiders"))}
             </button>
         </>

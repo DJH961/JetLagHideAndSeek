@@ -18,6 +18,7 @@ import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel } from "@/lib/appearance";
 import { hidingRadiusUnits, questions } from "@/lib/context";
+import { formatDistance } from "@/lib/edition";
 import { cardEffect } from "@/lib/game/curseEffects";
 import {
     asks,
@@ -76,6 +77,7 @@ import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
 import { answerText as savedAnswer } from "./cards/answerLabels";
+import { asDistance, rejectShort, shortOfAsked } from "./cards/travel";
 import { DeadlineLabel } from "./game/AnswerTimer";
 import { CardCount } from "./game/CardCount";
 import { CardsLine } from "./game/CardReminder";
@@ -480,6 +482,43 @@ function Replied({
     );
 }
 
+/** A thermometer which ended too early: the hiders may turn it down. */
+function TooShort({ question }: { question: Question }) {
+    const [sure, setSure] = useState(false);
+    const short = shortOfAsked(question);
+    if (!short || question.id !== "thermometer") return null;
+    const { distance } = question.data;
+    return (
+        <div className="flex items-center gap-2 rounded-md border border-dashed border-destructive p-2">
+            <TriangleAlert
+                aria-hidden
+                className="size-5 shrink-0 text-destructive"
+            />
+            <p className="min-w-0 flex-1 leading-tight">
+                <b>
+                    Too short by {formatDistance(asDistance(short, distance!))}
+                </b>
+                <span className="block text-[13px]">
+                    {sure
+                        ? "No cards. The seekers travel on."
+                        : `At least ${formatDistance(distance!)} was needed. Answer it, or reject it.`}
+                </span>
+            </p>
+            <button
+                type="button"
+                className={cn(actionClass, "shrink-0")}
+                onClick={() =>
+                    sure
+                        ? attempt(() => rejectShort(question.key))
+                        : setSure(true)
+                }
+            >
+                {sure ? "Yes, reject" : "Reject"}
+            </button>
+        </div>
+    );
+}
+
 export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const state = useStore(hider);
     const list = useStore(questions);
@@ -544,6 +583,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const open = inRoom && stageOf(question) === "submitted";
     const head = open && ask && <OpenHead ask={ask} clock={clock} now={now} />;
     const actions = <ReplyActions askKey={questionKey} />;
+    const short = open && !told && <TooShort question={question} />;
     const deadline = open ? holdUntil(ask, clock, now) : null;
 
     if (sent && current && holds && !correcting) {
@@ -648,6 +688,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         return (
             <div className={box}>
                 {head}
+                {short}
                 <p>
                     Choose the stop where you arrived, and your answer appears
                     here.
@@ -704,6 +745,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     return (
         <div className={box} aria-busy={loading}>
             {head}
+            {short}
             {correcting && (
                 <div className="flex items-center justify-between gap-2">
                     <p className="min-w-0 break-words text-[13px]">

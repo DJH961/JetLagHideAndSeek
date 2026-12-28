@@ -9,6 +9,7 @@ import { questions, updateQuestionData } from "@/lib/context";
 import type { Distance } from "@/lib/edition";
 import { bannedBy } from "@/lib/game/curseEffects";
 import {
+    askOf,
     asks,
     blockedNow,
     dueHooks,
@@ -17,11 +18,12 @@ import {
     queue,
     queueWaitsUntil,
     replies,
+    replyOf,
     travels,
     unqueue,
     writeRecords,
 } from "@/lib/game/ledger";
-import { isVetoed, type Travel } from "@/lib/game/model";
+import { isVetoed, type Request, type Travel } from "@/lib/game/model";
 import { subjectOf } from "@/lib/game/rules";
 import { commitPinMove } from "@/lib/pinMove";
 import { LOCATION_FRESH_MS, stageOf } from "@/lib/share/gameRoom";
@@ -134,6 +136,57 @@ export const sendEnd = (key: number) => {
     });
     if (!submitQuestion(key)) return false;
     writeRecords({ [`q:travel-${key}`]: null }, { soon: true });
+    return true;
+};
+
+/** For hiders: metres a sent thermometer is short of its distance; else 0. */
+export const shortOfAsked = (question: Question) => {
+    if (question.id !== "thermometer" || !question.data.distance) return 0;
+    const { latA, lngA, latB, lngB, distance } = question.data;
+    return metersShort(
+        { from: { lat: latA, lng: lngA }, distance },
+        { lat: latB, lng: lngB },
+    );
+};
+
+/**
+ * The hiders turn down a thermometer which is too short. It costs nothing and
+ * gives no cards: the seekers travel on from the same start.
+ */
+export const rejectShort = (key: number) => {
+    const question = questions.get().find((q) => q.key === key);
+    const ask = askOf(key);
+    if (!room.get() || !ask || replyOf(key)) return false;
+    if (question?.id !== "thermometer" || stageOf(question) !== "submitted") {
+        return false;
+    }
+    const short = shortOfAsked(question);
+    if (!short) return false;
+    const { latA, lngA, distance } = question.data;
+    const at = Math.round(gameNow());
+    writeRecords(
+        {
+            // First, so that the way is known when the question comes back
+            [`q:travel-${key}`]: {
+                key,
+                from: { lat: latA, lng: lngA },
+                distance: distance!,
+                at,
+            } satisfies Travel,
+            [`q:request-back-${key}`]: {
+                id: `back-${key}`,
+                type: "delete",
+                back: true,
+                short,
+                key,
+                label: ask.label,
+                by: "hiders",
+                at,
+                state: "agreed",
+            } satisfies Request,
+        },
+        { soon: true },
+    );
     return true;
 };
 

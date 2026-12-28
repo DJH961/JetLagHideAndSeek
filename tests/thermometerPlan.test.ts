@@ -316,6 +316,43 @@ describe("planning a thermometer", () => {
         expect(ann.data(3)).toMatchObject({ latB: 49.62, lngB: 6.1 });
     });
 
+    it("lets hiders reject one that is too short, to travel on", async () => {
+        const { ann, hal } = await under();
+        const stop = ann.ledger.startLedger();
+        // About 720 m of 1 km
+        ann.fix(49.6, 6.11);
+        expect(ann.travel.sendEnd(3)).toBe(true);
+        await all(ann, hal);
+        const sent = hal.questions.get()[0];
+        expect(hal.travel.shortOfAsked(sent)).toBeGreaterThan(200);
+        expect(hal.travel.rejectShort(3)).toBe(true);
+        await all(hal, ann);
+        await vi.waitFor(() =>
+            expect(ann.stageOf(ann.questions.get()[0])).toBe("draft"),
+        );
+        await all(ann, hal);
+        expect(ann.stageOf(ann.questions.get()[0])).toBe("draft");
+        expect(ann.ledger.travels.get()).toMatchObject([
+            { key: 3, from: START, distance: KM },
+        ]);
+        expect(hal.travel.rejectShort(3)).toBe(false);
+        expect(hal.ledger.asks.get()).toEqual([]);
+        // The end follows them again, and a longer one cannot be rejected
+        ann.fix(49.6, 6.12);
+        serverTime += 5_000;
+        expect(ann.travel.endOfTravel(ann.data(3))).toMatchObject({
+            lng: 6.12,
+            live: true,
+        });
+        expect(ann.travel.sendEnd(3)).toBe(true);
+        await all(ann, hal);
+        await all(ann, hal);
+        expect(hal.stageOf(hal.questions.get()[0])).toBe("submitted");
+        expect(hal.travel.shortOfAsked(hal.questions.get()[0])).toBe(0);
+        expect(hal.travel.rejectShort(3)).toBe(false);
+        stop?.();
+    });
+
     it("goes back to the plan when the start is cancelled", async () => {
         const { ann } = await under();
         ann.travel.cancelTravel(3);

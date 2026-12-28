@@ -102,10 +102,14 @@ export const bringIntoView = (
             zoom ??
             Math.min(
                 maxZoom,
-                map.getBoundsZoom(
-                    bounds,
-                    false,
-                    L.point(24, hidden.top + hidden.bottom + 16),
+                Math.max(
+                    map.getBoundsZoom(
+                        bounds,
+                        false,
+                        L.point(24, hidden.top + hidden.bottom + 16),
+                    ),
+                    // In a narrow gap the middle matters more than the edge
+                    map.getBoundsZoom(bounds) - 1,
                 ),
             );
         const offset = offsetOf(hidden);

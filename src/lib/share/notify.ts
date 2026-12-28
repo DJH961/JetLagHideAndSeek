@@ -237,6 +237,14 @@ const requestText = (request: Request) => {
 
 export function requestNotice(request: Request): Notice {
     const id = `request-${request.id}-${request.state}`;
+    if (request.type === "delete" && request.short) {
+        return makeNotice(
+            "Thermometer rejected: too short",
+            `${request.short} m missing. Travel on from the same start`,
+            `${id}-${request.at}`,
+            "answer",
+        );
+    }
     const text = requestText(request);
     if (request.state !== "open") {
         const title = request.state === "agreed" ? "Agreed" : "Declined";
@@ -302,7 +310,9 @@ export function recordNews(
         if (key.startsWith("q:request-")) {
             const mine = (value.by === "hiders") === hiding;
             // Asked by the others, or my side's request now settled
-            if (mine === (value.state === "open")) continue;
+            if (value.short ? mine : mine === (value.state === "open")) {
+                continue;
+            }
             if (now - value.at > REQUEST_NEWS_MS) continue;
             out.push(requestNotice(value));
         } else if (key.startsWith("q:entered-")) {
@@ -485,7 +495,9 @@ export function ownSends(
             if (role === "seeker") once(`${key}-${value.at}`, "hider");
         } else if (key.startsWith("q:request-")) {
             const asker: Role = value.by === "hiders" ? "hider" : "seeker";
-            if (value.state === "open") {
+            if (value.short) {
+                if (asker === role) once(`${key}-short-${value.at}`, "seeker");
+            } else if (value.state === "open") {
                 const other = asker === "hider" ? "seeker" : "hider";
                 if (asker === role) once(`${key}-open-${value.at}`, other);
             } else if (asker !== role) {
