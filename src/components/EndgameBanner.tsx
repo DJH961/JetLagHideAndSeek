@@ -9,7 +9,12 @@ import { useEffect } from "react";
 
 import { panel, panelSize } from "@/lib/appearance";
 import { formatDistance } from "@/lib/edition";
-import { type EndgameSpan, hider, runningEndgame } from "@/lib/hider";
+import {
+    type EndgameSpan,
+    hider,
+    hidesLocation,
+    runningEndgame,
+} from "@/lib/hider";
 import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { roundCount } from "@/lib/share/gameEvents";
 import { cn } from "@/lib/utils";
@@ -28,9 +33,10 @@ const lastSpan = (spans: EndgameSpan[] | undefined) =>
 
 /** Whether there is anything to say. */
 export const endgameNews = computed(
-    [hider, endgame, clockTick],
-    (state, inside) => {
-        if (!state.enabled) return false;
+    [hider, endgame, hidesLocation, clockTick],
+    (state, inside, hidden) => {
+        // The seekers are on the map, so it would tell where the zone is
+        if (!state.enabled || hidden) return false;
         const last = lastSpan(state.endgameSpans);
         return (
             inside.length > 0 ||

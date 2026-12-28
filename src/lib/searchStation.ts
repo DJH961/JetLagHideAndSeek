@@ -32,6 +32,7 @@ import {
     hider,
     type HiderBasis,
     type HiderState,
+    hidesLocation,
     INITIAL_HIDER,
     runningEndgame,
 } from "@/lib/hider";
@@ -206,7 +207,7 @@ export const startSearch = (
 
 export const showMyZone = () => {
     const { enabled, station } = hider.get();
-    if (!enabled || !station) return;
+    if (!enabled || !station || hidesLocation.get()) return;
     stationSearch.set({
         stationId: station.id,
         stopId: station.id,
@@ -965,7 +966,7 @@ const leaveIfOver = () => {
     if (!search) return false;
     const { enabled, station } = hider.get();
     const over = search.hider
-        ? !enabled || station?.id !== search.stationId
+        ? hidesLocation.get() || !enabled || station?.id !== search.stationId
         : enabled;
     if (over) stopSearch();
     return over;
@@ -989,6 +990,7 @@ export const startStationSearch = () => {
     hider.listen(() => {
         if (!leaveIfOver() && stationSearch.get()) schedule();
     });
+    hidesLocation.listen(leaveIfOver);
     roundCount.listen(stopSearch);
     sharedEndgame.listen(followShared);
     sharedEndgame.subscribe(resumeSearch);

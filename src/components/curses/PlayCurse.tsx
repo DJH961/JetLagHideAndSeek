@@ -36,7 +36,7 @@ import {
 } from "@/lib/game/ledger";
 import { curseChoice } from "@/lib/game/localCurses";
 import type { PhotoRef } from "@/lib/game/model";
-import { hider, runningEndgame } from "@/lib/hider";
+import { hider, hidesLocation, runningEndgame } from "@/lib/hider";
 import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
 
@@ -131,10 +131,12 @@ const Compose = ({
     const ahead = SECRET[draft.card ?? ""];
     const [hidden, setHidden] = useState("");
     const me = useStore(hider);
+    const noPlace = useStore(hidesLocation);
     const radius = useStore(zoneRadius);
     const unit = useStore(hidingRadiusUnits);
     const tooLate = !!found?.notInEndgame && !!runningEndgame(me);
     const outside =
+        !noPlace &&
         !!found?.zoneFactor &&
         found.zoneFactor < 1 &&
         !!me.station &&

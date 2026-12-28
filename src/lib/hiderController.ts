@@ -54,6 +54,8 @@ import {
     hider,
     type HiderBasis,
     type HiderState,
+    hidesLocation,
+    locationHidden,
     runningEndgame,
 } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
@@ -175,6 +177,33 @@ export const setStation = (station: HiderState["station"]) => {
 export const setSpot = (lat: number, lng: number) => {
     followGps.set(false);
     update({ spot: { lat, lng, updatedAt: Date.now() } });
+};
+
+/**
+ * Forgets station, spot and all that hung on them, as before choosing. False
+ * once the zone is fixed.
+ */
+export const removeHidingPlace = () => {
+    if (zoneLock() !== "free") {
+        toast.info("Your zone is fixed. The seekers have to agree first.", {
+            toastId: "zone-locked",
+        });
+        return false;
+    }
+    // GPS would bring the spot back
+    followGps.set(false);
+    gpsError.set(null);
+    update({
+        station: null,
+        spot: null,
+        endgameSpans: [],
+        endgameStopped: false,
+        endgameInside: {},
+        endgameToldAt: undefined,
+        zoneAgreed: false,
+        basisOverrides: {},
+    });
+    return true;
 };
 
 /* The endgame: only on this phone, nobody else ever learns of it */
@@ -1032,6 +1061,10 @@ export const hiderOverlays = (
 };
 
 const draw = () => {
+    if (hidesLocation.get()) {
+        mapOverlays.setKey("hider", undefined);
+        return;
+    }
     const overlays = hiderOverlays(
         hider.get(),
         zoneRadius.get(),
@@ -1129,6 +1162,12 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
             displayHidingZonesOptions,
         ].map((store) => store.listen(reload)),
         isDark.listen(draw),
+        hidesLocation.listen(draw),
+        // With the place gone, as in a new round, nothing is left to hide
+        hider.listen((now, before) => {
+            const had = before.station || before.spot;
+            if (had && !now.station && !now.spot) locationHidden.set(false);
+        }),
         followGps.listen((follow) => {
             stopGps?.();
             stopGps = follow ? watchGps() : undefined;

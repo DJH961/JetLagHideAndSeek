@@ -40,7 +40,12 @@ import {
     type Reply,
 } from "@/lib/game/model";
 import { originals } from "@/lib/game/replaced";
-import { hider, runningEndgame } from "@/lib/hider";
+import {
+    hider,
+    hidesLocation,
+    locationHidden,
+    runningEndgame,
+} from "@/lib/hider";
 import {
     answerText,
     cancelChange,
@@ -521,6 +526,7 @@ function TooShort({ question }: { question: Question }) {
 
 export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const state = useStore(hider);
+    const hidden = useStore(hidesLocation);
     const list = useStore(questions);
     const answers = useStore(hiderAnswers);
     const radius = useStore(zoneRadius);
@@ -551,6 +557,31 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const current = !!sent && isSentCurrent(question, state);
     // In a room, "sent" means that the question holds an answer
     const holds = !inRoom || currentAnswerId(question) !== null;
+
+    // An answer the seekers don't have yet, and why it is so, narrow the place
+    // down. What they have stands on the question itself; a veto tells nothing
+    if (hidden && !(inRoom && told && told.outcome !== "answered")) {
+        if (currentAnswerId(question) !== null) return null;
+        return (
+            <div className={box}>
+                {inRoom && ask && stageOf(question) === "submitted" && (
+                    <OpenHead ask={ask} clock={clock} now={now} />
+                )}
+                <div className="flex items-center gap-2">
+                    <p className="min-w-0 flex-1">
+                        Your answer is hidden, like your location.
+                    </p>
+                    <button
+                        type="button"
+                        className={cn(actionClass, "shrink-0")}
+                        onClick={() => locationHidden.set(false)}
+                    >
+                        Show both
+                    </button>
+                </div>
+            </div>
+        );
+    }
 
     // Not confirmed yet, so neither sent by me nor by another hider
     if (inRoom && told?.entered) {

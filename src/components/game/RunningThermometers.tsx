@@ -10,7 +10,7 @@ import { leafletMapContext, questions } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { gameClock, travels } from "@/lib/game/ledger";
 import type { Travel } from "@/lib/game/model";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { travelNews } from "@/lib/travelPreview";
@@ -44,6 +44,7 @@ export const useRunningThermometers = () => {
 const Running = ({ travel }: { travel: Travel }) => {
     const { from, distance, at } = travel;
     const news = useStore(travelNews)[travel.key];
+    const hidden = useStore(hidesLocation);
     const since = new Date(at).toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
@@ -60,7 +61,7 @@ const Running = ({ travel }: { travel: Travel }) => {
                     {news?.walked
                         ? `${news.who}: ${news.walked}`
                         : "No seeker shares a location now"}
-                    {news?.side && `. You would be ${news.side}`}
+                    {news?.side && !hidden && `. You would be ${news.side}`}
                 </p>
                 <p className="text-xs tabular-nums text-muted-foreground">
                     Start {formatCoordinates(from.lat, from.lng)}

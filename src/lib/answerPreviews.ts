@@ -17,7 +17,7 @@ import {
     updateQuestionData,
 } from "@/lib/context";
 import { closedKeys } from "@/lib/game/ledger";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { hiderAnswers } from "@/lib/hiderController";
 import {
     mapOverlays,
@@ -203,7 +203,7 @@ const inEndgame = () => {
 
 /** The true answer on a hider's phone, to check a question by the map. */
 const truthOf = (key: number) => {
-    if (!hider.get().enabled) return null;
+    if (!hider.get().enabled || hidesLocation.get()) return null;
     const entry = hiderAnswers.get()[key];
     const answer =
         entry?.state === "ready" ? entry.answer : (entry?.previous ?? null);
@@ -795,6 +795,7 @@ export const startAnswerPreviews = (): (() => void) => {
         triedAnswers.listen(drawAnswers),
         makers.listen(drawAnswers),
         hider.listen(drawAnswers),
+        hidesLocation.listen(drawAnswers),
         questionCommand.listen((command) => {
             if (command?.action !== "retry") return;
             if (answerPreviews.get()[command.key]?.state === "error") {

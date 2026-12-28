@@ -33,7 +33,7 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { houseRules } from "@/lib/game/ledger";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
 import { drawArea, mapPick } from "@/lib/mapOverlays";
 import {
@@ -703,6 +703,11 @@ export const startStationsController = () => {
                 ),
             );
         }
+    });
+    hidesLocation.listen(() => {
+        // A station looked at may well be the hider's own
+        selectedStation.set("");
+        shownStation.set(null);
     });
     choosing.listen(({ choice }, previous) => {
         if (!choice || choice === previous?.choice) return;

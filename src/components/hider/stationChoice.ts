@@ -6,7 +6,7 @@
 import { atom } from "nanostores";
 
 import { panel, panelSize } from "@/lib/appearance";
-import { hider, type HiderState } from "@/lib/hider";
+import { hider, type HiderState, hidesLocation } from "@/lib/hider";
 import { setStation, zoneState } from "@/lib/hiderController";
 import { roundCount } from "@/lib/share/gameEvents";
 import type { StationPlace } from "@/maps/api";
@@ -200,4 +200,6 @@ hider.listen((now, before) => {
         stopChoosing();
     }
 });
+// The stops to choose from lie around the hider
+hidesLocation.listen(stopChoosing);
 roundCount.listen(stopChoosing);
