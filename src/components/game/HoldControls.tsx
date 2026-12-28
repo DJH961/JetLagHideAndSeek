@@ -1,30 +1,80 @@
+/** For hiders: play a curse or a time trap. Curses on are in the line on top. */
 import { useStore } from "@nanostores/react";
-import { Sparkles } from "lucide-react";
+import { Sparkles, Timer } from "lucide-react";
 import { useState } from "react";
 
 import { PlayCurse } from "@/components/curses/PlayCurse";
+import { LayTrap, TimeTraps } from "@/components/curses/Traps";
 import { actionClass } from "@/components/hider/styles";
-import { gameClock } from "@/lib/game/ledger";
+import { cancelNext, playNow } from "@/lib/game/curses";
+import { asks, curseNext, gameClock } from "@/lib/game/ledger";
 import { room } from "@/lib/share/roomSession";
+import { cn } from "@/lib/utils";
 
-/** For hiders: play a curse. What is on is shown in the line on top. */
+/** The curse which waits for the answer to be shown. */
+const Waiting = () => {
+    const next = useStore(curseNext);
+    const list = useStore(asks);
+    if (!next) return null;
+    const gone = !list.some((a) => a.key === next.after);
+    return (
+        <div className="flex items-center gap-2 rounded-md border border-primary p-2">
+            <p className="min-w-0 flex-1 break-words text-[13px]">
+                <b className="block text-[15px]">{next.curse.name}</b>
+                {gone
+                    ? "The question was taken back"
+                    : "Plays after the answer"}
+            </p>
+            {gone && (
+                <button
+                    type="button"
+                    className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
+                    onClick={() => playNow(next)}
+                >
+                    Play now
+                </button>
+            )}
+            <button
+                type="button"
+                className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
+                onClick={cancelNext}
+            >
+                Cancel
+            </button>
+        </div>
+    );
+};
+
 export const HoldControls = () => {
     const inRoom = !!useStore(room);
     const clock = useStore(gameClock);
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState<"curse" | "trap" | null>(null);
     if ((!inRoom && !clock) || clock?.foundAt != null) return null;
 
     return (
         <>
-            <button
-                type="button"
-                className={actionClass}
-                onClick={() => setOpen(true)}
-            >
-                <Sparkles className="size-4 shrink-0" aria-hidden />
-                Play a curse
-            </button>
-            {open && <PlayCurse onClose={() => setOpen(false)} />}
+            <Waiting />
+            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => setOpen("curse")}
+                >
+                    <Sparkles className="size-4 shrink-0" aria-hidden />
+                    Play a curse
+                </button>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => setOpen("trap")}
+                >
+                    <Timer className="size-4 shrink-0" aria-hidden />
+                    Time trap
+                </button>
+            </div>
+            <TimeTraps />
+            {open === "curse" && <PlayCurse onClose={() => setOpen(null)} />}
+            {open === "trap" && <LayTrap onClose={() => setOpen(null)} />}
         </>
     );
 };

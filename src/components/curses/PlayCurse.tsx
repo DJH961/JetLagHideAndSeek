@@ -19,13 +19,21 @@ import {
     type CurseDraft,
     deckDraft,
     draftOf,
+    openQuestion,
     outsideZone,
     ownCurses,
     play,
+    playAfter,
     removeOwnCurse,
     saveOwnCurse,
 } from "@/lib/game/curses";
-import { curseDeck, sizeNow } from "@/lib/game/ledger";
+import {
+    asks,
+    curseDeck,
+    curseNext,
+    replies,
+    sizeNow,
+} from "@/lib/game/ledger";
 import { curseChoice } from "@/lib/game/localCurses";
 import type { PhotoRef } from "@/lib/game/model";
 import { hider, runningEndgame } from "@/lib/hider";
@@ -133,7 +141,13 @@ const Compose = ({
         !!me.spot &&
         outsideZone(me.station, me.spot, radius * found.zoneFactor, unit);
 
-    const send = () => {
+    // Most curses cannot be played while a question is on its way
+    useStore(asks);
+    useStore(replies);
+    const waits = useStore(curseNext);
+    const openAsk = openQuestion();
+
+    const send = (after?: number) => {
         const made: CurseDraft = {
             card: draft.card,
             number: draft.number,
@@ -145,10 +159,15 @@ const Compose = ({
             ...(drained && { banned: banned.filter(Boolean) }),
         };
         if (keep) saveOwnCurse({ ...made, name: name.trim() || "Curse" });
-        const id = play({ ...made, photo });
+        const id =
+            after === undefined
+                ? play({ ...made, photo })
+                : playAfter({ ...made, photo }, after);
         if (ahead && hidden) setSecret(id, hidden);
         onSent();
     };
+
+    const off = busy || tooLate || (drained && !banned.every(Boolean));
 
     return (
         <>
@@ -264,20 +283,35 @@ const Compose = ({
                 />
             )}
             <ProofPicker onPhoto={setPhoto} onBusy={setBusy} />
-            <div className="flex gap-2 [&>button]:flex-1">
+            {openAsk && waits && (
+                <Note>It takes the place of {waits.curse.name}.</Note>
+            )}
+            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2">
                 <button type="button" className={actionClass} onClick={onBack}>
                     Back
                 </button>
                 <button
                     type="button"
-                    className={primaryClass}
-                    disabled={
-                        busy || tooLate || (drained && !banned.every(Boolean))
-                    }
-                    onClick={send}
+                    className={openAsk ? actionClass : primaryClass}
+                    disabled={off}
+                    onClick={() => send()}
                 >
-                    {photo ? "Send" : "Send without photo"}
+                    {openAsk
+                        ? "Play now"
+                        : photo
+                          ? "Send"
+                          : "Send without photo"}
                 </button>
+                {openAsk && (
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        disabled={off}
+                        onClick={() => send(openAsk.key)}
+                    >
+                        After the answer
+                    </button>
+                )}
             </div>
         </>
     );

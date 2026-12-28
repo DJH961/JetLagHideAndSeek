@@ -120,6 +120,12 @@ export const syncRoom = (id: string, req: SyncRequest): Promise<SyncResponse> =>
         (r) => r.json(),
     );
 
+/** Address of the live connection; null if sharing is not configured. */
+export const liveUrl = (id: string, clientId: string): string | null =>
+    SHARE_API_URL
+        ? `${SHARE_API_URL.replace(/\/+$/, "").replace(/^http/, "ws")}/r/${encodeURIComponent(id)}/live?client=${encodeURIComponent(clientId)}`
+        : null;
+
 /** The public key for push; fails with 404 or 501 where there is none. */
 export const getPushKey = (): Promise<string> =>
     request("/push/key", { method: "GET" }, async (r) => (await r.json()).key);

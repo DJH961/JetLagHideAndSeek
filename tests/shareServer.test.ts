@@ -13,7 +13,9 @@ import {
     isPushEndpoint,
     MAX_DELAY_MS,
     MAX_SUBSCRIPTIONS,
-    NOTIFY_GAP_MS,
+    MAX_WAITING,
+    NOTIFY_BURST,
+    NOTIFY_BURST_MS,
     NOTIFY_PER_HOUR,
     parseNotify,
     parseSubscribe,
@@ -147,6 +149,12 @@ test("push requests are validated", () => {
     expect(parseNotify({ ...notify, at: MAX_DELAY_MS }, 0)).not.toBeNull();
     expect(parseNotify({ ...notify, at: 2 * MAX_DELAY_MS }, 0)).toBeNull();
     expect(parseNotify({ ...notify, to: "all" }, 0)).toBeNull();
+    const named = { ...notify, id: "minute-0.42", only: "a", cancel: true };
+    expect(parseNotify(named, 0)).toEqual(named);
+    for (const id of ["", "a b", "a".repeat(65), 5]) {
+        expect(parseNotify({ ...notify, id }, 0)).toBeNull();
+    }
+    expect(parseNotify({ ...notify, only: "" }, 0)).toBeNull();
 });
 
 const b64 = (data: ArrayBuffer) => Buffer.from(data).toString("base64url");
@@ -211,7 +219,8 @@ async function pushRoom() {
         setAlarm: async (at: number) => void (world.alarm = at),
         deleteAll: async () => void (world.deleted = true),
     };
-    const send = async (url: unknown) => {
+    const send = async (url: unknown, init: RequestInit) => {
+        expect(init.headers).toMatchObject({ Urgency: "high", TTL: "900" });
         world.calls.push(String(url).slice(PHONE.length));
         return new Response(null, { status: world.status });
     };
@@ -235,9 +244,7 @@ test("notifies the other side but not the sender", async () => {
     await room.notify({ to: "hider", from: "h1" });
     expect(world.calls).toEqual(["h2"]);
     world.status = 410;
-    world.now += NOTIFY_GAP_MS;
     await room.notify({ to: "hider", from: "s1" });
-    world.now += NOTIFY_GAP_MS;
     world.calls = [];
     await room.notify({ to: "hider", from: "s1" });
     expect(world.calls).toEqual([]);
@@ -250,14 +257,18 @@ test("limits subscriptions and notices", async () => {
     expect(await join("c0", "hider")).toBe("ok");
 
     const notify = (to: "seeker" | "hider") => room.notify({ to, from: "x" });
-    expect(await notify("seeker")).toBe("ok");
-    expect(await notify("seeker")).toBe("limit");
-    expect(await notify("hider")).toBe("ok");
-    for (let i = 2; i < NOTIFY_PER_HOUR; i++) {
-        world.now += NOTIFY_GAP_MS;
+    // A question, a curse and answers within the same second
+    for (let i = 0; i < NOTIFY_BURST; i++) {
         expect(await notify("seeker")).toBe("ok");
     }
-    world.now += NOTIFY_GAP_MS;
+    expect(await notify("seeker")).toBe("limit");
+    expect(await notify("hider")).toBe("ok");
+    world.now += NOTIFY_BURST_MS;
+    for (let i = NOTIFY_BURST + 1; i < NOTIFY_PER_HOUR; i++) {
+        world.now += NOTIFY_BURST_MS / NOTIFY_BURST;
+        expect(await notify("seeker")).toBe("ok");
+    }
+    world.now += NOTIFY_BURST_MS;
     expect(await notify("seeker")).toBe("limit");
     world.now += 3_600_000;
     expect(await notify("seeker")).toBe("ok");
@@ -287,6 +298,64 @@ test("one alarm serves delayed notices and the expiry", async () => {
     world.now = world.alarm!;
     await room.alarm();
     expect(world.deleted).toBe(true);
+});
+
+test("several notices wait, each by its id", async () => {
+    const { room, world, join } = await pushRoom();
+    await join("h1", "hider");
+    await join("s1", "seeker");
+    const start = world.now;
+    const later = (to: "seeker" | "hider", s: number, id?: string) =>
+        room.notify({ to, from: "x", id, at: start + s * 1000 });
+    const drop = (to: "seeker" | "hider", id?: string) =>
+        room.notify({ to, from: "x", id, cancel: true });
+    const until = async (s: number) => {
+        world.calls = [];
+        while (world.alarm! <= start + s * 1000) {
+            world.now = world.alarm!;
+            await room.alarm();
+        }
+        return world.calls;
+    };
+
+    await later("hider", 60, "minute-1");
+    await later("hider", 90, "minute-2");
+    await later("seeker", 70, "reply-1");
+    await later("seeker", 80);
+    expect(world.alarm).toBe(start + 60_000);
+    // One at once, for either side, leaves them alone
+    await room.notify({ to: "hider", from: "x" });
+    await room.notify({ to: "seeker", from: "x" });
+    expect(world.calls).toEqual(["h1", "s1"]);
+
+    await drop("hider", "minute-1");
+    expect(world.alarm).toBe(start + 70_000);
+    await drop("hider"); // There is none without an id
+    await later("seeker", 100, "reply-1"); // Put off
+    expect(await until(95)).toEqual(["s1", "h1"]);
+    expect(await until(105)).toEqual(["s1"]);
+
+    // Waiting ones don't use up the burst, but there is a limit to them
+    for (let i = 0; i < MAX_WAITING; i++) {
+        expect(await later("hider", 200, `n${i}`)).toBe("ok");
+    }
+    expect(await later("seeker", 200, "more")).toBe("limit");
+    expect(await later("hider", 300, "n0")).toBe("ok");
+    expect(await room.notify({ to: "seeker", from: "x" })).toBe("ok");
+});
+
+test("a test notice reaches the phone that asked, and only that", async () => {
+    const { room, world, join } = await pushRoom();
+    for (const id of ["h1", "h2"]) await join(id, "hider");
+    await join("s1", "seeker");
+    await room.notify({ to: "hider", from: "h1", only: "h1" });
+    expect(world.calls).toEqual(["h1"]);
+    world.calls = [];
+    const at = world.now + 5000;
+    await room.notify({ to: "hider", from: "s1", only: "h2", at });
+    world.now = at;
+    await room.alarm();
+    expect(world.calls).toEqual(["h2"]);
 });
 
 test("an older room keeps its expiry, and a cancel drops a notice", async () => {

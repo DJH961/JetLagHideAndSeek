@@ -22,7 +22,7 @@ import {
     stateText,
     useAsked,
 } from "@/lib/game/catalog";
-import { sizeNow } from "@/lib/game/ledger";
+import { houseRules, sizeNow } from "@/lib/game/ledger";
 import { cn } from "@/lib/utils";
 import { defaultZoneLevel } from "@/maps/luxembourg";
 
@@ -92,9 +92,13 @@ export const CategoryGrid = ({
     onPick: (value: string, level?: number) => void;
 }) => {
     const game = useAsked();
-    const entries = catalog(useEdition(), useStore(sizeNow), at).filter(
-        (x) => x.type === kind,
-    );
+    const entries = catalog(
+        useEdition(),
+        useStore(sizeNow),
+        at,
+        undefined,
+        useStore(houseRules),
+    ).filter((x) => x.type === kind);
     const [again, setAgain] = useState<{
         value: string;
         level?: number;

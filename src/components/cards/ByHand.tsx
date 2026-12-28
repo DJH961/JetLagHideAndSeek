@@ -1,12 +1,16 @@
 /** For hiders: that they may pick another answer than the app worked out. */
 import { useStore } from "@nanostores/react";
 
-import { gameNow, replies } from "@/lib/game/ledger";
+import { gameNow, replies, replyOf, sentReplies } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { hiderAnswers, holdPicks } from "@/lib/hiderController";
+import { stageOf } from "@/lib/share/gameRoom";
+import { enterAnswer } from "@/lib/share/manualAnswers";
 import { room } from "@/lib/share/roomSession";
 import { currentAnswerId } from "@/maps/answers";
 import type { Question } from "@/maps/schema";
+
+import { TEXT_BUTTON, useAnswerMode } from "./shared";
 
 /** The answer the app worked out, for a hider; else null. */
 export const useAppAnswer = (question: Question) => {
@@ -34,6 +38,43 @@ export const ByHandHint = ({ question }: { question: Question }) => {
                 : inRoom
                   ? `${known ? "App wrong? " : ""}Tap the right answer. It is sent ${held ? "at the deadline" : "at once"}.`
                   : "App wrong? Pick the answer yourself."}
+        </p>
+    );
+};
+
+/** For seekers in a room: what a tap does, and whose word an answer is. */
+export const RoomAnswerNote = ({ question }: { question: Question }) => {
+    const { inRoom, use } = useAnswerMode(question);
+    const hiding = useStore(hider).enabled;
+    useStore(sentReplies);
+    if (!inRoom || hiding) return null;
+    if (use === "try") {
+        return (
+            <p className="text-[13px]">
+                Try an answer to see what would remain. Nothing is sent.
+            </p>
+        );
+    }
+    const by = replyOf(question.key)?.entered;
+    if (by && stageOf(question) === "answered") {
+        return (
+            <p className="text-[13px] text-muted-foreground">
+                Entered by {by}, not confirmed yet.
+            </p>
+        );
+    }
+    if (stageOf(question) !== "submitted") return null;
+    return use === "none" ? (
+        <button
+            type="button"
+            className={TEXT_BUTTON}
+            onClick={() => enterAnswer(question.key)}
+        >
+            Enter the answer yourself
+        </button>
+    ) : (
+        <p className="text-[13px]">
+            Tap the answer you were given. It counts at once.
         </p>
     );
 };

@@ -1,14 +1,47 @@
 /** Puts the bonus minutes of a saved result right. */
 import { type ReactNode, useState } from "react";
 
-import { actionClass, primaryClass } from "@/components/hider/styles";
-import { correctBonus } from "@/lib/game/clock";
+import {
+    actionClass,
+    inputClass,
+    primaryClass,
+} from "@/components/hider/styles";
+import { correctBonus, shareOf } from "@/lib/game/clock";
 import type { Result } from "@/lib/game/model";
 import { gainMs } from "@/lib/game/model";
 import { MINUTE } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 
 import { Minutes } from "./ProposePenalty";
+
+/** Cards worth a share of the hiding time, added up. */
+export const Percent = ({
+    value,
+    onChange,
+}: {
+    value: number;
+    onChange: (percent: number) => void;
+}) => (
+    <label className="flex items-center gap-2 text-[13px]">
+        <span className="min-w-0 flex-1">
+            Percentage cards, of the hiding time
+        </span>
+        <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            className={cn(inputClass, "w-20 text-center tabular-nums")}
+            value={value === 0 ? "" : value}
+            placeholder="0"
+            onChange={(e) =>
+                onChange(
+                    Math.min(999, Math.max(0, Number(e.target.value) || 0)),
+                )
+            }
+        />
+        %
+    </label>
+);
 
 /** `children` stand beside the button. */
 export const BonusFix = ({
@@ -19,21 +52,25 @@ export const BonusFix = ({
     children?: ReactNode;
 }) => {
     const [minutes, setMinutes] = useState<number | null>(null);
+    const [percent, setPercent] = useState(0);
     if (minutes === null) {
         return (
             <div className="flex gap-2">
                 <button
                     type="button"
                     className={cn(actionClass, "text-[13px]")}
-                    onClick={() =>
+                    onClick={() => {
+                        setPercent(result.percent ?? 0);
                         setMinutes(
                             Math.round(
-                                (result.bonus - gainMs(result.gains)) /
+                                (result.bonus -
+                                    gainMs(result.gains) -
+                                    shareOf(result.hidden, result.percent)) /
                                     MINUTE /
                                     (result.factor ?? 1),
                             ),
-                        )
-                    }
+                        );
+                    }}
                 >
                     Change bonus
                 </button>
@@ -48,12 +85,13 @@ export const BonusFix = ({
                 value={minutes}
                 onChange={setMinutes}
             />
+            <Percent value={percent} onChange={setPercent} />
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
                 <button
                     type="button"
                     className={primaryClass}
                     onClick={() => {
-                        correctBonus(result.id, minutes);
+                        correctBonus(result.id, minutes, percent);
                         setMinutes(null);
                     }}
                 >

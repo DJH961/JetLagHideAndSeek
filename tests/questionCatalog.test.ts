@@ -107,6 +107,16 @@ describe("catalogue", () => {
         expect(types("medium")).toContain("tentacles");
         expect(types("small")).toContain("photo");
     });
+
+    it("has them in small games by house rule", () => {
+        const types = (smallTentacles?: boolean) =>
+            catalog("metric", "small", here, undefined, {
+                veto: "block",
+                smallTentacles,
+            }).map((x) => x.type);
+        expect(types(true)).toContain("tentacles");
+        expect(types(false)).not.toContain("tentacles");
+    });
 });
 
 describe("state", () => {

@@ -21,12 +21,14 @@ import { hidingRadiusUnits, questions } from "@/lib/context";
 import { cardEffect } from "@/lib/game/curseEffects";
 import {
     asks,
+    confirmEntered,
     curses,
     gameClock,
     gameNow,
     houseRules,
     isSentReply,
     replies,
+    replyOf,
     second,
 } from "@/lib/game/ledger";
 import {
@@ -51,6 +53,7 @@ import {
     isSentCurrent,
     retryAnswer,
     sendAnswer,
+    sendChosen,
     setBasis,
     showNow,
 } from "@/lib/hiderController";
@@ -58,7 +61,11 @@ import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
-import { currentAnswerId } from "@/maps/answers";
+import {
+    type AnswerChoice,
+    answerChoices,
+    currentAnswerId,
+} from "@/maps/answers";
 import {
     askedAt,
     determineBasis,
@@ -146,6 +153,91 @@ function CopyButton({ text }: { text: string }) {
     );
 }
 
+/**
+ * Sends another answer than the seekers hold, as a tap below the card does, so
+ * that the reply says the same and they hear of the correction.
+ */
+const correct = (key: number, answerId: string, label: string) =>
+    attempt(() =>
+        sendChosen(key, {
+            answerId,
+            label,
+            radius: zoneRadius.get(),
+            unit: hidingRadiusUnits.get(),
+        }),
+    );
+
+/** What a seeker typed in, for the hiders to confirm or correct. */
+function Entered({ question, told }: { question: Question; told: Reply }) {
+    const key = question.key;
+    const entry = useStore(hiderAnswers)[key];
+    const answer = entry?.state === "ready" ? entry.answer : entry?.previous;
+    const [choices, setChoices] = useState<AnswerChoice[] | null>(null);
+    const mine =
+        answer?.status === "ok" &&
+        answer.answerId !== currentAnswerId(question) &&
+        answer.label !== told.label
+            ? answer.label
+            : null;
+    const choose = () => {
+        if (choices) return setChoices(null);
+        answerChoices(question).then(setChoices, () =>
+            toast.error("Could not load the answers. Try again."),
+        );
+    };
+
+    return (
+        <>
+            <Verdict
+                heading="The seekers entered"
+                label={told.label ?? savedAnswer(question) ?? ""}
+            />
+            {mine && (
+                <p className="flex gap-2 text-[13px] font-semibold">
+                    <TriangleAlert
+                        className="size-4 shrink-0 text-destructive"
+                        aria-hidden
+                    />
+                    Your answer is {mine}.
+                </p>
+            )}
+            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+                <button
+                    type="button"
+                    className={mine ? actionClass : primaryClass}
+                    onClick={() => confirmEntered(key)}
+                >
+                    Confirm
+                </button>
+                <button
+                    type="button"
+                    className={mine ? primaryClass : actionClass}
+                    aria-expanded={!!choices}
+                    onClick={choose}
+                >
+                    Correct
+                </button>
+            </div>
+            {choices && (
+                <div className="grid grid-cols-2 gap-1">
+                    {choices
+                        .filter((x) => x.id !== currentAnswerId(question))
+                        .map((x) => (
+                            <button
+                                key={x.id}
+                                type="button"
+                                className={cn(actionClass, "min-w-0")}
+                                onClick={() => correct(key, x.id, x.label)}
+                            >
+                                {x.label}
+                            </button>
+                        ))}
+                </div>
+            )}
+        </>
+    );
+}
+
 /** Says when the question's saved answer isn't the hider's one. */
 function Mismatch({
     question,
@@ -177,7 +269,9 @@ function Mismatch({
                 type="button"
                 className={cn(actionClass, "min-w-0 max-w-[45%] break-words")}
                 onClick={() =>
-                    attempt(() => pickAnswer(question.key, answerId))
+                    inRoom && replyOf(question.key)
+                        ? correct(question.key, answerId, label)
+                        : attempt(() => pickAnswer(question.key, answerId))
                 }
             >
                 {inRoom ? "Send" : "Set card to"} {label}
@@ -418,6 +512,17 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const current = !!sent && isSentCurrent(question, state);
     // In a room, "sent" means that the question holds an answer
     const holds = !inRoom || currentAnswerId(question) !== null;
+
+    // Not confirmed yet, so neither sent by me nor by another hider
+    if (inRoom && told?.entered) {
+        return (
+            <div className={box}>
+                <Entered question={question} told={told} />
+                <NotSent keys={records} />
+                <CardsLine askKey={questionKey} />
+            </div>
+        );
+    }
 
     if (
         inRoom &&

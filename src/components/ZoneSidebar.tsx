@@ -6,6 +6,7 @@ import { atom } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
+import { AskBar } from "@/components/game/AskBar";
 import { shownLines } from "@/components/map/lineOverlay";
 import { panelSize } from "@/lib/appearance";
 import {
@@ -20,6 +21,8 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { isLocked } from "@/lib/game/ledger";
+import { proposals, proposeStations } from "@/lib/game/proposals";
+import type { StationDelta } from "@/lib/game/setupChange";
 import { hider } from "@/lib/hider";
 import { stationSetupRequest } from "@/lib/prepareArea";
 import { startSearch, stationSearch } from "@/lib/searchStation";
@@ -137,15 +140,34 @@ function Status({
     );
 }
 
-function TypeChoice() {
-    const chosen = useStore(displayHidingZonesOptions);
+/** Station settings as they would be, with what was not asked for yet. */
+function useStationSettings() {
+    const delta = (useStore(proposals).stationSettings?.change.records
+        ?.stationSettings ?? {}) as StationDelta;
+    const options = useStore(displayHidingZonesOptions);
     const custom = useStore(useCustomStations);
     const withDefault = useStore(includeDefaultStations);
+    const own = useStore(customStations);
+    return {
+        chosen: delta.zoneOptions ?? options,
+        custom: delta.useCustomStations ?? custom,
+        withDefault: delta.includeDefaultStations ?? withDefault,
+        stations: [
+            ...own.filter((s) => !delta.remove?.includes(String(s.id))),
+            ...(delta.add ?? []),
+        ],
+    };
+}
+
+function TypeChoice() {
+    const { chosen, custom, withDefault } = useStationSettings();
     const disabled = custom && !withDefault;
 
     const toggle = (name: string, filters: string[], on: boolean) => {
         const others = chosen.filter((x) => !filters.includes(x));
-        displayHidingZonesOptions.set(on ? [...others, ...filters] : others);
+        proposeStations({
+            zoneOptions: on ? [...others, ...filters] : others,
+        });
         // Bus and tram stops come in pairs, one per direction
         if (on && (name === "Bus" || name === "Tram"))
             mergeDuplicates.set(true);
@@ -188,9 +210,23 @@ function TypeChoice() {
 }
 
 function CustomList() {
-    const custom = useStore(customStations);
-    const withDefault = useStore(includeDefaultStations);
+    const { stations: custom, withDefault } = useStationSettings();
     const [url, setUrl] = useState("");
+
+    /** The imported list takes the place of the one before. */
+    const replace = (list: typeof custom) => {
+        const kept = new Set(list.map((s) => String(s.id)));
+        proposeStations({
+            add: list,
+            remove: custom
+                .map((s) => String(s.id))
+                .filter((id) => !kept.has(id)),
+        });
+    };
+    const imported = (count: number) =>
+        isLocked.get()
+            ? toast.info(`${count} stations read. Now ask the other side.`)
+            : toast.success(`Imported ${count} stations`);
 
     const importUrl = async () => {
         if (!url) return;
@@ -204,8 +240,8 @@ function CustomList() {
                 toast.error("No stations found at that link");
                 return;
             }
-            customStations.set(parsed);
-            toast.success(`Imported ${parsed.length} stations`);
+            replace(parsed);
+            imported(parsed.length);
         } catch (e: any) {
             toast.error(`Could not import from the link: ${e.message || e}`);
         }
@@ -230,8 +266,8 @@ function CustomList() {
                 toast.error("No stations found in those files");
                 return;
             }
-            customStations.set(Array.from(byKey.values()));
-            toast.success(`Imported ${byKey.size} stations`);
+            replace(Array.from(byKey.values()));
+            imported(byKey.size);
         } catch (e: any) {
             toast.error(`Could not import the files: ${e.message || e}`);
         }
@@ -274,7 +310,9 @@ function CustomList() {
                     className={boxClass}
                     checked={withDefault}
                     onChange={(e) =>
-                        includeDefaultStations.set(e.target.checked)
+                        proposeStations({
+                            includeDefaultStations: e.target.checked,
+                        })
                     }
                 />
                 Also use the map&apos;s stations
@@ -288,7 +326,7 @@ function CustomList() {
                     <button
                         type="button"
                         className={actionClass}
-                        onClick={() => customStations.set([])}
+                        onClick={() => replace([])}
                     >
                         Clear custom
                     </button>
@@ -816,7 +854,7 @@ let answeredSetupRequest = 0;
 export function StationsPanel() {
     const show = useStore(displayHidingZones);
     const style = useStore(displayHidingZonesStyle);
-    const custom = useStore(useCustomStations);
+    const { custom } = useStationSettings();
     const merge = useStore(mergeDuplicates);
     const stations = useStore(trainStations);
     const loading = useStore(zoneStatus);
@@ -975,14 +1013,11 @@ export function StationsPanel() {
                         <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">
                             Station types and sources
                         </summary>
-                        <fieldset
-                            disabled={locked}
-                            className="flex min-w-0 flex-col gap-2"
-                        >
+                        <div className="flex min-w-0 flex-col gap-2">
                             {locked && (
                                 <p className="text-[13px] text-muted-foreground">
-                                    A game is running, so these stay as they
-                                    are.
+                                    A game is running: the other side has to
+                                    agree.
                                 </p>
                             )}
                             <TypeChoice />
@@ -1006,19 +1041,21 @@ export function StationsPanel() {
                                         className={boxClass}
                                         checked={custom}
                                         onChange={(e) =>
-                                            useCustomStations.set(
-                                                e.target.checked,
-                                            )
+                                            proposeStations({
+                                                useCustomStations:
+                                                    e.target.checked,
+                                            })
                                         }
                                     />
                                     Use a custom station list
                                 </label>
                                 {custom && <CustomList />}
                             </div>
-                        </fieldset>
+                        </div>
                     </details>
 
                     <StationSetup />
+                    <AskBar className="sticky bottom-0 z-10" />
                 </>
             ) : (
                 <StationRows />

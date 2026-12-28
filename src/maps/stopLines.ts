@@ -80,16 +80,23 @@ export const matchesSearch = (
     );
 };
 
-const widthOf = (badge: Badge) =>
-    Math.max(36, 14 + 8 * (badge.ref.length + (badge.school ? 7 : 0))) + 4;
+/** The colour in words below a badge, where it is written. */
+type WordOf = (badge: Badge) => string | null;
+
+const widthOf = (badge: Badge, wordOf?: WordOf) =>
+    Math.max(
+        36,
+        14 + 8 * (badge.ref.length + (badge.school ? 7 : 0)),
+        6 * (wordOf?.(badge)?.length ?? 0),
+    ) + 4;
 
 /** How many badges one row holds, leaving room for "+6". */
-export const fitting = (badges: Badge[], width: number) => {
+export const fitting = (badges: Badge[], width: number, wordOf?: WordOf) => {
     let used = 0;
-    const count = badges.findIndex((x) => (used += widthOf(x)) > width);
+    const count = badges.findIndex((x) => (used += widthOf(x, wordOf)) > width);
     if (count < 0) return badges.length;
     used = 32;
-    const fewer = badges.findIndex((x) => (used += widthOf(x)) > width);
+    const fewer = badges.findIndex((x) => (used += widthOf(x, wordOf)) > width);
     return Math.max(1, fewer);
 };
 

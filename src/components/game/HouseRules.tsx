@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react";
 import {
     ChevronDown,
-    Hourglass,
+    Pencil,
     Plus,
     Shuffle,
     Timer,
@@ -29,7 +29,6 @@ import { Row, Section, Switch } from "@/components/settingsParts";
 import { Segmented } from "@/components/ui/segmented";
 import { panel, panelSize } from "@/lib/appearance";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
-import { mySide } from "@/lib/game/clock";
 import {
     type DistanceKind,
     distancesChange,
@@ -38,7 +37,7 @@ import {
     sortDistances,
     standardDistances,
 } from "@/lib/game/flow";
-import { houseRules, isLocked, requests, sizeNow } from "@/lib/game/ledger";
+import { houseRules, isLocked, sizeNow } from "@/lib/game/ledger";
 import { type HouseRules as Rules, UNDO_SECONDS } from "@/lib/game/model";
 import {
     customPhoto,
@@ -49,9 +48,10 @@ import {
     type PhotoRule,
     photosInPlay,
 } from "@/lib/game/photoRules";
-import { requestRules, withdrawRequest } from "@/lib/game/requests";
+import { proposals, proposePhotos } from "@/lib/game/proposals";
+import { requestRules, requestSetup } from "@/lib/game/requests";
 import { answerMinutes } from "@/lib/game/rules";
-import { hider } from "@/lib/hider";
+import { applyPhotoDelta } from "@/lib/game/setupChange";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
@@ -93,49 +93,63 @@ const groupOf = (rule: PhotoRule) => rule.sizes[0];
 const PhotoChoice = () => {
     const rules = useStore(houseRules);
     const size = useStore(sizeNow);
+    const draft = useStore(proposals).photos;
+    /** As it would be, with what was not asked for yet. */
+    const photos = applyPhotoDelta(rules.photos, draft?.change.records?.photos);
     const [name, setName] = useState("");
     const [must, setMust] = useState("");
-    const own = ownPhotos(rules.photos);
-    const full = own.length >= MAX_CUSTOM_PHOTOS;
+    /** The id of the own question being changed. */
+    const [editing, setEditing] = useState<string | null>(null);
+    const own = ownPhotos(photos);
+    const full = editing === null && own.length >= MAX_CUSTOM_PHOTOS;
 
-    // Read fresh, as others in the room may change it meanwhile
     const save = (change: Partial<NonNullable<Rules["photos"]>>) =>
-        requestRules(
-            { photos: { ...houseRules.get().photos, ...change } },
-            "Photo questions changed",
-        );
+        proposePhotos({ ...photos, ...change });
     const pick = (list: PhotoRule[], on: boolean) =>
         save({
             picked: {
-                ...houseRules.get().photos?.picked,
+                ...photos?.picked,
                 ...Object.fromEntries(list.map((rule) => [rule.id, on])),
             },
         });
-    const add = (event: FormEvent) => {
-        event.preventDefault();
-        if (!name.trim() || full) return;
-        save({
-            custom: [
-                ...(houseRules.get().photos?.custom ?? []),
-                customPhoto(name, must),
-            ],
-        });
+    const reset = () => {
+        setEditing(null);
         setName("");
         setMust("");
     };
-    const remove = (id: string) =>
+    const edit = (id: string) => {
+        const found = photos?.custom?.find((x) => x.id === id);
+        if (!found) return;
+        setEditing(id);
+        setName(found.name);
+        setMust(found.must ?? "");
+    };
+    const add = (event: FormEvent) => {
+        event.preventDefault();
+        if (!name.trim() || full) return;
+        const custom = photos?.custom ?? [];
+        const made = customPhoto(name, must);
         save({
-            custom: (houseRules.get().photos?.custom ?? []).filter(
-                (x) => x.id !== id,
-            ),
+            custom:
+                editing === null
+                    ? [...custom, made]
+                    : custom.map((x) =>
+                          x.id === editing ? { ...made, id: x.id } : x,
+                      ),
         });
+        reset();
+    };
+    const remove = (id: string) => {
+        if (id === editing) reset();
+        save({ custom: (photos?.custom ?? []).filter((x) => x.id !== id) });
+    };
 
     const box = (rule: PhotoRule) => (
         <label key={rule.id} className={cn(checkClass, "min-w-0 flex-1")}>
             <input
                 type="checkbox"
                 className={boxClass}
-                checked={isInPlay(rule, size, rules.photos)}
+                checked={isInPlay(rule, size, photos)}
                 onChange={(e) => pick([rule], e.target.checked)}
             />
             <span className="min-w-0 break-words py-1">{rule.name}</span>
@@ -169,6 +183,14 @@ const PhotoChoice = () => {
                         {box(rule)}
                         <button
                             type="button"
+                            aria-label={`Change ${rule.name}`}
+                            className="flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            onClick={() => edit(rule.id)}
+                        >
+                            <Pencil aria-hidden className="size-4" />
+                        </button>
+                        <button
+                            type="button"
                             aria-label={`Delete ${rule.name}`}
                             className="flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             onClick={() => remove(rule.id)}
@@ -200,9 +222,20 @@ const PhotoChoice = () => {
                             className={cn(primaryClass, "shrink-0")}
                             disabled={!name.trim() || full}
                         >
-                            <Plus aria-hidden className="size-4" />
-                            Add
+                            {editing === null && (
+                                <Plus aria-hidden className="size-4" />
+                            )}
+                            {editing === null ? "Add" : "Save"}
                         </button>
+                        {editing !== null && (
+                            <button
+                                type="button"
+                                className={cn(actionClass, "shrink-0")}
+                                onClick={reset}
+                            >
+                                Cancel
+                            </button>
+                        )}
                     </div>
                     {full && (
                         <p className="text-[13px]">
@@ -335,15 +368,21 @@ const Distances = ({
     const list = rules.distances?.[kind] ?? standard;
     const has = (d: Distance) => list.some((x) => metres(x) === metres(d));
     const all = sortDistances([...standard, ...list]);
+    // This kind only, so that a change to the other one survives
     const save = (next: Distance[], label: string) =>
-        requestRules(
+        requestSetup(
             {
-                distances: distancesChange(
-                    houseRules.get(),
-                    kind,
-                    next,
-                    standard,
-                ),
+                records: {
+                    distances: {
+                        [kind]:
+                            distancesChange(
+                                houseRules.get(),
+                                kind,
+                                next,
+                                standard,
+                            )?.[kind] ?? null,
+                    },
+                },
             },
             `${title}: ${label}`,
         );
@@ -453,29 +492,6 @@ const Distances = ({
     );
 };
 
-/** What my side asked to change and the other has not answered. */
-const Waiting = () => {
-    const side = mySide(useStore(hider).enabled);
-    const open = useStore(requests).filter(
-        (r) => r.type === "rules" && r.state === "open" && r.by === side,
-    );
-    return open.map((r) => (
-        <div key={r.id} role="status" className="flex items-center gap-2 py-1">
-            <Hourglass aria-hidden className="size-4 shrink-0" />
-            <p className="min-w-0 flex-1 text-[13px]">
-                {r.label}. Waiting for the other side.
-            </p>
-            <button
-                type="button"
-                className={cn(actionClass, "shrink-0 text-[13px]")}
-                onClick={() => withdrawRequest(r.id)}
-            >
-                Withdraw
-            </button>
-        </div>
-    ));
-};
-
 /** What the players agree on, for the settings. */
 export const HouseRules = () => {
     const rules = useStore(houseRules);
@@ -502,11 +518,10 @@ export const HouseRules = () => {
             {inRoom && (
                 <p className="pb-2 text-[13px] text-muted-foreground">
                     {locked
-                        ? "Locked while the game runs. A change is asked of the other side."
+                        ? "A game is running, so the other side has to agree to a change."
                         : "These apply to everybody in the room."}
                 </p>
             )}
-            <Waiting />
             <Row label="After a veto" hint={VETO_HINT[rules.veto]}>
                 <Segmented
                     label="After a veto"
@@ -647,6 +662,17 @@ export const HouseRules = () => {
                     }
                 />
             </Distances>
+            <Switch
+                label="Tentacles in small games"
+                hint={size === "small" ? undefined : "Your game is not small."}
+                checked={rules.smallTentacles === true}
+                onChange={(smallTentacles) =>
+                    requestRules(
+                        { smallTentacles },
+                        `Tentacles in small games: ${onOff(smallTentacles)}`,
+                    )
+                }
+            />
             <CurseCards />
             <div>
                 <button

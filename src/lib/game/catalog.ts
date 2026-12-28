@@ -39,6 +39,7 @@ import {
     distanceProblem,
     type DistanceType,
     DIVISIONS,
+    hasTentacles,
     measure,
     offeredDistances,
     sortedDistances,
@@ -157,7 +158,7 @@ export const catalog = (
         "thermometer",
         offeredDistances("thermometer", edition, size, rules),
     ),
-    ...(size === "small" ? [] : tentacles(edition)),
+    ...(hasTentacles(size, rules) ? tentacles(edition) : []),
     ...places("matching", at),
     ...places("measuring", at),
     ...photosInPlay(size, photos).map(

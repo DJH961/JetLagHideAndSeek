@@ -79,7 +79,10 @@ const MapChoice = ({ state }: { state: MapState }) => {
                 Replace mine
             </Button>
             {locked ? (
-                <Note>The area is locked during a game.</Note>
+                <Note>
+                    It would replace this game&apos;s questions, so only after
+                    the round.
+                </Note>
             ) : (
                 $room && <Note>Replacing your map leaves the live room.</Note>
             )}

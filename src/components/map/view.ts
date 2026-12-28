@@ -2,7 +2,7 @@ import * as turf from "@turf/turf";
 import * as L from "leaflet";
 
 import { focusedQuestion, panel, panelSize } from "@/lib/appearance";
-import { questions } from "@/lib/context";
+import { animateMapMovements, questions } from "@/lib/context";
 import { currentAnswerId } from "@/maps/answers";
 import { findReference } from "@/maps/reference";
 import type { Question } from "@/maps/schema";
@@ -20,9 +20,118 @@ export const coveredHeight = (map: L.Map) =>
         ? map.getSize().y * SHEET
         : 0;
 
-/** How far the middle of the visible part lies above the map's middle. */
-const offsetFor = (covered: number) =>
-    covered ? (covered - TOP_INSET) / 2 : 0;
+/** However much lies over the map, this much of its height counts as free. */
+const LEAST_FREE = 60;
+
+/** What lies over the top of the map: its bars, cards and corner buttons. */
+const coversOfTop = () => {
+    const bar = document.querySelector('[data-tutorial-id="role-switch"]')
+        ?.parentElement?.parentElement;
+    return [
+        ...(bar?.children ?? []),
+        ...document.querySelectorAll(
+            ".jl-endgame, .jl-bar, .jl-corner-row .leaflet-control",
+        ),
+    ];
+};
+
+/** How far the bars and cards reach from the top and bottom of the map. */
+export const coversOf = (map: L.Map, sheet = coveredHeight(map)) => {
+    const box = map.getContainer().getBoundingClientRect();
+    const heights = (elements: Element[], from: (rect: DOMRect) => number) =>
+        elements
+            .map((element) => element.getBoundingClientRect())
+            .filter((rect) => rect.width > 0 && rect.height > 0)
+            .map(from);
+    const top = Math.max(
+        0,
+        ...heights(coversOfTop(), (rect) => rect.bottom - box.top),
+    );
+    const card = document.querySelector('[aria-label="Set up the game"]');
+    const bottom = Math.max(
+        sheet,
+        ...heights(card ? [card] : [], (rect) => box.bottom - rect.top),
+    );
+    return { top, bottom };
+};
+
+/** Pixels hidden at the top and bottom of the map; a part is always free. */
+export const hiddenPart = (map: L.Map, sheet = coveredHeight(map)) => {
+    const { top, bottom } = coversOf(map, sheet);
+    const room = Math.max(0, map.getSize().y - LEAST_FREE);
+    // The sheet stays where it is; the cards at the top come and go
+    const low = Math.min(bottom, room);
+    return { top: Math.min(top, room - low), bottom: low };
+};
+
+/** How far the middle of the free part lies above the map's middle. */
+const offsetOf = ({ top, bottom }: { top: number; bottom: number }) =>
+    (bottom - top) / 2;
+
+/** Told of moves made by `bringIntoView`. */
+const views = new WeakMap<L.Map, (offset: number) => void>();
+/** The newest move of a map; older ones which still wait are dropped. */
+const moves = new WeakMap<L.Map, number>();
+const nextMove = (map: L.Map) => {
+    const move = (moves.get(map) ?? 0) + 1;
+    moves.set(map, move);
+    return move;
+};
+
+/** Panels and cards take their size first. */
+const SETTLE_MS = 250;
+/** A strip above the map may still grow while its lines load. */
+const GROW_MS = 3000;
+
+/** Puts a place in the middle of what nothing covers. */
+export const bringIntoView = (
+    map: L.Map,
+    bounds: L.LatLngBounds,
+    { zoom, maxZoom = 17 }: { zoom?: number; maxZoom?: number } = {},
+) => {
+    const mine = nextMove(map);
+    const go = (animate: boolean) => {
+        if (moves.get(map) !== mine) return;
+        // Leaflet drops view changes while it animates a zoom
+        if ((map as any)._animatingZoom) {
+            map.once("zoomend", () => setTimeout(() => go(animate)));
+            return;
+        }
+        const hidden = hiddenPart(map);
+        const to =
+            zoom ??
+            Math.min(
+                maxZoom,
+                map.getBoundsZoom(
+                    bounds,
+                    false,
+                    L.point(24, hidden.top + hidden.bottom + 16),
+                ),
+            );
+        const offset = offsetOf(hidden);
+        views.get(map)?.(offset);
+        map.setView(
+            map.unproject(
+                map.project(bounds.getCenter(), to).add([0, offset]),
+                to,
+            ),
+            to,
+            { animate },
+        );
+    };
+    setTimeout(() => {
+        go(animateMapMovements.get());
+        // The corner buttons find their place first
+        const again = () => setTimeout(() => go(false), 60);
+        const stop = () => void nextMove(map);
+        map.on("resize", again);
+        map.once("dragstart", stop);
+        setTimeout(() => {
+            map.off("resize", again);
+            map.off("dragstart", stop);
+        }, GROW_MS);
+    }, SETTLE_MS);
+};
 
 const pointsOf = (question: Question): L.LatLng[] => {
     const data = question.data as any;
@@ -36,8 +145,9 @@ const pointsOf = (question: Question): L.LatLng[] => {
  * centre when panels open and close, and a chosen question.
  */
 export const attachView = (map: L.Map) => {
-    /** The covered height the current view is shifted for. */
+    /** The covered height the current view is shifted for, and by how much. */
     let applied = 0;
+    let shift = 0;
     let panned = false;
     /** The chosen question, until the user pans or changes a question. */
     let held: { key: number; zoomToReach: boolean } | null = null;
@@ -57,12 +167,14 @@ export const attachView = (map: L.Map) => {
         const next = coveredHeight(map);
         if (next === applied) return;
         if (next === 0 && panned) {
-            applied = 0;
+            applied = shift = 0;
             return;
         }
         if (applied === 0) panned = false;
-        const delta = offsetFor(next) - offsetFor(applied);
+        const offset = next ? offsetOf(hiddenPart(map)) : 0;
+        const delta = offset - shift;
         applied = next;
+        shift = offset;
         map.panBy([0, delta], { animate: false });
     };
 
@@ -97,7 +209,8 @@ export const attachView = (map: L.Map) => {
             ]);
         }
 
-        const hidden = covered();
+        nextMove(map);
+        const hidden = hiddenPart(map, covered());
         let zoom = map.getZoom();
         if (!bounds.getSouthWest().equals(bounds.getNorthEast())) {
             const fit = Math.min(
@@ -105,13 +218,20 @@ export const attachView = (map: L.Map) => {
                 map.getBoundsZoom(
                     bounds,
                     false,
-                    L.point(80, hidden + TOP_INSET + 80),
+                    L.point(
+                        80,
+                        Math.min(
+                            hidden.top + hidden.bottom + 80,
+                            map.getSize().y - 30,
+                        ),
+                    ),
                 ),
             );
             zoom = held.zoomToReach ? fit : Math.min(zoom, fit);
         }
-        const target = map.project(center, zoom).add([0, offsetFor(hidden)]);
-        applied = hidden;
+        shift = offsetOf(hidden);
+        const target = map.project(center, zoom).add([0, shift]);
+        applied = covered();
         panned = false;
         map.setView(map.unproject(target, zoom), zoom, {
             animate: !window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -180,16 +300,26 @@ export const attachView = (map: L.Map) => {
             );
             return;
         }
-        const hidden = covered();
+        nextMove(map);
+        const hidden = hiddenPart(map, covered());
         const options: L.FitBoundsOptions = {
-            paddingTopLeft: [0, hidden ? TOP_INSET : 0],
-            paddingBottomRight: [0, hidden],
+            paddingTopLeft: [0, hidden.top],
+            paddingBottomRight: [0, hidden.bottom],
         };
-        applied = hidden;
+        applied = covered();
+        shift = offsetOf(hidden);
         panned = false;
         if (animate) map.flyToBounds(bounds, options);
         else map.fitBounds(bounds, options);
     };
+
+    views.set(map, (offset) => {
+        clearTimeout(timer);
+        release();
+        applied = coveredHeight(map);
+        shift = offset;
+        panned = false;
+    });
 
     const stops = [
         focusedQuestion.listen(focus),
@@ -224,6 +354,8 @@ export const attachView = (map: L.Map) => {
         },
         destroy() {
             fits++;
+            nextMove(map);
+            views.delete(map);
             clearTimeout(timer);
             run++;
             stops.forEach((stop) => stop());

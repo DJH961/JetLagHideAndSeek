@@ -1,4 +1,7 @@
 /** Puts the seekers of a live room on the map, for seekers and hiders. */
+import * as turf from "@turf/turf";
+
+import type { HiderState } from "@/lib/hider";
 import { mapOverlays, type OverlayPoint } from "@/lib/mapOverlays";
 import { clockTick, serverNow } from "@/lib/share/endgame";
 import { LOCATION_FRESH_MS, type Player, players } from "@/lib/share/gameRoom";
@@ -38,6 +41,47 @@ export const seekerPoints = (list: Player[], now: number): SeekerPoint[] =>
             },
         ];
     });
+
+export interface SeekerDistance {
+    clientId: string;
+    name: string;
+    /** Null when they share no location. */
+    metres: number | null;
+    /** Milliseconds since it was measured. */
+    age: number;
+    /** Too old to say where they are now. */
+    stale: boolean;
+}
+
+/** How far each seeker is from the hider; only for the hider's own screen. */
+export const seekerDistances = (
+    list: Player[],
+    { spot, station }: Pick<HiderState, "spot" | "station">,
+    now: number,
+): { from: "spot" | "station"; seekers: SeekerDistance[] } | null => {
+    const at = spot ?? station;
+    if (!at) return null;
+    const seekers = list
+        .filter((x) => x.role === "seeker" && !x.isMe)
+        .map(({ clientId, name, location }) => {
+            const age = location ? Math.max(0, now - location.at) : 0;
+            return {
+                clientId,
+                name: name || "Seeker",
+                metres: location
+                    ? turf.distance(
+                          [at.lng, at.lat],
+                          [location.lng, location.lat],
+                          { units: "meters" },
+                      )
+                    : null,
+                age,
+                stale: age >= LOCATION_FRESH_MS,
+            };
+        })
+        .sort((a, b) => (a.metres ?? Infinity) - (b.metres ?? Infinity) || 0);
+    return { from: spot ? "spot" : "station", seekers };
+};
 
 /** Returns the function which stops it again. */
 export const startSeekersOnMap = () => {

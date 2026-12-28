@@ -195,10 +195,7 @@ const ruleParts = (rules: HouseRules, size: GameSize) => ({
         answerMinutes("photo", size, rules),
     ],
     late: [rules.clockStops !== false, rules.noCards !== false],
-    randomize: [
-        rules.randomizeSame !== false,
-        rules.randomizeTime ?? "new",
-    ],
+    randomize: [rules.randomizeSame !== false, rules.randomizeTime ?? "new"],
     undo: rules.undoSeconds ?? UNDO_SECONDS,
     edge: rules.edge ?? "inside",
     distances: [
@@ -206,6 +203,7 @@ const ruleParts = (rules: HouseRules, size: GameSize) => ({
         rules.distances?.thermometer?.map(metres) ?? null,
         rules.longRadars === true,
         rules.freeThermometer === true,
+        size === "small" && rules.smallTentacles === true,
     ],
     photos: print([
         photosInPlay(size, rules.photos)
@@ -319,7 +317,10 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     ],
     undo: (seconds) => [["Undo time", seconds ? `${seconds} s` : "off"]],
     edge: (edge) => [
-        ["Hiding", edge === "zone" ? "in the full zone" : "only inside the map"],
+        [
+            "Hiding",
+            edge === "zone" ? "in the full zone" : "only inside the map",
+        ],
     ],
     distances: ([radar, thermometer, long, free]) => [
         ["Radar list", lengths(radar)],
@@ -379,9 +380,8 @@ export const ruleChangeText = (
             const label = name[0].toLowerCase() + name.slice(1);
             if (now === undefined) return `${label} changed`;
             const unit = / (min|s)$/.exec(now)?.[0];
-            const old = unit && was!.endsWith(unit)
-                ? was!.slice(0, -unit.length)
-                : was;
+            const old =
+                unit && was!.endsWith(unit) ? was!.slice(0, -unit.length) : was;
             return `${label} ${old} > ${now}`;
         })
         .join(", ");
@@ -511,12 +511,7 @@ export const startRound = () => {
     const list = players.get();
     const what = setupNow.get();
     if (!plan) return false;
-    const { ready } = agreementState(
-        list,
-        plan.hiders,
-        agreements.get(),
-        what,
-    );
+    const { ready } = agreementState(list, plan.hiders, agreements.get(), what);
     if (!ready) return false;
     const hiders = list
         .filter((p) => plan.hiders.includes(p.clientId))
@@ -752,6 +747,9 @@ export const resetGames = () => {
  */
 export const STORED_KEYS = [
     "additionalMapGeoLocations",
+    "alertRepeat",
+    "alertSound",
+    "alertVibrate",
     "allowGooglePlusCodes",
     "animateMapMovements",
     "answersSeen",
@@ -759,6 +757,10 @@ export const STORED_KEYS = [
     "autoZoom",
     "checkSeen",
     "colorblindMode",
+    "curseSecrets",
+    "curseStarts",
+    "curseTold",
+    "curseWatches",
     "customInitPreference",
     "customPresets",
     "customStations",
@@ -771,6 +773,8 @@ export const STORED_KEYS = [
     "disregardedStations",
     "drawsSeen",
     "edition",
+    "endgameGuess",
+    "enteredSeen",
     "flowSeen",
     "followMe",
     "gameRecords",
@@ -781,13 +785,19 @@ export const STORED_KEYS = [
     "hidingRadiusUnits",
     "includeDefaultStations",
     "keepScreenOn",
+    "lineColourWords",
     "mapBackup",
     "mapGeoLocation",
     "mapStyle",
     "mergeStops",
+    "minutePushes",
+    "noticesRung",
+    "noticesTold",
     "notifyOn",
+    "notifyPrompted",
     "overpassCustomHost",
     "overpassHost",
+    "ownCurses",
     "permanentOverlay",
     "polyGeoJSON",
     "preparedArea",
@@ -798,10 +808,13 @@ export const STORED_KEYS = [
     "roomMembership",
     "roomName",
     "roomSeenCheck",
+    "serviceFilter",
+    "serviceFilterAsked",
     "setupCardClosed",
     "shareLocation",
-    "showTutorials",
     "shownLines",
+    "showOtherStations",
+    "showTutorials",
     "stationGrouping",
     "stationsChosen",
     "theme",

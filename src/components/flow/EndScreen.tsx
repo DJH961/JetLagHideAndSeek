@@ -2,7 +2,7 @@ import { useStore } from "@nanostores/react";
 import { Crown, Flag, Map as MapIcon, MapPin, Trophy } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { BonusFix } from "@/components/game/BonusFix";
+import { BonusFix, Percent } from "@/components/game/BonusFix";
 import { Minutes, PenaltyAnswer } from "@/components/game/ProposePenalty";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Note } from "@/components/share/parts";
@@ -121,11 +121,15 @@ const Count = ({ clock }: { clock: GameClock }) => {
     const rules = useStore(houseRules);
     const typed = useStore(bonusEntry);
     const bonus = typed?.round === clock.hidingFrom ? typed.minutes : 0;
-    const setBonus = (minutes: number) =>
-        writeRecords({ "q:bonus": { round: clock.hidingFrom, minutes } });
+    const percent =
+        (typed?.round === clock.hidingFrom ? typed.percent : 0) ?? 0;
+    const write = (minutes: number, percent: number) =>
+        writeRecords({
+            "q:bonus": { round: clock.hidingFrom, minutes, percent },
+        });
     const [skip, setSkip] = useState(false);
     const [here, setHere] = useState(false);
-    const result = resultTimes(clock, bonus);
+    const result = resultTimes(clock, bonus, percent);
     const shown = useCountUp(result.hidden, skip);
     const enters = !inRoom || iHid || here;
 
@@ -179,7 +183,9 @@ const Count = ({ clock }: { clock: GameClock }) => {
                         <button
                             type="button"
                             className={primaryClass}
-                            onClick={() => saveResult({ bonusMinutes: bonus })}
+                            onClick={() =>
+                                saveResult({ bonusMinutes: bonus, percent })
+                            }
                         >
                             Save
                         </button>
@@ -207,15 +213,22 @@ const Count = ({ clock }: { clock: GameClock }) => {
                         Time bonus cards
                     </p>
                     {enters ? (
-                        <Minutes
-                            label="Minutes on the cards in hand"
-                            value={bonus}
-                            onChange={setBonus}
-                        />
+                        <div className="flex flex-col gap-2">
+                            <Minutes
+                                label="Minutes on the cards in hand"
+                                value={bonus}
+                                onChange={(m) => write(m, percent)}
+                            />
+                            <Percent
+                                value={percent}
+                                onChange={(p) => write(bonus, p)}
+                            />
+                        </div>
                     ) : (
                         <div className="flex items-center gap-2">
                             <p className="min-w-0 flex-1 text-[15px]">
-                                The hiders add them: {bonus} min so far
+                                The hiders add them: {bonus} min
+                                {percent > 0 && ` and ${percent}%`} so far
                             </p>
                             <button
                                 type="button"
@@ -234,7 +247,24 @@ const Count = ({ clock }: { clock: GameClock }) => {
                     >
                         <span>Tiny Home: bonus x {result.factor}</span>
                         <span className="shrink-0 tabular-nums">
-                            {formatClock(result.bonus - gainMs(result.gains))}
+                            {formatClock(
+                                result.bonus -
+                                    result.share -
+                                    gainMs(result.gains),
+                            )}
+                        </span>
+                    </p>
+                )}
+                {percent > 0 && (
+                    <p
+                        className="flow-rise flex justify-between gap-3 text-[15px] font-semibold"
+                        style={delay(0.6)}
+                    >
+                        <span>
+                            {percent}% of {formatClock(result.hidden)}
+                        </span>
+                        <span className="shrink-0 tabular-nums">
+                            +{formatClock(result.share)}
                         </span>
                     </p>
                 )}
@@ -268,7 +298,8 @@ const Count = ({ clock }: { clock: GameClock }) => {
                 {open.map((p) => (
                     <div key={p.id} className="flex flex-col gap-1">
                         <p className="text-[15px]">
-                            {p.reason}, {p.minutes} min
+                            {p.reason}, {p.minutes < 0 && "+"}
+                            {Math.abs(p.minutes)} min
                         </p>
                         {agreedBy(p, side) ? (
                             <Note>

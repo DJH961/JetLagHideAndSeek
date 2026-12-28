@@ -4,7 +4,46 @@ Cloudflare Worker with one SQLite-backed Durable Object per snapshot or room
 (works on the free plan). It only stores data that was encrypted on the phone.
 The HTTP contract is in `../src/lib/share/types.ts`.
 
-## Deploy
+## Publish an update
+
+For a server that is already running. In a terminal, from the project folder:
+
+```sh
+cd worker
+npm install
+npx wrangler login     # only if you are not signed in
+npx wrangler deploy
+```
+
+- **Notifications keep working.** The public key and the subject are in
+  `wrangler.toml`; leave them as they are. The private key is stored at
+  Cloudflare as a secret, and publishing does not touch it. Do not make new
+  keys and do not run `wrangler secret put` again.
+- **Rooms and their contents stay.** No migration is needed: leave
+  `[[migrations]]` in `wrangler.toml` alone.
+- It can be done during a game. Phones reconnect by themselves.
+- Old and new versions of the app can be in the same room, and the new app also
+  works with the old server, only without the parts below.
+
+Check it in a browser:
+
+- `https://<your-server>.workers.dev/push/key` still shows the public key.
+- `https://<your-server>.workers.dev/r/AAAAAAAAAAAAAAAAAAAAAA/live?client=x`
+  says error **403**. With the old server it is 404.
+
+New in the latest version:
+
+- **Drafts are combined.** A change can say which version it was made from. If
+  someone else was first, the server returns their version instead of replacing
+  it, and the phone combines the two.
+- **Live connection** (`/r/<id>/live`): phones that are open hear at once that
+  something changed, and see what others are dragging. Those messages are
+  encrypted and not stored. The object sleeps between messages, so an open
+  connection costs next to nothing on the free plan.
+- **Notifications:** several delayed ones can wait at the same time, one can go
+  to a single phone, and a quick series is no longer refused.
+
+## Deploy for the first time
 
 ```sh
 cd worker

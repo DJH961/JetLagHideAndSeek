@@ -12,16 +12,17 @@ import { toast } from "react-toastify";
 
 import { fadeIn, fadeOut } from "@/components/map/fade";
 import { STATION_PANE, stationPane } from "@/components/map/lineOverlay";
-import { coveredHeight, TOP_INSET } from "@/components/map/view";
+import { bringIntoView } from "@/components/map/view";
 import { isDark, panel, panelSize } from "@/lib/appearance";
 import {
-    animateMapMovements,
+    autoZoom,
     customStations,
     disabledStations,
     displayHidingZones,
     displayHidingZonesOptions,
     displayHidingZonesStyle,
     disregardedStations,
+    drawingQuestionKey,
     hidingRadiusUnits,
     includeDefaultStations,
     leafletMapContext,
@@ -34,7 +35,7 @@ import {
 import { houseRules } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
-import { mapPick } from "@/lib/mapOverlays";
+import { drawArea, mapPick } from "@/lib/mapOverlays";
 import {
     searchState,
     startStationSearch,
@@ -49,6 +50,7 @@ import { loadLines } from "@/maps/lines";
 import { serviceNotes } from "@/maps/service";
 import { loadStations } from "@/maps/stations";
 
+import { choosing, letteredStops, pickStop } from "./stationChoice";
 import {
     computeZones,
     errorText,
@@ -116,23 +118,77 @@ const showMark = () => {
             panel.set("stations");
         })
         .addTo(map);
-    // After the panel took its size
-    setTimeout(() => {
-        const zoom = Math.max(map.getZoom(), 15);
-        // In the middle of what the panel leaves free
-        const at = map
-            .project([station.lat, station.lng], zoom)
-            .add([0, coveredHeight(map) / 2]);
-        map.setView(map.unproject(at, zoom), zoom, {
-            animate: animateMapMovements.get(),
+    const { lat, lng } = station;
+    const zone =
+        selectedStation.get() === station.id &&
+        displayHidingZones.get() &&
+        autoZoom.get() &&
+        trainStations
+            .get()
+            .find((x) => x.properties.properties.id === station.id);
+    if (zone) bringIntoView(map, boundsOf(zone));
+    else {
+        bringIntoView(map, L.latLngBounds([[lat, lng]]), {
+            zoom: Math.max(map.getZoom(), 15),
         });
-    }, 250);
+    }
+};
+
+const boundsOf = (area: any) => {
+    const [west, south, east, north] = turf.bbox(area);
+    return L.latLngBounds([
+        [south, west],
+        [north, east],
+    ]);
+};
+
+/** Brings the hider's own choice into the part of the map left free. */
+const lookAt = (
+    places: { lat: number; lng: number }[],
+    metres: number,
+    maxZoom?: number,
+) => {
+    const map = leafletMapContext.get();
+    if (!map || !autoZoom.get() || !places.length) return;
+    const bounds = L.latLngBounds([]);
+    for (const { lat, lng } of places) {
+        bounds.extend(L.latLng(lat, lng).toBounds(2 * metres));
+    }
+    bringIntoView(map, bounds, { maxZoom });
+};
+
+let stopMarks: L.LayerGroup | null = null;
+
+/** The stops to choose from, with the letters of their buttons. */
+const drawChoice = () => {
+    stopMarks?.remove();
+    stopMarks = null;
+    const map = leafletMapContext.get();
+    const { choice } = choosing.get();
+    if (!map || !choice || !hider.get().enabled) return;
+    stopMarks = L.layerGroup(
+        letteredStops(choice).map(({ stop, letter, nearest }) =>
+            L.marker([stop.lat, stop.lng], {
+                icon: L.divIcon({
+                    className: `jl-stop${nearest ? " jl-stop-near" : ""}`,
+                    iconSize: [44, 44],
+                    iconAnchor: [22, 22],
+                    html: `<span>${letter}</span>`,
+                }),
+                title: `Stop ${letter}`,
+                alt: `Stop ${letter}`,
+                zIndexOffset: nearest ? 4100 : 4000,
+            }).on("click", () => pickStop(stop)),
+        ),
+    ).addTo(map);
 };
 
 let zoneRequest: AbortController | null = null;
 let selectionRequest: AbortController | null = null;
 
 const removeHidingZones = (map: L.Map, keepOutline = false) => {
+    dotsNow = [];
+    zonesNow = [];
     map.eachLayer((layer: any) => {
         if (!layer.hidingZones) return;
         if (keepOutline && layer === outlineLayer) return;
@@ -190,8 +246,13 @@ const dotCanvas = (map: L.Map) => {
     return canvas;
 };
 
-/** How far from a dot a finger still counts, in pixels. */
-const DOT_REACH = 14;
+/** How far from a dot a finger still counts, in pixels: less in a crowd. */
+export const dotReach = (zoom: number) =>
+    Math.min(22, Math.max(8, (zoom - 9) * 4));
+
+/** What a tap can select, as drawn at the moment. */
+let dotsNow: { id: string; at: [number, number] }[] = [];
+let zonesNow: StationCircle[] = [];
 
 const pointOf = ({ geometry }: StationPlace) =>
     [geometry.coordinates[1], geometry.coordinates[0]] as [number, number];
@@ -200,7 +261,11 @@ const locationsOf = ({ properties }: StationCircle) =>
     (properties.stops ?? [properties]).map(pointOf);
 
 /** Per station a dot at each of its locations, tied together by lines. */
-const drawMarks = (map: L.Map, circles: StationCircle[], faint = false) => {
+const drawMarks = (
+    map: L.Map,
+    circles: StationCircle[],
+    { faint = false, tappable = true } = {},
+) => {
     const color = tokenColor(faint ? "--muted-foreground" : "--ring");
     const base = {
         renderer: dotCanvas(map),
@@ -210,13 +275,12 @@ const drawMarks = (map: L.Map, circles: StationCircle[], faint = false) => {
     };
     const dots: L.CircleMarker[] = [];
     const ties: L.Polyline[] = [];
-    const places: { id: string; at: [number, number] }[] = [];
     const radius = dotRadius(map.getZoom());
     for (const circle of circles) {
         const { id } = circle.properties.properties;
         const hub = pointOf(circle.properties);
         for (const at of locationsOf(circle)) {
-            places.push({ id, at });
+            if (tappable) dotsNow.push({ id, at });
             if (circle.properties.stops) {
                 ties.push(
                     L.polyline([hub, at], {
@@ -243,35 +307,61 @@ const drawMarks = (map: L.Map, circles: StationCircle[], faint = false) => {
         const next = dotRadius(map.getZoom());
         dots.forEach((dot) => dot.setRadius(next));
     };
-    /** Selects the station whose dot is tapped. */
-    const onClick = (event: L.LeafletMouseEvent) => {
-        const target = event.originalEvent?.target as Element | null;
-        if (mapPick.get().pick) return;
-        // The lines lie above the dots
-        if (target?.closest?.(".leaflet-jl-shown-lines-pane")) return;
-        const near = _.minBy(
-            places.map(({ id, at }) => ({
-                id,
-                far: map
-                    .latLngToContainerPoint(at)
-                    .distanceTo(event.containerPoint),
-            })),
-            "far",
-        );
-        if (near && near.far <= DOT_REACH) selectedStation.set(near.id);
-    };
     const marks = L.layerGroup([...ties, ...dots]);
     // @ts-expect-error This is intentionally added as a check
     marks.hidingZones = true;
     marks.on("add", () => {
         map.on("zoomend", resize);
-        map.on("click", onClick);
     });
     marks.on("remove", () => {
         map.off("zoomend", resize);
-        map.off("click", onClick);
     });
     marks.addTo(map);
+};
+
+const isIn = (zone: any, { lat, lng }: L.LatLng) =>
+    turf.booleanPointInPolygon([lng, lat], zone);
+
+/** A tap means something else while drawing or picking a place. */
+const isBusy = () =>
+    !!mapPick.get().pick || drawArea.get() || drawingQuestionKey.get() !== -1;
+
+/** The nearest dot, else the zone tapped into; next to all, none. */
+export const tapMap = (map: L.Map, event: L.LeafletMouseEvent) => {
+    if (isBusy()) return;
+    const target = event.originalEvent?.target as Element | null;
+    // The lines lie above the dots
+    if (target?.closest?.(".leaflet-jl-shown-lines-pane")) return;
+    const at = event.latlng.wrap();
+    const near = _.minBy(
+        dotsNow.map((dot) => ({
+            id: dot.id,
+            far: map
+                .latLngToContainerPoint(dot.at)
+                .distanceTo(event.containerPoint),
+        })),
+        "far",
+    );
+    const zone = _.minBy(
+        zonesNow.filter((x) => isIn(x, at)),
+        (x) => turf.distance(x.properties, [at.lng, at.lat]),
+    );
+    const id =
+        near && near.far <= dotReach(map.getZoom())
+            ? near.id
+            : zone?.properties.properties.id;
+    if (id) {
+        selectedStation.set(id);
+        return;
+    }
+    // An area or arrow of something else
+    if (target?.closest?.(".leaflet-interactive")) return;
+    const selected = trainStations
+        .get()
+        .find((x) => x.properties.properties.id === selectedStation.get());
+    // Looking around in the zone keeps it
+    if (selected && isIn(selected, at)) return;
+    shownStation.set(null);
 };
 
 const drawAll = (map: L.Map, circles: StationCircle[], style: string) => {
@@ -285,14 +375,12 @@ const drawAll = (map: L.Map, circles: StationCircle[], style: string) => {
         return;
     }
     if (circles.length <= MANY_ZONES) {
+        // Taps are matched by position, see `tapMap`
         showGeoJSON(map, turf.featureCollection(circles), {
-            onEachFeature: (feature, layer) => {
-                layer.on("click", () =>
-                    selectedStation.set(feature.properties.properties.id),
-                );
-            },
+            interactive: false,
         });
         drawMarks(map, circles);
+        zonesNow = circles;
         return;
     }
     drawMarks(map, circles);
@@ -358,7 +446,7 @@ const drawDisregarded = (
             },
         });
     }
-    drawMarks(map, circles, true);
+    drawMarks(map, circles, { faint: true });
 };
 
 /** While one station is searched, only its dots are drawn. */
@@ -366,7 +454,9 @@ const drawSearched = (map: L.Map) => {
     removeHidingZones(map);
     const found = searchState.get();
     if (found?.state !== "ready") return;
-    drawMarks(map, [{ ...found.zone, properties: found.place } as any]);
+    drawMarks(map, [{ ...found.zone, properties: found.place } as any], {
+        tappable: false,
+    });
 };
 
 const loadZones = () => {
@@ -423,9 +513,11 @@ const drawZones = () => {
     }
 
     const stations = trainStations.get();
-    const selected = selectedStation.get();
-
     const own = hider.get();
+    // A hider about to tap needs every station, not the one looked at
+    const selected =
+        own.enabled && mapPick.get().pick ? "" : selectedStation.get();
+
     // While choosing, the others have to be there to tap
     const onlyMine =
         own.enabled &&
@@ -487,7 +579,6 @@ const drawZones = () => {
 
     selectionProcess(
         station,
-        map,
         stations,
         (data: any) => {
             removeHidingZones(map);
@@ -497,11 +588,6 @@ const drawZones = () => {
         zoneRadius.get(),
         hidingRadiusUnits.get(),
         signal,
-        // Between the bar at the top and the open panel
-        {
-            paddingTopLeft: [0, TOP_INSET],
-            paddingBottomRight: [0, coveredHeight(map)],
-        },
     )
         .then((notices) => {
             if (signal.aborted) return;
@@ -597,27 +683,66 @@ export const startStationsController = () => {
     );
     hider.listen((next, previous) => {
         if (
-            next.enabled !== previous?.enabled ||
-            next.station?.id !== previous?.station?.id
+            next.enabled === previous?.enabled &&
+            next.station === previous?.station
         ) {
-            redraw();
+            return;
         }
-        if (next.enabled !== previous?.enabled) shownStation.set(null);
+        // A station only looked at has the same colours as the chosen one
+        selectedStation.set("");
+        shownStation.set(null);
+        redraw();
+        const { station, enabled } = next;
+        if (enabled && station && station !== previous?.station) {
+            lookAt(
+                [station],
+                turf.convertLength(
+                    zoneRadius.get(),
+                    hidingRadiusUnits.get(),
+                    "meters",
+                ),
+            );
+        }
     });
-    selectedStation.listen((id) => {
+    choosing.listen(({ choice }, previous) => {
+        if (!choice || choice === previous?.choice) return;
+        // The map goes along with the question which stop it is
+        selectedStation.set("");
+        shownStation.set(null);
+        lookAt(choice.stops, 40, 19);
+    });
+    choosing.listen(({ choice }, previous) => {
+        if (choice !== previous?.choice) drawChoice();
+    });
+    // One selection at a time, whoever sets which of the two: a station with
+    // its zone is also marked, and another mark, or none, ends the zone
+    selectedStation.listen((id, previous) => {
         const found = trainStations
             .get()
             .find((x) => x.properties.properties.id === id);
-        if (!found) {
-            shownStation.set(null);
+        if (!id || !found) {
+            const shown = shownStation.get()?.id;
+            if (id || shown === previous) shownStation.set(null);
             return;
         }
         const [lng, lat] = found.properties.geometry.coordinates;
         const name = String(extractStationLabel(found.properties));
         shownStation.set({ id, name, lat, lng });
     });
-    shownStation.listen(showMark);
-    leafletMapContext.listen(showMark);
+    shownStation.listen((shown) => {
+        const selected = selectedStation.get();
+        if (selected && shown?.id !== selected) selectedStation.set("");
+        showMark();
+    });
+    let tapped: L.Map | null = null;
+    const onTap = (event: L.LeafletMouseEvent) => tapMap(tapped!, event);
+    leafletMapContext.subscribe((map) => {
+        tapped?.off("click", onTap);
+        tapped = map;
+        map?.on("click", onTap);
+        showMark();
+        drawChoice();
+    });
     stationSearch.listen((search) => {
         if (search) shownStation.set(null);
     });

@@ -21,16 +21,17 @@ import {
     includeDefaultStations,
     useCustomStations,
 } from "@/lib/context";
+import { askStationsAndFilter } from "@/lib/game/askedFilter";
 import { mySide } from "@/lib/game/clock";
 import { isLocked, requests } from "@/lib/game/ledger";
 import type { Request } from "@/lib/game/model";
-import { requestStations } from "@/lib/game/requests";
+import { proposeStations } from "@/lib/game/proposals";
 import { hider } from "@/lib/hider";
 import { mapPick } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
-import { byHand, NO_FILTER, serviceFilter, serviceNotes } from "@/maps/service";
+import { serviceNotes } from "@/maps/service";
 import { matchesSearch } from "@/maps/stopLines";
 
 const PAGE = 50;
@@ -43,6 +44,12 @@ const addedIds = (station: StationPlace) =>
         .filter((id) => id.startsWith(ADDED));
 
 export const addStation = (name: string, lat: number, lng: number) => {
+    if (isLocked.get()) {
+        proposeStations({
+            add: [{ id: `${ADDED}${Date.now()}`, name, lat, lng }],
+        });
+        return;
+    }
     // The map's stations stay
     if (!useCustomStations.get()) {
         includeDefaultStations.set(true);
@@ -57,10 +64,11 @@ export const addStation = (name: string, lat: number, lng: number) => {
 function AddStation() {
     const [name, setName] = useState("");
     const locked = useStore(isLocked);
+    const hiding = useStore(hider).enabled;
 
     return (
         <form
-            className="flex gap-2"
+            className="flex flex-wrap gap-2"
             onSubmit={(e) => {
                 e.preventDefault();
                 const wanted = name.trim();
@@ -87,10 +95,15 @@ function AddStation() {
             <button
                 type="submit"
                 className={cn(actionClass, "shrink-0")}
-                disabled={!name.trim() || locked}
+                disabled={!name.trim()}
             >
                 Place on map
             </button>
+            {locked && hiding && (
+                <p className="w-full text-[13px]">
+                    The seekers see where you place it.
+                </p>
+            )}
         </form>
     );
 }
@@ -108,13 +121,12 @@ export function StationSetup() {
         (r) => r.type === "stations" && r.state === "open" && r.by === side,
     ) as Extract<Request, { type: "stations" }>[];
     const waits = new Set(waiting.flatMap((r) => [...r.on, ...r.off]));
-    const ask = requestStations;
+    const ask = askStationsAndFilter;
     const change = (
         wanted: { on?: string[]; off?: string[] },
         label: string,
     ) => {
-        serviceFilter.set(byHand(serviceFilter.get(), wanted));
-        ask(wanted, label);
+        ask(wanted, label, { kind: "hand" });
     };
     const service = useService(stations);
     const notes = useStore(serviceNotes);
@@ -144,6 +156,10 @@ export function StationSetup() {
 
     const remove = (station: StationPlace) => {
         const ids = new Set(addedIds(station));
+        if (locked) {
+            proposeStations({ remove: [...ids] });
+            return;
+        }
         customStations.set(
             customStations.get().filter((x) => !ids.has(String(x.id))),
         );
@@ -233,7 +249,7 @@ export function StationSetup() {
                 >
                     <MapPin aria-hidden className="size-5" />
                 </button>
-                {addedIds(station).length > 0 && !locked && (
+                {addedIds(station).length > 0 && (
                     <button
                         type="button"
                         aria-label={`Remove ${name}`}
@@ -286,8 +302,9 @@ export function StationSetup() {
                             className={cn(actionClass, "px-2 text-[13px]")}
                             disabled={inGame === sorted.length}
                             onClick={() => {
-                                serviceFilter.set(NO_FILTER);
-                                ask({ on: disabled }, "Use all stations");
+                                ask({ on: disabled }, "Use all stations", {
+                                    kind: "reset",
+                                });
                             }}
                         >
                             Enable all
@@ -297,12 +314,12 @@ export function StationSetup() {
                             className={cn(actionClass, "px-2 text-[13px]")}
                             disabled={inGame === 0}
                             onClick={() => {
-                                serviceFilter.set(NO_FILTER);
                                 ask(
                                     {
                                         off: sorted.map((x) => x.properties.id),
                                     },
                                     "Leave out all stations",
+                                    { kind: "reset" },
                                 );
                             }}
                         >

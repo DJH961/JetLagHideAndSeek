@@ -10,12 +10,14 @@ import { atom, computed } from "nanostores";
 import { edition, type GameSize } from "@/lib/edition";
 import { hider } from "@/lib/hider";
 import { gameEvent } from "@/lib/share/gameEvents";
+import { room } from "@/lib/share/roomSession";
 
 import { countedBy, isSpent, type Roll, rollsFor } from "./curseEffects";
 import {
     asks,
+    gameClock,
     gameNow,
-    houseRules,
+    putCurse,
     records,
     replies,
     writeRecords,
@@ -23,10 +25,12 @@ import {
 import {
     type Curse,
     type CurseDeck,
+    type CurseNext,
     type GameClock,
-    hidingTime,
     type Hold,
     isActive,
+    isBeforeRound,
+    isRevealed,
     type Penalty,
     type PhotoRef,
     type Travel,
@@ -950,50 +954,73 @@ const find = (id: string) =>
 const put = (curse: Curse) =>
     writeRecords({ [`q:curse-${curse.id}`]: curse }, { soon: true });
 
-export const play = ({ minutes, task, name, ...draft }: CurseDraft) => {
-    const at = Math.round(gameNow());
-    const id = `${at.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+/** A draft as the curse it will be, but for its times. */
+const curseOf = ({ task, name, ...rest }: CurseDraft): CurseNext["curse"] => {
+    const draft: Omit<CurseDraft, "task" | "name" | "minutes"> & {
+        minutes?: number | null;
+    } = { ...rest };
+    delete draft.minutes;
+    const id = `${Math.round(gameNow()).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const known = curseCard(draft.card);
-    put({
+    return {
         ...draft,
         questions: known?.questions,
         zoneFactor: known?.zoneFactor,
         bonusFactor: known?.bonusFactor,
         id,
-        name: name.trim() || "Curse",
+        name:
+            name.trim() ||
+            (draft.card === "seventh-seal" ? "Seventh Seal" : "Curse"),
         task: task.trim(),
-        at,
-        until: minutes === null ? null : at + minutes * MINUTE,
-    });
-    if (draft.card === "seventh-seal") seal(id, name.trim() || "Seventh Seal");
-    return id;
+    };
 };
 
-/** The time hidden so far counts twice: a gain, fixed at this moment. */
-const seal = (id: string, name: string) => {
-    const all = records.get();
-    const clock = all["q:game"] as GameClock | undefined;
-    if (!clock) return;
-    const at = Math.round(gameNow());
-    const { hidden } = hidingTime(
-        clock,
-        asks.get(),
-        replies.get(),
-        [],
-        at,
-        houseRules.get(),
+export const play = (draft: CurseDraft) => {
+    const curse = curseOf(draft);
+    putCurse(curse, draft.minutes, Math.round(gameNow()));
+    return curse.id;
+};
+
+/** The question whose answer the seekers have not seen; null when none. */
+export const openQuestion = (now = gameNow()) => {
+    const clock = gameClock.get();
+    return (
+        asks.get().find(
+            (a) =>
+                !isBeforeRound(a, clock) &&
+                !isRevealed(
+                    replies.get().find((r) => r.key === a.key),
+                    now,
+                ),
+        ) ?? null
     );
-    const minutes = Math.round(hidden / MINUTE);
-    if (minutes <= 0) return;
-    const penalty: Penalty = {
-        id: `curse-${id}-seal`,
-        minutes: -minutes,
-        reason: `Curse of ${name}`,
-        at,
-        seekersAgree: true,
-        hidersAgree: true,
-    };
-    writeRecords({ [`q:penalty-${penalty.id}`]: penalty }, { soon: true });
+};
+
+/** Plays it once the answer to question `after` is shown; one can wait. */
+export const playAfter = (draft: CurseDraft, after: number) => {
+    const curse = curseOf(draft);
+    writeRecords(
+        {
+            "q:cursenext": {
+                after,
+                curse,
+                minutes: draft.minutes,
+                by: room.get()?.name ?? "",
+                at: Math.round(gameNow()),
+            } satisfies CurseNext,
+        },
+        { soon: true },
+    );
+    return curse.id;
+};
+
+export const cancelNext = () =>
+    writeRecords({ "q:cursenext": null }, { soon: true });
+
+/** When the question it waited for is gone: play it now. */
+export const playNow = ({ curse, minutes }: CurseNext) => {
+    putCurse(curse, minutes, Math.round(gameNow()));
+    cancelNext();
 };
 
 /** The photo of the card, sent after the curse. */
@@ -1015,6 +1042,12 @@ export const canBeDone = (curse: Curse) => {
     return curse.until === null && (found?.ends !== "lifted" || curse.blocks);
 };
 
+/** The seekers' optional proof that they are done. */
+export const addDonePhoto = (id: string, donePhoto?: PhotoRef) => {
+    const curse = find(id);
+    if (curse) put({ ...curse, donePhoto });
+};
+
 export const markDone = (id: string) => {
     const curse = find(id);
     if (!curse || curse.liftedAt !== undefined) return;
@@ -1023,7 +1056,7 @@ export const markDone = (id: string) => {
 
 export const notYet = (id: string) => {
     const curse = find(id);
-    if (curse) put({ ...curse, doneAt: undefined });
+    if (curse) put({ ...curse, doneAt: undefined, donePhoto: undefined });
 };
 
 /** Whether lifting only unblocks, as something still has to be carried. */

@@ -10,6 +10,12 @@
  * Rooms
  *   POST /r                                       -> 201 { id }
  *   POST /r/:id/sync   body: SyncRequest          -> 200 SyncResponse | 404
+ * Live connection, for phones that are looking at the app
+ *   GET  /r/:id/live?client=<clientId>  WebSocket of `LiveMessage`s
+ *       -> 101 | 400 | 403 wrong origin | 404 | 426 no WebSocket
+ *     The server sends `rev` on connecting and after changes by others, and
+ *     passes on a `touch` to the others without storing it. A text "ping" is
+ *     answered with "pong".
  * Push notifications without content; all answer 501 without the server keys
  *   GET  /push/key                                -> 200 { key }
  *   POST /r/:id/subscribe    body: PushSubscribeRequest -> 204 | 404
@@ -31,13 +37,26 @@ export interface RoomEntry {
     blob: string | null;
 }
 
+/** Identifies one version of a record. */
+export type RoomVersion = Pick<RoomEntry, "updatedAt" | "clientId">;
+
+/** A record as it is sent. */
+export interface RoomChange extends RoomEntry {
+    /**
+     * The version this edit was made from, null for none. If the server has
+     * another one it keeps that and returns it, whichever is newer. Without
+     * `base` the newer one wins. Servers from before this ignore the field.
+     */
+    base?: RoomVersion | null;
+}
+
 export interface SyncRequest {
     clientId: string;
     /** Encrypted `Presence` (older versions: the name), base64url. */
     name: string;
     /** Highest `rev` this phone has already received; 0 for everything. */
     since: number;
-    changes: RoomEntry[];
+    changes: RoomChange[];
 }
 
 export interface SyncResponse {
@@ -63,6 +82,20 @@ export interface NotifyRequest {
     from: string;
     /** Server milliseconds, at most an hour ahead; at once if absent. */
     at?: number;
-    /** Drops the delayed notice for `to` instead of sending one. */
+    /**
+     * Names a delayed notice, so that several can wait: up to 64 of
+     * `A-Za-z0-9._:-`. One with the same `to` and `id`, or both without an
+     * `id`, replaces the other. A notice sent at once leaves all of them alone.
+     */
+    id?: string;
+    /** Drops the delayed notice of this `to` and `id` instead of sending. */
     cancel?: boolean;
+    /** Only this phone is notified, on whichever side, even if it is `from`. */
+    only?: string;
 }
+
+export type LiveMessage =
+    /** The room is at this revision; sync if you are not. */
+    | { type: "rev"; rev: number }
+    /** An encrypted `Touch`, see `live.ts`. */
+    | { type: "touch"; blob: string };

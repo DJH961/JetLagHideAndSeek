@@ -77,6 +77,12 @@ export interface Reply {
     reward?: { draw: number; keep: number };
     /** For a randomize: what decides the draw. */
     seed?: number;
+    /**
+     * Name of the seeker who entered it, as record `q:entered-<key>`, because
+     * the answer came another way. It counts at once; the hiders confirm or
+     * correct it when they can, which makes it a reply of theirs.
+     */
+    entered?: string;
 }
 
 /** Record `q:hold`: a curse which keeps the seekers from asking. */
@@ -309,15 +315,6 @@ export type Request = {
           name?: string;
       }
     | {
-          /** The seekers entered the answer to a submitted question. */
-          type: "answer";
-          name?: string;
-          key: number;
-          /** As `Reply.patch` and `Reply.label`. */
-          patch: Record<string, unknown>;
-          answer: string;
-      }
-    | {
           /** The game area, stations or settings during a game. */
           type: "setup";
           name?: string;
@@ -402,6 +399,8 @@ export interface HouseRules {
     longRadars?: boolean;
     /** Any thermometer distance, as for radars; off unless true. */
     freeThermometer?: boolean;
+    /** Tentacles in a small game too; the rulebook has none there. */
+    smallTentacles?: boolean;
 }
 
 /** The minutes which held for a map question asked at `at`. */

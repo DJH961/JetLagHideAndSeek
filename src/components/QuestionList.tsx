@@ -1,20 +1,25 @@
 import { useStore } from "@nanostores/react";
+import { Plus } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect } from "react";
 
+import { noticeToast } from "@/components/game/NoticeToast";
 import { QueueNotice } from "@/components/game/QueueNotice";
 import {
     RunningThermometers,
     useRunningThermometers,
 } from "@/components/game/RunningThermometers";
 import { PhotoCard } from "@/components/photo/PhotoCard";
+import { showQuestion } from "@/lib/appearance";
 import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
-import { asks, gameNow, replies, second } from "@/lib/game/ledger";
+import { asks, gameNow, replies, second, solo } from "@/lib/game/ledger";
 import { followReplaced, replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
+import { arrived } from "@/lib/share/drafting";
 import { type Stage, stageOf, visibleTo } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { questionTitle } from "@/lib/share/send";
 import type { Question } from "@/maps/schema";
 
 import { adding, AddQuestion, AddQuestionButton } from "./AddQuestionDialog";
@@ -133,6 +138,17 @@ const grouped = (
     ]);
 };
 
+// A draft of another seeker is only announced; my screen stays as it is
+arrived.listen((added) => {
+    const question = added && questions.get().find((q) => q.key === added.key);
+    if (!added || !question || hider.get().enabled) return;
+    noticeToast(Plus, `${added.by} added`, {
+        detail: questionTitle(question),
+        toastId: `added-${added.key}`,
+        onOpen: () => showQuestion(added.key, "questions"),
+    });
+});
+
 export const QuestionList = () => {
     useStore(triggerLocalRefresh);
     const $questions = useStore(questions);
@@ -140,7 +156,9 @@ export const QuestionList = () => {
     const $autoSave = useStore(autoSave);
     const inRoom = !!useStore(room);
     const isHider = useStore(hider).enabled;
-    const hiding = inRoom && isHider;
+    const seekersGone = useStore(solo)?.absent === "seekers";
+    // A hider adds questions for seekers who can't use the app
+    const hiding = inRoom && isHider && !seekersGone;
     // Hidden, not removed: the cards keep their state
     const picking = useStore(adding) && !hiding;
     const list = hiding
@@ -194,7 +212,7 @@ export const QuestionList = () => {
                 )}
                 <RunningThermometers className="mx-2 my-1" />
                 {inRoom
-                    ? grouped(items, isHider, $numbers)
+                    ? grouped(items, hiding, $numbers)
                     : [...items]
                           .sort(
                               (a, b) =>

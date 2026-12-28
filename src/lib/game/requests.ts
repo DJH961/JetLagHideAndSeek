@@ -17,7 +17,6 @@ import {
     isPhotoKey,
     queue,
     records,
-    reply,
     replyOf,
     requests,
     solo,
@@ -40,6 +39,8 @@ import { applySetup } from "./setupChange";
 
 const soon = { soon: true };
 const stamp = () => Math.round(gameNow());
+/** Two phones may ask within the same millisecond. */
+const suffix = () => Math.random().toString(36).slice(2, 6);
 type BlockRequest = Extract<Request, { type: "block" }>;
 
 const write = (request: Request, more: Record<string, unknown> = {}) => {
@@ -314,7 +315,7 @@ export const requestRules = (
     }
     const at = stamp();
     write({
-        id: `rules-${at}`,
+        id: `rules-${at}-${suffix()}`,
         type: "rules",
         name: room.get()?.name,
         change: swap(change, undefined, null),
@@ -337,7 +338,7 @@ export const requestStations = (
     }
     const at = stamp();
     write({
-        id: `stations-${at}`,
+        id: `stations-${at}-${suffix()}`,
         type: "stations",
         name: room.get()?.name,
         on,
@@ -353,7 +354,7 @@ export const requestStations = (
 const base = (type: string, label: string) => {
     const at = stamp();
     return {
-        id: `${type}-${at}`,
+        id: `${type}-${at}-${suffix()}`,
         name: room.get()?.name,
         label,
         by: mySide(),
@@ -365,21 +366,6 @@ const base = (type: string, label: string) => {
 /** Asks the seekers for another hiding zone, without a word about where. */
 export const requestZone = () =>
     write({ ...base("zone", "Change hiding zone"), type: "zone" });
-
-/** Asks the hiders to confirm an answer the seekers entered. */
-export const requestAnswer = (
-    key: number,
-    patch: Record<string, unknown>,
-    answer: string,
-) =>
-    write({
-        ...base("answer", askOf(key)?.label ?? "Question"),
-        id: `answer-${key}`,
-        type: "answer",
-        key,
-        patch,
-        answer,
-    });
 
 /** Changes the set-up at once, or asks the other side during a game. */
 export const requestSetup = (
@@ -407,11 +393,8 @@ export const agreeRequest = (id: string) => {
     }
     if (request.type === "stations") switchStations(request.on, request.off);
     if (request.type === "setup") applySetup(request.setup);
-    if (request.type === "answer" && !replyOf(request.key)) {
-        const { key, patch, answer } = request;
-        reply(key, "answered", { patch, label: answer });
-    }
-    if (request.type !== "delete") return write({ ...request, state: "agreed" });
+    if (request.type !== "delete")
+        return write({ ...request, state: "agreed" });
     // A question on the map is the seekers' to remove, see `ledger.ts`
     write({ ...request, state: "agreed" }, photoRecords(request.key));
 };

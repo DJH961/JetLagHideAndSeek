@@ -4,7 +4,7 @@
  */
 import * as turf from "@turf/turf";
 import _ from "lodash";
-import { atom, map } from "nanostores";
+import { atom, computed, map } from "nanostores";
 import { toast } from "react-toastify";
 
 import { pickAnswer } from "@/lib/answerPreviews";
@@ -23,6 +23,7 @@ import {
     polyGeoJSON,
     questions,
     triggerLocalRefresh,
+    updateQuestionData,
     useCustomStations,
 } from "@/lib/context";
 import { edition, formatDistance } from "@/lib/edition";
@@ -30,12 +31,15 @@ import {
     amendReply,
     askOf,
     confirmDrawn,
+    confirmEntered,
     gameClock,
     gameNow,
     houseRules,
     records,
     reply,
     replyOf,
+    requests,
+    second,
     withdrawReply,
 } from "@/lib/game/ledger";
 import {
@@ -55,6 +59,7 @@ import {
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { questionNumber } from "@/lib/numbering";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
+import { alertVibrate } from "@/lib/share/alerts";
 import { clockTick, seekersInZone, serverNow } from "@/lib/share/endgame";
 import { LOCATION_FRESH_MS, players, stageOf } from "@/lib/share/gameRoom";
 import { showSystemNotice } from "@/lib/share/notify";
@@ -88,13 +93,82 @@ export const setHiderEnabled = (enabled: boolean) => {
     update({ enabled });
 };
 
-/** Another station starts without a running endgame. */
+/** The requests of this game for another zone, oldest first. */
+const zoneRequests = () => {
+    const from = gameClock.get()?.hidingFrom ?? 0;
+    return requests
+        .get()
+        .filter((r) => r.type === "zone" && r.at >= from)
+        .sort((a, b) => a.at - b.at);
+};
+
+/** After the hiding time the zone stays, unless the seekers agree. */
+const zoneLock = (): "free" | "locked" | "agreed" => {
+    const { station, usedZoneRequests = [], zoneAgreed } = hider.get();
+    if (!station || phaseOf(gameClock.get(), gameNow()) !== "seeking") {
+        return "free";
+    }
+    const agreed =
+        (!room.get() && zoneAgreed) ||
+        zoneRequests().some(
+            (r) => r.state === "agreed" && !usedZoneRequests.includes(r.id),
+        );
+    return agreed ? "agreed" : "locked";
+};
+
+/** "asked" and "declined" are locked too, by the latest request. */
+export type ZoneState = "free" | "locked" | "agreed" | "asked" | "declined";
+
+export const zoneState = computed(
+    [hider, room, gameClock, requests, second],
+    (): ZoneState => {
+        const lock = zoneLock();
+        if (lock !== "locked") return lock;
+        const last = zoneRequests().at(-1);
+        if (last?.state === "open") return "asked";
+        return last?.state === "declined" ? "declined" : "locked";
+    },
+);
+
+/** The request which waits for the seekers. */
+export const openZoneRequest = () =>
+    zoneRequests().findLast((r) => r.state === "open");
+
+/** Without a room the players talk; this allows one other zone. */
+export const setZoneAgreed = (zoneAgreed: boolean) => update({ zoneAgreed });
+
+/**
+ * Another station starts without a running endgame. False when the zone is
+ * fixed, also for another platform of the same station.
+ */
 export const setStation = (station: HiderState["station"]) => {
-    if (station?.id !== hider.get().station?.id) {
+    const old = hider.get().station;
+    const moves =
+        station?.id !== old?.id ||
+        station?.lat !== old?.lat ||
+        station?.lng !== old?.lng;
+    if (moves) {
+        const lock = zoneLock();
+        if (lock === "locked") {
+            toast.info("Your zone is fixed. The seekers have to agree first.", {
+                toastId: "zone-locked",
+            });
+            return false;
+        }
         closeSpan();
-        update({ endgameStopped: false, endgameInside: {} });
+        update({
+            endgameStopped: false,
+            endgameInside: {},
+            ...(lock === "agreed" && {
+                zoneAgreed: false,
+                usedZoneRequests: zoneRequests()
+                    .filter((r) => r.state === "agreed")
+                    .map((r) => r.id),
+            }),
+        });
     }
     update({ station });
+    return true;
 };
 
 /** A position chosen by hand stops following GPS. */
@@ -165,11 +239,19 @@ const TELL_AGAIN_MS = 5 * 60_000;
 const tellOfStart = () => {
     const now = gameNow();
     if (now - (hider.get().endgameToldAt ?? 0) < TELL_AGAIN_MS) return;
+    // `GameNotices.tsx` follows this for the sound and vibration
     update({ endgameToldAt: Math.round(now) });
     if (typeof document === "undefined") return;
-    navigator.vibrate?.([400, 150, 400]);
-    const body = "Endgame: seekers are in your zone";
-    void showSystemNotice({ toast: body, body, tag: "jetlag-endgame" }, null);
+    void showSystemNotice(
+        {
+            title: "Endgame",
+            body: "Seekers are in your zone",
+            tag: "jetlag-endgame",
+            kind: "warning",
+        },
+        null,
+        { vibrate: alertVibrate.get() },
+    );
 };
 
 /**
@@ -355,6 +437,8 @@ const isDone = (question: Question, state: HiderState) => {
     // Vetoed, randomized or unanswerable
     if (told && told.outcome !== "answered") return true;
     if (isChanging(question.key)) return false;
+    // A seeker entered it; ours still has to confirm or correct that
+    if (told?.entered) return false;
     return (
         isSentCurrent(question, state) &&
         !(room.get() && currentAnswerId(question) === null && !told?.patch)
@@ -424,7 +508,11 @@ const computeOne = (question: Question, state: HiderState) => {
  */
 const withdrawStale = (question: Question, state: HiderState) => {
     const told = replyOf(question.key);
-    if (told?.outcome !== "answered" || stageOf(question) !== "submitted") {
+    if (
+        told?.outcome !== "answered" ||
+        told.entered ||
+        stageOf(question) !== "submitted"
+    ) {
         return;
     }
     const askedAt =
@@ -494,6 +582,13 @@ const tell = (
     atDeadline = false,
 ) => {
     const before = replyOf(key);
+    if (before?.entered) {
+        // The seekers play with theirs already: ours replaces it, at its time.
+        // The patch has to go along, as their question holds the other answer
+        amendReply(key, { label, patch });
+        updateQuestionData(key, { ...patch, answered: true });
+        return;
+    }
     reply(key, "answered", { label, patch, atDeadline });
     if (before?.drawnAt || drawn.has(key)) confirmDrawn(key);
 };
@@ -549,6 +644,12 @@ export const sendAnswer = (
     };
     picking.delete(key);
     changing.setKey(key, undefined);
+    if (replyOf(key)?.entered) {
+        if (sent.previousAnswerId === sent.answerId) confirmEntered(key);
+        else tell(key, answer.label, answer.patch);
+        remember(key, sent);
+        return true;
+    }
     if (held) {
         tell(key, answer.label, answer.patch, true);
     } else {
@@ -562,14 +663,17 @@ export const sendAnswer = (
 /** Hand-picked answers whose patch is still being worked out. */
 const picking = new Map<number, HiderState["sent"][number]>();
 
-const holdChosen = async (
+/** Loads what the answer means first: without it nothing may be sent. */
+const sendLoaded = async (
     question: Question,
     sent: HiderState["sent"][number],
     before: HiderState["sent"][number] | undefined,
+    held: boolean,
 ) => {
     const { key } = question;
     const told = replyOf(key);
     picking.set(key, sent);
+    const drop = () => update({ sent: _.omit(hider.get().sent, key) });
     try {
         const choice = (await answerChoices(question)).find(
             (x) => x.id === sent.answerId,
@@ -577,17 +681,26 @@ const holdChosen = async (
         // Undone or replaced while working
         if (picking.get(key) !== sent) return;
         if (!choice) throw new Error("No such answer.");
+        const current = questions.get().find((q) => q.key === key);
+        if (!current || questionHash(current) !== sent.questionHash) {
+            throw new Error("The question changed.");
+        }
         picking.delete(key);
-        tell(key, sent.label, choice.patch, true);
+        // Another hider vetoed it or the like meanwhile
+        if (isOtherwiseReplied(key)) return drop();
+        if (held || replyOf(key)?.entered) {
+            tell(key, sent.label, choice.patch, held);
+            return;
+        }
+        updateQuestionData(key, { ...choice.patch, answered: true });
+        tellNow(key, sent.label);
     } catch {
         if (picking.get(key) !== sent) return;
         picking.delete(key);
-        // A correction which failed leaves the answer sent before
-        if (before && replyOf(key)) remember(key, before);
-        // Also the one another hider has sent
-        else if (told && replyOf(key)) {
-            update({ sent: _.omit(hider.get().sent, key) });
-        } else undoSent(key);
+        // Nothing went out, so any reply there is stays: the one sent before,
+        // another hider's or a seeker's, also if it came meanwhile
+        if (before && replyOf(key)?.at === told?.at) remember(key, before);
+        else drop();
         toast.error("Could not send the answer. Try again.", {
             toastId: "hider-save",
         });
@@ -629,10 +742,17 @@ export const sendChosen = (
         (atDeadline ?? (holdPicks.get()[key] || waiting)) && canHold(key);
     picking.delete(key);
     changing.setKey(key, undefined);
-    if (held) {
+    const entered = !!replyOf(key)?.entered;
+    if (entered && currentAnswerId(question) === answerId) {
+        confirmEntered(key);
+        remember(key, sent);
+        return;
+    }
+    // Places have to load, which can fail; the others are known at once
+    if (held || entered || question.id === "tentacles") {
         const before = state.sent[key];
         remember(key, sent);
-        void holdChosen(question, sent, before);
+        void sendLoaded(question, sent, before, held);
         return;
     }
     pickAnswer(key, answerId);
@@ -643,7 +763,9 @@ export const sendChosen = (
 /** Lets the seekers see a held back answer at once. */
 export const showNow = (key: number) => {
     const told = replyOf(key);
-    if (told?.outcome === "answered") tell(key, told.label, told.patch);
+    if (told?.outcome === "answered" && !told.entered) {
+        tell(key, told.label, told.patch);
+    }
 };
 
 /**
@@ -653,6 +775,11 @@ export const showNow = (key: number) => {
 export const undoSent = (key: number) => {
     picking.delete(key);
     const told = replyOf(key);
+    if (told?.entered) {
+        // The seekers' own entry is not ours to take back
+        update({ sent: _.omit(hider.get().sent, key) });
+        return;
+    }
     if (told) {
         if (told.drawnAt) drawn.add(key);
         // First, or the held back answer would be put on the question again
@@ -686,6 +813,8 @@ export const changeSent = (key: number) => {
 export const takeBackReply = (key: number) => {
     // Also a hand picked answer which is still being worked out
     picking.delete(key);
+    // Corrected or confirmed instead
+    if (replyOf(key)?.entered) return false;
     return undoReply(key);
 };
 

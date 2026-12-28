@@ -1,7 +1,11 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
 import {
+    BellRing,
+    Check,
+    Hourglass,
     MapPinOff,
+    Pencil,
     PencilLine,
     Sparkles,
     Thermometer,
@@ -12,11 +16,13 @@ import { atom } from "nanostores";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
 
+import { CATEGORIES } from "@/components/cards/categories";
 import { Die } from "@/components/curses/Die";
 import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
 import { noticeToast, showNotice } from "@/components/game/NoticeToast";
+import { nearestStation } from "@/components/hider/useStationList";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
-import { questions } from "@/lib/context";
+import { questions, trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { dieRoll, openedCurse, unlifted, watchCurses } from "@/lib/game/curses";
 import {
@@ -24,45 +30,63 @@ import {
     asks,
     gameClock,
     gameNow,
+    houseRules,
     isPhotoKey,
     queue,
     records,
     replies,
     replyOf,
+    sizeNow,
     travels,
     unasked,
     undone,
 } from "@/lib/game/ledger";
-import { deadlineOf } from "@/lib/game/model";
+import { deadlineOf, isRevealed, type Reply } from "@/lib/game/model";
+import { answerMinutes } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
-import { questionNumber } from "@/lib/numbering";
+import { numbersOf, questionNumber } from "@/lib/numbering";
+import { alertVibrate, signal, unlockSound } from "@/lib/share/alerts";
 import { notifyRoom } from "@/lib/share/api";
+import { SHARE_API_URL } from "@/lib/share/config";
 import { type GameEvent, gameEvent } from "@/lib/share/gameEvents";
-import { locationState, stageOf } from "@/lib/share/gameRoom";
+import { locationState, shareLocation, stageOf } from "@/lib/share/gameRoom";
 import {
+    checkedEntries,
     clearNotices,
+    confirmedNotice,
     correctedAnswers,
     correctionNotice,
     curseNotice,
     eventId,
     isStale,
     minuteWarnings,
+    type Notice,
     noticeFor,
+    type NoticeKind,
     notifyOn,
     notifyState,
     ownSends,
+    planMinutes,
     pushState,
+    recordNews,
     refreshNotifyState,
     revealedNews,
     showSystemNotice,
     syncPush,
+    turnOnNotifications,
     undoNotice,
 } from "@/lib/share/notify";
+import { savePushContext } from "@/lib/share/pushContext";
 import { room, syncNow } from "@/lib/share/roomSession";
-import { turnOnLocation } from "@/lib/share/seekerLocation";
+import {
+    buildPresence,
+    currentFix,
+    turnOnLocation,
+} from "@/lib/share/seekerLocation";
 import { answerText, questionTitle } from "@/lib/share/send";
 import type { NotifyRequest } from "@/lib/share/types";
 import { keepWhile, startToastSweeper } from "@/lib/toasts";
+import type { Question } from "@/maps/schema";
 
 const ring =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -122,21 +146,73 @@ export function LocationStrip() {
     );
 }
 
+/** Sound and vibration, and the system notification when not looking. */
+const tell = (notice: Notice, key: number | null) => {
+    signal(notice.kind, notice.tag);
+    void showSystemNotice(notice, key, { vibrate: alertVibrate.get() });
+};
+
+/** What was said already, also for the service worker and over a reload. */
+const told = persistentAtom<string[]>("noticesTold", [], {
+    encode: JSON.stringify,
+    decode: JSON.parse,
+});
+
+/** False if it was said before. */
+const tellOnce = (id: string) => {
+    if (told.get().includes(id)) return false;
+    told.set([...told.get().slice(-199), id]);
+    return true;
+};
+
+/** "Radar 500 m, Gare Centrale": the station next to where it was asked. */
+const withPlace = (question: Question) => {
+    const title = questionTitle(question);
+    const data = question.data as {
+        lat?: number;
+        lng?: number;
+        latB?: number;
+        lngB?: number;
+    };
+    const lat = data.lat ?? data.latB;
+    const lng = data.lng ?? data.lngB;
+    if (lat === undefined || lng === undefined) return title;
+    const found = nearestStation(
+        trainStations.get().map((s) => s.properties),
+        { lat, lng },
+    );
+    const near =
+        found?.name &&
+        Math.hypot(
+            found.lat - lat,
+            (found.lng - lng) * Math.cos((lat * Math.PI) / 180),
+        ) < 0.01;
+    return near ? `${title}, ${found.name}` : title;
+};
+
 const curseNews = (
     { id, what }: Extract<GameEvent, { type: "curse" }>,
     told: Set<string>,
 ) => {
     const curse = () => unlifted(records.get()).find((c) => c.id === id);
     const found = records.get()[`q:curse-${id}`] as
-        | { name: string }
+        | { name: string; task?: string }
         | undefined;
     const hiding = hider.get().enabled;
-    const news = found && curseNotice(what, found.name, hiding);
+    const news =
+        found &&
+        curseNotice(
+            what,
+            found.name,
+            hiding,
+            found.task,
+            `curse-${id}-${what}`,
+        );
     const toastId = `game-curse-${id}-${what}`;
     if (!news || told.has(toastId)) return;
     if (what !== "done") told.add(toastId);
-    void showSystemNotice(news, null);
-    navigator.vibrate?.(200);
+    tellOnce(news.tag);
+    tell(news, null);
     // An arrival has its pop-up
     if (what === "played") return;
     const title = { done: "Done?", lifted: "Lifted", freed: "Unblocked" }[what];
@@ -160,12 +236,13 @@ const travelNews = (key: number, told: Set<string>) => {
         label,
         answer: null,
         reply: undefined,
+        id: `travel-${key}-${travel.at}`,
     });
     const id = `travel-${key}-${travel.at}`;
     if (!news || told.has(id)) return;
     told.add(id);
-    void showSystemNotice(news, null);
-    navigator.vibrate?.(200);
+    tellOnce(news.tag);
+    tell(news, null);
     noticeToast(Thermometer, "Thermometer started", {
         detail: `At least ${label}`,
         sentence: news.toast,
@@ -182,31 +259,36 @@ const notice = (event: GameEvent, told: Set<string>) => {
     const reply = replyOf(event.key);
     const now = gameNow();
     if (isStale(event.type, ask, reply, now)) return;
+    // Nothing of a held back reply before its time
+    if (event.type === "answered" && reply && !isRevealed(reply, now)) return;
     const list = questions.get();
     const photo = isPhotoKey(event.key);
     const question = photo ? null : list.find((q) => q.key === event.key);
     if (!question && !ask) return;
+    const id = eventId(event, ask, reply);
     const found = noticeFor(event.type, {
         hiding,
         number: questionNumber(list, event.key) || null,
         photo,
-        label: question ? questionTitle(question) : ask!.label,
+        label: question ? withPlace(question) : ask!.label,
         answer:
             question && stageOf(question) === "answered"
                 ? answerText(question)
                 : null,
         reply,
+        minutes: ask?.minutes,
+        id,
     });
-    const id = eventId(event, ask, reply);
     if (!found || told.has(id)) return;
     told.add(id);
-    void showSystemNotice(found, event.key);
-    navigator.vibrate?.(200);
+    tellOnce(found.tag);
+    tell(found, event.key);
     showGameToast(event.type, {
         question,
         ask,
         reply,
         number: questionNumber(list, event.key),
+        label: question ? withPlace(question) : undefined,
         sentence: found.toast,
         onOpen: () => openQuestion(event.key),
         toastId: `game-${id}`,
@@ -261,8 +343,14 @@ const watchUndos = () => {
             if (!announce || !other || gameNow() - item.at > 2 * 60_000) {
                 continue;
             }
-            const found = undoNotice(item.by, item.number);
-            void showSystemNotice(found, key);
+            const found = undoNotice(
+                item.by,
+                item.number,
+                "reply" in item
+                    ? `answered-${key}-${item.reply}`
+                    : `submitted-${key}-${asked}`,
+            );
+            tell(found, key);
             noticeToast(Undo2, "Taken back", {
                 detail: item.number ? `Question ${item.number}` : undefined,
                 sentence: found.toast,
@@ -303,8 +391,68 @@ const answersSeen = persistentAtom<Record<string, string>>(
     { encode: JSON.stringify, decode: JSON.parse },
 );
 
+/** Entered answers which wait for the hiders. */
+const enteredSeen = persistentAtom<Record<string, string>>(
+    "enteredSeen",
+    {},
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+
+const tellCorrected = ({ key, at, label }: Reply) => {
+    const number = questionNumber(questions.get(), key);
+    const list = questions.get();
+    const question = list.find((q) => q.key === key);
+    const found = correctionNotice(
+        number,
+        label!,
+        question ? withPlace(question) : askOf(key)?.label,
+        `corrected-${key}-${at}-${label}`,
+    );
+    if (!tellOnce(found.tag)) return;
+    toast.dismiss(`game-answered-${key}-${at}`);
+    tell(found, key);
+    noticeToast(PencilLine, "Answer corrected", {
+        detail: number ? `Question ${number}: ${label}` : label,
+        sentence: found.toast,
+        onOpen: () => openQuestion(key),
+        toastId: `corrected-${key}-${at}-${label}`,
+        autoClose: 12_000,
+    });
+};
+
+/** What the hiders say about an answer the seekers typed in. */
+const watchEntered = () => {
+    const { next, confirmed, corrected } = checkedEntries(
+        records.get(),
+        enteredSeen.get(),
+        gameNow(),
+    );
+    if (JSON.stringify(next) !== JSON.stringify(enteredSeen.get())) {
+        enteredSeen.set(next);
+    }
+    if (hider.get().enabled) return;
+    for (const reply of confirmed) {
+        const found = confirmedNotice(
+            questionNumber(questions.get(), reply.key) || undefined,
+            reply,
+        );
+        if (!tellOnce(found.tag)) continue;
+        tell(found, reply.key);
+        noticeToast(Check, "Confirmed", {
+            detail: reply.label,
+            sentence: found.toast,
+            onOpen: () => openQuestion(reply.key),
+            toastId: found.tag,
+            autoClose: BRIEF_MS,
+        });
+    }
+    corrected.forEach(tellCorrected);
+};
+
 /** An answer the seekers have already used is another one now. */
 const watchCorrections = () => {
+    // First, as it tells these apart
+    watchEntered();
     const { next, news } = correctedAnswers(
         replies.get(),
         answersSeen.get(),
@@ -314,20 +462,7 @@ const watchCorrections = () => {
         answersSeen.set(next);
     }
     if (hider.get().enabled) return;
-    for (const { key, at, label } of news) {
-        const number = questionNumber(questions.get(), key);
-        const found = correctionNotice(number, label!);
-        toast.dismiss(`game-answered-${key}-${at}`);
-        void showSystemNotice(found, key);
-        navigator.vibrate?.(200);
-        noticeToast(PencilLine, "Answer corrected", {
-            detail: number ? `Question ${number}: ${label}` : label,
-            sentence: found.toast,
-            onOpen: () => openQuestion(key),
-            toastId: `corrected-${key}-${at}-${label}`,
-            autoClose: 12_000,
-        });
-    }
+    news.forEach(tellCorrected);
 };
 
 const watchMinute = () => {
@@ -356,15 +491,223 @@ const watchQueue = () =>
         });
     });
 
+/** Requests, entered answers, traps and the clock, from the other phones. */
+const watchRecords = () => {
+    const look = () => {
+        const session = room.get();
+        if (!session) return;
+        const news = recordNews(
+            session.state.records,
+            {
+                clientId: session.clientId,
+                role: hider.get().enabled ? "hider" : "seeker",
+                now: gameNow(),
+            },
+            (key) => {
+                const question = questions.get().find((q) => q.key === key);
+                return question
+                    ? withPlace(question)
+                    : (askOf(key)?.label ?? "");
+            },
+        );
+        for (const found of news) {
+            if (!tellOnce(found.tag)) continue;
+            tell(found, null);
+            // `Requests.tsx` says how those ended; the clock has its screens
+            if (/-(agreed|declined)$|^jetlag-(round|found)-/.test(found.tag)) {
+                continue;
+            }
+            const entered = /^jetlag-entered-(.+)-\d+$/.exec(found.tag)?.[1];
+            const [Icon, title] =
+                entered !== undefined
+                    ? [Pencil, "Answer entered"]
+                    : found.tag.startsWith("jetlag-trap-")
+                      ? [Hourglass, "Time trap"]
+                      : [BellRing, "Request"];
+            noticeToast(Icon, title, {
+                // What it is about is in the body for some, else in the title
+                detail: entered !== undefined ? found.title : found.body,
+                sentence: found.toast,
+                onOpen:
+                    entered === undefined
+                        ? undefined
+                        : () => openQuestion(Number(entered)),
+                toastId: found.tag,
+                autoClose: 8000,
+            });
+        }
+    };
+    look();
+    return room.listen(look);
+};
+
+/** The endgame, and pushes which arrive while the page is still alive. */
+const watchSignals = () => {
+    const onMessage = ({ data }: MessageEvent) => {
+        if (data?.type !== "jetlag-sound") return;
+        signal(data.kind as NoticeKind, data.tag, { fromPush: true });
+    };
+    navigator.serviceWorker?.addEventListener("message", onMessage);
+    // Its system notification is `hiderController.ts`'s
+    const stop = hider.listen((value, old) => {
+        const at = value.endgameToldAt;
+        if (at && old && at !== old.endgameToldAt) signal("warning");
+    });
+    return () => {
+        stop();
+        navigator.serviceWorker?.removeEventListener("message", onMessage);
+    };
+};
+
+/** Asks once in each room, as nobody looks for the setting. */
+const prompted = persistentAtom<string>("notifyPrompted", "");
+
+const watchPrompt = () => {
+    const look = () => {
+        const id = room.get()?.id;
+        if (!id || notifyState.get() !== "off" || prompted.get() === id) return;
+        prompted.set(id);
+        noticeToast(BellRing, "Turn on notifications", {
+            detail: "Tap here to be told of news",
+            onOpen: () => void turnOnNotifications(),
+            toastId: "notify-prompt",
+            autoClose: 20_000,
+        });
+    };
+    look();
+    const stops = [room.listen(look), notifyState.listen(look)];
+    return () => stops.forEach((stop) => stop());
+};
+
+/** Keeps what the service worker needs for a closed app. */
+const watchPushContext = () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const save = () => {
+        clearTimeout(timer);
+        timer = undefined;
+        const session = room.get();
+        if (!session || notifyState.get() !== "on") {
+            void savePushContext(null).catch(() => {});
+            return;
+        }
+        const { enabled } = hider.get();
+        const role = enabled ? ("hider" as const) : ("seeker" as const);
+        const list = questions.get();
+        const rules = houseRules.get();
+        const size = sizeNow.get();
+        const types = [
+            "radius",
+            "thermometer",
+            "tentacles",
+            "matching",
+            "measuring",
+        ] as const;
+        void savePushContext({
+            server: SHARE_API_URL,
+            room: session.id,
+            key: session.key,
+            clientId: session.clientId,
+            role,
+            presence: buildPresence(
+                session.name,
+                enabled,
+                shareLocation.get(),
+                currentFix(),
+                session.state.clockOffset,
+            ),
+            offset: session.state.clockOffset ?? 0,
+            titles: Object.fromEntries(list.map((q) => [q.key, withPlace(q)])),
+            numbers: Object.fromEntries(numbersOf(list)),
+            names: Object.fromEntries(
+                Object.entries(CATEGORIES).flatMap(([type, all]) =>
+                    all.map((c) => [
+                        `${type}:${c.value}`,
+                        type === "tentacles" ? c.name : c.line,
+                    ]),
+                ),
+            ),
+            minutes: Object.fromEntries(
+                types.map((type) => [
+                    type,
+                    answerMinutes(type, size, { minutes: rules.minutes }),
+                ]),
+            ),
+            answers: answersSeen.get(),
+            entered: enteredSeen.get(),
+            told: told.get(),
+            vibrate: alertVibrate.get(),
+        }).catch(() => {});
+    };
+    // Not on every fix of the location
+    const later = () => {
+        timer ??= setTimeout(save, 2000);
+    };
+    const stops = [
+        room.listen((next, old) => (next?.id !== old?.id ? save() : later())),
+        hider.listen(later),
+        notifyState.listen(later),
+        told.listen(later),
+        alertVibrate.listen(later),
+        enteredSeen.listen(later),
+    ];
+    // The last chance before the phone is locked
+    const onHide = () => {
+        if (document.visibilityState === "hidden") save();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+        clearTimeout(timer);
+        stops.forEach((stop) => stop());
+        document.removeEventListener("visibilitychange", onHide);
+    };
+};
+
+/** Retried, as a lost one is a phone which stays silent. */
+const sendNotify = (id: string, body: NotifyRequest, tries = 0) =>
+    notifyRoom(id, body).catch((error) => {
+        const { status } = error as { status?: number };
+        if (tries >= 3 || [400, 404, 501].includes(status!)) return;
+        setTimeout(
+            () => void sendNotify(id, body, tries + 1),
+            3500 * (tries + 1),
+        );
+    });
+
+/** What waits at the server for "1 minute left", by question key. */
+const minutePushes = persistentAtom<Record<string, number>>(
+    "minutePushes",
+    {},
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+
+const watchLastMinute = () => {
+    const session = room.get();
+    if (!session || hider.get().enabled || pushState.get() === "none") return;
+    const replied = new Set(replies.get().map((r) => r.key));
+    const { records } = session.state;
+    const open = asks
+        .get()
+        .filter((ask) => !replied.has(ask.key))
+        .map((ask) => ({
+            key: ask.key,
+            deadline: deadlineOf(ask, gameClock.get()),
+            mine:
+                (records[`q:ask-${ask.key}`] ?? records[`q:${ask.key}`])
+                    ?.clientId === session.clientId,
+        }));
+    const { next, send } = planMinutes(minutePushes.get(), open, {
+        clientId: session.clientId,
+        now: gameNow(),
+    });
+    if (JSON.stringify(next) !== JSON.stringify(minutePushes.get())) {
+        minutePushes.set(next);
+    }
+    for (const body of send) void sendNotify(session.id, body);
+};
+
 /** Tells the server to notify the others once it has what this phone did. */
 const watchOwnActs = () => {
     const told = new Set<string>();
-    const send = (id: string, body: NotifyRequest, retry: boolean) =>
-        notifyRoom(id, body).catch((error) => {
-            if (retry && (error as { status?: number }).status === 429) {
-                setTimeout(() => void send(id, body, false), 3500);
-            }
-        });
     return room.listen((session, old) => {
         if (!session || !old || session.id !== old.id) return;
         // An old server or one without keys
@@ -379,7 +722,7 @@ const watchOwnActs = () => {
             },
             told,
         );
-        for (const body of due) void send(session.id, body, true);
+        for (const body of due) void sendNotify(session.id, body);
     });
 };
 
@@ -414,12 +757,14 @@ const watchMembership = () => {
         hider.listen(() => update()),
         notifyOn.listen(() => update()),
     ];
-    // Also after being offline
+    // Also after being offline, a failed try or a subscription which ran out
     window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", retry);
     update();
     return () => {
         stops.forEach((stop) => stop());
         window.removeEventListener("online", retry);
+        document.removeEventListener("visibilitychange", retry);
     };
 };
 
@@ -485,12 +830,18 @@ const startNotices = () => {
         watchOwnActs(),
         watchMembership(),
         watchTaps(),
+        watchRecords(),
+        watchPushContext(),
+        watchPrompt(),
+        watchSignals(),
+        unlockSound(),
         startToastSweeper(),
     ];
     const tick = setInterval(() => {
         announce();
         watchCorrections();
         warn();
+        watchLastMinute();
     }, 1000);
     // The room stops looking when hidden, so there would be nothing to tell
     const poll = setInterval(() => {

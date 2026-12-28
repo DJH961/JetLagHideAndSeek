@@ -2,7 +2,8 @@ import { persistentAtom } from "@nanostores/persistent";
 import * as L from "leaflet";
 import { atom } from "nanostores";
 
-import { focusedQuestion } from "@/lib/appearance";
+import { focusedQuestion, showColourWords } from "@/lib/appearance";
+import { colourName } from "@/lib/colourName";
 import {
     disabledStations,
     disregardedStations,
@@ -54,6 +55,12 @@ export const stationPane = (map: L.Map) => {
     const pane = map.getPane(STATION_PANE) ?? map.createPane(STATION_PANE);
     pane.style.zIndex = "410";
     return STATION_PANE;
+};
+
+/** " (dark blue)" where colours are written out, else nothing. */
+const colourNote = (line: Line) => {
+    const word = showColourWords.get() && colourName(line.color);
+    return word ? ` (${word})` : "";
 };
 
 const chosen = (question: Question) =>
@@ -129,7 +136,9 @@ const attachShownLines = (map: L.Map) => {
         const group = L.layerGroup();
         const name = () => {
             const node = document.createElement("b");
-            node.textContent = lineText({ type: "same-line", line: line.id });
+            node.textContent =
+                lineText({ type: "same-line", line: line.id }) +
+                colourNote(line);
             return node;
         };
         const options = { pane: SHOWN_PANE, interactive: false };
@@ -158,7 +167,7 @@ const attachShownLines = (map: L.Map) => {
             }
         }
         const text = document.createElement("span");
-        text.textContent = line.ref;
+        text.textContent = line.ref + colourNote(line);
         text.style.borderColor = color;
         const label = L.marker(route[0], {
             pane: SHOWN_PANE,
@@ -236,7 +245,11 @@ const attachShownLines = (map: L.Map) => {
         drawn.clear();
         run();
     };
-    const stops = [shownLines.listen(run), shownLinesRetry.listen(redraw)];
+    const stops = [
+        shownLines.listen(run),
+        shownLinesRetry.listen(redraw),
+        showColourWords.listen(redraw),
+    ];
     map.on("moveend", run);
     run();
 
@@ -287,7 +300,7 @@ export const attachLineOverlay = (map: L.Map) => {
             );
         }
         const name = document.createElement("span");
-        name.textContent = line.ref;
+        name.textContent = line.ref + colourNote(line);
         layers.addLayer(
             L.marker(route[Math.floor(route.length / 2)], {
                 interactive: false,
@@ -372,6 +385,7 @@ export const attachLineOverlay = (map: L.Map) => {
                   trainStations.get().map((x) => x.properties.properties.id),
                   disabledStations.get(),
                   disregardedStations.get(),
+                  showColourWords.get(),
               ])
             : "";
         if (next === shown) return;
@@ -397,6 +411,7 @@ export const attachLineOverlay = (map: L.Map) => {
         disabledStations.listen(update),
         disregardedStations.listen(update),
         stationSearch.listen(update),
+        showColourWords.listen(update),
     ];
     update();
 

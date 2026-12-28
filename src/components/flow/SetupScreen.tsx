@@ -109,6 +109,7 @@ const ruleRows = (rules: HouseRules, size: GameSize) => {
             `Thermometer ${rules.distances.thermometer.map(distanceText).join(", ")}`,
         rules.longRadars && "Wide radars allowed",
         rules.freeThermometer && "Any thermometer distance",
+        size === "small" && rules.smallTentacles && "Tentacles allowed",
     ].filter(Boolean);
     const late = [
         rules.clockStops !== false && "Clock stops",

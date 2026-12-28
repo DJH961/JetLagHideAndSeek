@@ -10,9 +10,9 @@ import type {
 import * as L from "leaflet";
 import _ from "lodash";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FeatureGroup, Marker, Polygon, Polyline } from "react-leaflet";
 import { EditControl } from "react-leaflet-draw";
-import { toast } from "react-toastify";
 
 import {
     autoSave,
@@ -26,8 +26,11 @@ import {
     updateQuestionData,
 } from "@/lib/context";
 import { isLocked } from "@/lib/game/ledger";
+import { dropProposal, proposals, propose } from "@/lib/game/proposals";
 import { clearQuestions } from "@/lib/game/requests";
+import { areaText } from "@/lib/game/setupChange";
 import { drawArea } from "@/lib/mapOverlays";
+import { readGameArea } from "@/lib/share/mapState";
 import { CacheType, clearCache } from "@/maps/api";
 import { lngLatToText } from "@/maps/geo-utils";
 import type {
@@ -37,6 +40,7 @@ import type {
     Question,
 } from "@/maps/schema";
 
+import { AskBar } from "./game/AskBar";
 import { LatitudeLongitude } from "./LatLngPicker";
 import { dotIcon } from "./map/pinIcon";
 import { Dialog, DialogContent } from "./ui/dialog";
@@ -303,6 +307,21 @@ export const PolygonDraw = () => {
 
     const featureRef = useRef<any | null>(null);
 
+    const drawn = !!(
+        useStore(proposals).area?.change.area as
+            | { area?: { polygon?: unknown } }
+            | undefined
+    )?.area?.polygon;
+    // Asked for or cancelled: the drawing is done with
+    const wasDrawn = useRef(false);
+    useEffect(() => {
+        if (wasDrawn.current && !drawn) {
+            featureRef.current?.clearLayers();
+            drawArea.set(false);
+        }
+        wasDrawn.current = drawn;
+    }, [drawn]);
+
     let question: Question | undefined;
 
     if ($drawingQuestionKey === -1) {
@@ -331,12 +350,6 @@ export const PolygonDraw = () => {
 
         if (drawingQuestionKey.get() === -1) {
             if (!featureRef.current?._layers) return;
-            if (isLocked.get()) {
-                toast.error("The area is locked during a game");
-                drawArea.set(false);
-                return;
-            }
-
             const layers = featureRef.current._layers;
             const geoJSONs = Object.values(layers).map((layer: any) =>
                 layer.toGeoJSON(),
@@ -344,6 +357,17 @@ export const PolygonDraw = () => {
             const geoJSON = turf.featureCollection(
                 geoJSONs,
             ) as FeatureCollection<GeoJSONPolygon | MultiPolygon>;
+
+            // During a game the drawing waits until the other side agrees
+            if (isLocked.get()) {
+                if (!geoJSONs.length) return dropProposal("area");
+                const now = readGameArea();
+                const next = { ...now, location: null, polygon: geoJSON };
+                propose("area", areaText(now, next), {
+                    area: { area: next },
+                });
+                return;
+            }
 
             mapGeoJSON.set(geoJSON);
             polyGeoJSON.set(geoJSON);
@@ -465,6 +489,11 @@ export const PolygonDraw = () => {
 
     return (
         <FeatureGroup ref={featureRef}>
+            {drawn &&
+                createPortal(
+                    <AskBar className="fixed inset-x-2 bottom-24 z-[1050] mx-auto max-w-md" />,
+                    document.body,
+                )}
             {question &&
                 question.id === "tentacles" &&
                 question.data.locationType === "custom" &&

@@ -182,7 +182,9 @@ export const ProposePenalty = ({
 
 const decline = (penalty: Penalty) => {
     removePenalty(penalty.id);
-    noticeToast(Ban, "Declined", { detail: "No time off" });
+    noticeToast(Ban, "Declined", {
+        detail: penalty.minutes < 0 ? "No time added" : "No time off",
+    });
 };
 
 /** Agree and Decline for a deduction the other side asked for. */
@@ -235,7 +237,13 @@ export const PenaltyPrompt = () => {
     return (
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-3 pb-2">
             <p className="text-[15px]">
-                <strong>Take {next.minutes} min off?</strong> {next.reason}
+                {/* Below zero is a gain of the hiders */}
+                <strong>
+                    {next.minutes < 0
+                        ? `Give the hiders ${-next.minutes} min?`
+                        : `Take ${next.minutes} min off?`}
+                </strong>{" "}
+                {next.reason}
                 {label && `, ${label}`}
                 {waiting.length > 1 && ` (${waiting.length - 1} more)`}
             </p>

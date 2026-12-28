@@ -311,9 +311,10 @@ describe("previews in the endgame", () => {
 
     it("only rules the station in or out from the station", async () => {
         const { answers } = await preview(draft(6.05, 1), "station");
-        expect(answers.map((x) => [x.fits, x.area])).toEqual([
-            [false, null],
-            [true, null],
+        // The ground is only there to be looked at
+        expect(answers.map((x) => [x.fits, !!x.area, x.squareMetres])).toEqual([
+            [false, false, undefined],
+            [true, true, undefined],
         ]);
     });
 
@@ -425,7 +426,10 @@ describe("the edge of the map", () => {
         const whole = await search({ ...at, edge: "zone" });
         expect(inside(inner.zone, 6.097)).toBe(false);
         expect(inside(whole.zone, 6.097)).toBe(true);
-        expect(turf.area(inner.zone) / turf.area(whole.zone)).toBeCloseTo(0.5, 1);
+        expect(turf.area(inner.zone) / turf.area(whole.zone)).toBeCloseTo(
+            0.5,
+            1,
+        );
     });
 
     it("answers reach off the map with the full zone", async () => {

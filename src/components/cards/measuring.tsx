@@ -23,6 +23,7 @@ import { QuestionCard } from "./base";
 import { askedLine, findCategory, rememberCategory } from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls, ZoneLevel } from "./CustomControls";
+import { Held } from "./Held";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import { ReferenceLine } from "./ReferenceLine";
 
@@ -143,6 +144,7 @@ export const MeasuringQuestionComponent = ({
             color={data.color}
             pickers={[
                 {
+                    control: "category",
                     icon: <PlaceIcon value={data.type} />,
                     label: askedLine("measuring", data) ?? "",
                     content: (close) => (
@@ -194,28 +196,32 @@ export const MeasuringQuestionComponent = ({
             />
             <PrefillStatus questionKey={questionKey} />
             {data.type === "admin-measure" && (
-                <ZoneLevel
-                    at={data}
-                    level={(data as any).cat?.adminLevel ?? 4}
-                    onChange={(adminLevel) =>
-                        update({
-                            cat: {
-                                ...(data as any).cat,
-                                adminLevel,
-                                zoneName: undefined,
-                            },
-                        })
-                    }
-                    disabled={!data.drag}
-                />
+                <Held questionKey={questionKey} control="level">
+                    <ZoneLevel
+                        at={data}
+                        level={(data as any).cat?.adminLevel ?? 4}
+                        onChange={(adminLevel) =>
+                            update({
+                                cat: {
+                                    ...(data as any).cat,
+                                    adminLevel,
+                                    zoneName: undefined,
+                                },
+                            })
+                        }
+                        disabled={!data.drag}
+                    />
+                </Held>
             )}
             <ReferenceLine question={question} label={referenceLabel(data)} />
             {data.type === "custom-measure" && data.drag && (
-                <CustomControls
-                    questionKey={questionKey}
-                    data={data}
-                    presetTypeHint={data.type}
-                />
+                <Held questionKey={questionKey} control="places">
+                    <CustomControls
+                        questionKey={questionKey}
+                        data={data}
+                        presetTypeHint={data.type}
+                    />
+                </Held>
             )}
             <Answers question={question} disabled={!data.drag} />
         </QuestionCard>

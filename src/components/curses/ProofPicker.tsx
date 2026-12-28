@@ -49,7 +49,9 @@ export const ProofPicker = ({
     onBusy,
     start,
     onUpload,
+    label = "Photo of card",
 }: {
+    label?: string;
     /** Undefined when it is taken out again. */
     onPhoto: (photo: PhotoRef | undefined) => void;
     onBusy?: (busy: boolean) => void;
@@ -101,7 +103,7 @@ export const ProofPicker = ({
                 <div className="flex items-center gap-2">
                     <img
                         src={url}
-                        alt="Photo of the card"
+                        alt={label}
                         className="h-20 min-w-0 flex-1 rounded-md border border-border object-contain"
                     />
                     {state === "failed" && (
@@ -132,7 +134,7 @@ export const ProofPicker = ({
             ) : (
                 <div className="flex gap-2">
                     <FileButton
-                        label="Photo of card"
+                        label={label}
                         icon={Camera}
                         camera
                         onFile={pick}

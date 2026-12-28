@@ -26,7 +26,8 @@ import { QuestionCard } from "./base";
 import { askedLine, findCategory, rememberCategory } from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls, ZoneLevel } from "./CustomControls";
-import { LineChoice } from "./LineChoice";
+import { Held } from "./Held";
+import { LineChoice, LineWord } from "./LineChoice";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import { ReferenceLine } from "./ReferenceLine";
 
@@ -150,6 +151,7 @@ export const MatchingQuestionComponent = ({
             color={data.color}
             pickers={[
                 {
+                    control: "category",
                     icon: <PlaceIcon value={data.type} />,
                     label: askedLine("matching", data) ?? "",
                     content: (close) => (
@@ -167,7 +169,11 @@ export const MatchingQuestionComponent = ({
                 ...(isLineQuestion(question) && line
                     ? [
                           {
+                              control: "line",
                               label: lineText(data),
+                              extra: data.type === "same-line" && (
+                                  <LineWord id={line} />
+                              ),
                               content: (close: () => void) => (
                                   <LineChoice
                                       type={data.type}
@@ -224,14 +230,16 @@ export const MatchingQuestionComponent = ({
             />
             <PrefillStatus questionKey={questionKey} />
             {(data.type === "zone" || data.type === "letter-zone") && (
-                <ZoneLevel
-                    at={data}
-                    level={data.cat.adminLevel}
-                    onChange={(adminLevel) =>
-                        update({ cat: { ...data.cat, adminLevel } })
-                    }
-                    disabled={!data.drag}
-                />
+                <Held questionKey={questionKey} control="level">
+                    <ZoneLevel
+                        at={data}
+                        level={data.cat.adminLevel}
+                        onChange={(adminLevel) =>
+                            update({ cat: { ...data.cat, adminLevel } })
+                        }
+                        disabled={!data.drag}
+                    />
+                </Held>
             )}
             {!isLineQuestion(question) ? (
                 <ReferenceLine
@@ -253,20 +261,24 @@ export const MatchingQuestionComponent = ({
                             ? "What are you travelling with?"
                             : "Which line are you on?"}
                     </h3>
-                    <LineChoice
-                        type={data.type}
-                        at={data}
-                        onPick={(line) => update({ line })}
-                    />
+                    <Held questionKey={questionKey} control="line">
+                        <LineChoice
+                            type={data.type}
+                            at={data}
+                            onPick={(line) => update({ line })}
+                        />
+                    </Held>
                 </div>
             )}
             {(data.type === "custom-zone" || data.type === "custom-points") &&
                 data.drag && (
-                    <CustomControls
-                        questionKey={questionKey}
-                        data={data}
-                        presetTypeHint={data.type}
-                    />
+                    <Held questionKey={questionKey} control="places">
+                        <CustomControls
+                            questionKey={questionKey}
+                            data={data}
+                            presetTypeHint={data.type}
+                        />
+                    </Held>
                 )}
             {(!isLineQuestion(question) || line) && (
                 <Answers question={question} disabled={!data.drag} />

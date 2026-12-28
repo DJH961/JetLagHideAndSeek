@@ -1,13 +1,5 @@
 import { useStore } from "@nanostores/react";
-import {
-    BookOpen,
-    ClipboardPaste,
-    Crosshair,
-    LocateFixed,
-    MapPin,
-    TriangleAlert,
-} from "lucide-react";
-import { atom } from "nanostores";
+import { BookOpen, ClipboardPaste, Crosshair, MapPin } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { TEXT_BUTTON } from "@/components/cards/shared";
@@ -17,7 +9,6 @@ import {
     questionFinishedMapData,
     questions,
 } from "@/lib/context";
-import { formatDistance } from "@/lib/edition";
 import { asks, houseRules, replies } from "@/lib/game/ledger";
 import { hider, type HiderState, runningEndgame } from "@/lib/hider";
 import {
@@ -28,11 +19,9 @@ import {
     isOffMap,
     isSentCurrent,
     isZoneEliminated,
-    metres,
     metresOutsideZone,
     rulingOutQuestions,
     setSpot,
-    setStation,
     spotQuestions,
     startEndgame,
     stopEndgame,
@@ -46,11 +35,14 @@ import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { automaticBasis, hasFixedBasis } from "@/maps/hiderAnswer";
 
-import { timeText } from "./EndgameBanner";
+import { distanceText, timeText } from "./EndgameBanner";
 import { AnswerTimer } from "./game/AnswerTimer";
 import { CardsLine } from "./game/CardReminder";
 import { HoldControls } from "./game/HoldControls";
 import { RunningThermometers } from "./game/RunningThermometers";
+import { SeekerDistances } from "./hider/SeekerDistances";
+import { choosing, spotWanted } from "./hider/stationChoice";
+import { StationSection } from "./hider/StationSection";
 import {
     actionClass,
     boxClass,
@@ -58,18 +50,11 @@ import {
     inputClass,
     primaryClass,
 } from "./hider/styles";
-import {
-    currentPosition,
-    nearestStation,
-    pickOnMap,
-    stationOf,
-    stopsOf,
-    useStationList,
-} from "./hider/useStationList";
+import { currentPosition, pickOnMap } from "./hider/useStationList";
+import { Warning } from "./hider/Warning";
 import { KeepScreenOn } from "./KeepScreenOn";
 import { openRulebook } from "./rulebook/Rulebook";
 import { ShowMyZone } from "./stations/ShowMyZone";
-import { OwnStopLines } from "./stations/StopLines";
 import { Segmented } from "./ui/segmented";
 
 ensureHiderController();
@@ -80,313 +65,6 @@ const ago = (time: number) => {
     if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
     return `${Math.floor(seconds / 3600)} h ago`;
 };
-
-const distanceText = (value: number) =>
-    value < 1000
-        ? formatDistance({ value: Math.round(value), unit: "meters" })
-        : formatDistance({ value: value / 1000, unit: "kilometers" });
-
-function Warning({ children }: { children: React.ReactNode }) {
-    return (
-        <p className="flex gap-2 rounded-md border border-destructive p-2 text-[15px]">
-            <TriangleAlert
-                className="mt-0.5 size-4 shrink-0 text-destructive"
-                aria-hidden
-            />
-            <span>{children}</span>
-        </p>
-    );
-}
-
-/** Since when a spot is wanted after choosing a station; null for later. */
-const spotWanted = atom<number | null>(0);
-
-type Station = NonNullable<HiderState["station"]>;
-
-const chooseStop = (stop: Station) => {
-    // The field goes away while in use, which would keep the sheet at its size
-    // for typing
-    (document.activeElement as HTMLElement | null)?.blur();
-    spotWanted.set(Date.now());
-    setStation(stop);
-};
-
-interface Choice {
-    name: string;
-    stops: Station[];
-    /** The stop closest to the hider, or to where they tapped. */
-    nearest?: string;
-    tapped?: boolean;
-}
-
-function StationSection({
-    state,
-    inRoom,
-}: {
-    state: HiderState;
-    inRoom: boolean;
-}) {
-    const { stations, error, reload } = useStationList();
-    const [search, setSearch] = useState("");
-    const [busy, setBusy] = useState(false);
-    const [problem, setProblem] = useState<string | null>(null);
-    /** A position waiting for the station list to arrive. */
-    const [near, setNear] = useState<{
-        lat: number;
-        lng: number;
-        tapped?: boolean;
-    } | null>(null);
-
-    /** A station with several stops, waiting for the exact one. */
-    const [choice, setChoice] = useState<Choice | null>(null);
-
-    const choose = (wanted: Choice) => {
-        setSearch("");
-        if (wanted.stops.length > 1) return setChoice(wanted);
-        chooseStop(wanted.stops[0]);
-    };
-
-    useEffect(() => {
-        if (!near || !stations) return;
-        const found = nearestStation(stations, near);
-        const place = stations.find((p) =>
-            stopsOf(p).some((stop) => stop.id === found?.id),
-        );
-        if (found && place) {
-            const { name } = stationOf(place);
-            choose({
-                name,
-                stops: stopsOf(place),
-                nearest: found.id,
-                tapped: near.tapped,
-            });
-        } else {
-            setProblem("No stations found. Check the types under Stations.");
-        }
-        setNear(null);
-    }, [near, stations]);
-
-    const matches = useMemo(() => {
-        const plain = (text: string) =>
-            text
-                .normalize("NFD")
-                .replace(/\p{Diacritic}/gu, "")
-                .toLowerCase();
-        const wanted = plain(search.trim());
-        if (!wanted || !stations) return [];
-        const found = stations
-            .map((place) => ({ ...stationOf(place), stops: stopsOf(place) }))
-            .filter((s) => plain(s.name).includes(wanted));
-        const { spot } = state;
-        if (spot) found.sort((a, b) => metres(spot, a) - metres(spot, b));
-        return found;
-    }, [search, stations, state.spot]);
-
-    const nearestToMe = async () => {
-        setBusy(true);
-        setProblem(null);
-        try {
-            setNear(await currentPosition());
-        } catch (e) {
-            setProblem((e as Error).message);
-        }
-        setBusy(false);
-    };
-
-    const { station } = state;
-    const [changing, setChanging] = useState(false);
-    useEffect(() => {
-        setChanging(false);
-        setChoice(null);
-    }, [station]);
-
-    if (choice) {
-        return (
-            <section className="flex flex-col gap-2">
-                <h3 className="break-words text-[15px] font-semibold">
-                    Which stop at {choice.name || "this station"} exactly?
-                </h3>
-                {choice.stops.some((s) => / \d+ m /.test(s.detail ?? "")) && (
-                    <p className="text-[13px] text-muted-foreground">
-                        Metres are from the middle of the station.
-                    </p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                    {choice.stops.map((stop) => (
-                        <button
-                            key={stop.id}
-                            type="button"
-                            className={cn(actionClass, "grow")}
-                            onClick={() => {
-                                chooseStop(stop);
-                                setChoice(null);
-                                setChanging(false);
-                            }}
-                        >
-                            {stop.detail}
-                            {stop.id === choice.nearest &&
-                                (choice.tapped
-                                    ? " (nearest to your tap)"
-                                    : " (nearest to you)")}
-                        </button>
-                    ))}
-                </div>
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() => setChoice(null)}
-                >
-                    Back
-                </button>
-            </section>
-        );
-    }
-
-    if (station && !changing) {
-        return (
-            <section className="flex items-center justify-between gap-2">
-                <div className="min-w-0 break-words leading-tight">
-                    <h3 className="text-[13px] text-muted-foreground">
-                        Your station
-                    </h3>
-                    <p className="text-[15px]">
-                        <b className="block">
-                            {station.name || "Unnamed stop"}
-                        </b>
-                        {station.detail && (
-                            <span className="text-[13px] text-muted-foreground">
-                                {station.detail}
-                            </span>
-                        )}
-                    </p>
-                    <OwnStopLines stations={stations} id={station.id} />
-                </div>
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() => {
-                        // Its other locations are the likely choice
-                        setSearch(station.name);
-                        setChanging(true);
-                    }}
-                >
-                    Change
-                </button>
-            </section>
-        );
-    }
-
-    return (
-        <section className="flex flex-col gap-2">
-            <h3 className="text-[15px] font-semibold">Your station</h3>
-            {!station && (
-                <p className="text-[15px]">
-                    Choose the exact stop where you arrived. You then get the
-                    answer to every question
-                    {inRoom && " and the endgame warning"}.
-                </p>
-            )}
-            <div className="grid grid-cols-2 gap-2">
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={nearestToMe}
-                    disabled={busy || near !== null}
-                >
-                    <LocateFixed className="size-4" aria-hidden />
-                    {busy || near ? "Finding…" : "Nearest to me"}
-                </button>
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() =>
-                        pickOnMap(
-                            "Tap the stop where you arrived",
-                            (lat, lng) => setNear({ lat, lng, tapped: true }),
-                        )
-                    }
-                >
-                    <MapPin className="size-4" aria-hidden />
-                    Tap on the map
-                </button>
-            </div>
-            {station && (
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() => setChanging(false)}
-                >
-                    Keep {station.name || "Unnamed stop"}
-                </button>
-            )}
-            <input
-                type="search"
-                className={inputClass}
-                placeholder="Search station by name"
-                aria-label="Search station by name"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-            />
-            {problem && <Warning>{problem}</Warning>}
-            {error ? (
-                <div className="flex items-center justify-between gap-2">
-                    <p className="text-[13px]" role="status">
-                        Could not load stations. {error}
-                    </p>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={reload}
-                    >
-                        Retry
-                    </button>
-                </div>
-            ) : (
-                !stations && (
-                    <p
-                        className="text-[13px] text-muted-foreground"
-                        role="status"
-                    >
-                        Loading stations…
-                    </p>
-                )
-            )}
-            {search.trim() && stations && (
-                <ul className="flex flex-col divide-y divide-border">
-                    {matches.slice(0, 20).map((match) => (
-                        <li key={match.id}>
-                            <button
-                                type="button"
-                                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-1 text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                onClick={() => choose(match)}
-                            >
-                                <b className="min-w-0 break-words">
-                                    {match.name || "Unnamed stop"}
-                                </b>
-                                <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
-                                    {state.spot &&
-                                        distanceText(metres(state.spot, match))}
-                                    {match.stops.length > 1 &&
-                                        ` ${match.stops.length} stops`}
-                                </span>
-                            </button>
-                        </li>
-                    ))}
-                    {matches.length === 0 && (
-                        <li className="py-2 text-[13px]">
-                            No station with that name.
-                        </li>
-                    )}
-                    {matches.length > 20 && (
-                        <li className="py-2 text-[13px] text-muted-foreground">
-                            {matches.length - 20} more. Type more of the name.
-                        </li>
-                    )}
-                </ul>
-            )}
-        </section>
-    );
-}
 
 /** Three in a row, the text wrapping where it must. */
 const spotButton = cn(actionClass, "flex-auto gap-1.5 px-2 text-[13px]");
@@ -723,8 +401,13 @@ export function HiderPanel() {
     const wanted = useStore(spotWanted);
     const near = isHiderEndgame(state, list, radius, unit, seekers.length);
     // Also after choosing the station, until the spot is set or put off
+    const { near: tapped, choice, changing } = useStore(choosing);
     const settingUp =
         !state.station ||
+        // GPS updating the spot must not close a choice in the middle
+        !!tapped ||
+        !!choice ||
+        changing ||
         (wanted !== null && !(state.spot && state.spot.updatedAt >= wanted));
     /** What is needed now; the hider may look at the rest any time. */
     // An endgame which comes and goes must not move the hider around
@@ -733,6 +416,9 @@ export function HiderPanel() {
     useEffect(() => {
         setView(due);
     }, [due]);
+    useEffect(() => {
+        if (tapped || choice) setView("place");
+    }, [tapped, choice]);
 
     const warnings = (
         <>
@@ -821,6 +507,7 @@ export function HiderPanel() {
                             <BookOpen aria-hidden className="size-5" />
                         </button>
                     </div>
+                    {inRoom && <SeekerDistances />}
                     <RunningThermometers />
                     {warnings}
                     {view === "place" && (

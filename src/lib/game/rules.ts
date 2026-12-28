@@ -22,6 +22,12 @@ export interface AnswerTimes {
     photoMinutes?: number;
 }
 
+/** Whether tentacles can be asked: not in small games, but by house rule. */
+export const hasTentacles = (
+    size: GameSize | undefined,
+    rules: Pick<HouseRules, "smallTentacles">,
+) => size !== "small" || rules.smallTentacles === true;
+
 export const QUESTION_MINUTES = 5;
 
 /** How long the hiders have to answer. */

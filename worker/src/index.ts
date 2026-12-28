@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import type {
+    LiveMessage,
     NotifyRequest,
     PushSubscribeRequest,
     SyncRequest,
@@ -8,15 +9,22 @@ import type {
 } from "../../src/lib/share/types";
 
 import {
+    type Allowance,
     applyChanges,
     type Client,
+    CLIENT_ID,
     isAllowedOrigin,
     isId,
     MAX_BODY_BYTES,
+    MAX_CLIENT_SOCKETS,
+    MAX_SOCKETS,
     parseSyncRequest,
+    parseTouch,
     PRESENCE_VISIBLE_MS,
     shouldWritePresence,
+    spend,
     type StoredEntry,
+    TOUCH_BURST,
     visibleClients,
 } from "./logic";
 import {
@@ -44,6 +52,16 @@ const vapidOf = (env: Env): Vapid | null =>
               subject: env.VAPID_SUBJECT,
           }
         : null;
+
+/** What is known about an open live connection. */
+interface Socket {
+    clientId: string;
+    since: number;
+    touches: Allowance;
+}
+
+/** Close code for the oldest socket of a phone with too many. */
+const LIVE_REPLACED = 4000;
 
 /**
  * One snapshot (`s:<id>`) or one room (`r:<id>`). Tables are only created by
@@ -164,6 +182,9 @@ export class ShareObject extends DurableObject<Env> {
         if (result.write.length > 0) {
             this.sql.exec("UPDATE room SET rev = ?", result.rev);
             await this.touch();
+            this.broadcast({ type: "rev", rev: result.rev }, (socket) => {
+                return socket.clientId !== request.clientId;
+            });
         }
 
         return {
@@ -176,6 +197,78 @@ export class ShareObject extends DurableObject<Env> {
 
     async alarm(): Promise<void> {
         await this.push.alarm();
+    }
+
+    private sockets() {
+        return this.ctx.getWebSockets().map((ws) => ({
+            ws,
+            ...(ws.deserializeAttachment() as Socket),
+        }));
+    }
+
+    private broadcast(
+        message: LiveMessage,
+        wanted: (socket: Socket & { ws: WebSocket }) => boolean,
+    ) {
+        const text = JSON.stringify(message);
+        for (const socket of this.sockets()) {
+            if (!wanted(socket)) continue;
+            try {
+                socket.ws.send(text);
+            } catch {
+                // Closing; the phone connects again by itself
+            }
+        }
+    }
+
+    /**
+     * The live connection. The object may sleep while sockets are open
+     * (hibernation), so what it knows about them is attached to them.
+     */
+    async fetch(request: Request): Promise<Response> {
+        if (!this.hasTable("room")) return fail(404);
+        const clientId = new URL(request.url).searchParams.get("client")!;
+        const sockets = this.sockets().sort((a, b) => a.since - b.since);
+        // The oldest of the same phone is most likely a dead one
+        const own = sockets.filter((s) => s.clientId === clientId);
+        const old = own.slice(
+            0,
+            Math.max(0, own.length + 1 - MAX_CLIENT_SOCKETS),
+        );
+        if (sockets.length - old.length >= MAX_SOCKETS) return fail(429);
+        for (const { ws } of old) ws.close(LIVE_REPLACED, "replaced");
+
+        const { 0: client, 1: server } = new WebSocketPair();
+        const now = Date.now();
+        this.ctx.acceptWebSocket(server);
+        server.serializeAttachment({
+            clientId,
+            since: now,
+            touches: { left: TOUCH_BURST, at: now },
+        } satisfies Socket);
+        this.ctx.setWebSocketAutoResponse(
+            new WebSocketRequestResponsePair("ping", "pong"),
+        );
+        // So that nothing is missed between the last sync and this
+        const { rev } = this.sql
+            .exec<{ rev: number }>("SELECT rev FROM room")
+            .one();
+        server.send(JSON.stringify({ type: "rev", rev } satisfies LiveMessage));
+        return new Response(null, { status: 101, webSocket: client });
+    }
+
+    async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+        const { clientId, since, touches } =
+            ws.deserializeAttachment() as Socket;
+        const left = spend(touches, Date.now());
+        if (!left) return;
+        ws.serializeAttachment({
+            clientId,
+            since,
+            touches: left,
+        } satisfies Socket);
+        const blob = parseTouch(message);
+        if (blob) this.broadcast({ type: "touch", blob }, (s) => s.ws !== ws);
     }
 }
 
@@ -283,6 +376,17 @@ async function route(request: Request, env: Env): Promise<Response> {
         });
     }
 
+    if (kind === "r" && action === "live" && method === "GET") {
+        // Browsers let any page open a WebSocket, so CORS is no help here
+        if (!isAllowedOrigin(request.headers.get("Origin") ?? ""))
+            return fail(403);
+        const client = new URL(request.url).searchParams.get("client") ?? "";
+        if (!CLIENT_ID.test(client)) return fail(400);
+        if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
+            return fail(426);
+        return object(`r:${id}`).fetch(request);
+    }
+
     if (kind === "r" && PUSH_ACTIONS.includes(action) && method === "POST") {
         if (!vapidOf(env)) return fail(501);
         return pushRoute(request, object(`r:${id}`), action);
@@ -335,6 +439,7 @@ export default {
             console.error(error);
             response = fail(500);
         }
+        if (response.webSocket) return response;
         const headers = new Headers(response.headers);
         for (const [name, value] of Object.entries(cors))
             headers.set(name, value);

@@ -16,10 +16,20 @@ import { panel, panelSize } from "@/lib/appearance";
 import { followMe, questions } from "@/lib/context";
 import { checkable } from "@/lib/game/check";
 import { savedResult } from "@/lib/game/clock";
-import { gameClock, replies, results } from "@/lib/game/ledger";
+import {
+    gameClock,
+    gameNow,
+    replies,
+    requests,
+    results,
+    solo,
+    writeRecords,
+} from "@/lib/game/ledger";
+import { agreeRequest } from "@/lib/game/requests";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { comparedMap } from "@/lib/share/compareSession";
+import { continueAlone } from "@/lib/share/continueAlone";
 import { players, type Role, shareLocation } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
 import {
@@ -254,6 +264,86 @@ const Opener = ({
     </Button>
 );
 
+/** For when one side's phones fail: play on without them, or without a room. */
+const TechProblems = ({ gone }: { gone: boolean }) => {
+    const side = useStore(hider).enabled ? "hiders" : "seekers";
+    const others = side === "hiders" ? "seekers" : "hiders";
+    const absent = useStore(solo);
+    const [confirming, setConfirming] = useState(false);
+    const playWithout = () => {
+        writeRecords(
+            {
+                "q:solo": {
+                    absent: others,
+                    by: room.get()?.name ?? "",
+                    at: Math.round(gameNow()),
+                },
+            },
+            { soon: true },
+        );
+        // What waits for them counts as agreed now
+        for (const r of requests.get()) {
+            if (r.state === "open" && r.by === side) agreeRequest(r.id);
+        }
+        setConfirming(false);
+    };
+    const label = `${others === "hiders" ? "Hiders" : "Seekers"} can't use the app`;
+    return (
+        <div className="flex flex-col gap-1">
+            {confirming ? (
+                <>
+                    <Note>
+                        Play without the {others}? Requests then count as
+                        agreed, and you enter{" "}
+                        {others === "hiders" ? "answers" : "questions"} for
+                        them.
+                    </Note>
+                    <div className="grid grid-cols-2 gap-2">
+                        <Button
+                            type="button"
+                            className={small}
+                            onClick={playWithout}
+                        >
+                            Play without them
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className={small}
+                            onClick={() => setConfirming(false)}
+                        >
+                            Cancel
+                        </Button>
+                    </div>
+                </>
+            ) : (
+                <div className="grid grid-cols-2 gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className={cn(small, gone && "col-span-2")}
+                        onClick={continueAlone}
+                    >
+                        Continue on my own
+                    </Button>
+                    {!gone && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className={small}
+                            disabled={absent?.absent === others}
+                            onClick={() => setConfirming(true)}
+                        >
+                            {label}
+                        </Button>
+                    )}
+                </div>
+            )}
+            <Note>On your own, the game stays on this phone.</Note>
+        </div>
+    );
+};
+
 type Part = "check" | "share" | "area" | "help";
 
 const More = ({
@@ -289,6 +379,7 @@ const More = ({
                 {!gone && !saved && <NewRoundButton className={small} />}
                 {!gone && <LeaveButton className={small} />}
             </div>
+            <TechProblems gone={gone} />
             {!gone && <Resets />}
             {/* Stays mounted, so that a check is not lost */}
             <div hidden={part !== "check"}>

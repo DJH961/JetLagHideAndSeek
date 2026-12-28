@@ -4,6 +4,7 @@ import { Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 
 import { TEXT_BUTTON } from "@/components/cards/shared";
+import { AskBar } from "@/components/game/AskBar";
 import {
     actionClass,
     boxClass,
@@ -29,6 +30,8 @@ import {
 } from "@/lib/game/curses";
 import { curseDeck, isLocked, sizeNow } from "@/lib/game/ledger";
 import { curseChoice } from "@/lib/game/localCurses";
+import { dropProposal, proposals, propose } from "@/lib/game/proposals";
+import { applyDeckDelta, deckDelta, deckText } from "@/lib/game/setupChange";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
@@ -222,7 +225,12 @@ const entryOf = (card: DeckCard | CurseDraft, blocks: boolean): Entry => ({
 });
 
 const Numbered = () => {
-    const cards = useStore(curseDeck)?.cards ?? [];
+    const real = useStore(curseDeck)?.cards ?? [];
+    /** As it would be, with what was not asked for yet. */
+    const cards = applyDeckDelta(
+        real,
+        useStore(proposals).deck?.change.records?.deck,
+    );
     const locked = useStore(isLocked);
     const size = useStore(sizeNow);
     /** The number being edited, "" for a new one. */
@@ -230,13 +238,18 @@ const Numbered = () => {
     const [preview, setPreview] = useState<ReturnType<typeof parseDeck>>();
     const [sure, setSure] = useState(false);
 
-    const save = (list: DeckCard[]) =>
-        saveDeck(
-            [...list].sort((a, b) =>
-                a.number.localeCompare(b.number, undefined, { numeric: true }),
-            ),
-            room.get()?.name ?? "",
+    const save = (list: DeckCard[]) => {
+        const next = [...list].sort((a, b) =>
+            a.number.localeCompare(b.number, undefined, { numeric: true }),
         );
+        if (!locked) return saveDeck(next, room.get()?.name ?? "");
+        const current = curseDeck.get()?.cards ?? [];
+        const delta = deckDelta(current, next);
+        if (!delta) return dropProposal("deck");
+        propose("deck", deckText(current, delta), {
+            records: { deck: delta },
+        });
+    };
     const upload = async (file: File) =>
         setPreview(parseDeck(decodeDeckFile(await file.arrayBuffer())));
 
@@ -278,20 +291,17 @@ const Numbered = () => {
                             key={c.number}
                             number={c.number}
                             name={c.name}
-                            edit={
-                                locked ? undefined : () => setEditing(c.number)
-                            }
-                            remove={
-                                locked
-                                    ? undefined
-                                    : () => save(cards.filter((x) => x !== c))
-                            }
+                            edit={() => setEditing(c.number)}
+                            remove={() => save(cards.filter((x) => x !== c))}
                         />
                     ))}
                 </ul>
             )}
-            {locked && <Note>Locked while the game runs.</Note>}
-            {!locked && editing !== null && (
+            {locked && (
+                <Note>A game is running: the other side has to agree.</Note>
+            )}
+            <AskBar />
+            {editing !== null && (
                 <EntryForm
                     key={editing}
                     numbered
@@ -323,7 +333,7 @@ const Numbered = () => {
                     }}
                 />
             )}
-            {!locked && preview && (
+            {preview && (
                 <div
                     role="group"
                     aria-label="Uploaded list"
@@ -368,37 +378,35 @@ const Numbered = () => {
                     </div>
                 </div>
             )}
-            {!locked && (
-                <div className="flex gap-2">
-                    <button
-                        type="button"
-                        className={cn(actionClass, "flex-1")}
-                        onClick={() => setEditing("")}
-                    >
-                        <Plus aria-hidden className="size-4" />
-                        Add card
-                    </button>
-                    <label
-                        className={cn(
-                            primaryClass,
-                            "flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-ring",
-                        )}
-                    >
-                        <Upload aria-hidden className="size-4" />
-                        Upload CSV
-                        <input
-                            type="file"
-                            accept=".csv,.tsv,.txt,text/csv,text/plain"
-                            className="sr-only"
-                            onChange={(event) => {
-                                const file = event.target.files?.[0];
-                                if (file) void upload(file);
-                                event.target.value = "";
-                            }}
-                        />
-                    </label>
-                </div>
-            )}
+            <div className="flex gap-2">
+                <button
+                    type="button"
+                    className={cn(actionClass, "flex-1")}
+                    onClick={() => setEditing("")}
+                >
+                    <Plus aria-hidden className="size-4" />
+                    Add card
+                </button>
+                <label
+                    className={cn(
+                        primaryClass,
+                        "flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-ring",
+                    )}
+                >
+                    <Upload aria-hidden className="size-4" />
+                    Upload CSV
+                    <input
+                        type="file"
+                        accept=".csv,.tsv,.txt,text/csv,text/plain"
+                        className="sr-only"
+                        onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) void upload(file);
+                            event.target.value = "";
+                        }}
+                    />
+                </label>
+            </div>
             <div className="flex flex-wrap justify-center gap-x-4">
                 <button
                     type="button"
@@ -416,7 +424,7 @@ const Numbered = () => {
                         Download list
                     </button>
                 )}
-                {cards.length > 0 && !locked && (
+                {cards.length > 0 && (
                     <button
                         type="button"
                         className={link}

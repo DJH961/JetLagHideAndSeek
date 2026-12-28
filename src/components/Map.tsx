@@ -24,7 +24,8 @@ import {
     animateMapMovements,
     autoZoom,
     baseTileLayer,
-displayHidingZones,     followMe,
+    displayHidingZones,
+    followMe,
     leafletMapContext,
     mapGeoJSON,
     mapGeoLocation,
@@ -32,7 +33,10 @@ displayHidingZones,     followMe,
     polyGeoJSON,
     questionFinishedMapData,
     questions,
-    thunderforestApiKey, trainStations} from "@/lib/context";
+    thunderforestApiKey,
+    trainStations,
+} from "@/lib/context";
+import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
 import { breathe, movingPin } from "@/lib/pinMove";
@@ -40,6 +44,7 @@ import { isUntouchedArea } from "@/lib/prepareArea";
 import { searchState, stationSearch } from "@/lib/searchStation";
 import { incoming } from "@/lib/share/incoming";
 import { room } from "@/lib/share/roomSession";
+import { startTravelPreview } from "@/lib/travelPreview";
 import { cn } from "@/lib/utils";
 import { holedMask } from "@/maps";
 import { determineMapBoundaries } from "@/maps/api";
@@ -368,8 +373,44 @@ export const Map = ({ className }: { className?: string }) => {
                 return;
             }
             shade?.remove();
+            const dark = shadeStyle() === ELIMINATED.dark;
+            const gone =
+                found.remaining === found.zone
+                    ? null
+                    : turf.difference(
+                          turf.featureCollection([found.zone, found.remaining]),
+                      );
+            const tint = (area: any, fillColor: string, fillOpacity: number) =>
+                L.geoJSON(area, {
+                    interactive: false,
+                    style: { stroke: false, fillColor, fillOpacity },
+                });
             search = L.layerGroup([
                 shadeOf(holedMask(found.remaining)),
+                // On dark tiles the shade alone hardly differs from the map
+                ...(gone && dark
+                    ? [
+                          tint(gone, "#05090D", 0.6),
+                          tint(found.remaining, "#fff", 0.16),
+                      ]
+                    : []),
+                // What is left stands out from what the answers took away
+                ...(found.remaining === found.zone
+                    ? []
+                    : [
+                          L.geoJSON(found.remaining, {
+                              interactive: false,
+                              style: { color: "#fff", weight: 7, fill: false },
+                          }),
+                          L.geoJSON(found.remaining, {
+                              interactive: false,
+                              style: {
+                                  color: "#14202B",
+                                  weight: 3.5,
+                                  fill: false,
+                              },
+                          }),
+                      ]),
                 L.geoJSON(found.zone, {
                     interactive: false,
                     style: { color: "#fff", weight: 8, fill: false },
@@ -517,6 +558,7 @@ export const Map = ({ className }: { className?: string }) => {
         const detachMeasure = attachMeasure(map);
         const detachRoundOver = attachRoundOver();
         const stopPreviews = startAnswerPreviews();
+        const stopTravel = startTravelPreview();
         fillContextMenu(map);
         const stopHider = hider.listen((next, previous) => {
             if (next.enabled !== previous?.enabled) fillContextMenu(map);
@@ -524,10 +566,17 @@ export const Map = ({ className }: { className?: string }) => {
         const stopRoom = room.listen((next, previous) => {
             if (!next !== !previous) fillContextMenu(map);
         });
+        const stopRules = [gameClock, houseRules, sizeNow].map((store) =>
+            (store as { listen: (run: () => void) => () => void }).listen(() =>
+                fillContextMenu(map),
+            ),
+        );
         return () => {
+            stopRules.forEach((stop) => stop());
             stopRoom();
             stopHider();
             stopPreviews();
+            stopTravel();
             showNow();
             clearTimeout(waiting);
             detachOverlays();
@@ -612,6 +661,8 @@ export const Map = ({ className }: { className?: string }) => {
                     error.code === 1
                         ? "Location is blocked. Allow it for this site in your browser settings."
                         : "Unable to access your location.",
+                    // The same as of the button which turned it on
+                    { toastId: "show-me-error" },
                 );
                 followMe.set(false);
             },

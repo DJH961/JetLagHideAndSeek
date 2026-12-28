@@ -12,7 +12,13 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
-import { colorblindMode, panel, theme } from "@/lib/appearance";
+import {
+    colorblindMode,
+    lineColourWords,
+    panel,
+    showColourWords,
+    theme,
+} from "@/lib/appearance";
 import { applyEdition, applyGameSize } from "@/lib/applyEdition";
 import {
     allowGooglePlusCodes,
@@ -32,8 +38,10 @@ import {
     thunderforestApiKey,
     tutorialStep,
 } from "@/lib/context";
-import { edition, gameSize } from "@/lib/edition";
-import { isLocked } from "@/lib/game/ledger";
+import { type Edition, edition, EDITIONS, type GameSize } from "@/lib/edition";
+import { isLocked, sizeNow } from "@/lib/game/ledger";
+import { dropProposal, proposals, propose } from "@/lib/game/proposals";
+import { radiusText } from "@/lib/game/setupChange";
 import { hider } from "@/lib/hider";
 import { followGps, gpsError } from "@/lib/hiderController";
 import { locationState, shareLocation } from "@/lib/share/gameRoom";
@@ -49,6 +57,7 @@ import { turnOnLocation } from "@/lib/share/seekerLocation";
 import { CARTO_API_KEY, OVERPASS_HOSTS } from "@/maps/api/constants";
 
 import { Resets } from "./flow/Resets";
+import { AskBar } from "./game/AskBar";
 import { HouseRules } from "./game/HouseRules";
 import { NotificationSettings } from "./game/NotificationSettings";
 import { PrepareAreaButton } from "./PrepareAreaButton";
@@ -65,19 +74,34 @@ import { UnitSelect } from "./UnitSelect";
 const RadiusInput = () => {
     const $radius = useStore(hidingRadius);
     const $unit = useStore(hidingRadiusUnits);
+    const locked = useStore(isLocked);
+    const asked = useStore(proposals).radius?.change.records?.radius as
+        | { value: number; unit: typeof $unit }
+        | undefined;
     const [draft, setDraft] = useState(String($radius));
 
     useEffect(() => {
         setDraft(String($radius));
     }, [$radius]);
 
+    const ask = (value: number, unit: typeof $unit) => {
+        if (value === $radius && unit === $unit) return dropProposal("radius");
+        propose(
+            "radius",
+            `Hiding radius: ${radiusText($radius, $unit)} to ${radiusText(value, unit)}`,
+            { records: { radius: { value, unit } } },
+        );
+    };
+
     const commit = () => {
         const value = Number(draft.replace(",", "."));
-        if (draft.trim() !== "" && Number.isFinite(value) && value >= 0) {
-            hidingRadius.set(value);
-        } else {
-            setDraft(String($radius));
-        }
+        const valid =
+            draft.trim() !== "" && Number.isFinite(value) && value >= 0;
+        // Stays until agreed to
+        if (locked || !valid) setDraft(String($radius));
+        if (!valid || draft === String($radius)) return;
+        if (locked) ask(value, asked?.unit ?? $unit);
+        else hidingRadius.set(value);
     };
 
     return (
@@ -92,9 +116,40 @@ const RadiusInput = () => {
                 className="w-16 tabular-nums"
             />
             <div className="w-28">
-                <UnitSelect unit={$unit} onChange={hidingRadiusUnits.set} />
+                <UnitSelect
+                    unit={$unit}
+                    onChange={(unit) =>
+                        locked
+                            ? ask(asked?.value ?? $radius, unit)
+                            : hidingRadiusUnits.set(unit)
+                    }
+                />
             </div>
         </div>
+    );
+};
+
+const NAMES = {
+    metric: "Metric",
+    imperial: "Imperial",
+    small: "Small",
+    medium: "Medium",
+    large: "Large",
+};
+
+/** Edition or size during a game, with the radius which comes with it. */
+const askSize = (key: "size" | "edition", value: Edition | GameSize) => {
+    const now = {
+        edition: edition.get() ?? "metric",
+        size: sizeNow.get(),
+    };
+    if (value === now[key]) return dropProposal(key);
+    const next = { ...now, [key]: value } as typeof now;
+    const radius = EDITIONS[next.edition].hidingRadius[next.size];
+    propose(
+        key,
+        `${key === "size" ? "Game size" : "Edition"}: ${NAMES[now[key]]} to ${NAMES[value]}, radius ${radiusText(hidingRadius.get(), hidingRadiusUnits.get())} to ${radiusText(radius.value, radius.unit)}`,
+        { records: { [key]: value } },
     );
 };
 
@@ -113,7 +168,9 @@ const errorText = (error: unknown) =>
 /** Swaps the whole map for the given data, with a way back. */
 const loadMap = (text: string) => {
     if (isLocked.get()) {
-        toast.error("The area is locked during a game");
+        toast.error(
+            "A whole map would replace this game's questions. Load it after the round.",
+        );
         return;
     }
     try {
@@ -267,9 +324,10 @@ const LiveLocation = () => {
 export const SettingsPanel = () => {
     const locked = useStore(isLocked);
     const $edition = useStore(edition);
-    const $size = useStore(gameSize);
+    const $size = useStore(sizeNow);
     const $theme = useStore(theme);
     const $colorblind = useStore(colorblindMode);
+    const $colourWords = useStore(showColourWords);
     const $tiles = useStore(baseTileLayer);
     const $animate = useStore(animateMapMovements);
     const $autoZoom = useStore(autoZoom);
@@ -292,14 +350,11 @@ export const SettingsPanel = () => {
             <Section title="Game">
                 {locked && (
                     <p className="py-2 text-[13px] text-muted-foreground">
-                        Edition, size and zone radius are locked while a game
-                        runs.
+                        A game is running, so the other side has to agree to a
+                        change.
                     </p>
                 )}
-                <fieldset
-                    disabled={locked}
-                    className="divide-y disabled:opacity-50"
-                >
+                <div className="divide-y">
                     <Row label="Edition">
                         <Segmented
                             label="Edition"
@@ -308,7 +363,11 @@ export const SettingsPanel = () => {
                                 { value: "metric", label: "Metric" },
                                 { value: "imperial", label: "Imperial" },
                             ]}
-                            onChange={applyEdition}
+                            onChange={(value) =>
+                                locked
+                                    ? askSize("edition", value)
+                                    : applyEdition(value)
+                            }
                             className="shrink-0"
                         />
                     </Row>
@@ -321,14 +380,18 @@ export const SettingsPanel = () => {
                                 { value: "medium", label: "Medium" },
                                 { value: "large", label: "Large" },
                             ]}
-                            onChange={applyGameSize}
+                            onChange={(value) =>
+                                locked
+                                    ? askSize("size", value)
+                                    : applyGameSize(value)
+                            }
                             className="shrink-0"
                         />
                     </Row>
                     <Row label="Hiding zone radius">
                         <RadiusInput />
                     </Row>
-                </fieldset>
+                </div>
                 <Row label="Stations">
                     <Button
                         variant="outline"
@@ -363,6 +426,12 @@ export const SettingsPanel = () => {
                     hint="Colours and patterns, this phone only"
                     checked={$colorblind}
                     onChange={colorblindMode.set}
+                />
+                <Switch
+                    label="Write line colours as words"
+                    hint="Like T1 (dark blue)"
+                    checked={$colourWords}
+                    onChange={lineColourWords.set}
                 />
                 <Row label="Map style">
                     <div className="w-44">
@@ -621,6 +690,7 @@ export const SettingsPanel = () => {
                     />
                 </div>
             </details>
+            <AskBar className="sticky bottom-0 z-10 mx-2" />
         </div>
     );
 };

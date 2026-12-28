@@ -3,12 +3,20 @@ import { useStore } from "@nanostores/react";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { shownStation } from "@/components/hider/stationsController";
+import { hideAt } from "@/components/hider/stationChoice";
+import {
+    selectedStation,
+    shownStation,
+} from "@/components/hider/stationsController";
+import { actionClass } from "@/components/hider/styles";
 import { useLines } from "@/components/hider/useLines";
 import { useAllStations } from "@/components/hider/useStationList";
 import { LineBadge } from "@/components/LineBadge";
-import { panel, panelSize } from "@/lib/appearance";
+import { panel, panelSize, showColourWords } from "@/lib/appearance";
+import { colourName } from "@/lib/colourName";
+import { disabledStations } from "@/lib/context";
 import { hider } from "@/lib/hider";
+import { zoneState } from "@/lib/hiderController";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
@@ -103,10 +111,18 @@ export function LineBadges({
     onPick?: (badge: Badge) => void;
     className?: string;
 }) {
+    const words = useStore(showColourWords);
+    const colors = badges.map((x) => x.color);
     const onDay = badges.filter((x) => !x.off);
     // Where nothing runs that day, the dimmed lines still tell something
     const running = all || !onDay.length ? badges : onDay;
-    const count = all ? running.length : fitting(running, ROW_WIDTH);
+    const count = all
+        ? running.length
+        : fitting(
+              running,
+              ROW_WIDTH,
+              words ? (x) => colourName(x.color, colors) : undefined,
+          );
     if (!running.length) return null;
     return (
         <span
@@ -119,7 +135,12 @@ export function LineBadges({
             {running.slice(0, count).map((badge) => {
                 const text = badge.school ? `${badge.ref} school` : badge.ref;
                 const face = (
-                    <LineBadge line={{ ref: text, color: badge.color }} />
+                    <LineBadge
+                        line={{ ref: text, color: badge.color }}
+                        among={colors}
+                        // A row of one line has no room for words beside
+                        stacked={!all}
+                    />
                 );
                 return onPick ? (
                     <button
@@ -152,7 +173,7 @@ export function LineBadges({
     );
 }
 
-function Strip({ id }: { id: string }) {
+function Strip({ id, name }: { id: string; name: string }) {
     const { stations } = useAllStations();
     const { lines } = useLines();
     const badgesOf = useStopLines(stations, lines);
@@ -161,9 +182,20 @@ function Strip({ id }: { id: string }) {
     const station = stations?.find((x) =>
         allStops([x]).some((stop) => stop.properties.id === id),
     );
-    if (!station) return null;
-    const badges = badgesOf(station);
-    if (!badges.length) return null;
+    const badges = station ? badgesOf(station) : [];
+    const zone = useStore(zoneState);
+    const disabled = useStore(disabledStations);
+    // For a hider this is the only way back on the map, so always there
+    if (!hiding && !badges.length) return null;
+    const canHide =
+        hiding &&
+        !!station &&
+        !disabled.includes(station.properties.id) &&
+        (zone === "free" || zone === "agreed");
+    const close = () => {
+        shownStation.set(null);
+        if (hiding) selectedStation.set("");
+    };
     return (
         <section
             aria-label="Lines of the stop"
@@ -171,7 +203,7 @@ function Strip({ id }: { id: string }) {
         >
             <div className="max-h-24 min-w-0 flex-1 overflow-y-auto">
                 <p className="truncate text-[13px] font-semibold">
-                    {extractStationLabel(station)}
+                    {station ? extractStationLabel(station) : name}
                 </p>
                 <LineBadges
                     badges={badges}
@@ -179,11 +211,23 @@ function Strip({ id }: { id: string }) {
                     onPick={hiding ? undefined : openLine}
                 />
             </div>
+            {canHide && (
+                <button
+                    type="button"
+                    className={cn(actionClass, "shrink-0")}
+                    onClick={() => {
+                        close();
+                        hideAt(station);
+                    }}
+                >
+                    Hide here
+                </button>
+            )}
             <button
                 type="button"
-                aria-label="Close the lines"
+                aria-label={hiding ? "Close this station" : "Close the lines"}
                 className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => shownStation.set(null)}
+                onClick={close}
             >
                 <X className="size-5" aria-hidden />
             </button>
@@ -194,7 +238,7 @@ function Strip({ id }: { id: string }) {
 /** Over the map, for the stop which was tapped. */
 export function StopStrip() {
     const shown = useStore(shownStation);
-    return shown ? <Strip id={shown.id} /> : null;
+    return shown ? <Strip id={shown.id} name={shown.name} /> : null;
 }
 
 /** For the hider at their own station; worked out on this phone alone. */

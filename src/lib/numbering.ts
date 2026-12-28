@@ -10,6 +10,7 @@ import { questions } from "@/lib/context";
 import { asks, records, sentReplies } from "@/lib/game/ledger";
 import type { Ask } from "@/lib/game/model";
 import { numberWith } from "@/lib/questionStyle";
+import { room } from "@/lib/share/roomSession";
 import type { Questions } from "@/maps/schema";
 
 export const numberQuestions = (
@@ -74,6 +75,7 @@ let memo:
           list: Questions;
           asked: Ask[];
           drawn: Map<number, number>;
+          inRoom: boolean;
           found: Map<number, number>;
       }
     | undefined;
@@ -82,13 +84,27 @@ let memo:
 export const numbersOf = (list: Questions) => {
     const asked = asks.get();
     const drawn = drawnFrom.get();
-    if (memo?.list !== list || memo.asked !== asked || memo.drawn !== drawn) {
-        const next = numberQuestions(list, asked, drawn);
+    const inRoom = !!room.get();
+    if (
+        memo?.list !== list ||
+        memo.asked !== asked ||
+        memo.drawn !== drawn ||
+        memo.inRoom !== inRoom
+    ) {
+        // In a room all that was asked has a time. An answer without one was
+        // never sent, so it must not count as the first question.
+        const next = numberQuestions(
+            list,
+            inRoom
+                ? asked.filter((a) => a.type === "photo" || a.at > 0)
+                : asked,
+            drawn,
+        );
         const old = memo?.found;
         const same =
             old?.size === next.size &&
             [...next].every(([key, number]) => old.get(key) === number);
-        memo = { list, asked, drawn, found: same ? old! : next };
+        memo = { list, asked, drawn, inRoom, found: same ? old! : next };
     }
     return memo.found;
 };

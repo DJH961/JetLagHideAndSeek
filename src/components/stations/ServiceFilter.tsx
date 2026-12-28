@@ -13,6 +13,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { actionClass, inputClass } from "@/components/hider/styles";
 import { disabledStations } from "@/lib/context";
+import type { askStationsAndFilter } from "@/lib/game/askedFilter";
 import { isLocked } from "@/lib/game/ledger";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
@@ -135,7 +136,7 @@ export function ServiceFilter({
     stations: StationPlace[];
     /** Labels of the changes which wait for the other side. */
     waiting: string[];
-    ask: (wanted: { on?: string[]; off?: string[] }, label: string) => void;
+    ask: typeof askStationsAndFilter;
     row: (station: StationPlace) => ReactNode;
 }) {
     const filter = useStore(serviceFilter);
@@ -175,17 +176,27 @@ export function ServiceFilter({
             serviceFilter.set(next);
             return;
         }
-        serviceFilter.set(state);
-        if (on.length || off.length) {
-            ask({ on, off }, label);
-            setLast({ before, on, off });
-        }
+        // Nothing to agree to
+        if (!on.length && !off.length) return void serviceFilter.set(state);
+        const moved = _.pickBy(
+            next.on,
+            (is, group) => is !== before.on[group as Group],
+        );
+        const result = ask({ on, off }, label, {
+            kind: "filter",
+            on: moved,
+            more: _.pick(more, ["day", "from", "to"]),
+        });
+        // During a game there is nothing to undo until it is agreed to
+        setLast(result === "changed" ? { before, on, off } : null);
     };
 
     const undo = () => {
         if (!last) return;
+        ask({ on: last.off, off: last.on }, "Undo the service filter", {
+            kind: "hand",
+        });
         serviceFilter.set(last.before);
-        ask({ on: last.off, off: last.on }, "Undo the service filter");
         setLast(null);
     };
 

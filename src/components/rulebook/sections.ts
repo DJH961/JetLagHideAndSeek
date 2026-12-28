@@ -229,7 +229,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 {
                     text: [
                         "Of all places of one kind within reach of the seekers: which one is nearest to you? The hiders name it. If the hider is not within that reach, they say so.",
-                        "Not in small games.",
+                        "Not in small games, unless a house rule allows it.",
                     ],
                 },
                 {
@@ -404,6 +404,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                         "Hiders pick the curse from the searchable list, or type its name or the number on the card.",
                         "Add a photo of the card as proof. It can be sent without one.",
                         "Own curses can be saved before a game or typed during it.",
+                        'While a question is open, "After the answer" plays it the moment the seekers see the answer, before their waiting question goes out.',
                         "Numbered cards: in the set-up, say what each number stands for, by hand or from a file.",
                     ],
                 },
@@ -417,10 +418,30 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     ],
                 },
                 {
+                    heading: "Waiting questions",
+                    text: [
+                        "If the question just answered had been waiting in line, the next one goes out a minute later, so that a curse fits in between.",
+                    ],
+                },
+                {
                     heading: "Curses the app applies",
                     list: [
                         "Prosperous Home: the hiding zone grows by half.",
                         "Tiny Home: the zone is halved and time bonus cards count one and a half times. Not in the endgame.",
+                    ],
+                },
+            ],
+        },
+        {
+            id: "traps",
+            title: "Time traps",
+            parts: [
+                {
+                    list: [
+                        "Hiders lay it on any station of the game. The seekers are told which one.",
+                        "It starts at 0 and grows in full steps: 4 min every 15 min (small), 6 min every 30 min (medium), 10 min every 60 min (large). No limit; pauses do not count.",
+                        "It goes off once, when the seekers visit or pass through the station. Its value then is added to the hiding time.",
+                        "Cards and curses do not multiply it.",
                     ],
                 },
             ],

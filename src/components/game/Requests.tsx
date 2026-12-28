@@ -5,17 +5,29 @@ import { useEffect, useRef } from "react";
 
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { showQuestion } from "@/lib/appearance";
+import { questions } from "@/lib/context";
 import { mySide } from "@/lib/game/clock";
 import { ruleChangeText } from "@/lib/game/flow";
 import {
+    asks,
+    confirmEntered,
     gameNow,
     houseRules,
+    replies,
     requests,
     second,
     sizeNow,
+    solo,
+    writeRecords,
 } from "@/lib/game/ledger";
 import type { Request } from "@/lib/game/model";
-import { agreeRequest, declineRequest, makeGood } from "@/lib/game/requests";
+import {
+    agreeRequest,
+    declineRequest,
+    makeGood,
+    withdrawRequest,
+} from "@/lib/game/requests";
 import { MINUTE } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 
@@ -41,6 +53,18 @@ const effectText = (request: BlockRequest, now: number) => {
     );
 };
 
+/** Who sent it, for people. */
+const asker = (request: Request & { name?: string }) =>
+    request.name || (request.by === "hiders" ? "The hiders" : "The seekers");
+
+/** What is asked for, in a few words. */
+const shortText = (request: Request) =>
+    request.type === "delete"
+        ? `${request.back ? "Take back" : "Delete"} ${request.label}`
+        : request.type === "block"
+          ? "Your report"
+          : request.label;
+
 const Question = ({ request, now }: { request: Request; now: number }) => {
     const rules = useStore(houseRules);
     const size = useStore(sizeNow);
@@ -53,15 +77,20 @@ const Question = ({ request, now }: { request: Request; now: number }) => {
                 ? "It is no longer asked, and the seekers may change it."
                 : "It goes for everyone, with its answer."}
         </p>
+    ) : request.type === "zone" ? (
+        // Not a word about where: the seekers only learn that it changes
+        <p className="text-[15px]">
+            <strong>The hiders want to change their hiding zone.</strong>{" "}
+            Earlier answers may no longer fit.
+        </p>
+    ) : request.type === "setup" ? (
+        <p className="text-[15px]">
+            <strong>{asker(request)} asks to change the set-up:</strong>{" "}
+            {request.label}
+        </p>
     ) : request.type !== "block" ? (
         <p className="text-[15px]">
-            <strong>
-                {request.name ||
-                    (request.by === "hiders"
-                        ? "The hiders"
-                        : "The seekers")}{" "}
-                asks:
-            </strong>{" "}
+            <strong>{asker(request)} asks:</strong>{" "}
             {(request.type === "rules" &&
                 ruleChangeText(rules, request.change, size)) ||
                 request.label}
@@ -90,14 +119,10 @@ export const RequestPrompt = () => {
         const before = states.current;
         states.current = new Map(all.map((r) => [r.id, r.state]));
         if (!before) return;
-        for (const { id, state, by, type, label } of all) {
+        for (const request of all) {
+            const { id, state, by } = request;
             if (by !== side || before.get(id) !== "open") continue;
-            const what =
-                type === "delete"
-                    ? `Delete ${label}`
-                    : type === "block"
-                      ? "Your report"
-                      : label;
+            const what = shortText(request);
             if (state === "open") continue;
             const agreed = state === "agreed";
             noticeToast(agreed ? Check : Ban, agreed ? "Agreed" : "Declined", {
@@ -106,12 +131,95 @@ export const RequestPrompt = () => {
         }
     }, [all, side]);
 
-    const waiting = all.filter((r) => r.state === "open" && r.by !== side);
+    const $questions = useStore(questions);
+    const $replies = useStore(replies);
+    const $asks = useStore(asks);
+    const gone = useStore(solo);
+    // What the seekers entered and the hiders have yet to look at
+    const unchecked =
+        side === "hiders"
+            ? $replies.find(
+                  (r) => r.entered && $questions.some((q) => q.key === r.key),
+              )
+            : undefined;
+    const open = all.filter((r) => r.state === "open");
+    const waiting = open.filter((r) => r.by !== side);
     const next = waiting[0];
-    if (!next) return null;
+    const mine = open.find(
+        (r) => r.by === side && (r.type === "zone" || r.type === "setup"),
+    );
+    const note = gone && (
+        <div className="flex items-center gap-2">
+            <p role="status" className="min-w-0 flex-1 text-[13px]">
+                {gone.absent === side
+                    ? "The others are playing without you."
+                    : `Playing without the ${gone.absent}. Requests count as agreed.`}
+            </p>
+            <button
+                type="button"
+                className={actionClass}
+                onClick={() => writeRecords({ "q:solo": null }, { soon: true })}
+            >
+                {gone.absent === side ? "I am back" : "They are back"}
+            </button>
+        </div>
+    );
+    const check = unchecked && (
+        <div className="flex flex-col gap-1">
+            <p className="text-[13px]">
+                The seekers entered{" "}
+                {$asks.find((a) => a.key === unchecked.key)?.label}:{" "}
+                <b>{unchecked.label}</b>
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+                <button
+                    type="button"
+                    className={primaryClass}
+                    onClick={() => confirmEntered(unchecked.key)}
+                >
+                    Confirm
+                </button>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => showQuestion(unchecked.key, "questions")}
+                >
+                    Check
+                </button>
+            </div>
+        </div>
+    );
+    if (!next) {
+        if (!note && !mine && !check) return null;
+        return (
+            <div className="relative z-[1040] shrink-0 border-b border-border bg-card text-card-foreground">
+                <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-3 py-1">
+                    {note}
+                    {check}
+                    {mine && (
+                        <div className="flex items-center gap-2">
+                            <p className="min-w-0 flex-1 text-[13px]">
+                                Waiting for the{" "}
+                                {side === "hiders" ? "seekers" : "hiders"}:{" "}
+                                {shortText(mine)}
+                            </p>
+                            <button
+                                type="button"
+                                className={actionClass}
+                                onClick={() => withdrawRequest(mine.id)}
+                            >
+                                Withdraw
+                            </button>
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    }
     return (
         <div className="relative z-[1040] shrink-0 border-b border-border bg-card text-card-foreground">
             <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-3 py-2">
+                {note}
                 <Question request={next} now={now} />
                 {waiting.length > 1 && (
                     <p className="text-[13px]">{waiting.length - 1} more</p>

@@ -24,6 +24,8 @@ import { hiderAnswers } from "@/lib/hiderController";
 import { mapOverlays } from "@/lib/mapOverlays";
 import { movingPin } from "@/lib/pinMove";
 import { searchState, stationSearch } from "@/lib/searchStation";
+import { triedAnswers } from "@/lib/share/manualAnswers";
+import { room } from "@/lib/share/roomSession";
 
 const square = (w: number, e: number) =>
     turf.polygon([
@@ -234,5 +236,34 @@ describe("answer previews", () => {
         questions.set([question(1, { color: "blue", drag: false })]);
         await settle();
         expect(possibleAnswers).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("trying an answer on a draft", () => {
+    test("shows what would remain and writes nothing", async () => {
+        vi.useFakeTimers();
+        possibleAnswers.mockReset().mockImplementation(async () => answers());
+        mapGeoJSON.set(turf.featureCollection([square(0, 1)]) as any);
+        questions.set([question(1)]);
+        const stop = startAnswerPreviews();
+        await settle();
+        room.set({ state: { records: {} } } as any);
+        const drawn = () => mapOverlays.get().answers as any[];
+
+        drawn()[0].popup.run();
+        expect(triedAnswers.get()).toEqual({ 1: "yes" });
+        expect(questions.get()[0].data.answered).toBe(false);
+        // Without the mark of where a hider is
+        expect(drawn()).toHaveLength(2);
+        expect(drawn()[0]).toMatchObject({ strong: true, dashed: false });
+        expect(drawn()[1]).toMatchObject({ fill: "#6B7280", dashed: true });
+
+        // Again takes it off
+        drawn()[0].popup.run();
+        expect(triedAnswers.get()).toEqual({});
+        expect(drawn()[1].fill).toBe("#D55E00");
+        stop();
+        room.set(null);
+        vi.useRealTimers();
     });
 });

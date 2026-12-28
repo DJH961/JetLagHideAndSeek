@@ -4,10 +4,12 @@ import * as L from "leaflet";
 import { Fragment, useEffect, useMemo, useRef } from "react";
 import { Circle, Marker, Polyline, useMap } from "react-leaflet";
 
+import { isParked } from "@/lib/aim";
 import { answerPreviews } from "@/lib/answerPreviews";
 import {
     colorblindMode,
     focusedQuestion,
+    isDark,
     showQuestion,
 } from "@/lib/appearance";
 import { questions, triggerLocalRefresh } from "@/lib/context";
@@ -26,9 +28,12 @@ import {
     startPinMove,
 } from "@/lib/pinMove";
 import { type PinColor, pinStyle, QUESTION_LABELS } from "@/lib/questionStyle";
+import { locationState } from "@/lib/share/gameRoom";
 import type { Question } from "@/maps/schema";
 
+import { endOfTravel } from "./cards/travel";
 import { DARK_INK, pinIcon } from "./map/pinIcon";
+import { wayArrow } from "./map/splitLayers";
 
 const QuestionPin = ({
     question,
@@ -148,29 +153,32 @@ const ThermometerLink = ({
     to: [number, number];
 }) => {
     const map = useMap();
-    const a = map.project(from, 12);
-    const b = map.project(to, 12);
-    const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-    const middle = map.unproject(a.add(b).divideBy(2), 12);
-    const arrow = L.divIcon({
-        className: "jl-arrow",
-        iconSize: [20, 20],
-        html: `<svg width="20" height="20" viewBox="0 0 20 20" style="transform:rotate(${angle}deg)"><path d="M4 3l13 7-13 7 3-7Z" fill="${DARK_INK}" stroke="#fff" stroke-width="1.5"/></svg>`,
-    });
+    const dark = useStore(isDark);
+    useEffect(() => {
+        const arrow = wayArrow(from, to, map).addTo(map);
+        return () => void arrow.remove();
+    }, [map, dark, ...from, ...to]);
 
     return (
         <Fragment>
             <Polyline
                 positions={[from, to]}
-                pathOptions={{ color: "#fff", weight: 5, opacity: 0.9 }}
+                pathOptions={{
+                    color: dark ? DARK_INK : "#fff",
+                    weight: 4,
+                    opacity: 0.75,
+                }}
                 interactive={false}
             />
             <Polyline
                 positions={[from, to]}
-                pathOptions={{ color: DARK_INK, weight: 2, dashArray: "6 6" }}
+                pathOptions={{
+                    color: dark ? "#fff" : DARK_INK,
+                    weight: 1.5,
+                    dashArray: "6 5",
+                }}
                 interactive={false}
             />
-            <Marker position={middle} icon={arrow} interactive={false} />
         </Fragment>
     );
 };
@@ -220,6 +228,8 @@ export const DraggableMarkers = () => {
     const held = useStore(heldPins);
     const previews = useStore(answerPreviews);
     const started = useStore(travels);
+    // An end under way follows the seekers
+    useStore(locationState);
     /** Randomized and replaced: the drawn one carries the number now. */
     const gone = useStore(replaced);
     /** The circle stays until the real areas take its place. */
@@ -288,27 +298,34 @@ export const DraggableMarkers = () => {
                 }
                 const { data, key } = question;
                 const from = shown(key, "A", data.latA, data.lngA);
+                const underWay = started.some((x) => x.key === key);
+                // It ends where they are, unless the pin says otherwise
+                const live = underWay && endOfTravel(data).live;
                 const to = shown(key, "B", data.latB, data.lngB);
                 return (
                     <Fragment key={key}>
-                        <ThermometerLink from={from} to={to} />
+                        {!isParked(data) && (
+                            <ThermometerLink from={from} to={to} />
+                        )}
                         <QuestionPin
                             question={question}
                             number={$numbers.get(key) ?? 0}
                             color={data.colorA}
                             pin="A"
-                            fixed={started.some((x) => x.key === key)}
+                            fixed={underWay}
                             latitude={from[0]}
                             longitude={from[1]}
                         />
-                        <QuestionPin
-                            question={question}
-                            number={$numbers.get(key) ?? 0}
-                            color={data.colorB}
-                            pin="B"
-                            latitude={to[0]}
-                            longitude={to[1]}
-                        />
+                        {!live && (
+                            <QuestionPin
+                                question={question}
+                                number={$numbers.get(key) ?? 0}
+                                color={data.colorB}
+                                pin="B"
+                                latitude={to[0]}
+                                longitude={to[1]}
+                            />
+                        )}
                     </Fragment>
                 );
             })}

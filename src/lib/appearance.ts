@@ -1,5 +1,5 @@
 import { persistentAtom } from "@nanostores/persistent";
-import { atom } from "nanostores";
+import { atom, computed } from "nanostores";
 
 const json = { encode: JSON.stringify, decode: JSON.parse };
 
@@ -20,6 +20,18 @@ export const colorblindMode = persistentAtom<boolean>(
     "colorblindMode",
     false,
     json,
+);
+
+/** Null until chosen: then it goes with the colourblind mode. */
+export const lineColourWords = persistentAtom<boolean | null>(
+    "lineColourWords",
+    null,
+    json,
+);
+/** Whether line colours are written out as words. */
+export const showColourWords = computed(
+    [lineColourWords, colorblindMode],
+    (own, colorblind) => own ?? colorblind,
 );
 
 /** Which panel is open over the map. On wide screens it sits beside it. */
