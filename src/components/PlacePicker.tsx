@@ -1,5 +1,13 @@
 import { useStore } from "@nanostores/react";
-import { Check, ChevronsUpDown, Minus, Pencil, Undo2, X } from "lucide-react";
+import {
+    Check,
+    ChevronsUpDown,
+    Minus,
+    Pencil,
+    Undo2,
+    Waves,
+    X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
@@ -41,7 +49,8 @@ import { dropProposal, proposals, propose } from "@/lib/game/proposals";
 import { clearQuestions } from "@/lib/game/requests";
 import { areaText } from "@/lib/game/setupChange";
 import { drawArea } from "@/lib/mapOverlays";
-import { type GameArea, sameJson } from "@/lib/share/mapState";
+import { stationsForArea } from "@/lib/readyArea";
+import { applyStations, type GameArea, sameJson } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import {
@@ -53,6 +62,12 @@ import {
     placeDetail,
     placeKind,
 } from "@/maps/api";
+import {
+    areaLabel,
+    isLakeConstance,
+    LAKE_CONSTANCE,
+    lakeConstanceArea,
+} from "@/maps/lakeConstance";
 
 import { AskBar } from "./game/AskBar";
 import { Button } from "./ui/button";
@@ -125,7 +140,7 @@ export const PlacePicker = ({
     const _placeSeen: Record<string, number> = {};
 
     const placeName = $polyGeoJSON
-        ? "Drawn area"
+        ? areaLabel($polyGeoJSON)
         : $mapGeoLocation?.properties?.name
           ? [
                 $mapGeoLocation,
@@ -148,12 +163,17 @@ export const PlacePicker = ({
                 polygon: polyGeoJSON.get(),
             };
             if (sameJson(now, next)) return dropProposal("area");
-            propose("area", areaText(now, next), { area: { area: next } });
+            const stations = stationsForArea(now.polygon, next.polygon);
+            propose("area", areaText(now, next), {
+                area: { area: next, ...(stations && { stations }) },
+            });
             return;
         }
+        const stations = stationsForArea(polyGeoJSON.get(), next.polygon);
         mapGeoLocation.set(next.location!);
         additionalMapGeoLocations.set(next.additionalLocations);
         polyGeoJSON.set(next.polygon as any);
+        if (stations) applyStations(stations);
         mapGeoJSON.set(null);
         questions.set([...questions.get()]);
     };
@@ -161,8 +181,10 @@ export const PlacePicker = ({
     const clear = () => {
         // Asked before it could change the area of a game
         if (isLocked.get()) return;
+        const stations = stationsForArea(polyGeoJSON.get(), null);
         mapGeoJSON.set(null);
         polyGeoJSON.set(null);
+        if (stations) applyStations(stations);
         clearQuestions();
         clearCache(CacheType.ZONE_CACHE);
     };
@@ -174,7 +196,9 @@ export const PlacePicker = ({
                       : `${count} question${count === 1 ? "" : "s"}`,
               ]
             : []),
-        ...($polyGeoJSON ? ["the drawn area"] : []),
+        ...($polyGeoJSON && !isLakeConstance($polyGeoJSON)
+            ? ["the drawn area"]
+            : []),
         "the saved map of the game area",
     ];
 
@@ -229,6 +253,19 @@ export const PlacePicker = ({
                         <Pencil aria-hidden />
                         Draw game area
                     </Button>
+                    {!isLakeConstance(shown.polygon) && (
+                        <Button
+                            variant="outline"
+                            className="h-11 font-normal"
+                            onClick={() => {
+                                change({ polygon: lakeConstanceArea() });
+                                setOpen(false);
+                            }}
+                        >
+                            <Waves aria-hidden />
+                            {LAKE_CONSTANCE}
+                        </Button>
+                    )}
                 </div>
                 <ul
                     className={cn(

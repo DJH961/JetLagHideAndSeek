@@ -806,6 +806,7 @@ export const STORED_KEYS = [
     "preparedArea",
     "pushMember",
     "questions",
+    "readyAreaStations",
     "recentCategories",
     "room",
     "roomMembership",

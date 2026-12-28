@@ -11,12 +11,15 @@ import {
 import { Note } from "@/components/share/parts";
 import { panel, panelSize } from "@/lib/appearance";
 import {
+    customStations,
     disabledStations,
     displayHidingZonesOptions,
     hidingRadius,
     hidingRadiusUnits,
+    includeDefaultStations,
     mapGeoLocation,
     polyGeoJSON,
+    useCustomStations,
 } from "@/lib/context";
 import { edition, type GameSize, gameSize } from "@/lib/edition";
 import { defaultTeam, joinNames } from "@/lib/game/clock";
@@ -46,6 +49,7 @@ import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
+import { areaLabel } from "@/maps/lakeConstance";
 
 import { CurseCards } from "./CurseCards";
 import { RulesIcon } from "./RulesIcon";
@@ -142,6 +146,9 @@ const Details = () => {
     const drawn = useStore(polyGeoJSON);
     const types = useStore(displayHidingZonesOptions);
     const left = useStore(disabledStations).length;
+    const listed = useStore(customStations).length;
+    const withMap = useStore(includeDefaultStations);
+    const own = useStore(useCustomStations) && !withMap;
     const radius = useStore(hidingRadius);
     const unit = useStore(hidingRadiusUnits);
     const size = useStore(gameSize);
@@ -152,12 +159,12 @@ const Details = () => {
             <ul className="divide-y divide-border">
                 <Row
                     label="Area"
-                    value={drawn ? "Drawn area" : location.properties.name}
+                    value={drawn ? areaLabel(drawn) : location.properties.name}
                     to="map"
                 />
                 <Row
                     label="Stations"
-                    value={`${stationKinds(types) || "None chosen"}${left ? `, ${left} left out` : ""}`}
+                    value={`${own ? `${listed} from the list` : stationKinds(types) || "None chosen"}${left ? `, ${left} left out` : ""}`}
                     to="stations"
                 />
                 <Row

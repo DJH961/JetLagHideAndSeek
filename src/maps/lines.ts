@@ -2,6 +2,7 @@
 import * as turf from "@turf/turf";
 import _ from "lodash";
 
+import { polyGeoJSON } from "@/lib/context";
 import {
     CacheType,
     getOverpassData,
@@ -10,6 +11,7 @@ import {
     storeOverpass,
 } from "@/maps/api";
 import { allStops } from "@/maps/geo-utils";
+import { isLakeConstance } from "@/maps/lakeConstance";
 import { supersetBox } from "@/maps/stations";
 
 export type LineMode = "train" | "tram" | "bus";
@@ -60,13 +62,19 @@ foreach.r->.x(.x out tags;node.s(r.x);out skel;);
 `;
 };
 
+/**
+ * No lines there yet: S1, S2 and S4 exist twice around the lake and would count
+ * as one line each. See docs/lake-constance/findings.md.
+ */
+const withoutLines = () => isLakeConstance(polyGeoJSON.get());
+
 /** All lines at these stations: trams, buses, then trains, by number. */
 export const loadLines = async (
     places: StationPlace[],
     signal?: AbortSignal,
 ): Promise<Line[]> => {
     const stops = allStops(places);
-    if (stops.length === 0) return [];
+    if (stops.length === 0 || withoutLines()) return [];
     const { elements } = await getOverpassData(
         await linesQuery(stops, signal),
         undefined,
@@ -191,7 +199,7 @@ export const prepareLines = async (
     onData?: RequestOptions["onData"],
 ) => {
     const stops = allStops(places);
-    if (stops.length === 0) return;
+    if (stops.length === 0 || withoutLines()) return;
     const { elements } = await getOverpassData(
         await linesQuery(stops, signal),
         undefined,

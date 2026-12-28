@@ -1,7 +1,25 @@
 # Lake Constance game: what it needs
 
-State: 28 December 2026. Research only, no app code changed yet.
-Station list: `stations.json` in this folder (draft, 240 entries).
+State: 28 December 2026. The map is in the app: outline and stations, to explore and edit.
+Everything else on this page is research and ideas for later.
+
+## What is built
+
+- Area picker at the top of the map: "Lake Constance" beside "Draw game area".
+- It brings its own outline (zones Ost and West, 203 points) and 238 stations, 2 of them ferry piers.
+  Data: `src/maps/lakeConstance.json`. No map server is needed for them.
+- Stations, tab Setup: switch any station off or on, add a missing one by tapping the map, remove added ones.
+  Stations in the list itself can be switched off, not moved or renamed; for that, change the data file.
+- Six stations start switched off, as they only have trains on some days in season: Bad Wurzach, Göggingen,
+  Krauchenwies, Menningen-Leitishofen, Mühlingen-Zoznegg, Zizenhausen.
+- Leaving the area brings back the stations you had before. Your edits here are kept for the next time.
+- Game size and zone radius stay as they are: choose "large" (1 km) yourself.
+- **Lines are switched off here on purpose**, see "Lines with the same number" below. Line badges and
+  line questions therefore do nothing in this area yet.
+
+How the outline was made: borders of Vorarlberg (without Kleinwalsertal), Liechtenstein and the districts Konstanz,
+Bodenseekreis, Ravensburg and Lindau, and for the rest the area closer to a place inside the ticket zones than to one outside.
+It is a good approximation, not the legal border. Every station lies more than 1 km inside, so zones are not cut.
 
 ## The ticket
 
@@ -23,12 +41,11 @@ It is the **Bodensee Ticket**, zones **Ost + West**. Prices valid from 13 Decemb
 
 ## The game area
 
-- About 240 stations: Schaffhausen, Engen and Bad Saulgau to Leutkirch, Oberstaufen, Langen am Arlberg and Schruns.
-- 132 km between the two furthest stations. Switzerland 118, Germany about 80, Austria 38, Liechtenstein 2.
+- 238 stations: Schaffhausen, Engen and Bad Saulgau to Leutkirch, Oberstaufen, Langen am Arlberg and Schruns.
+- 132 km between the two furthest stations. Switzerland 116, Germany about 80, Austria 38, Liechtenstein 2.
 - This is a "large" game: 1 km zone, 180 minutes to hide, all thermometers up to 75 km.
 - 58 stations have another one within 1 km, mostly in St. Gallen.
-- Leave out: Räuberbahn, Moorbahn and Biberbahn stations, which only have trains on some days in season.
-  Bad Wurzach and five Biberbahn stops (Göggingen, Krauchenwies, Menningen-Leitishofen, Mühlingen-Zoznegg, Zizenhausen) are still in the draft list.
+- Räuberbahn, Moorbahn and Biberbahn only run on some days in season; the Räuberbahn stops beyond Altshausen are not in the list.
 
 ## Before choosing a date: closures in 2027
 
@@ -41,7 +58,7 @@ It is the **Bodensee Ticket**, zones **Ost + West**. Prices valid from 13 Decemb
 
 April to early May looks best so far, if the Radolfzell to Friedrichshafen dates allow it.
 
-## What has to change in the app
+## What still has to change in the app
 
 ### 1. Must be fixed, or answers can be wrong
 
@@ -49,6 +66,7 @@ April to early May looks best so far, if the Radolfzell to Friedrichshafen dates
    In this area S1 is Schaffhausen to Wil and also Lindau to Bludenz. S2 and S4 are double as well.
    A "same line" question would keep or remove the wrong stations. Fix: tell them apart by network,
    but keep one line with two operators (IR13) together. Show it as "S1 Vorarlberg".
+   Until then `withoutLines` in `src/maps/lines.ts` loads no lines for this area; remove it with the fix.
 2. **Ferries are not lines.** The line search only asks for bus, tram, train, light rail and subway.
    Add ferry as its own transport type, limited to the two ferries of the ticket. Add funicular for Mühlegg.
 3. **Own stations lose their type.** `customStationPlaces` in `src/maps/stations.ts` keeps only id, name and place,
@@ -57,21 +75,20 @@ April to early May looks best so far, if the Radolfzell to Friedrichshafen dates
 
 ### 2. Needed to set it up
 
-5. **A ready-made "Lake Constance" area**: one tap for outline, station list, large game and 1 km.
-   The outline has to be one ring with few points: `findPlacesInZone` joins several rings into one,
-   and the outline is part of every request address.
-6. **Load only what is played.** "Prepare area" loads all stop types; the box around the area has 21,115 bus stops.
-   Line data with buses: 6.3 MB and 11 s. Trains and ferries only: 0.65 MB and 1.4 s.
-   The app gives up on a map server after 20 s. Best: ship stations and lines with the app, as for Luxembourg.
-7. **Names.** Stations such as "Konstanz-Staad (ferry)"; two entries each for Marktplatz and Spisertor in St. Gallen.
+5. **Ship the lines with the app** too, as for Luxembourg's timetable. From the map server, lines with buses are 6.3 MB and 11 s,
+   trains and ferries only 0.65 MB and 1.4 s. The app gives up on a map server after 20 s.
+6. **Ship the places for questions** (museums, zoos and so on). "Prepare area" still downloads those.
+   It worked in 1.4 s on 28 December, but the map servers had bad days before.
+7. **Choose large game and 1 km** together with the area, if wanted.
+8. **Move or rename a listed station** in the app, and a "back to the original list" button.
 
 ### 3. Good to have
 
-8. Colours for lines without one in OpenStreetMap (S5, S6, RE 5 and others).
-9. Draw lines along the track. Now they go straight from stop to stop, across the lake or hills.
-10. Zone names per country: canton, Land, Landkreis, Bezirk. Now it says "zone, level 6".
-11. Curse cards: the Luxembourg ones are left out here on their own. Own Lake Constance cards are possible.
-12. A room keeps at most 500 records. Test whether a long day or three days fits.
+9. Colours for lines without one in OpenStreetMap (S5, S6, RE 5 and others).
+10. Draw lines along the track. Now they go straight from stop to stop, across the lake or hills.
+11. Zone names per country: canton, Land, Landkreis, Bezirk. Now it says "zone, level 6".
+12. Curse cards: the Luxembourg ones are left out here on their own. Own Lake Constance cards are possible.
+13. A room keeps at most 500 records. Test whether a long day or three days fits.
 
 ## Is a different map needed?
 
@@ -81,7 +98,7 @@ OpenStreetMap does not yet have every change of December 2026: REX1 is still dra
 
 ## Questions
 
-Measured against the 240 stations. "Largest group" is how many stations share the most common answer.
+Measured against 240 stations, two of which were doubles and have gone since. "Largest group" is how many stations share the most common answer.
 
 | Question | Here | Verdict |
 | --- | --- | --- |
@@ -105,11 +122,21 @@ Measured against the 240 stations. "Largest group" is how many stations share th
 
 New ones worth adding: distance to the lake shore, ticket zone Ost or West, and "is your station on the lake".
 
+## Ideas for later
+
+- Other ready-made areas in the same way, such as Luxembourg, so that nobody has to search and prepare.
+- Zone Süd as an extra switch, for the 48 ticket.
+- A smaller variant for a shorter day, only Ost or only West (29 each).
+- Ferry times on the pier: a missed ferry costs far more than a missed train.
+- A warning at stations where the last train leaves early, from the public timetables.
+- A note with the closures of the chosen day.
+- Photo questions for the lake: a pier, a lighthouse, the Alps across the water.
+
 ## Order of work
 
-1. Lines with the same number, ferries as lines, type of own stations (with tests).
-2. Lake Constance data file: outline, checked stations, lines.
-3. One-tap set-up and smaller download.
+1. Explore the map and correct the stations.
+2. Lines with the same number, ferries as lines, type of own stations (with tests).
+3. Lines and places shipped with the app.
 4. Questions: hide the useless ones, add lake shore, zone and line type.
 5. Test round with simulated phones, then real phones with Swiss mobile data (check roaming: Switzerland is not in the EU).
 
@@ -117,7 +144,6 @@ New ones worth adding: distance to the lake shore, ticket zone Ost or West, and 
 
 - The station list was built by matching names to the ticket's place list and has not been checked one by one.
 - Closure dates marked above, and the bodo part of the zone map.
-- Nothing was tried in the running app with this area yet.
 
 ## Sources
 

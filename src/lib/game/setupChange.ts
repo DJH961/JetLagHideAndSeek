@@ -24,6 +24,7 @@ import {
     type StationSettings,
 } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
+import { areaLabel, DRAWN_AREA } from "@/maps/lakeConstance";
 
 import { changeHouseRules, setAnswerTimes } from "./clock";
 import type { DeckCard } from "./curses";
@@ -221,7 +222,10 @@ export const deckText = (before: DeckCard[], { upsert, remove }: DeckDelta) => {
 /* Game area, radius, size */
 
 const areaName = ({ location, additionalLocations, polygon }: GameArea) => {
-    if (polygon) return "drawn area";
+    if (polygon) {
+        const label = areaLabel(polygon);
+        return label === DRAWN_AREA ? "drawn area" : label;
+    }
     const names = (added: boolean) =>
         additionalLocations
             .filter((x) => x.added === added)

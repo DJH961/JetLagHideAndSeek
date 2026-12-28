@@ -4,8 +4,10 @@ import { atom, computed } from "nanostores";
 
 import {
     additionalMapGeoLocations,
+    includeDefaultStations,
     mapGeoLocation,
     polyGeoJSON,
+    useCustomStations,
 } from "@/lib/context";
 import {
     type APILocations,
@@ -245,9 +247,12 @@ export const prepareArea = async (only?: PrepareFailures) => {
             report("Downloading stations...");
             try {
                 // All types may be too much at once; then the chosen ones do
-                await loadStationSuperset(signal, onData).catch(() =>
-                    signal.throwIfAborted(),
-                );
+                // A list of its own needs none of them
+                if (!useCustomStations.get() || includeDefaultStations.get()) {
+                    await loadStationSuperset(signal, onData).catch(() =>
+                        signal.throwIfAborted(),
+                    );
+                }
                 const stations = await loadAllStations(signal, onData);
                 report("Downloading lines...");
                 // Only groups the list of stations, so it may fail
