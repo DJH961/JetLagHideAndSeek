@@ -37,6 +37,7 @@ import {
     trainStations,
 } from "@/lib/context";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
+import { mapCuts, tripClues } from "@/lib/game/trips";
 import { hider, hidesLocation } from "@/lib/hider";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
 import { breathe, movingPin } from "@/lib/pinMove";
@@ -172,6 +173,7 @@ const getTileLayer = (
 export const Map = ({ className }: { className?: string }) => {
     const $mapGeoLocation = useStore(mapGeoLocation);
     const $questions = useStore(questions);
+    const $clues = useStore(tripClues);
     const $baseTileLayer = useStore(baseTileLayer);
     const $thunderforestApiKey =
         useStore(thunderforestApiKey) || THUNDERFOREST_API_KEY;
@@ -455,7 +457,7 @@ export const Map = ({ className }: { className?: string }) => {
         const stateOfMap = (area: MapSnapshot["area"]) =>
             JSON.stringify([
                 area?.geometry,
-                questions
+                mapCuts
                     .get()
                     .filter((q) => !q.data.hidden && q.data.answered !== false),
             ]);
@@ -630,8 +632,8 @@ export const Map = ({ className }: { className?: string }) => {
 
     useEffect(() => {
         zoomWhenSettled.current = true;
-        controllerRef.current?.update(questions.get(), $mapGeoJSON);
-    }, [map, $questions, $mapGeoJSON]);
+        controllerRef.current?.update(mapCuts.get(), $mapGeoJSON);
+    }, [map, $questions, $clues, $mapGeoJSON]);
 
     useEffect(() => {
         const handleFullscreenChange = () => {

@@ -131,6 +131,14 @@ export interface Curse {
     number?: string;
     /** Proof: a photo of the card. */
     photo?: PhotoRef;
+    /**
+     * Mediocre Travel Agent: the place the hiders named, and where the seekers
+     * were when it was played. Whoever knows it adds it; see `trips.ts`.
+     */
+    trip?: {
+        to: { lat: number; lng: number; name?: string };
+        from?: { lat: number; lng: number };
+    };
     /** While active, the radius of every hiding zone times this. */
     zoneFactor?: number;
     /** While active at the end, the time bonus cards times this. */
