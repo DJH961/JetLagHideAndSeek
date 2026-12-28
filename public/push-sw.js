@@ -100,7 +100,7 @@ const OUTCOMES = {
 
 const requestText = (request) => {
     // Never a word about which zone, or where the hiders are
-    if (request.type === "zone") return "The hiders ask to change zone";
+    if (request.type === "zone") return "The hiders ask to change hiding place";
     if (request.type === "delete") {
         return `${request.back ? "Take back" : "Delete"} ${request.label}?`;
     }
@@ -319,7 +319,8 @@ const newsFrom = (records, ctx, now) => {
             }
         } else if (key.startsWith("q:request-")) {
             const mine = (it.by === "hiders") === hiding;
-            const skip = it.short ? mine : mine === (it.state === "open");
+            const skip =
+                it.short || it.card ? mine : mine === (it.state === "open");
             if (skip || now - it.at > SLOW_MS) continue;
             const id = `request-${it.id}-${it.state}`;
             const text = requestText(it);
@@ -330,6 +331,13 @@ const newsFrom = (records, ctx, now) => {
                     `${id}-${it.at}`,
                     "Thermometer rejected: too short",
                     `${missing} missing. Travel on from the same start`,
+                );
+            } else if (it.type === "zone" && it.card) {
+                say(
+                    it.at,
+                    id,
+                    "The hiders played Move",
+                    "They may change their hiding place",
                 );
             } else if (it.state !== "open") {
                 const title = it.state === "agreed" ? "Agreed" : "Declined";

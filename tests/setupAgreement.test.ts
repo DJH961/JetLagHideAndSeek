@@ -86,6 +86,7 @@ async function newPhone(disk = new Map<string, string>()) {
     const proposing = await import("@/lib/game/proposals");
     const changing = await import("@/lib/game/setupChange");
     const edition = await import("@/lib/edition");
+    const saving = await import("@/lib/game/ruleSets");
     const asked = await import("@/lib/game/askedFilter");
     const { serviceFilter } = await import("@/maps/service");
     const manual = await import("@/lib/share/manualAnswers");
@@ -155,6 +156,7 @@ async function newPhone(disk = new Map<string, string>()) {
         asking,
         proposing,
         changing,
+        saving,
         ...edition,
         filtering: { ...asked, filter: () => serviceFilter.get() },
         undo,
@@ -346,6 +348,45 @@ describe("set-up changes during a game", () => {
             expect(phone.ledger.houseRules.get().photos?.picked).toEqual({
                 "own-x": false,
             });
+        }
+    }, 30_000);
+
+    it("uses saved rules only once the other side agrees", async () => {
+        const { ann, bob, hal } = await running();
+        ann.saving.saveRuleSet("Rulebook");
+        const set = ann.saving.ruleSets.get()[0];
+        const ours = {
+            ...set,
+            name: "Ours",
+            size: "small" as const,
+            radius: { value: 300, unit: "meters" as const },
+            rules: { veto: "again" as const, minutes: 8, undoSeconds: 15 },
+        };
+        expect(ann.saving.applyRuleSet(ours)).toBe("asked");
+        await all(ann, bob, hal);
+        expect(hal.ledger.houseRules.get().veto).toBe("block");
+        expect(open(hal)[0].label).toContain("Rules “Ours”: ");
+        expect(open(hal)[0].label).toContain("Undo time is now 15 s");
+        agreeAll(hal, "seekers");
+        await all(hal, ann, bob);
+        for (const phone of [ann, bob, hal]) {
+            expect(phone.ledger.houseRules.get()).toMatchObject({
+                veto: "again",
+                minutes: 8,
+                undoSeconds: 15,
+            });
+            expect(phone.ledger.sizeNow.get()).toBe("small");
+            expect(phone.hidingRadius.get()).toBe(300);
+        }
+        // And back, where absent stands for "as in the rulebook"
+        expect(hal.saving.applyRuleSet(set)).toBe("asked");
+        await all(hal, ann);
+        agreeAll(ann, "hiders");
+        await all(ann, hal, bob);
+        for (const phone of [ann, bob, hal]) {
+            expect(phone.ledger.houseRules.get().veto).toBe("block");
+            expect(phone.ledger.houseRules.get().minutes).toBeFalsy();
+            expect(phone.saving.ruleSetChanges(set)).toEqual([]);
         }
     }, 30_000);
 

@@ -25,7 +25,7 @@ import {
 } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
 
-import { changeHouseRules } from "./clock";
+import { changeHouseRules, setAnswerTimes } from "./clock";
 import type { DeckCard } from "./curses";
 import { gameClock, houseRules, records, writeRecords } from "./ledger";
 import type {
@@ -183,7 +183,7 @@ export const photoText = (
 
 /* Numbered curse cards */
 
-const byNumber = (a: DeckCard, b: DeckCard) =>
+export const byNumber = (a: DeckCard, b: DeckCard) =>
     a.number.localeCompare(b.number, undefined, { numeric: true });
 
 export const deckDelta = (
@@ -338,6 +338,18 @@ const applyRecords = (change: Record<string, unknown>) => {
         if (["meters", "kilometers", "miles"].includes(radius.unit)) {
             hidingRadiusUnits.set(radius.unit);
         }
+    }
+    if (isObject(change.rules)) {
+        // Records travel as JSON: null stands for "as in the rulebook".
+        // Questions asked before keep the time they had
+        setAnswerTimes(
+            Object.fromEntries(
+                Object.entries(change.rules).map(([k, v]) => [
+                    k,
+                    v ?? undefined,
+                ]),
+            ),
+        );
     }
     if (photos !== undefined) {
         changeHouseRules({

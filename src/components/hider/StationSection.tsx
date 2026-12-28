@@ -4,27 +4,17 @@ import { useEffect, useMemo } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
 import { OwnStopLines } from "@/components/stations/StopLines";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { requestZone, withdrawRequest } from "@/lib/game/requests";
 import type { HiderState } from "@/lib/hider";
 import {
+    isFixed,
     metres,
-    openZoneRequest,
     setZoneAgreed,
+    spotState,
     zoneState,
 } from "@/lib/hiderController";
 import { cn } from "@/lib/utils";
 
+import { AskToMove, MoveStatus, PlayMove } from "./AskToMove";
 import {
     back,
     type Choice,
@@ -46,55 +36,6 @@ import { Warning } from "./Warning";
 type Station = NonNullable<HiderState["station"]>;
 
 const nameOf = (station: Station) => station.name || "Unnamed stop";
-
-/** The seekers learn that the hider asks, and nothing else. */
-function AskForZone({
-    inRoom,
-    onAgreed,
-}: {
-    inRoom: boolean;
-    onAgreed: () => void;
-}) {
-    return (
-        <AlertDialog>
-            <AlertDialogTrigger className={cn(actionClass, "shrink-0")}>
-                {inRoom ? "Ask to change zone" : "Change"}
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>
-                        {inRoom
-                            ? "Ask to change your zone?"
-                            : "Did the seekers agree?"}
-                    </AlertDialogTitle>
-                    <AlertDialogDescription>
-                        {inRoom
-                            ? "The seekers only see that you ask, not where you are or want to go."
-                            : "The hiding time is over. Your zone only changes if the seekers agree. Don't tell them where."}
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel className="h-11">
-                        Cancel
-                    </AlertDialogCancel>
-                    <AlertDialogAction
-                        className="h-11"
-                        onClick={
-                            inRoom
-                                ? requestZone
-                                : () => {
-                                      setZoneAgreed(true);
-                                      onAgreed();
-                                  }
-                        }
-                    >
-                        {inRoom ? "Ask" : "They agreed"}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
-    );
-}
 
 /** Which of a station's locations; nothing counts until one is tapped. */
 function ExactStop({
@@ -172,7 +113,8 @@ export function StationSection({
     const { changing, search, choice, near, finding, problem } =
         useStore(choosing);
     const zone = useStore(zoneState);
-    const locked = zone !== "free" && zone !== "agreed";
+    const spot = useStore(spotState);
+    const locked = isFixed(zone);
     const { station } = state;
 
     useEffect(() => {
@@ -236,32 +178,19 @@ export function StationSection({
                         >
                             Change
                         </button>
-                    ) : zone === "asked" ? (
-                        <button
-                            type="button"
-                            className={actionClass}
-                            onClick={() => {
-                                const open = openZoneRequest();
-                                if (open) withdrawRequest(open.id);
-                            }}
-                        >
-                            Withdraw
-                        </button>
                     ) : (
-                        <AskForZone inRoom={inRoom} onAgreed={change} />
+                        <AskToMove what="zone" state={zone} onAgreed={change} />
                     )}
                 </div>
-                {zone !== "free" && (
-                    <p className="text-[13px]" role="status">
-                        {zone === "agreed"
-                            ? "The seekers agreed. You can change your zone once."
-                            : zone === "asked"
-                              ? "Waiting for the seekers to agree to another zone."
-                              : zone === "declined"
-                                ? "The seekers said no to another zone."
-                                : "Your zone is fixed now. Your spot in it is not."}
-                    </p>
-                )}
+                <MoveStatus
+                    state={zone}
+                    locked={
+                        isFixed(spot)
+                            ? "Your zone is fixed now."
+                            : "Your zone is fixed now. Your spot in it is not."
+                    }
+                />
+                {locked && <PlayMove />}
                 <OwnStopLines stations={stations} id={station.id} />
             </section>
         );

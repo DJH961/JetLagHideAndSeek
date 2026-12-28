@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import {
     BellRing,
     Check,
+    Footprints,
     Hourglass,
     MapPinOff,
     Pencil,
@@ -45,6 +46,7 @@ import {
 import { deadlineOf, isRevealed, type Reply } from "@/lib/game/model";
 import { answerMinutes } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
+import { awayFromSpot, leftSpot } from "@/lib/hiderController";
 import { numbersOf, questionNumber } from "@/lib/numbering";
 import { alertVibrate, signal, unlockSound } from "@/lib/share/alerts";
 import { notifyRoom } from "@/lib/share/api";
@@ -559,8 +561,21 @@ const watchSignals = () => {
         const at = value.endgameToldAt;
         if (at && old && at !== old.endgameToldAt) signal("warning");
     });
+    const stopLeft = leftSpot.listen(() => {
+        signal("warning");
+        noticeToast(Footprints, "You left your spot", {
+            detail: "Go back to it, or ask the seekers",
+            toastId: "left-spot",
+            autoClose: 15_000,
+        });
+    });
+    const stopBack = awayFromSpot.listen((away) => {
+        if (away === 0) toast.dismiss("left-spot");
+    });
     return () => {
         stop();
+        stopLeft();
+        stopBack();
         navigator.serviceWorker?.removeEventListener("message", onMessage);
     };
 };

@@ -1,6 +1,6 @@
 /** What the other side asks for, and what became of my side's requests. */
 import { useStore } from "@nanostores/react";
-import { Ban, Check } from "lucide-react";
+import { Ban, Check, Footprints } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { noticeToast } from "@/components/game/NoticeToast";
@@ -79,10 +79,12 @@ const Question = ({ request, now }: { request: Request; now: number }) => {
                 : "It goes for everyone, with its answer."}
         </p>
     ) : request.type === "zone" ? (
-        // Not a word about where: the seekers only learn that it changes
+        // Not a word about where, nor whether it is the zone or, as in the
+        // endgame, the spot
         <p className="text-[15px]">
-            <strong>The hiders want to change their hiding zone.</strong>{" "}
-            Earlier answers may no longer fit.
+            <strong>The hiders want to change their hiding place.</strong> That
+            may be their zone or only their spot. Earlier answers may no longer
+            fit.
         </p>
     ) : request.type === "setup" ? (
         <p className="text-[15px]">
@@ -132,6 +134,17 @@ export const RequestPrompt = () => {
                     noticeToast(Ban, "Thermometer rejected", {
                         detail: `${formatDistance({ value: request.short, unit: "meters" })} too short. Travel on.`,
                         sentence: `The hiders rejected the thermometer: it was ${formatDistance({ value: request.short, unit: "meters" })} too short. Travel on from the same start.`,
+                    });
+                }
+                continue;
+            }
+            if (request.type === "zone" && request.card) {
+                if (side === "seekers" && !before.has(request.id)) {
+                    noticeToast(Footprints, "Move played", {
+                        detail: "The hiders may change their place",
+                        autoClose: 10_000,
+                        sentence:
+                            "The hiders played Move. They may change their hiding place, so earlier answers may no longer fit.",
                     });
                 }
                 continue;

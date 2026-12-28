@@ -28,7 +28,7 @@ import {
     type Reply,
 } from "@/lib/game/model";
 import { hider, hidesLocation } from "@/lib/hider";
-import { setSpot } from "@/lib/hiderController";
+import { setSpot, SPOT_FRESH_MS } from "@/lib/hiderController";
 import { endgame } from "@/lib/share/endgame";
 import { roundCount } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
@@ -203,9 +203,6 @@ function DrawSheet() {
         </Sheet>
     );
 }
-
-/** A spot older than this is asked about when the endgame starts. */
-const SPOT_FRESH_MS = 10 * 60_000;
 
 /** The round and station for which the question was already put. */
 let spotAsked = "";

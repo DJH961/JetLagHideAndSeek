@@ -228,7 +228,7 @@ export function correctionNotice(
 
 const requestText = (request: Request) => {
     // Never a word about which zone, or where the hiders are
-    if (request.type === "zone") return "The hiders ask to change zone";
+    if (request.type === "zone") return "The hiders ask to change hiding place";
     if (request.type === "delete") {
         return `${request.back ? "Take back" : "Delete"} ${request.label}?`;
     }
@@ -244,6 +244,14 @@ export function requestNotice(request: Request): Notice {
             `${formatDistance({ value: request.short, unit: "meters" })} missing. Travel on from the same start`,
             `${id}-${request.at}`,
             "answer",
+        );
+    }
+    if (request.type === "zone" && request.card) {
+        return makeNotice(
+            "The hiders played Move",
+            "They may change their hiding place",
+            id,
+            "question",
         );
     }
     const text = requestText(request);
@@ -311,7 +319,11 @@ export function recordNews(
         if (key.startsWith("q:request-")) {
             const mine = (value.by === "hiders") === hiding;
             // Asked by the others, or my side's request now settled
-            if (value.short ? mine : mine === (value.state === "open")) {
+            if (
+                value.short || value.card
+                    ? mine
+                    : mine === (value.state === "open")
+            ) {
                 continue;
             }
             if (now - value.at > REQUEST_NEWS_MS) continue;
