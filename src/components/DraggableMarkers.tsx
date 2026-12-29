@@ -65,7 +65,14 @@ const QuestionPin = ({
     const focused = useStore(focusedQuestion) === question.key;
     const rest = useStore(resting);
     const onlyLooking = useStore(looking) === question.key;
-    const locked = fixed || rest || onlyLooking || !question.data.drag;
+    // Once the start is sent, the end has to be free
+    const underWay = useStore(travels).some((x) => x.key === question.key);
+    const locked =
+        fixed ||
+        rest ||
+        onlyLooking ||
+        !question.data.drag ||
+        (!!question.data.pinLocked && !underWay);
     // Moving the map must not take along the draft of somebody else
     const isOpen = useStore(openCard) === question.key;
     const theirs =

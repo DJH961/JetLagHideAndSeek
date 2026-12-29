@@ -824,8 +824,10 @@ function StationRows() {
             : undefined;
 
     // Nothing to count or to search yet
+    const working = useStore(zoneStatus).state === "loading";
     const loading =
-        stations.length === 0 && grouping === "line" && !lines && !failed;
+        stations.length === 0 &&
+        (working || (grouping === "line" && !lines && !failed));
     const gone = controls
         ? stations.filter((s) =>
               disregarded.includes(s.properties.properties.id),
@@ -987,7 +989,7 @@ function StationRows() {
     );
 }
 
-type Tab = "possible" | "lines" | "setup";
+type Tab = "endgame" | "possible" | "lines" | "setup";
 
 const TABS: [Tab, string][] = [
     ["possible", "Still possible"],
@@ -1007,8 +1009,11 @@ export function StationsPanel() {
     const checking = useStore(selectionStatus);
     const found = useStore(zoneNotices);
     const checked = useStore(selectionNotices);
-    const [tab, setTab] = useState<Tab>(show ? "possible" : "setup");
     const search = useStore(stationSearch);
+    /** The station seekers play the endgame at. */
+    const endgameAt = search && !search.hider ? search.stationId : null;
+    const [chosen, setTab] = useState<Tab>(show ? "possible" : "setup");
+    const tab = chosen === "endgame" && !endgameAt ? "possible" : chosen;
     const asked = useStore(stationSetupRequest);
     const locked = useStore(isLocked);
 
@@ -1029,12 +1034,15 @@ export function StationsPanel() {
     useEffect(() => {
         if (roomId) setTab("possible");
     }, [roomId]);
+    useEffect(() => {
+        if (endgameAt) setTab("endgame");
+    }, [endgameAt]);
 
-    // One station's map takes the whole panel
-    if (search) {
+    // Their own zone takes the whole panel of hiders
+    if (search?.hider) {
         return (
             <div className="p-3 text-foreground">
-                {search.hider ? <ShowMyZone /> : <SearchView />}
+                <ShowMyZone />
             </div>
         );
     }
@@ -1043,11 +1051,19 @@ export function StationsPanel() {
         <div className="flex flex-col gap-4 p-3 text-foreground">
             <ShowMyZone />
             <div
-                className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1"
+                className={cn(
+                    "grid gap-1",
+                    endgameAt
+                        ? "grid-cols-[1fr_1fr_1fr_1fr_auto]"
+                        : "grid-cols-[1fr_1fr_1fr_auto]",
+                )}
                 role="group"
                 aria-label="Stations"
             >
-                {TABS.map(([value, name]) => (
+                {(endgameAt
+                    ? [["endgame", "Endgame"] as [Tab, string], ...TABS]
+                    : TABS
+                ).map(([value, name]) => (
                     <button
                         key={value}
                         type="button"
@@ -1106,7 +1122,9 @@ export function StationsPanel() {
                 </p>
             ))}
 
-            {tab === "lines" ? (
+            {tab === "endgame" ? (
+                <SearchView />
+            ) : tab === "lines" ? (
                 <LineView />
             ) : tab === "setup" ? (
                 <>

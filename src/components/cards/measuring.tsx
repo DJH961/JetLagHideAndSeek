@@ -178,7 +178,7 @@ export const MeasuringQuestionComponent = ({
                             ...(lng !== null && { lng }),
                         })
                     }
-                    disabled={!data.drag}
+                    disabled={!data.drag || data.pinLocked}
                 />
             }
         >

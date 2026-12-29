@@ -61,6 +61,7 @@ import {
 } from "@/maps/engine";
 
 import { DraggableMarkers } from "./DraggableMarkers";
+import { mapDrawn } from "./hider/zoneCache";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
 import { fillContextMenu } from "./map/contextMenu";
 import { CornerButtons, ShowMeButton } from "./map/CornerButtons";
@@ -465,21 +466,9 @@ export const Map = ({ className }: { className?: string }) => {
                     .filter((q) => !q.data.hidden && q.data.answered !== false),
             ]);
 
-        let waiting: ReturnType<typeof setTimeout> | undefined;
-        /** Until all answers are worked out, for a moment, the map stays. */
         const draw = (snapshot: MapSnapshot) => {
-            clearTimeout(waiting);
-            waitingSince ??= Date.now();
-            const left = LONGEST_WAIT - (Date.now() - waitingSince);
-            if (snapshot.pending > 0 && left > 0) {
-                waiting = setTimeout(() => drawNow(snapshot), left);
-                return;
-            }
-            waitingSince = null;
-            drawNow(snapshot);
-        };
-        let waitingSince: number | null = null;
-        const drawNow = ({ area, pending, revision }: MapSnapshot) => {
+            const { area, pending, revision } = snapshot;
+            mapDrawn(snapshot);
             const state = revision === drawnRevision ? "" : stateOfMap(area);
             // Moving a draft changes nothing yet, and stations take a while
             if (state && state === drawnState) {
@@ -543,6 +532,7 @@ export const Map = ({ className }: { className?: string }) => {
                 combine: combineAreas,
                 combineSoftly,
                 breathe,
+                patience: LONGEST_WAIT,
                 moving: movingPin,
             },
             {
@@ -617,7 +607,6 @@ export const Map = ({ className }: { className?: string }) => {
             stopPreviews();
             stopTravel();
             showNow();
-            clearTimeout(waiting);
             detachOverlays();
             detachLines();
             detachMeasure();

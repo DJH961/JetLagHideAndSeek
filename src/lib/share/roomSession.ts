@@ -249,6 +249,10 @@ const toRecord = (question: Question) => {
     delete data.hidden;
     delete data.pinHidden;
     delete data.drag;
+    // The lock is for everyone, but only drafts have one
+    if (!data.pinLocked || submittedAt(question) !== undefined) {
+        delete data.pinLocked;
+    }
     if (data.cat) {
         // Derived while evaluating
         data.cat = { ...data.cat };

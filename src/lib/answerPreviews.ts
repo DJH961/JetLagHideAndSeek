@@ -171,6 +171,7 @@ const COSMETIC = [
     "colorB",
     "collapsed",
     "pinHidden",
+    "pinLocked",
     "drag",
     "zoneName",
 ];

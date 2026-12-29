@@ -797,6 +797,7 @@ export const STORED_KEYS = [
     "displayHidingZonesOptions",
     "displayHidingZonesStyle",
     "disregardedStations",
+    "stationsLeft",
     "drawsSeen",
     "edition",
     "endgameGuess",

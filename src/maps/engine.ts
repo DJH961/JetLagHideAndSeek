@@ -104,6 +104,7 @@ const IGNORED_FIELDS = new Set([
     "colorB",
     "collapsed",
     "pinHidden",
+    "pinLocked",
     "drag",
     "hidden",
     "answered",

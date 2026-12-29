@@ -337,7 +337,7 @@ export const ThermometerQuestionComponent = ({
                     ...(!inRoom && { distance: undefined }),
                 })
             }
-            disabled={!data.drag || (end === "A" && !!running)}
+            disabled={!data.drag || (running ? end === "A" : data.pinLocked)}
         />
     );
 
