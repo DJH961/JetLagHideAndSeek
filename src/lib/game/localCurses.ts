@@ -53,11 +53,11 @@ const belongs = (c: CurseCard, where: "city" | "country" | null) =>
 /** The curses to choose from. One which was played is known everywhere. */
 export const curseChoice = computed(
     [playedIn, houseRules],
-    (where, { cardsOff = [] }) =>
-        CURSES.filter(
-            (c) =>
-                c.set !== "luxembourg" ||
-                (belongs(c, where) && !cardsOff.includes(c.id)),
+    (where, { cardsOff = [], xCurses }) =>
+        CURSES.filter((c) =>
+            c.set === "luxembourg"
+                ? belongs(c, where) && !cardsOff.includes(c.id)
+                : c.set !== "expert" || xCurses,
         ),
 );
 

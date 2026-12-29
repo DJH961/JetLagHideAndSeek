@@ -47,6 +47,10 @@ export interface CurseSpec {
     answer?: HandOver[];
     /** Their number has to be higher than the hiders' under the same id. */
     beat?: string;
+    /** Or at least as high as the hiders' under this id. */
+    reach?: string;
+    /** What the seekers are reminded of whenever they ask. */
+    whenAsking?: string;
     /** Something to be brought to the hiders, asked about at the catch. */
     keep?: string;
     /** How many photos the seekers send; absent: one, if they like. */
@@ -628,6 +632,101 @@ export const SPECS: Record<string, CurseSpec> = {
         ],
     },
 
+    /* Expert pack; what is not known is said so */
+    "bermuda-triangle": {
+        details: [
+            "The app closes the other questions and lifts the curse with the first radar which hits.",
+            "Each radar gives draw 2, keep 1, also for a miss.",
+        ],
+    },
+    "rail-tycoon": {
+        details: [
+            "Count every stop with the doors open, up to the one where you get off. The hiders see the number.",
+            "Get off, then tap done.",
+        ],
+        tools: [{ type: "count", label: "Stops" }],
+    },
+    rochambeau: {
+        details: [
+            "Play by call or message. One game between two stops, a draw counts as a try.",
+            "Questions go on as usual. If the train ends here, get off and play on at once.",
+        ],
+        tools: [{ type: "count", label: "Games" }],
+    },
+    connoisseur: {
+        details: ["The app adds the card to what the hiders draw."],
+        give: [
+            {
+                id: "category",
+                label: "Category",
+                type: "choice",
+                options: [
+                    "Matching",
+                    "Radar",
+                    "Thermometer",
+                    "Weather",
+                    "Photo",
+                ],
+            },
+        ],
+        needsGive: true,
+    },
+    "thirsty-toad": {
+        details: [
+            "A fountain, a tap or a river all do. A bottle you brought does not.",
+        ],
+        whenAsking: "hold a hand under water while you ask.",
+    },
+    beholder: {
+        details: ["The app counts it for the hiders."],
+    },
+    "snack-zone": {
+        details: [
+            "Say it at the same time, without any hint. After a miss, wait 15 min.",
+        ],
+        tools: [{ type: "meld", minutes: [15, 15, 15] }],
+        shots: 1,
+    },
+    fortuna: {
+        details: [
+            "The app asks before each draw. Twice the cards means draw and keep both doubled; the wording of the card is not known for sure.",
+        ],
+    },
+    gearhead: {
+        details: [
+            "All in one picture. Cars, vans, buses, lorries and motorbikes count, bicycles do not.",
+        ],
+        give: [amount("vehicles", "Motor vehicles in the photo")],
+        needsGive: true,
+        answer: [amount("vehicles", "Motor vehicles in your photo")],
+        reach: "vehicles",
+        subject: "Photo of the vehicles",
+        needsSubject: true,
+        shots: 1,
+    },
+    "william-tell": {
+        details: [
+            "Throw something soft, and away from other people. After a miss, wait 10 min.",
+        ],
+        tools: [
+            {
+                type: "retry",
+                minutes: [10, 10, 10],
+                label: "Throws",
+                miss: "Missed",
+            },
+        ],
+        shots: 1,
+    },
+    pocketwatch: {
+        details: ["The app lowers the hiders' hand limit by one."],
+    },
+    sandman: {
+        details: [
+            "Take everything but time bonuses out of the deck of real cards.",
+        ],
+    },
+
     /* Luxembourg */
     "lux-1": {
         details: [
@@ -787,9 +886,12 @@ export const answerProblem = (
     { card, values }: Pick<Curse, "card" | "values">,
     answers: Record<string, string> = {},
 ) => {
-    const { answer, beat } = specOf(card);
+    const { answer, beat, reach } = specOf(card);
     const empty = answer?.find((f) => !(Number(answers[f.id]) > 0));
     if (empty) return `Enter it first: ${empty.label.toLowerCase()}.`;
+    if (reach && Number(answers[reach]) < Number(values?.[reach] ?? 0)) {
+        return `You need at least ${values![reach]}.`;
+    }
     if (!beat || !values?.[beat]) return null;
     return Number(answers[beat]) > Number(values[beat])
         ? null

@@ -43,7 +43,7 @@ type BySize = [small: number, medium: number, large: number];
 export interface CurseCard {
     id: string;
     name: string;
-    set: "base" | "expansion" | "luxembourg";
+    set: "base" | "expansion" | "expert" | "luxembourg";
     /** As printed on the card. */
     number?: string;
     /** Made for the city, not for the whole country. */
@@ -107,6 +107,7 @@ const card =
 
 const base = card("base");
 const extra = card("expansion");
+const expert = card("expert");
 const printed = card("luxembourg");
 /** The group's own cards for Luxembourg, in the order of their numbers. */
 const LUXEMBOURG: CurseCard[] = [
@@ -180,6 +181,94 @@ const LUXEMBOURG: CurseCard[] = [
 const lifted = { ends: "lifted" } as const;
 const flat = (n: number): BySize => [n, n, n];
 const HALF: BySize = [30, 45, 60];
+
+/**
+ * The curses of the expert pack which could be read so far, for expert mode.
+ * To add one: a line here, and what helps with it in `curseSpecs.ts`. Numbers
+ * are those of the show, a large game; others for small and medium games are
+ * not known.
+ */
+const EXPERT: CurseCard[] = [
+    expert(
+        "Bermuda Triangle",
+        "Any radar may be repeated, and a miss gives you nothing extra",
+        false,
+        "You may only ask photo and radar questions until a radar hits. Any radar may be asked as often as you like.",
+        { ...lifted, stops: "Only photo and radar" },
+    ),
+    expert(
+        "Rail Tycoon",
+        "Discard 1 random card",
+        false,
+        "The hiders draw and keep a card for every station you stop at until you next get off.",
+    ),
+    expert(
+        "Rochambeau",
+        "Discard at least 30 minutes of time bonuses",
+        false,
+        "Do not get off your train until you beat the hiders at rock paper scissors. One game between two stops.",
+    ),
+    expert(
+        "Connoisseur",
+        "Discard a card",
+        false,
+        "For the rest of the round the hiders draw one card more, not keep, for the category they name.",
+        lifted,
+    ),
+    expert(
+        "Thirsty Toad",
+        "Discard 2 curses",
+        false,
+        "For the rest of the round, hold a hand under water whenever you ask. Water you carry with you does not count.",
+        lifted,
+    ),
+    expert(
+        "Beholder",
+        "No reward for photo questions from now on",
+        false,
+        "For the rest of the round the hiders keep one card more for every question but photos. Photos give them none.",
+        lifted,
+    ),
+    expert(
+        "Snack Zone",
+        "Eat a snack made in this country",
+        true,
+        "Get a snack made in this country. Without agreeing first, each describes it with one word until it is the same word. One try every 15 min, no word twice.",
+    ),
+    expert(
+        "Fortuna",
+        "Discard 1 random card",
+        false,
+        "For the rest of the round the hiders may roll a die before they draw: 4 to 6 gives twice the cards, 1 to 3 none.",
+        lifted,
+    ),
+    expert(
+        "Gearhead",
+        "Photo of motor vehicles in your zone",
+        true,
+        "Photograph at least as many motor vehicles in one picture as the hiders did.",
+    ),
+    expert(
+        "William Tell",
+        "Take a bite of an apple",
+        true,
+        "Knock an apple off a partner's head from {3 m|10 feet} away. One try every 10 min.",
+    ),
+    expert(
+        "Pocketwatch",
+        "You can hold one card less",
+        false,
+        "For the rest of the round the hiders may keep all time bonuses they draw, as if they were one card.",
+        lifted,
+    ),
+    expert(
+        "Sandman",
+        "Discard all but time bonuses",
+        false,
+        "For the rest of the round there are only time bonuses in the hiders' deck.",
+        lifted,
+    ),
+];
 
 export const CURSES: CurseCard[] = [
     base(
@@ -338,6 +427,8 @@ export const CURSES: CurseCard[] = [
         true,
         "Solve the maze of the hiders.",
     ),
+
+    ...EXPERT,
 
     extra(
         "Anonymous Benefactor",

@@ -18,6 +18,7 @@ import {
     throwIfAborted,
 } from "@/maps/api";
 import { allStops, arcDistance, extractStationName } from "@/maps/geo-utils";
+import { isNatureType, natureName } from "@/maps/nature";
 import { findAdminZoneInfo } from "@/maps/questions/measuring";
 import type { APILocations, Question, Units } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
@@ -219,6 +220,14 @@ const referenceFor = async (
             return zone
                 ? { name: zoneName(zone), distance: null, point: null }
                 : null;
+        }
+        case "foreign-country":
+        case "landmass":
+        case "elevation":
+        case "ecoregion":
+        case "sea": {
+            const name = await natureName(question.data.type, pin, options);
+            return name ? { name, distance: null, point: null } : null;
         }
         case "admin-measure": {
             const info = await findAdminZoneInfo(
@@ -672,8 +681,11 @@ const matchingZone = async (
         case "same-line":
         case "same-line-group":
         case "same-mode":
+        case "degree-lat":
+        case "degree-lng":
             return null;
     }
+    if (isNatureType(data.type)) return null;
     const places = await matchingPlaces(data, options);
     return places && nearestZone(pin, places);
 };

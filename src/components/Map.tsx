@@ -37,6 +37,7 @@ import {
     trainStations,
 } from "@/lib/context";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
+import { startPhotoSpots } from "@/lib/game/photoSpotMap";
 import { hider, hidesLocation } from "@/lib/hider";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
 import { breathe, movingPin } from "@/lib/pinMove";
@@ -570,6 +571,7 @@ export const Map = ({ className }: { className?: string }) => {
         const detachLines = attachLineOverlay(map);
         const detachMeasure = attachMeasure(map);
         const detachWalk = attachWalk(map);
+        const stopPhotoSpots = startPhotoSpots();
         const detachRoundOver = attachRoundOver();
         const stopPreviews = startAnswerPreviews();
         const stopTravel = startTravelPreview();
@@ -613,6 +615,7 @@ export const Map = ({ className }: { className?: string }) => {
             detachLines();
             detachMeasure();
             detachWalk();
+            stopPhotoSpots();
             detachRoundOver();
             stopDark();
             stopTiles();

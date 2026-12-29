@@ -6,7 +6,7 @@ import { noticeToast } from "@/components/game/NoticeToast";
 import { measureFrom } from "@/components/map/measure";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { copyCoordinates } from "@/lib/copyCoordinates";
-import { edition, EDITIONS } from "@/lib/edition";
+import { edition, EDITIONS, EXPERT_DISTANCES } from "@/lib/edition";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
 import { hasTentacles } from "@/lib/game/rules";
@@ -25,6 +25,14 @@ import { allStops, extractStationLabel } from "@/maps/geo-utils";
 const STATION_REACH = 150;
 
 type Spot = { lat: number; lng: number };
+
+const listed = (type: "radius" | "thermometer") => {
+    const chosen = edition.get();
+    if (houseRules.get().xDistances) {
+        return EXPERT_DISTANCES[chosen ?? "metric"][type][sizeNow.get()];
+    }
+    return presets()[type === "radius" ? "radar" : "thermometer"];
+};
 
 const presets = () =>
     EDITIONS[
@@ -111,14 +119,14 @@ export const fillContextMenu = (map: L.Map) => {
     const answering = hider.get().enabled && !!room.get();
     if (!answering) {
         addPlan("Add radar", (spot) => {
-            const { value, unit } = presets().radar[3];
+            const { value, unit } = listed("radius")[3];
             addQuestion({
                 id: "radius",
                 data: { ...spot, radius: value, unit },
             });
         });
         addPlan("Add thermometer", ({ lat, lng }) => {
-            const { value, unit } = presets().thermometer[1];
+            const { value, unit } = listed("thermometer")[1];
             const [lngB, latB] = turf.destination([lng, lat], value, 90, {
                 units: unit,
             }).geometry.coordinates;
@@ -135,9 +143,16 @@ export const fillContextMenu = (map: L.Map) => {
         addPlan("Add matching", (spot) =>
             addQuestion({ id: "matching", data: spot }),
         );
-        addPlan("Add measuring", (spot) =>
-            addQuestion({ id: "measuring", data: spot }),
-        );
+        if (houseRules.get().xWeather) {
+            addPlan("Add weather", (spot) =>
+                addQuestion({ id: "weather", data: spot }),
+            );
+        }
+        if (!houseRules.get().xBook) {
+            addPlan("Add measuring", (spot) =>
+                addQuestion({ id: "measuring", data: spot }),
+            );
+        }
     }
 
     // It would name the station of now

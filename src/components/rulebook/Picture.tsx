@@ -1,8 +1,10 @@
 /** What a question type means on the map, with its time and its cards. */
+import { useStore } from "@nanostores/react";
 import { Timer } from "lucide-react";
 
 import { CardCount } from "@/components/game/CardCount";
-import { answerMinutes, type AskType, CARDS } from "@/lib/game/rules";
+import { houseRules } from "@/lib/game/ledger";
+import { answerMinutes, type AskType, cardsOf } from "@/lib/game/rules";
 
 const WARM = "#D55E00";
 const COLD = "#0072B2";
@@ -163,6 +165,7 @@ const DRAWINGS: Partial<Record<AskType, () => React.JSX.Element>> = {
 
 export const Picture = ({ type }: { type: AskType }) => {
     const Drawing = DRAWINGS[type];
+    const { xNo } = useStore(houseRules);
     return (
         <div className="flex flex-col gap-2">
             {Drawing && <Drawing />}
@@ -171,7 +174,7 @@ export const Picture = ({ type }: { type: AskType }) => {
                 <span className="shrink-0">
                     {answerMinutes(type, "medium")} min to answer
                 </span>
-                <CardCount cards={{ ...CARDS[type], times: 1 }} />
+                <CardCount cards={{ ...cardsOf(type, xNo), times: 1 }} />
             </div>
         </div>
     );

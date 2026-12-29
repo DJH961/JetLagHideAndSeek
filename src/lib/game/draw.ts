@@ -12,7 +12,9 @@ import { addQuestion, questions, updateQuestionData } from "@/lib/context";
 import { type Edition, formatDistance } from "@/lib/edition";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { weatherField } from "@/lib/weather";
 import { isLineQuestion } from "@/maps/lines";
+import type { Metric } from "@/maps/weather";
 
 import {
     catalog,
@@ -39,7 +41,7 @@ import {
     writeRecords,
 } from "./ledger";
 import { type Ask, type DrawMark, overlap } from "./model";
-import { MINUTE, subjectOf } from "./rules";
+import { degreeStep, MINUTE, subjectOf } from "./rules";
 
 export type DrawOption = Pick<
     Entry,
@@ -145,6 +147,9 @@ const todoFor = (from: number, entry: Entry) => {
     if (!original || subjectOf(original) === entry.subject) return undefined;
     if (entry.type === "thermometer") {
         return `Send the start, then travel ${formatDistance(entry.distance!)}`;
+    }
+    if (entry.type === "weather" && !weatherField(entry.value as Metric)) {
+        return "Load the weather, then submit";
     }
     const line = { id: entry.type, data: { type: entry.value } };
     return isLineQuestion(line) ? "Choose your line, then submit" : undefined;
@@ -258,11 +263,15 @@ const addDrawn = (draw: Draw) => {
                 radius: distance!.value,
                 unit: distance!.unit,
             };
+        } else if (type === "weather") {
+            const field = weatherField(value as Metric);
+            data = { lat, lng, metric: value, ...(field && { field }) };
         } else {
             data = {
                 lat,
                 lng,
                 type: value,
+                ...degreeStep(value, sizeNow.get()),
                 ...(level !== undefined && { cat: { adminLevel: level } }),
                 ...(value === "same-length-station" && {
                     lengthComparison: "same",

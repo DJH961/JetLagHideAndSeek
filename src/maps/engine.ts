@@ -29,6 +29,7 @@ import { adjustPerMeasuring } from "./questions/measuring";
 import { adjustPerRadius } from "./questions/radius";
 import { adjustPerTentacle } from "./questions/tentacles";
 import { adjustPerThermometer } from "./questions/thermometer";
+import { adjustPerWeather } from "./questions/weather";
 
 export type Area = Feature<Polygon | MultiPolygon>;
 export type MapArea = FeatureCollection<Polygon | MultiPolygon>;
@@ -61,6 +62,8 @@ export async function adjustMapGeoDataForQuestion(
             return adjustPerMatching(question.data, mapGeoData, options);
         case "measuring":
             return adjustPerMeasuring(question.data, mapGeoData, options);
+        case "weather":
+            return adjustPerWeather(question.data, mapGeoData);
         default:
             return mapGeoData;
     }

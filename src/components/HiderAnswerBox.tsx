@@ -20,7 +20,7 @@ import { panel } from "@/lib/appearance";
 import { hidingRadiusUnits, questions } from "@/lib/context";
 import { divisions, isDivisionQuestion } from "@/lib/divisions";
 import { formatDistance } from "@/lib/edition";
-import { cardEffect } from "@/lib/game/curseEffects";
+import { cardEffect, freeRadars } from "@/lib/game/curseEffects";
 import {
     asks,
     confirmEntered,
@@ -42,6 +42,7 @@ import {
 } from "@/lib/game/model";
 import { originals } from "@/lib/game/replaced";
 import { standstill } from "@/lib/game/resting";
+import { PUNISHED } from "@/lib/game/rules";
 import {
     hider,
     hidesLocation,
@@ -113,6 +114,8 @@ const SIMPLE_LABELS: Record<string, string> = {
     longer: "Longer",
     closer: "Closer",
     further: "Further",
+    higher: "Higher",
+    lower: "Lower",
     none: "Not within reach",
 };
 
@@ -383,7 +386,12 @@ function OpenHead({
         !!clock &&
         rules.clockStops !== false &&
         isLate(ask, undefined, clock, now);
-    return (
+    // By house rule a "no" gives more; the better answer is not known yet
+    const more =
+        rules.xNo && !reply && PUNISHED.includes(ask.type) && !freeRadars()
+            ? cardsFor(ask, reply, clock, now, rules, { ...effect, no: true })
+            : null;
+    const head = (
         <div className="flex items-center gap-3">
             <Countdown askKey={ask.key} className="shrink-0 text-2xl" />
             {cards && !stopped ? (
@@ -398,6 +406,16 @@ function OpenHead({
                     {stopped && "Your hiding time stands still until you send."}
                 </p>
             )}
+        </div>
+    );
+    if (!more || stopped) return head;
+    return (
+        <div>
+            {head}
+            <p className="text-right text-[13px] font-semibold tabular-nums">
+                If the answer is a &quot;no&quot;: draw {more.draw}, keep{" "}
+                {more.keep}
+            </p>
         </div>
     );
 }

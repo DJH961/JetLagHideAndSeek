@@ -221,6 +221,7 @@ const ANSWER_FIELDS = [
     "same",
     "lengthComparison",
     "hiderCloser",
+    "higher",
 ];
 
 /** Written once: whoever asks a photo question first has asked it. */

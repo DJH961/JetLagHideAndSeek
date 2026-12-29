@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { defaultZoneLevel } from "@/maps/luxembourg";
 
 import {
-    CATEGORIES,
+    categoriesOf,
     type Category,
     type CategoryGroup,
     type CategoryKind,
@@ -38,6 +38,7 @@ import { useEdition } from "./shared";
 const GROUPS: CategoryGroup[] = [
     "Transit",
     "Administrative divisions",
+    "Coordinates",
     "Natural",
     "Places of interest",
     "Public utilities",
@@ -92,12 +93,13 @@ export const CategoryGrid = ({
     onPick: (value: string, level?: number) => void;
 }) => {
     const game = useAsked();
+    const rules = useStore(houseRules);
     const entries = catalog(
         useEdition(),
         useStore(sizeNow),
         at,
         undefined,
-        useStore(houseRules),
+        rules,
     ).filter((x) => x.type === kind);
     const [again, setAgain] = useState<{
         value: string;
@@ -106,7 +108,7 @@ export const CategoryGrid = ({
     } | null>(null);
     const recent = useStore(recentCategories)[kind] ?? [];
     const custom = useStore(defaultCustomQuestions);
-    const all = CATEGORIES[kind].filter((x) => x.group !== "Old");
+    const all = categoriesOf(kind, rules.xBook);
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
         : GROUPS;

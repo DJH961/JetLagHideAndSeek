@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { CircleSlash } from "lucide-react";
+import { CircleSlash, Dices } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -9,7 +9,7 @@ import { actionClass, primaryClass } from "@/components/hider/styles";
 import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
 import { Sheet } from "@/components/share/parts";
 import { cardEffect } from "@/lib/game/curseEffects";
-import { extraCards, HAND_LIMIT } from "@/lib/game/hand";
+import { HAND_LIMIT, handLimit } from "@/lib/game/hand";
 import {
     asks,
     confirmDrawn,
@@ -17,6 +17,7 @@ import {
     gameClock,
     houseRules,
     replies,
+    rollFortuna,
     sentReplies,
 } from "@/lib/game/ledger";
 import {
@@ -48,15 +49,11 @@ export const cardsDue = (
     list.flatMap((ask) => {
         const reply = sent.find((r) => r.key === ask.key);
         if (!reply || reply.drawnAt) return [];
-        const cards = cardsFor(
-            ask,
-            reply,
-            clock,
-            reply.at,
-            rules,
-            cardEffect(ask),
-        );
-        return cards ? [{ key: ask.key, label: ask.label, cards }] : [];
+        const effect = cardEffect(ask);
+        const cards = cardsFor(ask, reply, clock, reply.at, rules, effect);
+        const due = { key: ask.key, label: ask.label, cards: cards! };
+        const roll = effect.die && reply.die === undefined;
+        return cards ? [{ ...due, ...(roll && { die: true }) }] : [];
     });
 
 /** Why a reply gives no cards; null when it does. */
@@ -70,6 +67,7 @@ export const noCardsReason = (
     if (reply.outcome === "veto") return "you vetoed it";
     // They come with the answer to the new question
     if (reply.outcome === "randomize") return null;
+    if (reply.die && reply.die <= 3) return `Fortuna rolled ${reply.die}`;
     return rules.noCards !== false && isLate(ask, reply, clock, reply.at)
         ? "the answer was late"
         : (cardEffect(ask).none ?? null);
@@ -112,7 +110,7 @@ export const CardsLine = ({ askKey }: { askKey?: number }) => {
     const due = useCardsDue().filter(
         (d) => askKey === undefined || d.key === askKey,
     );
-    return due.map(({ key, label, cards }) => (
+    return due.map(({ key, label, cards, die }) => (
         <div
             key={key}
             className="flex items-center justify-between gap-2 rounded-md border border-primary p-2"
@@ -124,9 +122,15 @@ export const CardsLine = ({ askKey }: { askKey?: number }) => {
             <button
                 type="button"
                 className={actionClass}
-                onClick={() => confirmDrawn(key)}
+                onClick={() =>
+                    die
+                        ? postponed.set(
+                              postponed.get().filter((x) => x !== key),
+                          )
+                        : confirmDrawn(key)
+                }
             >
-                Drawn
+                {die ? "Roll or draw" : "Drawn"}
             </button>
         </div>
     ));
@@ -161,10 +165,44 @@ const useNoCardsNotice = () => {
     }, [sent]);
 };
 
+/** Twice the cards for 4 to 6, else none; a real die is fine too. */
+const Fortuna = ({ askKey }: { askKey: number }) => (
+    <div className="flex flex-col gap-2">
+        <p className="text-[15px]">
+            Fortuna: roll before you draw? 4 to 6 gives twice the cards, 1 to 3
+            none.
+        </p>
+        <div className="flex gap-2 [&>button]:flex-1">
+            <button
+                type="button"
+                className={primaryClass}
+                onClick={() => {
+                    const die = 1 + Math.floor(Math.random() * 6);
+                    rollFortuna(askKey, die);
+                    noticeToast(Dices, `You rolled ${die}`, {
+                        detail: die > 3 ? "twice the cards" : "no cards",
+                        toastId: `fortuna-${askKey}`,
+                    });
+                }}
+            >
+                <Dices aria-hidden className="size-5" />
+                Roll
+            </button>
+            <button
+                type="button"
+                className={actionClass}
+                onClick={() => rollFortuna(askKey, 0)}
+            >
+                Do not roll
+            </button>
+        </div>
+    </div>
+);
+
 function DrawSheet() {
     const due = useCardsDue();
     const later = useStore(postponed);
-    const extra = useStore(extraCards);
+    const limit = useStore(handLimit);
     const next = due.find((d) => !later.includes(d.key));
     useNoCardsNotice();
     const list = useStore(asks);
@@ -190,14 +228,15 @@ function DrawSheet() {
             {next.cards.times > 1 && (
                 <p className="text-[15px]">{repeatText(next.cards)}</p>
             )}
-            {extra > 0 && (
+            {limit !== HAND_LIMIT && (
                 <p className="text-[13px] text-muted-foreground">
-                    You can hold {HAND_LIMIT + extra} cards.
+                    You can hold {limit} cards.
                 </p>
             )}
+            {next.die && <Fortuna askKey={next.key} />}
             <button
                 type="button"
-                className={primaryClass}
+                className={next.die ? actionClass : primaryClass}
                 onClick={() => confirmDrawn(next.key)}
             >
                 {next.cards.draw * next.cards.times === 1

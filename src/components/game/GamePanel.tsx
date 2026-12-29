@@ -358,6 +358,8 @@ const Running = ({
     const { phase, paused, late, Icon } = useClockText(clock);
     const { waiting, fold } = useDeductions(clock);
     const pause = useStore(standstill);
+    const { xVeto } = useStore(houseRules);
+    const hiding = useStore(hider).enabled;
     const state = paused
         ? pause?.kind === "rest"
             ? "Rest: nobody asks, answers or plans"
@@ -445,6 +447,11 @@ const Running = ({
                     phase === "seeking" && <FoundButton />
                 )}
             </div>
+            {phase === "hiding" && xVeto && hiding && (
+                <p className="text-[13px]">
+                    You start with a <b>Veto</b> in your hand.
+                </p>
+            )}
             {waiting}
             <Folds items={[fold, options, best]} />
         </div>
@@ -570,44 +577,44 @@ const useResults = (): Fold | null => {
     if ($results.length === 0) return null;
     const list = (
         <div className="flex flex-col items-start gap-2 [&>ul]:self-stretch">
-        <Rows>
-            {bestResults($results).map((best) => (
-                <li key={best.team}>
-                    <Disclosure
-                        label={
-                            <span className="flex justify-between gap-3">
-                                <span className="min-w-0 break-words">
-                                    {best.team}
+            <Rows>
+                {bestResults($results).map((best) => (
+                    <li key={best.team}>
+                        <Disclosure
+                            label={
+                                <span className="flex justify-between gap-3">
+                                    <span className="min-w-0 break-words">
+                                        {best.team}
+                                    </span>
+                                    <span className="shrink-0 font-semibold tabular-nums">
+                                        {formatClock(best.total)}
+                                    </span>
                                 </span>
-                                <span className="shrink-0 font-semibold tabular-nums">
-                                    {formatClock(best.total)}
-                                </span>
-                            </span>
-                        }
-                    >
-                        {$results
-                            .filter((r) => r.team === best.team)
-                            .map((r) => (
-                                <div
-                                    key={r.id}
-                                    className="flex flex-col gap-1 pb-2"
-                                >
-                                    <p className="text-[15px] tabular-nums">
-                                        {formatClock(r.total)}
-                                        {r.names.length > 0 &&
-                                            `, ${joinNames(r.names)}`}
-                                    </p>
-                                    <Note>{times(r)}</Note>
-                                    <BonusFix result={r}>
-                                        <DeleteButton id={r.id} />
-                                    </BonusFix>
-                                </div>
-                            ))}
-                    </Disclosure>
-                </li>
-            ))}
-        </Rows>
-        {!running && <EndGameOrShow />}
+                            }
+                        >
+                            {$results
+                                .filter((r) => r.team === best.team)
+                                .map((r) => (
+                                    <div
+                                        key={r.id}
+                                        className="flex flex-col gap-1 pb-2"
+                                    >
+                                        <p className="text-[15px] tabular-nums">
+                                            {formatClock(r.total)}
+                                            {r.names.length > 0 &&
+                                                `, ${joinNames(r.names)}`}
+                                        </p>
+                                        <Note>{times(r)}</Note>
+                                        <BonusFix result={r}>
+                                            <DeleteButton id={r.id} />
+                                        </BonusFix>
+                                    </div>
+                                ))}
+                        </Disclosure>
+                    </li>
+                ))}
+            </Rows>
+            {!running && <EndGameOrShow />}
         </div>
     );
     return { id: "results", label: "Results", content: list };

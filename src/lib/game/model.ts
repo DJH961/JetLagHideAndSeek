@@ -6,7 +6,7 @@
  */
 import type { Distance, GameSize } from "@/lib/edition";
 
-import { type AskType, CARDS, MINUTE } from "./rules";
+import { type AskType, cardsOf, MINUTE } from "./rules";
 
 export interface Span {
     from: number;
@@ -105,6 +105,8 @@ export interface Reply {
     drawnAt?: number;
     /** Cards given all the same, as by a Gilded Inquiry. */
     reward?: { draw: number; keep: number };
+    /** What a hider rolled for Fortuna before drawing; 0: rather not. */
+    die?: number;
     /** For a randomize: what decides the draw. */
     seed?: number;
     /**
@@ -499,6 +501,15 @@ export interface Queue {
 export interface HouseRules {
     /** "block": out for the round. "again": as in the rulebook, at extra cost. */
     veto: "block" | "again";
+    /* The rules of the expert pack, each of its own; see `expertParts.ts` */
+    xWeather?: boolean;
+    xNo?: boolean;
+    xOnce?: boolean;
+    xBook?: boolean;
+    xDistances?: boolean;
+    xPhotos?: boolean;
+    xCurses?: boolean;
+    xVeto?: boolean;
     /** Absent: the photo questions of the rulebook for the size of the game. */
     photos?: PhotoSettings;
     /** How long a misclick can be taken back alone; 0 for never. */
@@ -707,7 +718,13 @@ export interface CardEffect {
     /** Cards more to draw. */
     extra?: number;
     keepAll?: boolean;
+    /** Cards more to keep. */
+    keepMore?: number;
     triple?: boolean;
+    /** The seekers got a "no", which counts in expert mode. */
+    no?: boolean;
+    /** The hiders may roll a die for twice the cards or none. */
+    die?: boolean;
     /** Why there are none. */
     none?: string;
 }
@@ -727,11 +744,14 @@ export const cardsFor = (
     }
     if (rules.noCards !== false && isLate(ask, reply, clock, now)) return null;
     if (effect.none) return null;
-    const { draw, keep } = CARDS[ask.type];
-    const drawn = draw + (effect.extra ?? 0);
+    if (reply?.die && reply.die <= 3) return null;
+    const { draw, keep } = cardsOf(ask.type, rules.xNo, effect.no);
+    const twice = reply?.die ? 2 : 1;
+    const drawn = (draw + (effect.extra ?? 0)) * twice;
+    const kept = (keep + (effect.keepMore ?? 0)) * twice;
     return {
         draw: drawn,
-        keep: effect.keepAll ? drawn : keep,
+        keep: effect.keepAll ? drawn : Math.min(drawn, kept),
         times: ask.cost * (effect.triple ? 3 : 1),
     };
 };
@@ -817,8 +837,10 @@ export const isVetoed = (
     subject: string,
     asks: Ask[],
     replies: Reply[],
-    rules: HouseRules,
+    rules: Pick<HouseRules, "veto" | "xOnce">,
 ) =>
+    // There a vetoed question does not count as asked
+    !rules.xOnce &&
     rules.veto === "block" &&
     asks.some(
         (a) =>

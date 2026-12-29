@@ -5,15 +5,22 @@
 import {
     type Edition,
     EDITIONS,
+    EXPERT_DISTANCES,
     formatDistance,
     type GameSize,
 } from "@/lib/edition";
-import { DEFAULT_RULES, UNDO_SECONDS } from "@/lib/game/model";
-import { PHOTO_GENERAL, PHOTO_RULES } from "@/lib/game/photoRules";
+import {
+    EXPERT_PARTS,
+    expertParts,
+    type ExpertRules,
+} from "@/lib/game/expertParts";
+import { DEFAULT_RULES, UNDO_SECONDS, type HouseRules } from "@/lib/game/model";
+import { bookPhotos, PHOTO_GENERAL } from "@/lib/game/photoRules";
 import {
     answerMinutes,
     type AskType,
     CARDS,
+    cardsOf,
     HIDING_MINUTES,
     PLANNING_MINUTES,
 } from "@/lib/game/rules";
@@ -59,8 +66,8 @@ const photoTime = () =>
         (size) => `${SIZE_NAMES[size]} ${answerMinutes("photo", size)}`,
     ).join(", ");
 
-const photoParts = (): Part[] =>
-    PHOTO_RULES.map((rule) => ({
+const photoParts = (expert?: boolean): Part[] =>
+    bookPhotos(expert).map((rule) => ({
         heading: `${rule.name} (${
             rule.sizes.length === SIZES.length
                 ? "all sizes"
@@ -70,13 +77,102 @@ const photoParts = (): Part[] =>
         text: rule.note ? [rule.note] : undefined,
     }));
 
-export const ruleSections = (edition: Edition): RuleSection[] => {
+const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
+    const list = EXPERT_DISTANCES[edition];
+    const names = (kind: "radius" | "thermometer") =>
+        SIZES.map(
+            (size) =>
+                `${SIZE_NAMES[size]}: ${list[kind][size].map(formatDistance).join(", ")}`,
+        );
+    const yes = cardsOf("radius", true);
+    const no = cardsOf("radius", true, true);
+    return {
+        id: "expert",
+        title: "Expert mode",
+        parts: [
+            {
+                text: [
+                    expertParts(rules).length
+                        ? "Where a part is on and another section differs, this one is right."
+                        : "Off in this game. Each part is a house rule in the settings.",
+                    "From what players and viewers of the expert pack wrote down; check it against the real rule book.",
+                ],
+            },
+            {
+                heading: "In this game",
+                list: EXPERT_PARTS.map(
+                    ({ id, name }) => `${name}: ${rules[id] ? "on" : "off"}`,
+                ),
+            },
+            {
+                heading: "Questions",
+                list: [
+                    "No measuring and no tentacles. Weather is new.",
+                    "No question twice until all others of its category were asked. Then the category starts afresh.",
+                    "A vetoed or randomized question does not count as asked.",
+                    "Only the listed distances. House rules can allow more.",
+                ],
+            },
+            {
+                heading: "Cards",
+                list: [
+                    `Matching, radar, thermometer: draw ${yes.draw}, keep ${yes.keep}`,
+                    `The same with a "no" (outside, colder, different): draw ${no.draw}, keep ${no.keep}`,
+                    `Weather: draw ${CARDS.weather.draw}, keep ${CARDS.weather.keep}`,
+                    `Photo: draw ${CARDS.photo.draw}, keep ${CARDS.photo.keep}`,
+                    "The hiders start each round with a Veto.",
+                ],
+            },
+            {
+                heading: "Weather",
+                list: [
+                    "Is it higher or lower at your place than at mine? Temperature, humidity, wind speed, chance of rain and air quality.",
+                    "Chance of rain is for the whole day. A higher air quality number is worse air.",
+                    "With the same value on both sides the hiders choose the answer, so the map keeps those places either way.",
+                    "The values come from a weather model with points some kilometres apart. Both phones use the map sent with the question, whatever a thermometer says.",
+                ],
+            },
+            {
+                heading: "Matching",
+                list: [
+                    "New: the same degree of latitude or longitude. Small and medium games compare the first decimal too, without rounding: 49.69 and 49.61 are the same.",
+                    "Zoo or aquarium is one question.",
+                    "Foreign country: the nearest one you are not in. The app reads it so; the exact wording is not known.",
+                    "Landmass: connected land, so an island is one of its own.",
+                    "Elevation: the same if the hiders are at most 30% higher or lower than the seekers, and always within 5 m. From a height map, not from your phone.",
+                    "Ecoregion: by the map RESOLVE 2017. Nearest sea: of the seas and oceans the IHO lists.",
+                    "Borders and coasts in the app can be off by up to a kilometre. It warns the hiders when it is close.",
+                ],
+            },
+            { heading: "Radar", list: names("radius") },
+            { heading: "Thermometer", list: names("thermometer") },
+            {
+                heading: "Photos",
+                list: [
+                    "The sky for 5 minutes is a timelapse: send it in your group chat and tap that you did.",
+                    "A random place: the app rolls the spot and the direction for the hiders. The dice of the book are not known, so every place in the zone is equally likely.",
+                ],
+            },
+            {
+                heading: "Curses",
+                text: [
+                    "The curses of the expert pack known so far stand on top of the list. Which cards of the standard deck stay in play is for you to agree on.",
+                ],
+            },
+        ],
+    };
+};
+
+export const ruleSections = (
+    edition: Edition,
+    rules: HouseRules = DEFAULT_RULES,
+): RuleSection[] => {
     const chosen = EDITIONS[edition];
     const metric = edition === "metric";
     const bySize = (value: (size: GameSize) => string) =>
         SIZES.map((size) => `${SIZE_NAMES[size]}: ${value(size)}`);
 
-    return [
+    const sections: RuleSection[] = [
         {
             id: "round",
             title: "Course of a round",
@@ -135,6 +231,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 },
             ],
         },
+        expertSection(edition, rules),
         {
             id: "asking",
             title: "Asking and time limits",
@@ -319,7 +416,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     ],
                     list: PHOTO_GENERAL,
                 },
-                ...photoParts(),
+                ...photoParts(rules.xPhotos),
             ],
         },
         {
@@ -541,6 +638,9 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             ],
         },
     ];
+    return rules.xBook
+        ? sections.filter((s) => s.id !== "tentacles" && s.id !== "measuring")
+        : sections;
 };
 
 const textOf = (section: RuleSection) =>

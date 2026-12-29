@@ -7,23 +7,21 @@ import * as turf from "@turf/turf";
 import { aimOf, isParked, metersBetween, type Place } from "@/lib/aim";
 import { questions, updateQuestionData } from "@/lib/context";
 import type { Distance } from "@/lib/edition";
+import { isOut } from "@/lib/game/catalog";
 import { bannedBy } from "@/lib/game/curseEffects";
 import {
     askOf,
-    asks,
     blockedNow,
     dueHooks,
     gameNow,
-    houseRules,
     queue,
     queueWaitsUntil,
-    replies,
     replyOf,
     travels,
     unqueue,
     writeRecords,
 } from "@/lib/game/ledger";
-import { isVetoed, type Request, type Travel } from "@/lib/game/model";
+import { type Request, type Travel } from "@/lib/game/model";
 import { subjectOf } from "@/lib/game/rules";
 import { commitPinMove } from "@/lib/pinMove";
 import { LOCATION_FRESH_MS, stageOf } from "@/lib/share/gameRoom";
@@ -201,7 +199,7 @@ dueHooks.push((now) => {
     const subject = subjectOf(draftOf(next.key)!);
     // A curse may have banned it while it waited
     if (bannedBy(subject)) return;
-    if (!isVetoed(subject, asks.get(), replies.get(), houseRules.get())) {
+    if (!isOut(subject)) {
         startTravel(next.key);
     }
 });

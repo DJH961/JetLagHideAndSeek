@@ -48,9 +48,11 @@ export const PlayedStamp = ({
     const meaning =
         outcome === "randomize"
             ? "Another question takes its place."
-            : game.rules.veto === "block"
-              ? "Blocked for the rest of the round."
-              : `May be asked again, at ${cost === 2 ? "twice" : `${cost} times`} the cost.`;
+            : game.rules.xOnce
+              ? "It does not count as asked, so it may come again."
+              : game.rules.veto === "block"
+                ? "Blocked for the rest of the round."
+                : `May be asked again, at ${cost === 2 ? "twice" : `${cost} times`} the cost.`;
     // Only a veto is final enough for a stamp
     if (outcome === "randomize") {
         return (

@@ -18,6 +18,7 @@ import { QuestionSpecificLocation } from "./api/types";
 import { allStops, arcDistance, extractStationName } from "./geo-utils";
 import { askedAbout, isLineQuestion, linesAt, lineText } from "./lines";
 import { noZoneReason, zoneNoun } from "./luxembourg";
+import { isNatureType, natureName, type NatureType } from "./nature";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -26,6 +27,13 @@ import { determineMeasuringBoundary } from "./questions/measuring";
 import { tentaclePartition } from "./questions/tentacles";
 import type { Question, Units } from "./schema";
 import { loadStations } from "./stations";
+import {
+    compareWeather,
+    isWhole,
+    METRICS,
+    valueAt,
+    weatherText,
+} from "./weather";
 
 export type HiderAnswer =
     | {
@@ -163,6 +171,7 @@ const IGNORED_FIELDS = new Set([
     "same",
     "lengthComparison",
     "hiderCloser",
+    "higher",
     "location",
 ]);
 
@@ -553,7 +562,10 @@ const determineMatching = async (
     if (
         data.type === "zone" ||
         data.type === "letter-zone" ||
-        data.type === "custom-zone"
+        data.type === "degree-lat" ||
+        data.type === "degree-lng" ||
+        data.type === "custom-zone" ||
+        isNatureType(data.type)
     ) {
         const border = Math.min(
             ...parts.flatMap((part) =>
@@ -566,12 +578,33 @@ const determineMatching = async (
                     ),
             ),
         );
+        if (isNatureType(data.type)) {
+            const [own, theirs] = await Promise.all(
+                [point, { lat: data.lat!, lng: data.lng! }].map((x) =>
+                    natureName(data.type as NatureType, x, { signal }),
+                ),
+            );
+            return {
+                answerId,
+                reason: `Your place: ${own?.split(";")[0] ?? "not known"}. The seekers: ${theirs ?? "not known"}.`,
+                // The borders of this data are not as exact as others
+                closeCall:
+                    border <=
+                    turf.convertLength(
+                        data.type === "elevation" ? 0.2 : 1,
+                        "kilometers",
+                        unit,
+                    ),
+            };
+        }
         const name =
             boundary.properties?.["name:en"] ?? boundary.properties?.name;
         const zone =
             data.type === "letter-zone"
                 ? "a zone with the same first letter"
-                : (name ?? "the zone");
+                : data.type === "degree-lat" || data.type === "degree-lng"
+                  ? "the seekers' degree"
+                  : (name ?? "the zone");
         return {
             answerId,
             reason: `${subject(basis)} ${same ? "inside" : "outside"} ${zone}, ${show(border, unit)} from its border.`,
@@ -604,6 +637,32 @@ const determineMatching = async (
                 distances[shared],
                 unit,
             ),
+    };
+};
+
+const determineWeather = (
+    question: Question & { id: "weather" },
+    { point }: Context,
+): Result => {
+    const { metric, field, lat, lng } = question.data;
+    if (!field || !isWhole(field)) {
+        throw new Unanswerable("The seekers sent no weather map.");
+    }
+    const imperial = displayUnit() === "miles";
+    const text = (at: LatLng) =>
+        weatherText(metric, valueAt(field, at), imperial);
+    const seekers = { lat, lng };
+    const answerId = compareWeather(metric, field, point, seekers);
+    if (answerId === "equal") {
+        throw new Unanswerable(
+            `Both sides have ${text(point)}. You may choose either answer.`,
+        );
+    }
+    const gap = Math.abs(valueAt(field, point) - valueAt(field, seekers));
+    return {
+        answerId,
+        reason: `${METRICS[metric].name}: ${text(point)} at your place, ${text(seekers)} at the seekers'.`,
+        closeCall: gap < 2 * METRICS[metric].step,
     };
 };
 
@@ -745,6 +804,9 @@ export const determineHiderAnswer = async (
                 break;
             case "measuring":
                 result = await determineMeasuring(question, context);
+                break;
+            case "weather":
+                result = determineWeather(question, context);
                 break;
         }
         const answer = (await answerChoices(question, signal)).find(

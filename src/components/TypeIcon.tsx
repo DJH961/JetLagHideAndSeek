@@ -1,5 +1,6 @@
 import {
     Blend,
+    CloudSun,
     type LucideIcon,
     Radar,
     Ruler,
@@ -15,6 +16,7 @@ export const TYPE_ICONS: Record<Question["id"], LucideIcon> = {
     tentacles: Waypoints,
     matching: Blend,
     measuring: Ruler,
+    weather: CloudSun,
 };
 
 export const TypeIcon = ({

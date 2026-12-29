@@ -21,7 +21,9 @@ import {
     takeBackQuestion,
 } from "@/lib/share/roomSession";
 import { questionTitle } from "@/lib/share/send";
+import { weatherField } from "@/lib/weather";
 
+import { isOut } from "./catalog";
 import { crowdedOut } from "./crossing";
 import { bannedBy, rolledReplies, toldProphecies } from "./curseEffects";
 import { DRAW_MS, randomSeed } from "./drawPick";
@@ -44,7 +46,6 @@ import {
     isActive,
     isBeforeRound,
     isPaused,
-    isVetoed,
     type Kept,
     minutesAt,
     type Moved,
@@ -329,9 +330,7 @@ export const replies = computed([questions, sentReplies], (all, sent) => {
     const entered = all
         .filter(
             (q) =>
-                stageOf(q) === "answered" &&
-                !known.has(q.key) &&
-                !isOfCurse(q),
+                stageOf(q) === "answered" && !known.has(q.key) && !isOfCurse(q),
         )
         .map((q): Reply => {
             const at = (q.data as { submittedAt?: number }).submittedAt ?? 0;
@@ -381,7 +380,9 @@ export const asks = computed(
         ].sort((a, b) => a.at - b.at);
         const before: Ask[] = [];
         for (const ask of found) {
-            const cost = timesAsked(ask.subject, before, answers) + 1;
+            const cost = rules.xOnce
+                ? 1
+                : timesAsked(ask.subject, before, answers) + 1;
             const rest = rests.find(
                 (draw) =>
                     draw.key === ask.key &&
@@ -693,6 +694,13 @@ const askNow = ({ key, photo }: Queue) => {
         sendPhotoAsk(key, photo);
         return true;
     }
+    const question = questions.get().find((q) => q.key === key);
+    if (question?.id === "weather") {
+        // As of now, not of when it was written
+        const field = weatherField(question.data.metric) ?? question.data.field;
+        if (!field) return false;
+        updateQuestionData(key, { field });
+    }
     return submitQuestion(key);
 };
 
@@ -858,6 +866,13 @@ export const amendReply = (
         { [`q:reply-${key}`]: { ...own, ...changes } },
         { soon: true },
     );
+};
+
+/** Fortuna: a roll before the cards of this question; 0 to go without. */
+export const rollFortuna = (key: number, die: number) => {
+    const old = replyOf(key);
+    if (!old || old.die !== undefined) return;
+    writeRecords({ [`q:reply-${key}`]: { ...old, die } }, { soon: true });
 };
 
 export const confirmDrawn = (key: number) => {
@@ -1049,10 +1064,7 @@ const sendWaiting = (now: number) => {
     if (queueWaitsUntil(now) !== null && !isDrawn(next.key)) return;
     unqueue(next.key);
     const subject = subjectOfQueue(next);
-    const vetoed =
-        subject !== null &&
-        (!!bannedBy(subject) ||
-            isVetoed(subject, asks.get(), replies.get(), houseRules.get()));
+    const vetoed = subject !== null && (!!bannedBy(subject) || isOut(subject));
     if (vetoed || !askNow(next)) return;
     const asked = askOf(next.key);
     if (asked) {

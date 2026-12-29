@@ -4,10 +4,12 @@ import { Camera, ClipboardCheck, Info, ListPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
+import { WhenAsking } from "@/components/cards/base";
 import { askOrExplain } from "@/components/game/AskSheet";
 import { choosePhotos } from "@/components/game/HouseRules";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { isOut } from "@/lib/game/catalog";
 import { bannedBy } from "@/lib/game/curseEffects";
 import {
     asks,
@@ -19,7 +21,7 @@ import {
     second,
     sizeNow,
 } from "@/lib/game/ledger";
-import { isVetoed, timesAsked } from "@/lib/game/model";
+import { timesAsked } from "@/lib/game/model";
 import {
     photoLabel,
     type PhotoRule,
@@ -66,16 +68,18 @@ const Row = ({
     const size = useStore(sizeNow);
     const inRoom = !!useStore(room);
     const hiding = useStore(hider).enabled;
-    const times = timesAsked(subject, $asks, $replies);
     const rules = useStore(houseRules);
+    const times = rules.xOnce ? 0 : timesAsked(subject, $asks, $replies);
     useStore(curses);
     const cursed = bannedBy(subject);
-    const vetoed = !!cursed || isVetoed(subject, $asks, $replies, rules);
+    const vetoed = !!cursed || isOut(subject);
     const waiting = $queue?.photo?.subject === subject;
     const state = cursed
         ? `Cursed off: ${cursed}`
         : vetoed
-          ? "Vetoed, not again this round"
+          ? rules.xOnce
+              ? "Asked already, the others come first"
+              : "Vetoed, not again this round"
           : waiting
             ? "Waiting to be asked"
             : times > 0
@@ -189,8 +193,9 @@ export const PhotoPicker = ({ onClose }: { onClose: () => void }) => {
                     line.
                 </p>
             )}
+            <WhenAsking />
             <ul className="flex flex-col divide-y divide-border">
-                {photosInPlay(size, rules.photos).map((rule) => (
+                {photosInPlay(size, rules.photos, rules.xPhotos).map((rule) => (
                     <Row
                         key={rule.id}
                         rule={rule}

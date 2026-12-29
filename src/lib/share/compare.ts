@@ -69,6 +69,7 @@ const ANSWER = new Set([
     "same",
     "lengthComparison",
     "hiderCloser",
+    "higher",
 ]);
 const LOCATION = new Set(["lat", "lng", "latA", "lngA", "latB", "lngB"]);
 
@@ -590,6 +591,7 @@ const ASSUMED: Partial<Record<Question["id"], Record<string, unknown>>> = {
     thermometer: { warmer: true },
     matching: { same: true },
     measuring: { hiderCloser: true },
+    weather: { higher: true },
 };
 
 /** What this one question leaves of the game area, for a small picture. */

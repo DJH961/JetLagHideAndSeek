@@ -52,9 +52,11 @@ import {
     stateOf,
     useAsked,
 } from "@/lib/game/catalog";
+import { specOf } from "@/lib/game/curseSpecs";
 import {
     asks,
     blockedNow,
+    curses,
     gameClock,
     gameNow,
     hold,
@@ -269,6 +271,7 @@ const DraftActions = ({
     }
     return (
         <>
+            <WhenAsking />
             {!state.blocked && state.times > 0 && (
                 <p className="text-[13px]">
                     Asked before: the hiders draw {state.cost} times.
@@ -292,11 +295,15 @@ const DraftActions = ({
                 {state.blocked
                     ? state.curse
                         ? `Cursed off: ${state.curse}`
-                        : CLOSED_TEXT.veto
+                        : state.status === "asked"
+                          ? "Asked already, the others come first"
+                          : CLOSED_TEXT.veto
                     : busy && anyway
                       ? `${busy} is still changing it. Send anyway?`
                       : lineMissing
-                        ? "Choose your line below"
+                        ? question.id === "weather"
+                            ? "Waiting for the weather"
+                            : "Choose your line below"
                         : (problem ??
                           (blocked
                               ? start
@@ -311,6 +318,21 @@ const DraftActions = ({
             </button>
         </>
     );
+};
+
+/** What a curse asks of the seekers at the very moment they ask. */
+export const WhenAsking = () => {
+    const list = useStore(curses).filter((c) => c.liftedAt === undefined);
+    return list.map((curse) => {
+        const text = specOf(curse.card).whenAsking;
+        return (
+            text && (
+                <p key={curse.id} className="text-[13px] font-semibold">
+                    {curse.name}: {text}
+                </p>
+            )
+        );
+    });
 };
 
 /** A part of the question which can be changed by tapping it. */
@@ -416,7 +438,10 @@ export const QuestionCard = ({
         inRoom && $hider.enabled && seekersGone && stage === "draft";
     const hiding = inRoom && $hider.enabled && !forSeekers;
     const lineMissing =
-        !!question && isLineQuestion(question) && !(question.data as any).line;
+        !!question &&
+        (question.id === "weather"
+            ? !question.data.field
+            : isLineQuestion(question) && !(question.data as any).line);
     /** In a room, only drafts of seekers can still be changed. */
     const fixed = hiding || (stage !== null && stage !== "draft");
     const rest = useStore(resting);

@@ -4,7 +4,9 @@
  */
 import { persistentAtom } from "@nanostores/persistent";
 
+import { questions } from "@/lib/context";
 import type { GameSize } from "@/lib/edition";
+import { QUESTION_LABELS } from "@/lib/questionStyle";
 
 import {
     asks,
@@ -17,7 +19,7 @@ import {
     undone,
 } from "./ledger";
 import type { Ask, CardEffect, Curse, DrawMark, Reply } from "./model";
-import { type AskType, hasTentacles } from "./rules";
+import { type AskType, askTypes, isNo } from "./rules";
 
 /**
  * What a curse such as Tiny Home does to the zones. `others`: how many more
@@ -68,12 +70,54 @@ export const questionsLeft = (curse: Curse) =>
         ? null
         : curse.questions - countedBy(curse).length;
 
+/** The answer as fields of the question; null while the seekers have none. */
+const answerOf = (key: number): Record<string, unknown> | null => {
+    const reply = replies.get().find((r) => r.key === key);
+    if (!reply || reply.outcome !== "answered") return null;
+    if (reply.patch) return reply.patch;
+    const question = questions.get().find((q) => q.key === key);
+    return question && question.data.answered !== false ? question.data : null;
+};
+
+/** Whether the seekers got a "no" to it; false for all without yes and no. */
+export const wasNo = (ask: Pick<Ask, "key" | "type">) => {
+    const answer = answerOf(ask.key);
+    return !!answer && isNo(ask.type, answer);
+};
+
+const isShown = (key: number) =>
+    replies.get().some((r) => r.key === key && r.revealAt <= gameNow());
+
+/** A Bermuda Triangle ends with the first radar which hits. */
+const wasHit = (curse: Curse) =>
+    asks
+        .get()
+        .some(
+            (ask) =>
+                ask.type === "radius" &&
+                ask.at > curse.at &&
+                isShown(ask.key) &&
+                answerOf(ask.key)?.within === true,
+        );
+
+const inTriangle = () =>
+    curses
+        .get()
+        .find(
+            (c) =>
+                c.card === "bermuda-triangle" &&
+                c.liftedAt === undefined &&
+                !wasHit(c),
+        );
+
+/** While it lasts, any radar may be asked as often as they like. */
+export const freeRadars = () => !!inTriangle();
+
 /** Whether all its questions were asked and replied to. */
 export const isSpent = (curse: Curse) =>
-    questionsLeft(curse) === 0 &&
-    countedBy(curse).every((ask) =>
-        replies.get().some((r) => r.key === ask.key && r.revealAt <= gameNow()),
-    );
+    (curse.card === "bermuda-triangle" && wasHit(curse)) ||
+    (questionsLeft(curse) === 0 &&
+        countedBy(curse).every((ask) => isShown(ask.key)));
 
 /** Whether the curse of this card counts for this question. */
 export const cursedBy = (card: string, key: number) => {
@@ -100,6 +144,7 @@ export const hashOf = (text: string) => {
     return (hash ^ (hash >>> 15)) >>> 0;
 };
 
+/** The order is part of what every phone works out the same way. */
 const TYPES: AskType[] = [
     "matching",
     "measuring",
@@ -107,6 +152,7 @@ const TYPES: AskType[] = [
     "radius",
     "tentacles",
     "photo",
+    "weather",
 ];
 
 const sizeOfGame = () =>
@@ -114,9 +160,8 @@ const sizeOfGame = () =>
 
 /** The category Spotty Memory has off now; drawn anew after every question. */
 export const offType = (curse: Curse): AskType => {
-    const types = hasTentacles(sizeOfGame(), houseRules.get())
-        ? TYPES
-        : TYPES.filter((t) => t !== "tentacles");
+    const inPlay = askTypes(sizeOfGame(), houseRules.get());
+    const types = TYPES.filter((t) => inPlay.includes(t));
     return types[
         hashOf(`${curse.id}:${askedSince(curse).length}`) % types.length
     ];
@@ -125,6 +170,10 @@ export const offType = (curse: Curse): AskType => {
 /** The name of the curse which keeps this question from being asked. */
 export const bannedBy = (subject: string) => {
     const type = subject.split(":")[0];
+    if (type !== "photo" && type !== "radius") {
+        const triangle = inTriangle();
+        if (triangle) return triangle.name;
+    }
     return (
         curses
             .get()
@@ -245,8 +294,7 @@ export const toldProphecies = () =>
             .filter((c) => c.card === "soothsayer")
             .flatMap((c) => {
                 const fresh = askedSince(c).flatMap(({ key }) => {
-                    const prophecy =
-                        !c.prophecies?.[key] && prophecyOf(c, key);
+                    const prophecy = !c.prophecies?.[key] && prophecyOf(c, key);
                     return prophecy ? [[key, prophecy]] : [];
                 });
                 const prophecies = {
@@ -260,6 +308,12 @@ export const toldProphecies = () =>
     );
 
 /* Cards */
+
+/** As a Connoisseur names them. */
+export const CATEGORY_NAMES: Record<AskType, string> = {
+    ...QUESTION_LABELS,
+    photo: "Photo",
+};
 
 const FREE = ["impressionable-consumer", "gilded-inquiry"];
 
@@ -291,8 +345,21 @@ export const cardEffect = (ask: Ask): CardEffect => {
         .map((c) => prophecyOf(c, origin))
         .find(Boolean);
     if (prophecy === "wrong") return { none: "Soothsayer: guessed wrong" };
+    const has = (card: string) => on.some((c) => c.card === card);
+    if (ask.type === "photo" && has("beholder")) {
+        return { none: "Beholder: photos are free" };
+    }
+    const fond = on.filter(
+        (c) =>
+            c.card === "connoisseur" &&
+            c.values?.category === CATEGORY_NAMES[ask.type],
+    ).length;
     return {
-        extra: cursedBy("overflowing-chalice", ask.key) ? 1 : 0,
+        extra: (cursedBy("overflowing-chalice", ask.key) ? 1 : 0) + fond,
+        keepMore: has("beholder") ? 1 : 0,
+        // Inside a Bermuda Triangle a miss costs nothing more
+        no: !has("bermuda-triangle") && wasNo(ask),
+        die: has("fortuna"),
         keepAll: on.some((c) => c.card === "divine-blessing"),
         triple: prophecy === "right",
     };

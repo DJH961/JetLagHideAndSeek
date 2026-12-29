@@ -7,6 +7,7 @@ import { curseTitle, QUESTION_LABELS } from "@/lib/questionStyle";
 import { questionHash } from "@/maps/hiderAnswer";
 import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
+import { METRICS } from "@/maps/weather";
 
 import { createAnswerLink, createQuestionLink } from "./links";
 
@@ -34,6 +35,8 @@ export function questionTitle(question: Question): string {
                 words(data.locationType);
             return `${places} within ${reach}`;
         }
+        case "weather":
+            return `${name}: ${METRICS[question.data.metric].name}`;
         default:
             if (isLineQuestion(question)) return lineQuestionText(data);
             return `${name}: ${askedLine(question.id, data) ?? words(data.type)}`;
@@ -64,6 +67,8 @@ export function answerText(question: Question): string {
         }
         case "measuring":
             return data.hiderCloser ? "Closer" : "Further";
+        case "weather":
+            return data.higher ? "Higher" : "Lower";
     }
 }
 

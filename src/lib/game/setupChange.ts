@@ -36,7 +36,12 @@ import {
     type PhotoSettings,
     type SetupChange,
 } from "./model";
-import { MAX_CUSTOM_PHOTOS, ownPhotos, PHOTO_RULES } from "./photoRules";
+import {
+    EXPERT_PHOTOS,
+    MAX_CUSTOM_PHOTOS,
+    ownPhotos,
+    PHOTO_RULES,
+} from "./photoRules";
 
 export interface PhotoDelta {
     /** "As in the rulebook": earlier switches go. */
@@ -151,6 +156,7 @@ export const photoText = (
     const own = before?.custom ?? [];
     const rules = [
         ...PHOTO_RULES,
+        ...EXPERT_PHOTOS,
         ...ownPhotos({ custom: [...own, ...(delta.upsert ?? [])] }),
     ];
     const name = (id: string) =>

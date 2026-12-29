@@ -38,6 +38,7 @@ import {
 } from "@/lib/game/model";
 import { nameOfAsk, ruleOfSubject } from "@/lib/game/photoRules";
 import { clearDrafts } from "@/lib/game/photos";
+import { RANDOM_PHOTO } from "@/lib/game/randomSpot";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { Compose } from "./Compose";
 import { Musts, RulesRow } from "./Conditions";
 import { Pictures } from "./Pictures";
+import { RandomSpot } from "./RandomSpot";
 import { clockTime } from "./util";
 
 const OUTCOME: Record<Outcome, string> = {
@@ -166,6 +168,7 @@ const Hiders = ({
                     <Countdown askKey={ask.key} />
                 </div>
                 {rule && <Musts rule={rule} />}
+                {rule?.id === RANDOM_PHOTO && <RandomSpot askKey={ask.key} />}
                 <Compose
                     askKey={ask.key}
                     selfie={rule?.id === "you"}

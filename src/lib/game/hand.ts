@@ -2,7 +2,7 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { computed } from "nanostores";
 
-import { gameClock } from "./ledger";
+import { curses, gameClock } from "./ledger";
 
 export const HAND_LIMIT = 6;
 
@@ -15,6 +15,18 @@ const hand = persistentAtom<{ round: number; extra: number }>(
 /** Cards more than usual, by cards which expand the hand. */
 export const extraCards = computed([hand, gameClock], (stored, clock) =>
     stored.round === (clock?.hidingFrom ?? 0) ? stored.extra : 0,
+);
+
+/** What the hiders may hold now; each Pocketwatch takes one off. */
+export const handLimit = computed([extraCards, curses], (extra, all) =>
+    Math.max(
+        0,
+        HAND_LIMIT +
+            extra -
+            all.filter(
+                (c) => c.card === "pocketwatch" && c.liftedAt === undefined,
+            ).length,
+    ),
 );
 
 export const setExtraCards = (extra: number) =>

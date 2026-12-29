@@ -25,7 +25,7 @@ import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
 import { noticeToast, showNotice } from "@/components/game/NoticeToast";
 import { nearestStation } from "@/components/hider/useStationList";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
-import { questions, trainStations } from "@/lib/context";
+import { mapGeoJSON, questions, trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { dieRoll, openedCurse, unlifted, watchCurses } from "@/lib/game/curses";
 import {
@@ -58,6 +58,7 @@ import { answerMinutes } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { awayFromSpot, leftSpot } from "@/lib/hiderController";
 import { numbersOf, questionNumber } from "@/lib/numbering";
+import { currentAreaKey } from "@/lib/prepareArea";
 import { alertVibrate, signal, unlockSound } from "@/lib/share/alerts";
 import { notifyRoom } from "@/lib/share/api";
 import { SHARE_API_URL } from "@/lib/share/config";
@@ -101,7 +102,9 @@ import {
 import { answerText, questionTitle } from "@/lib/share/send";
 import type { NotifyRequest } from "@/lib/share/types";
 import { keepWhile, startToastSweeper } from "@/lib/toasts";
+import { preloadNature } from "@/maps/nature";
 import type { Question } from "@/maps/schema";
+import { METRIC_IDS, METRICS } from "@/maps/weather";
 
 const ring =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -551,7 +554,7 @@ const watchRecords = () => {
                         ? [CirclePause, found.title]
                         : curseId
                           ? [Sparkles, found.title]
-                      : [BellRing, "Request"];
+                          : [BellRing, "Request"];
             noticeToast(Icon, title, {
                 // What it is about is in the body for some, else in the title
                 detail: entered !== undefined ? found.title : found.body,
@@ -652,6 +655,7 @@ const watchPushContext = () => {
             "tentacles",
             "matching",
             "measuring",
+            "weather",
         ] as const;
         void savePushContext({
             server: SHARE_API_URL,
@@ -670,12 +674,19 @@ const watchPushContext = () => {
             titles: Object.fromEntries(list.map((q) => [q.key, withPlace(q)])),
             numbers: Object.fromEntries(numbersOf(list)),
             names: Object.fromEntries(
-                Object.entries(CATEGORIES).flatMap(([type, all]) =>
-                    all.map((c) => [
-                        `${type}:${c.value}`,
-                        type === "tentacles" ? c.name : c.line,
-                    ]),
-                ),
+                Object.entries(CATEGORIES)
+                    .flatMap(([type, all]) =>
+                        all.map((c) => [
+                            `${type}:${c.value}`,
+                            type === "tentacles" ? c.name : c.line,
+                        ]),
+                    )
+                    .concat(
+                        METRIC_IDS.map((id) => [
+                            `weather:${id}`,
+                            METRICS[id].name,
+                        ]),
+                    ),
             ),
             minutes: Object.fromEntries(
                 types.map((type) => [
@@ -954,7 +965,19 @@ const startNotices = () => {
 };
 
 /** A toast for what just happened in the room; tapping opens the question. */
+/** The map data of the expert questions, for both sides before they need it. */
+function useNatureData() {
+    const { xBook } = useStore(houseRules);
+    const area = useStore(currentAreaKey);
+    const loaded = !!useStore(mapGeoJSON);
+    const playing = !!useStore(room);
+    useEffect(() => {
+        if (xBook && playing) void preloadNature();
+    }, [xBook, area, loaded, playing]);
+}
+
 export function EventNotices() {
+    useNatureData();
     useEffect(startNotices, []);
     return null;
 }

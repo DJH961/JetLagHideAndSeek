@@ -69,6 +69,37 @@ export const edition = persistentAtom<Edition | null>("edition", null, {
 
 export type GameSize = "small" | "medium" | "large";
 
+/** Expert mode has its own, shorter lists; see `docs/expert-mode-rules.md`. */
+export const EXPERT_DISTANCES: Record<
+    Edition,
+    Record<"radius" | "thermometer", Record<GameSize, Distance[]>>
+> = {
+    metric: {
+        radius: {
+            small: [m(500), km(1), km(2), km(5), km(10)],
+            medium: [m(500), km(1), km(2), km(5), km(10)],
+            large: [m(500), km(10), km(15), km(40), km(80)],
+        },
+        thermometer: {
+            small: [km(3), km(10)],
+            medium: [km(10), km(15)],
+            large: [km(40), km(80)],
+        },
+    },
+    imperial: {
+        radius: {
+            small: [mi(0.25), mi(0.5), mi(1), mi(3), mi(5)],
+            medium: [mi(0.25), mi(0.5), mi(1), mi(3), mi(5)],
+            large: [mi(0.25), mi(5), mi(10), mi(25), mi(50)],
+        },
+        thermometer: {
+            small: [mi(2), mi(5)],
+            medium: [mi(5), mi(10)],
+            large: [mi(25), mi(50)],
+        },
+    },
+};
+
 export const gameSize = persistentAtom<GameSize>("gameSize", "medium", {
     encode: JSON.stringify,
     decode: JSON.parse,

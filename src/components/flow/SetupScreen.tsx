@@ -37,6 +37,7 @@ import {
 } from "@/lib/context";
 import { edition, type GameSize, gameSize } from "@/lib/edition";
 import { defaultTeam, joinNames } from "@/lib/game/clock";
+import { expertParts, expertText } from "@/lib/game/expertParts";
 import {
     agree,
     agreementState,
@@ -58,7 +59,7 @@ import {
 import { agreements, houseRules, results, roundPlan } from "@/lib/game/ledger";
 import { type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
 import { photosInPlay } from "@/lib/game/photoRules";
-import { answerMinutes } from "@/lib/game/rules";
+import { answerMinutes, freeDistance, hasTentacles } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -125,10 +126,12 @@ const ruleRows = (rules: HouseRules, size: GameSize) => {
             `Radar ${rules.distances.radius.map(distanceText).join(", ")}`,
         rules.distances?.thermometer &&
             `Thermometer ${rules.distances.thermometer.map(distanceText).join(", ")}`,
-        rules.freeRadar === false ? "Listed radars only" : "Any radar distance",
+        freeDistance("radius", rules)
+            ? "Any radar distance"
+            : "Listed radars only",
         rules.longRadars && "Wide radars allowed",
         rules.freeThermometer && "Any thermometer distance",
-        size === "small" && rules.smallTentacles && "Tentacles allowed",
+        size === "small" && hasTentacles(size, rules) && "Tentacles allowed",
     ].filter(Boolean);
     const late = [
         rules.clockStops !== false && "Clock stops",
@@ -136,7 +139,17 @@ const ruleRows = (rules: HouseRules, size: GameSize) => {
     ].filter(Boolean);
     const undo = rules.undoSeconds ?? UNDO_SECONDS;
     return [
-        ["After a veto", rules.veto === "block" ? "Blocked" : "Again, 2x cost"],
+        ...(expertParts(rules).length
+            ? [["Expert mode", expertText(rules)]]
+            : []),
+        [
+            "After a veto",
+            rules.xOnce
+                ? "May be asked again"
+                : rules.veto === "block"
+                  ? "Blocked"
+                  : "Again, 2x cost",
+        ],
         [
             "Time to answer",
             `${answerMinutes("radius", size, rules)} min, photos ${answerMinutes("photo", size, rules)} min`,
@@ -152,7 +165,10 @@ const ruleRows = (rules: HouseRules, size: GameSize) => {
             rules.edge === "zone" ? "Full zone, also outside" : "Only inside",
         ],
         ["Distances", own.join("; ") || "As in the rulebook"],
-        ["Photos", `${photosInPlay(size, rules.photos).length} questions`],
+        [
+            "Photos",
+            `${photosInPlay(size, rules.photos, rules.xPhotos).length} questions`,
+        ],
     ];
 };
 

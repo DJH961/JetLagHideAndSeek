@@ -1,4 +1,5 @@
 import { useStore } from "@nanostores/react";
+import * as turf from "@turf/turf";
 import { Pencil } from "lucide-react";
 import * as React from "react";
 
@@ -12,9 +13,12 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { sizeNow } from "@/lib/game/ledger";
+import { degreeStep } from "@/lib/game/rules";
 import { isLineQuestion, lineFor, lineText } from "@/maps/lines";
 import { defaultZoneLevel } from "@/maps/luxembourg";
 import {
+    degreeBand,
     determineMatchingBoundary,
     findMatchingPlaces,
 } from "@/maps/questions/matching";
@@ -51,12 +55,35 @@ const referenceLabel = (data: MatchingQuestion) => {
             return "Seekers' station";
         case "custom-points":
             return "Seekers' nearest point";
+        case "elevation":
+            return "Seekers' height";
+        case "landmass":
+        case "ecoregion":
+            return `Seekers' ${data.type}`;
         default:
             return `Seekers' nearest ${findCategory(
                 "matching",
                 data.type,
             ).name.toLowerCase()}`;
     }
+};
+
+/** "49.6° north", the digits which have to be the same. */
+const Degree = ({ data }: { data: MatchingQuestion }) => {
+    const lat = data.type === "degree-lat";
+    const [west, south, east, north] = turf.bbox(
+        degreeBand(lat ? "lat" : "lng", data, (data as { step?: number }).step),
+    );
+    const ends = lat ? [south, north] : [west, east];
+    const side = (lat ? data.lat : data.lng) < 0;
+    const [from, to] = ends.map(Math.abs).sort((a, b) => a - b);
+    const word = lat ? (side ? "south" : "north") : side ? "west" : "east";
+    return (
+        <p className="text-[15px]">
+            Same: from <b>{from}°</b> to just below <b>{to}°</b> {word}. No
+            rounding.
+        </p>
+    );
 };
 
 export const MatchingQuestionComponent = ({
@@ -145,6 +172,8 @@ export const MatchingQuestionComponent = ({
                       })
                     : undefined,
             line: lineFor(value, line),
+            step: undefined,
+            ...degreeStep(value, sizeNow.get()),
             ...(value === "same-length-station" && {
                 lengthComparison: "same",
                 same: true,
@@ -251,10 +280,15 @@ export const MatchingQuestionComponent = ({
             )}
             {!isLineQuestion(question) ? (
                 <>
-                    <ReferenceLine
-                        question={question}
-                        label={referenceLabel(data)}
-                    />
+                    {data.type === "degree-lat" ||
+                    data.type === "degree-lng" ? (
+                        <Degree data={data} />
+                    ) : (
+                        <ReferenceLine
+                            question={question}
+                            label={referenceLabel(data)}
+                        />
+                    )}
                     {data.drag &&
                         !data.pinLocked &&
                         FROM_STATION.has(data.type) && (

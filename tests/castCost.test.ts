@@ -52,8 +52,11 @@ const of = (card: string, more: Partial<CastFacts> = {}) =>
     castCost(card, facts(more))!;
 
 it("knows every cost which is paid from the hand", () => {
-    const paid = CURSES.filter((c) =>
-        /card|bonus|power-?up|hand\b|Veto/i.test(c.cost),
+    const paid = CURSES.filter(
+        (c) =>
+            // It lowers how many they can hold, and takes none away
+            c.id !== "pocketwatch" &&
+            /card|bonus|power-?up|hand\b|Veto/i.test(c.cost),
     );
     expect(paid.length).toBeGreaterThan(20);
     for (const { id } of paid) expect(isDiscard(of(id))).toBe(true);

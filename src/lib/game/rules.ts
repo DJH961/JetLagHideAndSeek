@@ -6,6 +6,7 @@ import {
     type Edition,
     edition,
     EDITIONS,
+    EXPERT_DISTANCES,
     type GameSize,
 } from "@/lib/edition";
 import type { Question } from "@/maps/schema";
@@ -25,8 +26,22 @@ export interface AnswerTimes {
 /** Whether tentacles can be asked: not in small games, but by house rule. */
 export const hasTentacles = (
     size: GameSize | undefined,
-    rules: Pick<HouseRules, "smallTentacles">,
-) => size !== "small" || rules.smallTentacles === true;
+    rules: Pick<HouseRules, "smallTentacles" | "xBook">,
+) => !rules.xBook && (size !== "small" || rules.smallTentacles === true);
+
+/** The categories of the investigation book in use, as in its menu. */
+export const askTypes = (
+    size: GameSize | undefined,
+    rules: Pick<HouseRules, "smallTentacles" | "xBook" | "xWeather">,
+): AskType[] => [
+    "radius",
+    "thermometer",
+    ...(hasTentacles(size, rules) ? (["tentacles"] as const) : []),
+    "matching",
+    ...(rules.xBook ? [] : (["measuring"] as const)),
+    ...(rules.xWeather ? (["weather"] as const) : []),
+    "photo",
+];
 
 export const QUESTION_MINUTES = 5;
 
@@ -54,6 +69,32 @@ export const CARDS: Record<AskType, { draw: number; keep: number }> = {
     radius: { draw: 2, keep: 1 },
     tentacles: { draw: 4, keep: 2 },
     photo: { draw: 1, keep: 1 },
+    weather: { draw: 2, keep: 1 },
+};
+
+/** By house rule a "no" to one of these gives the hiders more. */
+export const PUNISHED: AskType[] = ["matching", "radius", "thermometer"];
+
+/** `no`: the seekers got a negative answer; counts only with `double`. */
+export const cardsOf = (type: AskType, double = false, no = false) =>
+    !double || !PUNISHED.includes(type)
+        ? CARDS[type]
+        : no
+          ? { draw: 4, keep: 2 }
+          : { draw: 2, keep: 1 };
+
+/** Whether an answer, as fields of the question, is a "no". */
+export const isNo = (type: AskType, answer: Record<string, unknown>) =>
+    (type === "radius" && answer.within === false) ||
+    (type === "thermometer" && answer.warmer === false) ||
+    (type === "matching" && answer.same === false);
+
+export const cardLine = (type: AskType, double = false) => {
+    const { draw, keep } = cardsOf(type, double);
+    const line = `Hiders draw ${draw}, keep ${keep}`;
+    if (!double || !PUNISHED.includes(type)) return line;
+    const no = cardsOf(type, true, true);
+    return `${line}. For a "no": draw ${no.draw}, keep ${no.keep}`;
 };
 
 /** Between two rounds, to plan the next hiding place. */
@@ -65,6 +106,10 @@ export const thermometerDistances = (chosen: Edition, size: GameSize) =>
         0,
         { small: 2, medium: 3, large: 4 }[size],
     );
+
+/** How exact questions about degrees are: whole ones only in large games. */
+export const degreeStep = (type: string | undefined, size: GameSize) =>
+    type?.startsWith("degree-") ? { step: size === "large" ? 1 : 0.1 } : {};
 
 /** The questions which exist once per level of division. */
 export const DIVISIONS = ["zone", "letter-zone", "admin-measure"];
@@ -98,24 +143,31 @@ export const offeredDistances = (
     type: DistanceType,
     chosen: Edition,
     size: GameSize,
-    rules: Pick<HouseRules, "distances">,
+    rules: Pick<HouseRules, "distances" | "xDistances">,
 ): Distance[] =>
     sortedDistances(
         rules.distances?.[type] ??
-            (type === "radius"
-                ? EDITIONS[chosen].radar
-                : thermometerDistances(chosen, size)),
+            (rules.xDistances
+                ? EXPERT_DISTANCES[chosen][type][size]
+                : type === "radius"
+                  ? EDITIONS[chosen].radar
+                  : thermometerDistances(chosen, size)),
     );
 
 /**
  * Whether seekers may type their own: radars unless the house rules forbid it,
- * also when they list own sizes, and thermometers only by house rule.
+ * also when they list own sizes, and thermometers only by house rule. Expert
+ * mode has only what is listed, unless the players allow more.
  */
 export const freeDistance = (
     type: DistanceType,
-    rules: Pick<HouseRules, "freeRadar" | "freeThermometer">,
+    rules: Pick<HouseRules, "freeRadar" | "freeThermometer" | "xDistances">,
 ) =>
-    type === "radius" ? rules.freeRadar !== false : !!rules.freeThermometer;
+    type !== "radius"
+        ? !!rules.freeThermometer
+        : rules.xDistances
+          ? rules.freeRadar === true
+          : rules.freeRadar !== false;
 
 /** Why this distance cannot be asked; null when it can. */
 export const distanceProblem = (
@@ -171,6 +223,8 @@ export const subjectOf = (question: Question): string => {
                 ) ?? chosen[0];
             return `thermometer:${measure(card)}`;
         }
+        case "weather":
+            return `weather:${data.metric}`;
         case "tentacles":
             return `tentacles:${data.locationType}`;
         case "matching":

@@ -303,7 +303,11 @@ export const Compose = ({
             !banned.every(Boolean) &&
             "Fewer than 3 questions are chosen.",
         spec.needsGive &&
-            !spec.give?.every((f) => Number(values[f.id]) > 0) &&
+            !spec.give?.every((f) =>
+                f.type === "number"
+                    ? Number(values[f.id]) > 0
+                    : !!values[f.id]?.trim(),
+            ) &&
             `Not filled in: ${spec.give?.map((f) => f.label).join(", ")}.`,
         travel && !place && "No place is chosen.",
     ]
@@ -678,6 +682,7 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
             list: found.filter((c) => c.set === "luxembourg" && !c.city),
         },
         { title: "Luxembourg City", list: found.filter((c) => c.city) },
+        { title: "Expert mode", list: found.filter((c) => c.set === "expert") },
         { title: "Base game", list: found.filter((c) => c.set === "base") },
         {
             title: "Expansion",

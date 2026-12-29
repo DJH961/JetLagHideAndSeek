@@ -34,6 +34,7 @@ export const PreviewMap = ({
     useEffect(() => {
         let map: LeafletMap | undefined;
         let detach: (() => void) | undefined;
+        let observer: ResizeObserver | undefined;
         let gone = false;
         // Both are there already, with the big map
         void Promise.all([
@@ -58,13 +59,22 @@ export const PreviewMap = ({
                     units: "meters",
                 }),
             );
-            map.fitBounds(
-                [
-                    [south, west],
-                    [north, east],
-                ],
-                { animate: false },
-            );
+            const small = map;
+            const fit = () =>
+                small.fitBounds(
+                    [
+                        [south, west],
+                        [north, east],
+                    ],
+                    { animate: false },
+                );
+            fit();
+            // In a panel which was closed it had no size yet
+            observer = new ResizeObserver(() => {
+                small.invalidateSize({ animate: false });
+                fit();
+            });
+            observer.observe(box.current);
             background(L)?.addTo(map);
             detach = attachOverlays(
                 map,
@@ -73,6 +83,7 @@ export const PreviewMap = ({
         });
         return () => {
             gone = true;
+            observer?.disconnect();
             detach?.();
             map?.remove();
         };

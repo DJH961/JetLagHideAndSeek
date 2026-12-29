@@ -12,7 +12,7 @@ export interface PossibleAnswer {
     /**
      * Stable within a question: "yes"/"no" for radius (inside/outside),
      * "warmer"/"colder", "same"/"different"/"shorter"/"longer",
-     * "closer"/"further", and for tentacles the place id or "none".
+     * "closer"/"further", "higher"/"lower", and for tentacles the place id or "none".
      */
     id: string;
     /** Short text such as "Inside", "Warmer" or the place name. */
@@ -256,12 +256,18 @@ export const answerChoices = async (
                     VERMILLION,
                 ),
             ];
+        case "weather":
+            return [
+                choice("higher", "Higher", { higher: true }, VERMILLION),
+                choice("lower", "Lower", { higher: false }, BLUE),
+            ];
     }
 };
 
 /**
  * Every possible answer with its area inside `mapData`. The areas together
- * cover `mapData` and don't overlap. Errors and aborts reject as in
+ * cover `mapData` and don't overlap, except for weather: where the values are
+ * equal, either answer is right. Errors and aborts reject as in
  * `computeQuestionArea`.
  */
 export const possibleAnswers = async (
@@ -308,5 +314,7 @@ export const currentAnswerId = (question: Question): string | null => {
             return question.data.same ? "same" : "different";
         case "measuring":
             return question.data.hiderCloser ? "closer" : "further";
+        case "weather":
+            return question.data.higher ? "higher" : "lower";
     }
 };

@@ -32,6 +32,8 @@ export const answerOptions = (
                 : options("same", "different");
         case "measuring":
             return options("closer", "further");
+        case "weather":
+            return options("higher", "lower");
         case "tentacles":
             return [];
     }

@@ -29,8 +29,16 @@ const distances = z.array(distance).max(50).optional();
 const minutes = z.number().int().min(1).max(60).optional();
 const flag = z.boolean().optional();
 
-const rulesSchema = z.object({
+export const rulesSchema = z.object({
     veto: z.enum(["block", "again"]),
+    xWeather: flag,
+    xNo: flag,
+    xOnce: flag,
+    xBook: flag,
+    xDistances: flag,
+    xPhotos: flag,
+    xCurses: flag,
+    xVeto: flag,
     photos: z
         .object({
             picked: z.record(z.boolean()).optional(),
@@ -271,6 +279,14 @@ export const ruleSetChanges = (set: RuleContent, now = rulesNow.get()) => {
 /** What holds where a rule is absent. */
 const USUAL = {
     veto: "block",
+    xWeather: undefined,
+    xNo: undefined,
+    xOnce: undefined,
+    xBook: undefined,
+    xDistances: undefined,
+    xPhotos: undefined,
+    xCurses: undefined,
+    xVeto: undefined,
     undoSeconds: UNDO_SECONDS,
     minutes: undefined,
     photoMinutes: undefined,
@@ -298,10 +314,7 @@ const changeTo = (set: RuleContent): SetupChange => {
         (Object.keys(USUAL) as (keyof typeof USUAL)[])
             .filter(
                 (k) =>
-                    !same(
-                        set.rules[k] ?? USUAL[k],
-                        now.rules[k] ?? USUAL[k],
-                    ),
+                    !same(set.rules[k] ?? USUAL[k], now.rules[k] ?? USUAL[k]),
             )
             // Travels as JSON, where null stands for "as in the rulebook"
             .map((k) => [k, set.rules[k] ?? null]),

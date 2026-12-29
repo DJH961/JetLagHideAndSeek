@@ -23,6 +23,13 @@ import { Segmented } from "@/components/ui/segmented";
 import { panel, panelSize } from "@/lib/appearance";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
 import {
+    EXPERT_PARTS,
+    expertParts,
+    expertText,
+    isFullExpert,
+    wholeExpert,
+} from "@/lib/game/expertParts";
+import {
     type DistanceKind,
     distancesChange,
     distanceText,
@@ -33,17 +40,17 @@ import {
 import { curseDeck, houseRules, isLocked, sizeNow } from "@/lib/game/ledger";
 import { type HouseRules as Rules, UNDO_SECONDS } from "@/lib/game/model";
 import {
+    bookPhotos,
     customPhoto,
     isInPlay,
     MAX_CUSTOM_PHOTOS,
     ownPhotos,
-    PHOTO_RULES,
     type PhotoRule,
     photosInPlay,
 } from "@/lib/game/photoRules";
 import { proposals, proposePhotos } from "@/lib/game/proposals";
 import { requestRules, requestSetup } from "@/lib/game/requests";
-import { answerMinutes } from "@/lib/game/rules";
+import { answerMinutes, freeDistance } from "@/lib/game/rules";
 import { applyPhotoDelta } from "@/lib/game/setupChange";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
@@ -59,6 +66,7 @@ const VETO_HINT: Record<Rules["veto"], string> = {
 
 type Topic =
     | "saved"
+    | "expert"
     | "answers"
     | "veto"
     | "sizes"
@@ -172,7 +180,9 @@ const PhotoChoice = () => {
                 <button
                     type="button"
                     className={actionClass}
-                    onClick={() => pick([...PHOTO_RULES, ...own], true)}
+                    onClick={() =>
+                        pick([...bookPhotos(rules.xPhotos), ...own], true)
+                    }
                 >
                     Use all
                 </button>
@@ -259,7 +269,9 @@ const PhotoChoice = () => {
                     <h4 className="text-[13px] font-semibold text-muted-foreground">
                         {title}
                     </h4>
-                    {PHOTO_RULES.filter((r) => groupOf(r) === group).map(box)}
+                    {bookPhotos(rules.xPhotos)
+                        .filter((r) => groupOf(r) === group)
+                        .map(box)}
                 </div>
             ))}
         </div>
@@ -373,7 +385,12 @@ const Distances = ({
     const [unit, setUnit] = useState<Distance["unit"]>(
         chosenEdition === "metric" ? "kilometers" : "miles",
     );
-    const standard = standardDistances(kind, chosenEdition, size);
+    const standard = standardDistances(
+        kind,
+        chosenEdition,
+        size,
+        rules.xDistances,
+    );
     const list = rules.distances?.[kind] ?? standard;
     const has = (d: Distance) => list.some((x) => metres(x) === metres(d));
     const all = sortDistances([...standard, ...list]);
@@ -549,7 +566,7 @@ export const HouseRules = () => {
     const cards = useStore(curseDeck)?.cards.length ?? 0;
     const localCards = useLocalCardsText();
     const [inUse] = useRulesInUse();
-    const count = photosInPlay(size, rules.photos).length;
+    const count = photosInPlay(size, rules.photos, rules.xPhotos).length;
     const undo = rules.undoSeconds ?? UNDO_SECONDS;
     const again = rules.veto === "again";
 
@@ -580,6 +597,41 @@ export const HouseRules = () => {
             >
                 <div className="py-2">
                     <SavedRules />
+                </div>
+            </Group>
+            <Group topic="expert" title="Expert mode" now={expertText(rules)}>
+                <Switch
+                    label="All of expert mode"
+                    hint={
+                        isFullExpert(rules) || !expertParts(rules).length
+                            ? "Or switch on only what you like below"
+                            : `${expertParts(rules).length} of ${EXPERT_PARTS.length} are on`
+                    }
+                    checked={isFullExpert(rules)}
+                    onChange={(on) =>
+                        requestRules(
+                            wholeExpert(on),
+                            `All of expert mode: ${onOff(on)}`,
+                        )
+                    }
+                />
+                {EXPERT_PARTS.map(({ id, name, hint }) => (
+                    <Switch
+                        key={id}
+                        label={name}
+                        hint={hint}
+                        checked={rules[id] === true}
+                        onChange={(on) =>
+                            requestRules(
+                                { [id]: on || undefined },
+                                `${name}: ${onOff(on)}`,
+                            )
+                        }
+                    />
+                ))}
+                <div className="flex items-center gap-1 pb-2 text-[13px]">
+                    Rules in full
+                    <RulesIcon section="expert" />
                 </div>
             </Group>
             <Group
@@ -621,29 +673,35 @@ export const HouseRules = () => {
                 topic="veto"
                 title="Veto and randomize"
                 now={sentence([
-                    again ? "veto: again at 2x cost" : "veto: blocked",
+                    rules.xOnce
+                        ? "veto: may be asked again"
+                        : again
+                          ? "veto: again at 2x cost"
+                          : "veto: blocked",
                     rules.randomizeSame === false
                         ? "randomize: never the same"
                         : "randomize: can repeat",
                 ])}
             >
                 <div className="divide-y">
-                    <Row label="After a veto" hint={VETO_HINT[rules.veto]}>
-                        <Segmented
-                            label="After a veto"
-                            value={rules.veto}
-                            options={[
-                                { value: "block", label: "Blocked" },
-                                { value: "again", label: "2x cost" },
-                            ]}
-                            onChange={(veto) =>
-                                requestRules(
-                                    { veto },
-                                    `After a veto: ${veto === "block" ? "blocked" : "2x cost"}`,
-                                )
-                            }
-                        />
-                    </Row>
+                    {!rules.xOnce && (
+                        <Row label="After a veto" hint={VETO_HINT[rules.veto]}>
+                            <Segmented
+                                label="After a veto"
+                                value={rules.veto}
+                                options={[
+                                    { value: "block", label: "Blocked" },
+                                    { value: "again", label: "2x cost" },
+                                ]}
+                                onChange={(veto) =>
+                                    requestRules(
+                                        { veto },
+                                        `After a veto: ${veto === "block" ? "blocked" : "2x cost"}`,
+                                    )
+                                }
+                            />
+                        </Row>
+                    )}
                     <Switch
                         label="Randomize can repeat"
                         hint="It may draw the same question again"
@@ -682,28 +740,31 @@ export const HouseRules = () => {
             </Group>
             <Group
                 topic="sizes"
-                title="Radar, thermometer, tentacles"
-                now={
-                    sentence([
-                        rules.distances?.radius && "own radar sizes",
-                        rules.freeRadar === false
-                            ? "only the listed radars"
-                            : "any radar distance",
-                        rules.longRadars && "wide radars",
-                        rules.distances?.thermometer && "own thermometer sizes",
-                        rules.freeThermometer && "any thermometer distance",
-                        size === "small" &&
-                            rules.smallTentacles &&
-                            "tentacles allowed",
-                    ])
+                title={
+                    rules.xBook
+                        ? "Radar and thermometer"
+                        : "Radar, thermometer, tentacles"
                 }
+                now={sentence([
+                    rules.distances?.radius && "own radar sizes",
+                    freeDistance("radius", rules)
+                        ? "any radar distance"
+                        : "only the listed radars",
+                    rules.longRadars && "wide radars",
+                    rules.distances?.thermometer && "own thermometer sizes",
+                    rules.freeThermometer && "any thermometer distance",
+                    size === "small" &&
+                        !rules.xBook &&
+                        rules.smallTentacles &&
+                        "tentacles allowed",
+                ])}
             >
                 <div className="divide-y">
                     <Distances kind="radius" title="Radar sizes">
                         <Switch
                             label="Any radar distance"
                             hint="Seekers may also type their own"
-                            checked={rules.freeRadar !== false}
+                            checked={freeDistance("radius", rules)}
                             onChange={(freeRadar) =>
                                 requestRules(
                                     { freeRadar },
@@ -734,21 +795,23 @@ export const HouseRules = () => {
                             }
                         />
                     </Distances>
-                    <Switch
-                        label="Tentacles in small games"
-                        hint={
-                            size === "small"
-                                ? undefined
-                                : "Your game is not small."
-                        }
-                        checked={rules.smallTentacles === true}
-                        onChange={(smallTentacles) =>
-                            requestRules(
-                                { smallTentacles },
-                                `Tentacles in small games: ${onOff(smallTentacles)}`,
-                            )
-                        }
-                    />
+                    {!rules.xBook && (
+                        <Switch
+                            label="Tentacles in small games"
+                            hint={
+                                size === "small"
+                                    ? undefined
+                                    : "Your game is not small."
+                            }
+                            checked={rules.smallTentacles === true}
+                            onChange={(smallTentacles) =>
+                                requestRules(
+                                    { smallTentacles },
+                                    `Tentacles in small games: ${onOff(smallTentacles)}`,
+                                )
+                            }
+                        />
+                    )}
                 </div>
             </Group>
             <Group

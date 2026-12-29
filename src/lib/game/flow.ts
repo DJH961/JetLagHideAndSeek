@@ -23,6 +23,7 @@ import {
     type Edition,
     edition,
     EDITIONS,
+    EXPERT_DISTANCES,
     type GameSize,
     gameSize,
 } from "@/lib/edition";
@@ -38,6 +39,7 @@ import {
 } from "@/lib/share/roomSession";
 
 import { defaultTeam, joinNames, savedResult, startHiding } from "./clock";
+import { EXPERT_PARTS, expertParts } from "./expertParts";
 import {
     agreements,
     curseDeck,
@@ -88,10 +90,13 @@ export const standardDistances = (
     kind: DistanceKind,
     chosen: Edition,
     size: GameSize,
+    expert = false,
 ): Distance[] =>
-    kind === "radius"
-        ? [...EDITIONS[chosen].radar]
-        : [...thermometerDistances(chosen, size)];
+    expert
+        ? [...EXPERT_DISTANCES[chosen][kind][size]]
+        : kind === "radius"
+          ? [...EDITIONS[chosen].radar]
+          : [...thermometerDistances(chosen, size)];
 
 /** What to store for a list; undefined when it is the standard one again. */
 export const distancesChange = (
@@ -165,6 +170,7 @@ export const SETUP_PARTS = {
     radius: "Zone radius",
     size: "Game size",
     hiding: "Hiding time",
+    expert: "Expert mode",
     veto: "Veto",
     times: "Time to answer",
     late: "Late answers",
@@ -192,6 +198,11 @@ export interface SetupSource {
 
 /** The house rules as parts of the set-up. */
 const ruleParts = (rules: HouseRules, size: GameSize) => ({
+    // Left out when off, so that phones without this entry read the same text
+    expert:
+        expertParts(rules)
+            .map((x) => x.id)
+            .join() || undefined,
     veto: rules.veto,
     times: [
         answerMinutes("radius", size, rules),
@@ -213,7 +224,7 @@ const ruleParts = (rules: HouseRules, size: GameSize) => ({
     rests: (rules.rests ?? []).map(restText).sort(),
     cards: [...(rules.cardsOff ?? [])].sort(),
     photos: print([
-        photosInPlay(size, rules.photos)
+        photosInPlay(size, rules.photos, rules.xPhotos)
             .map((p) => p.id)
             .sort(),
         ownPhotos(rules.photos).map((p) => [p.id, p.name, p.must]),
@@ -307,6 +318,15 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     },
     size: (text: string) => [["Game size", text.replace(" ", ", ")]],
     hiding: (min) => [["Hiding time", `${min} min`]],
+    expert: (on) =>
+        EXPERT_PARTS.map(({ id, name }) => [
+            name,
+            onOff(
+                String(on ?? "")
+                    .split(",")
+                    .includes(id),
+            ),
+        ]),
     veto: (veto) => [
         ["A vetoed question", veto === "block" ? "blocked" : "2x cost"],
     ],
@@ -770,6 +790,8 @@ export const resetGames = () => {
  */
 export const STORED_KEYS = [
     "additionalMapGeoLocations",
+    "weatherForecast",
+    "randomSpots",
     "alertRepeat",
     "alertSound",
     "alertVibrate",

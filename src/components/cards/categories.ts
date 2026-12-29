@@ -8,6 +8,7 @@ export type CategoryKind = "matching" | "measuring" | "tentacles";
 export type CategoryGroup =
     | "Transit"
     | "Administrative divisions"
+    | "Coordinates"
     | "Natural"
     | "Places of interest"
     | "Public utilities"
@@ -108,6 +109,39 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             "Division's first letter",
             "Division's first letter",
         ),
+        category(
+            "Coordinates",
+            "elevation",
+            "Elevation",
+            "Same elevation band",
+        ),
+        category("Natural", "landmass", "Landmass", "Same landmass"),
+        category("Natural", "ecoregion", "Ecoregion", "Same ecoregion"),
+        category("Natural", "sea", "Sea or ocean", "Nearest sea or ocean"),
+        category(
+            "Administrative divisions",
+            "foreign-country",
+            "Foreign country",
+            "Nearest foreign country",
+        ),
+        category(
+            "Coordinates",
+            "degree-lat",
+            "Degree of latitude",
+            "Same degree of latitude",
+        ),
+        category(
+            "Coordinates",
+            "degree-lng",
+            "Degree of longitude",
+            "Same degree of longitude",
+        ),
+        category(
+            "Places of interest",
+            "zoo-aquarium-full",
+            "Zoo or aquarium",
+            "Nearest zoo or aquarium",
+        ),
         category("Transit", "same-line", "Transit line", "Transit line"),
         category(
             "Transit",
@@ -199,6 +233,49 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         category("Custom", "custom", "Custom places", "Custom places"),
     ],
 };
+
+/** The matching questions of expert mode. */
+const EXPERT = new Set<string>([
+    "elevation",
+    "landmass",
+    "ecoregion",
+    "sea",
+    "foreign-country",
+    "airport",
+    "same-line",
+    "zone",
+    "degree-lat",
+    "degree-lng",
+    "major-city",
+    "park-full",
+    "zoo-aquarium-full",
+    "golf_course-full",
+    "museum-full",
+    "cinema-full",
+    "hospital-full",
+    "library-full",
+]);
+const ONLY_EXPERT = new Set<string>([
+    "elevation",
+    "landmass",
+    "ecoregion",
+    "sea",
+    "foreign-country",
+    "degree-lat",
+    "degree-lng",
+    "zoo-aquarium-full",
+]);
+
+/** What can be asked of a kind; old doubles and the other mode's left out. */
+export const categoriesOf = (kind: CategoryKind, expert = false) =>
+    CATEGORIES[kind].filter(
+        ({ group, value }) =>
+            group !== "Old" &&
+            (kind !== "matching" ||
+                (expert
+                    ? group === "Custom" || EXPERT.has(value)
+                    : !ONLY_EXPERT.has(value))),
+    );
 
 export const findCategory = (kind: CategoryKind, value: string) =>
     CATEGORIES[kind].find((x) => x.value === value)!;
