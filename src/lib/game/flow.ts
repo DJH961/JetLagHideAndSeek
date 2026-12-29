@@ -39,7 +39,7 @@ import {
 } from "@/lib/share/roomSession";
 
 import { defaultTeam, joinNames, savedResult, startHiding } from "./clock";
-import { EXPERT_PARTS, expertParts } from "./expertParts";
+import { EXPERT_PARTS, expertParts, pickCodes, SINGLES } from "./expertParts";
 import {
     agreements,
     curseDeck,
@@ -200,9 +200,8 @@ export interface SetupSource {
 const ruleParts = (rules: HouseRules, size: GameSize) => ({
     // Left out when off, so that phones without this entry read the same text
     expert:
-        expertParts(rules)
-            .map((x) => x.id)
-            .join() || undefined,
+        [...expertParts(rules).map((x) => x.id), ...pickCodes(rules)].join() ||
+        undefined,
     veto: rules.veto,
     times: [
         answerMinutes("radius", size, rules),
@@ -318,15 +317,23 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     },
     size: (text: string) => [["Game size", text.replace(" ", ", ")]],
     hiding: (min) => [["Hiding time", `${min} min`]],
-    expert: (on) =>
-        EXPERT_PARTS.map(({ id, name }) => [
-            name,
-            onOff(
-                String(on ?? "")
-                    .split(",")
-                    .includes(id),
-            ),
-        ]),
+    expert: (value) => {
+        const codes = String(value ?? "").split(",");
+        return [
+            ...EXPERT_PARTS.map(({ id, name }): [string, string] => [
+                name,
+                onOff(codes.includes(id)),
+            ]),
+            ...SINGLES.map(({ subject, name }): [string, string] => [
+                name,
+                codes.includes(`+${subject}`)
+                    ? "on"
+                    : codes.includes(`-${subject}`)
+                      ? "off"
+                      : "by the other rules",
+            ]),
+        ];
+    },
     veto: (veto) => [
         ["A vetoed question", veto === "block" ? "blocked" : "2x cost"],
     ],

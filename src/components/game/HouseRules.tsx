@@ -24,9 +24,14 @@ import { panel, panelSize } from "@/lib/appearance";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
 import {
     EXPERT_PARTS,
-    expertParts,
-    expertText,
+    type ExpertPart,
+    expertState,
     isFullExpert,
+    isSingleOn,
+    MATCHING_SINGLES,
+    pickSingle,
+    SINGLES,
+    WEATHER_SINGLES,
     wholeExpert,
 } from "@/lib/game/expertParts";
 import {
@@ -67,6 +72,8 @@ const VETO_HINT: Record<Rules["veto"], string> = {
 type Topic =
     | "saved"
     | "expert"
+    | "questions"
+    | "cards"
     | "answers"
     | "veto"
     | "sizes"
@@ -167,7 +174,7 @@ const PhotoChoice = () => {
             <input
                 type="checkbox"
                 className={boxClass}
-                checked={isInPlay(rule, size, photos)}
+                checked={isInPlay(rule, size, photos, rules.xPhotos)}
                 onChange={(e) => pick([rule], e.target.checked)}
             />
             <span className="min-w-0 break-words py-1">{rule.name}</span>
@@ -274,6 +281,14 @@ const PhotoChoice = () => {
                         .map(box)}
                 </div>
             ))}
+            <div>
+                <h4 className="text-[13px] font-semibold text-muted-foreground">
+                    {rules.xPhotos
+                        ? "More, from the usual book"
+                        : "More, from the expert pack"}
+                </h4>
+                {bookPhotos(!rules.xPhotos).map(box)}
+            </div>
         </div>
     );
 };
@@ -552,6 +567,58 @@ const Group = ({
     );
 };
 
+/** One rule of the expert pack, in the group where it belongs. */
+const PartSwitch = ({ id }: { id: ExpertPart }) => {
+    const rules = useStore(houseRules);
+    const { name, hint } = EXPERT_PARTS.find((x) => x.id === id)!;
+    return (
+        <Switch
+            label={name}
+            hint={hint}
+            checked={rules[id] === true}
+            onChange={(on) =>
+                requestRules({ [id]: on || undefined }, `${name}: ${onOff(on)}`)
+            }
+        />
+    );
+};
+
+/** Questions of the expert pack one by one, for any game. */
+const Singles = ({ list }: { list: typeof SINGLES }) => {
+    const rules = useStore(houseRules);
+    return (
+        <div className="grid grid-cols-2 gap-x-2 pb-2">
+            {list.map(({ subject, name }) => (
+                <label key={subject} className={cn(checkClass, "min-w-0")}>
+                    <input
+                        type="checkbox"
+                        className={boxClass}
+                        checked={isSingleOn(subject, rules)}
+                        onChange={(e) =>
+                            requestRules(
+                                pickSingle(subject, e.target.checked, rules),
+                                `${name}: ${onOff(e.target.checked)}`,
+                            )
+                        }
+                    />
+                    <span className="min-w-0 break-words py-1">{name}</span>
+                </label>
+            ))}
+        </div>
+    );
+};
+
+const questionsNow = (rules: Rules) => {
+    const count = (list: typeof SINGLES) =>
+        list.filter((x) => isSingleOn(x.subject, rules)).length;
+    const [weather, matching] = [WEATHER_SINGLES, MATCHING_SINGLES].map(count);
+    return [
+        weather > 0 && `${weather} weather`,
+        matching > 0 && `${matching} matching`,
+        rules.xBook && "no measuring or tentacles",
+    ];
+};
+
 const sentence = (parts: (string | false | undefined)[]) => {
     const text = parts.filter(Boolean).join(", ");
     return text && text[0].toUpperCase() + text.slice(1);
@@ -599,39 +666,65 @@ export const HouseRules = () => {
                     <SavedRules />
                 </div>
             </Group>
-            <Group topic="expert" title="Expert mode" now={expertText(rules)}>
+            <Group topic="expert" title="Expert mode" now={expertState(rules)}>
                 <Switch
-                    label="All of expert mode"
-                    hint={
-                        isFullExpert(rules) || !expertParts(rules).length
-                            ? "Or switch on only what you like below"
-                            : `${expertParts(rules).length} of ${EXPERT_PARTS.length} are on`
-                    }
+                    label="Expert mode"
+                    hint="Switches on all the rules of the expert pack together"
                     checked={isFullExpert(rules)}
                     onChange={(on) =>
                         requestRules(
                             wholeExpert(on),
-                            `All of expert mode: ${onOff(on)}`,
+                            `Expert mode: ${onOff(on)}`,
                         )
                     }
                 />
-                {EXPERT_PARTS.map(({ id, name, hint }) => (
-                    <Switch
-                        key={id}
-                        label={name}
-                        hint={hint}
-                        checked={rules[id] === true}
-                        onChange={(on) =>
-                            requestRules(
-                                { [id]: on || undefined },
-                                `${name}: ${onOff(on)}`,
-                            )
-                        }
-                    />
-                ))}
+                <p className="text-[13px]">
+                    Each one is also a rule of its own below:
+                </p>
+                <ul className="py-1 text-[13px]">
+                    {EXPERT_PARTS.map(({ id, name }) => (
+                        <li key={id} className="flex justify-between gap-3">
+                            {name}
+                            <span className="text-muted-foreground">
+                                {onOff(rules[id] === true)}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
                 <div className="flex items-center gap-1 pb-2 text-[13px]">
                     Rules in full
                     <RulesIcon section="expert" />
+                </div>
+            </Group>
+            <Group
+                topic="questions"
+                title="Weather and new questions"
+                now={sentence(questionsNow(rules)) || "None"}
+            >
+                <div className="divide-y">
+                    <div>
+                        <PartSwitch id="xWeather" />
+                        <Singles list={WEATHER_SINGLES} />
+                    </div>
+                    <div>
+                        <PartSwitch id="xBook" />
+                        <Singles list={MATCHING_SINGLES} />
+                    </div>
+                </div>
+            </Group>
+            <Group
+                topic="cards"
+                title="Hider cards"
+                now={sentence([
+                    rules.xNo
+                        ? "double cards for a “no”"
+                        : "as in the rulebook",
+                    rules.xVeto && "a veto at the start",
+                ])}
+            >
+                <div className="divide-y">
+                    <PartSwitch id="xNo" />
+                    <PartSwitch id="xVeto" />
                 </div>
             </Group>
             <Group
@@ -671,7 +764,7 @@ export const HouseRules = () => {
             </Group>
             <Group
                 topic="veto"
-                title="Veto and randomize"
+                title="Asking again, veto, randomize"
                 now={sentence([
                     rules.xOnce
                         ? "veto: may be asked again"
@@ -684,6 +777,7 @@ export const HouseRules = () => {
                 ])}
             >
                 <div className="divide-y">
+                    <PartSwitch id="xOnce" />
                     {!rules.xOnce && (
                         <Row label="After a veto" hint={VETO_HINT[rules.veto]}>
                             <Segmented
@@ -760,6 +854,7 @@ export const HouseRules = () => {
                 ])}
             >
                 <div className="divide-y">
+                    <PartSwitch id="xDistances" />
                     <Distances kind="radius" title="Radar sizes">
                         <Switch
                             label="Any radar distance"
@@ -819,6 +914,7 @@ export const HouseRules = () => {
                 title="Photo questions"
                 now={`${count} in play`}
             >
+                <PartSwitch id="xPhotos" />
                 <div className="pt-2">
                     <PhotoChoice />
                 </div>
@@ -826,8 +922,12 @@ export const HouseRules = () => {
             <Group
                 topic="curses"
                 title="Curse cards"
-                now={cards ? `${cards} numbered` : "Standard"}
+                now={sentence([
+                    cards ? `${cards} numbered` : "standard",
+                    rules.xCurses && "with the expert curses",
+                ])}
             >
+                <PartSwitch id="xCurses" />
                 <div className="py-2">
                     <CurseDeckSetup />
                 </div>

@@ -11,6 +11,7 @@ import * as turf from "@turf/turf";
 import type { Feature, MultiPolygon, Polygon, Position } from "geojson";
 
 import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
+import { isSingleOn } from "@/lib/game/expertParts";
 
 import { readCache, writeCache } from "./api/cache";
 import { CacheType, type RequestOptions } from "./api/types";
@@ -33,6 +34,10 @@ export type NatureType = (typeof NATURE_TYPES)[number];
 
 export const isNatureType = (type: string): type is NatureType =>
     (NATURE_TYPES as readonly string[]).includes(type);
+
+/** Whether one of these can be asked, so that its data is needed. */
+export const hasNature = (rules: Parameters<typeof isSingleOn>[1]) =>
+    NATURE_TYPES.some((type) => isSingleOn(`matching:${type}`, rules));
 
 type Spot = { lat: number; lng: number };
 type Area = Feature<Polygon | MultiPolygon>;

@@ -14,7 +14,7 @@ import {
     expertParts,
     type ExpertRules,
 } from "@/lib/game/expertParts";
-import { DEFAULT_RULES, UNDO_SECONDS, type HouseRules } from "@/lib/game/model";
+import { DEFAULT_RULES, type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
 import { bookPhotos, PHOTO_GENERAL } from "@/lib/game/photoRules";
 import {
     answerMinutes,
@@ -66,8 +66,11 @@ const photoTime = () =>
         (size) => `${SIZE_NAMES[size]} ${answerMinutes("photo", size)}`,
     ).join(", ");
 
-const photoParts = (expert?: boolean): Part[] =>
-    bookPhotos(expert).map((rule) => ({
+const photoParts = ({ xPhotos, photos }: HouseRules): Part[] =>
+    [
+        ...bookPhotos(xPhotos),
+        ...bookPhotos(!xPhotos).filter((x) => photos?.picked?.[x.id]),
+    ].map((rule) => ({
         heading: `${rule.name} (${
             rule.sizes.length === SIZES.length
                 ? "all sizes"
@@ -93,8 +96,8 @@ const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
             {
                 text: [
                     expertParts(rules).length
-                        ? "Where a part is on and another section differs, this one is right."
-                        : "Off in this game. Each part is a house rule in the settings.",
+                        ? "Each part is a house rule of its own. Where one is on and another section differs, this one is right."
+                        : "Off in this game. The switch in the settings turns on all of it; each part is also a house rule of its own.",
                     "From what players and viewers of the expert pack wrote down; check it against the real rule book.",
                 ],
             },
@@ -416,7 +419,7 @@ export const ruleSections = (
                     ],
                     list: PHOTO_GENERAL,
                 },
-                ...photoParts(rules.xPhotos),
+                ...photoParts(rules),
             ],
         },
         {

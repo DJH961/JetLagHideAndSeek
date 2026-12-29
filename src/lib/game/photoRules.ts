@@ -342,7 +342,14 @@ export const isInPlay = (
     rule: PhotoRule,
     size: GameSize,
     photos?: PhotoSettings,
-) => photos?.picked?.[rule.id] ?? rule.sizes.includes(size);
+    /** The expert photos are in use, and the usual ones are the extras. */
+    expert = false,
+) =>
+    photos?.picked?.[rule.id] ??
+    (rule.sizes.includes(size) &&
+        (rule.id.startsWith("own-") || isExpertPhoto(rule) === expert));
+
+const isExpertPhoto = (rule: PhotoRule) => EXPERT_PHOTOS.includes(rule);
 
 /** What may be asked: the players' own first, then the rulebook's. */
 export const photosInPlay = (
@@ -350,9 +357,11 @@ export const photosInPlay = (
     photos?: PhotoSettings,
     expert = false,
 ) =>
-    [...ownPhotos(photos), ...bookPhotos(expert)].filter((rule) =>
-        isInPlay(rule, size, photos),
-    );
+    [
+        ...ownPhotos(photos),
+        ...bookPhotos(expert),
+        ...bookPhotos(!expert),
+    ].filter((rule) => isInPlay(rule, size, photos, expert));
 
 /** How the question is named in lists. */
 export const photoLabel = (rule: PhotoRule) => `Photo: ${rule.name}`;

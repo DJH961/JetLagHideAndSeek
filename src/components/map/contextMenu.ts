@@ -7,6 +7,7 @@ import { measureFrom } from "@/components/map/measure";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { copyCoordinates } from "@/lib/copyCoordinates";
 import { edition, EDITIONS, EXPERT_DISTANCES } from "@/lib/edition";
+import { isSingleOn } from "@/lib/game/expertParts";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
 import { hasTentacles } from "@/lib/game/rules";
@@ -20,6 +21,7 @@ import {
 } from "@/lib/hiderController";
 import { room } from "@/lib/share/roomSession";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
+import { METRIC_IDS } from "@/maps/weather";
 
 /** Stations closer than this are taken to be the tapped one. */
 const STATION_REACH = 150;
@@ -143,9 +145,12 @@ export const fillContextMenu = (map: L.Map) => {
         addPlan("Add matching", (spot) =>
             addQuestion({ id: "matching", data: spot }),
         );
-        if (houseRules.get().xWeather) {
+        const metric = METRIC_IDS.find((id) =>
+            isSingleOn(`weather:${id}`, houseRules.get()),
+        );
+        if (metric) {
             addPlan("Add weather", (spot) =>
-                addQuestion({ id: "weather", data: spot }),
+                addQuestion({ id: "weather", data: { ...spot, metric } }),
             );
         }
         if (!houseRules.get().xBook) {

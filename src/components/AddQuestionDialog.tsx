@@ -46,6 +46,7 @@ import {
     useAsked,
     withAsked,
 } from "@/lib/game/catalog";
+import { hasWeather } from "@/lib/game/expertParts";
 import {
     blockedNow,
     gameClock,
@@ -72,7 +73,7 @@ import { room } from "@/lib/share/roomSession";
 import { currentFix } from "@/lib/share/seekerLocation";
 import { refreshWeather } from "@/lib/weather";
 import { defaultZoneLevel } from "@/maps/luxembourg";
-import { preloadNature } from "@/maps/nature";
+import { hasNature, preloadNature } from "@/maps/nature";
 import type { APILocations, Question, Units } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
@@ -305,10 +306,12 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
     }, []);
 
     // While there is a connection, for the questions to come
+    const weather = hasWeather(rules);
+    const nature = hasNature(rules);
     React.useEffect(() => {
-        if (rules.xWeather) void refreshWeather();
-        if (rules.xBook) void preloadNature();
-    }, [rules.xWeather, rules.xBook]);
+        if (weather) void refreshWeather();
+        if (nature) void preloadNature();
+    }, [weather, nature]);
 
     // Each step starts at its top, wherever the one before was scrolled to
     React.useEffect(() => {

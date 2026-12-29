@@ -102,7 +102,7 @@ import {
 import { answerText, questionTitle } from "@/lib/share/send";
 import type { NotifyRequest } from "@/lib/share/types";
 import { keepWhile, startToastSweeper } from "@/lib/toasts";
-import { preloadNature } from "@/maps/nature";
+import { hasNature, preloadNature } from "@/maps/nature";
 import type { Question } from "@/maps/schema";
 import { METRIC_IDS, METRICS } from "@/maps/weather";
 
@@ -967,13 +967,13 @@ const startNotices = () => {
 /** A toast for what just happened in the room; tapping opens the question. */
 /** The map data of the expert questions, for both sides before they need it. */
 function useNatureData() {
-    const { xBook } = useStore(houseRules);
+    const wanted = hasNature(useStore(houseRules));
     const area = useStore(currentAreaKey);
     const loaded = !!useStore(mapGeoJSON);
     const playing = !!useStore(room);
     useEffect(() => {
-        if (xBook && playing) void preloadNature();
-    }, [xBook, area, loaded, playing]);
+        if (wanted && playing) void preloadNature();
+    }, [wanted, area, loaded, playing]);
 }
 
 export function EventNotices() {

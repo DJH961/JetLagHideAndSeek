@@ -1,6 +1,8 @@
 import { persistentAtom } from "@nanostores/persistent";
 
 import type { PlaceValue } from "@/components/PlaceIcon";
+import { isSingleOn, SINGLES } from "@/lib/game/expertParts";
+import type { HouseRules } from "@/lib/game/model";
 import { zoneNoun } from "@/maps/luxembourg";
 
 export type CategoryKind = "matching" | "measuring" | "tentacles";
@@ -255,27 +257,21 @@ const EXPERT = new Set<string>([
     "hospital-full",
     "library-full",
 ]);
-const ONLY_EXPERT = new Set<string>([
-    "elevation",
-    "landmass",
-    "ecoregion",
-    "sea",
-    "foreign-country",
-    "degree-lat",
-    "degree-lng",
-    "zoo-aquarium-full",
-]);
 
-/** What can be asked of a kind; old doubles and the other mode's left out. */
-export const categoriesOf = (kind: CategoryKind, expert = false) =>
-    CATEGORIES[kind].filter(
-        ({ group, value }) =>
-            group !== "Old" &&
-            (kind !== "matching" ||
-                (expert
-                    ? group === "Custom" || EXPERT.has(value)
-                    : !ONLY_EXPERT.has(value))),
-    );
+/** What can be asked of a kind; old doubles and what is not in play left out. */
+export const categoriesOf = (
+    kind: CategoryKind,
+    rules: Pick<HouseRules, "xBook" | "xWeather" | "picks"> = {},
+) =>
+    CATEGORIES[kind].filter(({ group, value }) => {
+        if (group === "Old") return false;
+        if (kind !== "matching") return true;
+        const subject = `matching:${value}`;
+        if (SINGLES.some((x) => x.subject === subject)) {
+            return isSingleOn(subject, rules);
+        }
+        return !rules.xBook || group === "Custom" || EXPERT.has(value);
+    });
 
 export const findCategory = (kind: CategoryKind, value: string) =>
     CATEGORIES[kind].find((x) => x.value === value)!;

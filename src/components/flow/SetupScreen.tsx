@@ -37,7 +37,7 @@ import {
 } from "@/lib/context";
 import { edition, type GameSize, gameSize } from "@/lib/edition";
 import { defaultTeam, joinNames } from "@/lib/game/clock";
-import { expertParts, expertText } from "@/lib/game/expertParts";
+import { expertNames, isFullExpert } from "@/lib/game/expertParts";
 import {
     agree,
     agreementState,
@@ -139,8 +139,12 @@ const ruleRows = (rules: HouseRules, size: GameSize) => {
     ].filter(Boolean);
     const undo = rules.undoSeconds ?? UNDO_SECONDS;
     return [
-        ...(expertParts(rules).length
-            ? [["Expert mode", expertText(rules)]]
+        ...(expertNames(rules).length
+            ? [
+                  isFullExpert(rules)
+                      ? ["Expert mode", "On"]
+                      : ["Extra rules", expertNames(rules).join(", ")],
+              ]
             : []),
         [
             "After a veto",

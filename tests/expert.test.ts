@@ -8,7 +8,14 @@ import { bannedBy, cardEffect, isSpent } from "@/lib/game/curseEffects";
 import { CURSES, draftOf } from "@/lib/game/curses";
 import { answerProblem, SPECS } from "@/lib/game/curseSpecs";
 import { usedUp } from "@/lib/game/expert";
-import { EXPERT_PARTS, expertText, wholeExpert } from "@/lib/game/expertParts";
+import {
+    EXPERT_PARTS,
+    expertNames,
+    expertState,
+    isFullExpert,
+    pickSingle,
+    wholeExpert,
+} from "@/lib/game/expertParts";
 import { setupNow } from "@/lib/game/flow";
 import { HAND_LIMIT, handLimit } from "@/lib/game/hand";
 import {
@@ -361,9 +368,11 @@ describe("each part on its own", () => {
         expect(cards(2)).toMatchObject({ draw: 3, keep: 1 });
         expect(isOut("matching:airport")).toBe(false);
         expect(curseChoice.get().some((c) => c.set === "expert")).toBe(false);
-        expect(expertText(rules)).toBe(
-            "Only: Weather questions, Double cards for a “no”",
-        );
+        expect(expertNames(rules)).toEqual([
+            "Weather questions",
+            "Double cards for a “no”",
+        ]);
+        expect(expertState(rules)).toBe("2 of 8 parts on");
     });
 
     it("changes the set-up text and survives a saved rule set", () => {
@@ -374,8 +383,8 @@ describe("each part on its own", () => {
             expect(rulesSchema.parse(only(id))).toHaveProperty(id, true);
         }
         expect(seen.size).toBe(EXPERT_PARTS.length);
-        expect(expertText(EXPERT)).toBe("All on");
-        expect(expertText(DEFAULT_RULES)).toBe("Off");
+        expect(expertState(EXPERT)).toBe("On");
+        expect(expertState(DEFAULT_RULES)).toBe("Off");
     });
 
     it("curses come with their own switch", () => {
@@ -383,6 +392,77 @@ describe("each part on its own", () => {
         expect(
             curseChoice.get().filter((c) => c.set === "expert"),
         ).toHaveLength(12);
+    });
+});
+
+describe("single questions in a normal game", () => {
+    const subjects = (rules: object) =>
+        catalog("metric", "medium", undefined, undefined, {
+            ...DEFAULT_RULES,
+            ...rules,
+        }).map((x) => x.subject);
+
+    it("adds just the ones picked", () => {
+        const wind = pickSingle("weather:wind", true, DEFAULT_RULES);
+        const both = pickSingle("matching:elevation", true, wind);
+        const usual = subjects({});
+        expect(subjects(both).filter((x) => !usual.includes(x))).toEqual([
+            "matching:elevation",
+            "weather:wind",
+        ]);
+        expect(subjects(both)).toEqual(expect.arrayContaining(usual));
+        expect(askTypes("large", { ...DEFAULT_RULES, ...both })).toContain(
+            "weather",
+        );
+        // Back to how it was, without a trace in the set-up
+        const back = pickSingle(
+            "matching:elevation",
+            false,
+            pickSingle("weather:wind", false, both),
+        );
+        expect(back).toEqual({ picks: undefined });
+    });
+
+    it("can leave one out of expert mode, which is then not whole", () => {
+        const rules = {
+            ...EXPERT,
+            ...pickSingle("weather:air", false, EXPERT),
+        };
+        expect(isFullExpert(EXPERT)).toBe(true);
+        expect(isFullExpert(rules)).toBe(false);
+        expect(isFullExpert({ ...rules, ...wholeExpert(true) })).toBe(true);
+        expect(
+            subjects(rules).filter((x) => x.startsWith("weather:")),
+        ).toHaveLength(4);
+    });
+
+    it("tells the others in the set-up", () => {
+        const text = (rules: object) => {
+            put({ "q:rules": { ...DEFAULT_RULES, ...rules } });
+            return JSON.stringify(setupNow.get());
+        };
+        const wind = pickSingle("weather:wind", true, DEFAULT_RULES);
+        expect(text(wind)).not.toBe(text({}));
+        expect(rulesSchema.parse({ ...DEFAULT_RULES, ...wind }).picks).toEqual({
+            "weather:wind": true,
+        });
+    });
+
+    it("picks photos of either book", () => {
+        const names = (photos: object | undefined, expert: boolean) =>
+            photosInPlay("medium", photos as any, expert).map((x) => x.id);
+        const usual = names(undefined, false);
+        expect(usual.some((x) => x.startsWith("x-"))).toBe(false);
+        expect(names({ picked: { "x-random": true } }, false)).toEqual([
+            ...usual,
+            "x-random",
+        ]);
+        const expert = names(undefined, true);
+        expect(expert.every((x) => x.startsWith("x-"))).toBe(true);
+        expect(names({ picked: { you: true } }, true)).toEqual([
+            ...expert,
+            "you",
+        ]);
     });
 });
 

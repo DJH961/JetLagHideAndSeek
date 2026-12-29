@@ -11,6 +11,7 @@ import {
 } from "@/lib/edition";
 import type { Question } from "@/maps/schema";
 
+import { hasWeather } from "./expertParts";
 import type { HouseRules } from "./model";
 
 export type AskType = Question["id"] | "photo";
@@ -32,14 +33,14 @@ export const hasTentacles = (
 /** The categories of the investigation book in use, as in its menu. */
 export const askTypes = (
     size: GameSize | undefined,
-    rules: Pick<HouseRules, "smallTentacles" | "xBook" | "xWeather">,
+    rules: Pick<HouseRules, "smallTentacles" | "xBook" | "xWeather" | "picks">,
 ): AskType[] => [
     "radius",
     "thermometer",
     ...(hasTentacles(size, rules) ? (["tentacles"] as const) : []),
     "matching",
     ...(rules.xBook ? [] : (["measuring"] as const)),
-    ...(rules.xWeather ? (["weather"] as const) : []),
+    ...(hasWeather(rules) ? (["weather"] as const) : []),
     "photo",
 ];
 

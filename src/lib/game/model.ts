@@ -510,6 +510,8 @@ export interface HouseRules {
     xPhotos?: boolean;
     xCurses?: boolean;
     xVeto?: boolean;
+    /** Single questions of the pack, by subject, whatever the rules above. */
+    picks?: Record<string, boolean>;
     /** Absent: the photo questions of the rulebook for the size of the game. */
     photos?: PhotoSettings;
     /** How long a misclick can be taken back alone; 0 for never. */

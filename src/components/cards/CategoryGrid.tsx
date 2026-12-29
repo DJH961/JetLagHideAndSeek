@@ -108,7 +108,7 @@ export const CategoryGrid = ({
     } | null>(null);
     const recent = useStore(recentCategories)[kind] ?? [];
     const custom = useStore(defaultCustomQuestions);
-    const all = categoriesOf(kind, rules.xBook);
+    const all = categoriesOf(kind, rules);
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
         : GROUPS;

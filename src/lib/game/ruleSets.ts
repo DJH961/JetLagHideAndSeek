@@ -39,6 +39,7 @@ export const rulesSchema = z.object({
     xPhotos: flag,
     xCurses: flag,
     xVeto: flag,
+    picks: z.record(z.boolean()).optional(),
     photos: z
         .object({
             picked: z.record(z.boolean()).optional(),
@@ -287,6 +288,7 @@ const USUAL = {
     xPhotos: undefined,
     xCurses: undefined,
     xVeto: undefined,
+    picks: undefined,
     undoSeconds: UNDO_SECONDS,
     minutes: undefined,
     photoMinutes: undefined,
