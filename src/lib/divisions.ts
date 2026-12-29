@@ -7,6 +7,7 @@ import * as turf from "@turf/turf";
 import { atom, computed, map } from "nanostores";
 
 import { focusedQuestion } from "@/lib/appearance";
+import { levelPackAt, zoneNoun } from "@/lib/areas";
 import { hidingRadiusUnits, questions } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
@@ -14,13 +15,9 @@ import { stageOf, visibleTo } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { findAdminBoundary } from "@/maps/api";
+import { areaBorders, areaZonesByLetter, zonePackAt } from "@/maps/areaZones";
 import type { Area } from "@/maps/engine";
 import { determineBasis } from "@/maps/hiderAnswer";
-import { inLuxembourg, zoneNoun } from "@/maps/luxembourg";
-import {
-    luxembourgBorders,
-    luxembourgZonesByLetter,
-} from "@/maps/luxembourgZones";
 import type { Question } from "@/maps/schema";
 
 type LatLng = { lat: number; lng: number };
@@ -57,7 +54,7 @@ const named = (zone: any, at: LatLng, level: number): Division => {
     const noun = zoneNoun(at.lat, at.lng, level);
     const plain =
         level === 2 ||
-        !inLuxembourg(at.lat, at.lng) ||
+        !levelPackAt(at.lat, at.lng) ||
         name.toLowerCase().includes(noun);
     return {
         name: plain ? name : `${noun[0].toUpperCase()}${noun.slice(1)} ${name}`,
@@ -79,7 +76,7 @@ export const findDivisions = async (
         return zone ? named(zone, point, level) : null;
     };
     const pin = { lat: data.lat, lng: data.lng };
-    const inside = inLuxembourg(pin.lat, pin.lng);
+    const pack = zonePackAt(pin.lat, pin.lng);
     const theirs = await at(pin);
     const letter = (theirs?.area.properties as any)?.name?.[0];
     return {
@@ -87,15 +84,15 @@ export const findDivisions = async (
         own: here && (await at(here)),
         placed: !!here,
         alike:
-            data.type === "letter-zone" && inside && letter
-                ? (await luxembourgZonesByLetter(level, letter))
+            data.type === "letter-zone" && pack && letter
+                ? (await areaZonesByLetter(pack.id, level, letter))
                       .filter((zone) => zone.id !== (theirs!.area as any).id)
                       .map((zone) => named(zone, pin, level))
                 : [],
         borders:
-            data.type === "admin-measure" && inside
+            data.type === "admin-measure" && pack
                 ? // Leaflet draws lines just as well
-                  ((await luxembourgBorders(level)) as any)
+                  ((await areaBorders(pack.id, level)) as any)
                 : null,
     };
 };

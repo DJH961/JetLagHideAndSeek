@@ -13,6 +13,7 @@ vi.hoisted(() => {
 });
 
 import { possibleAnswers } from "@/maps/answers";
+import { areaBorders, areaDivision, areaZoneById } from "@/maps/areaZones";
 import {
     combineAreas,
     combineSoftly,
@@ -23,13 +24,11 @@ import {
 import { arcDistance, overlapOf, splitAtBorders } from "@/maps/geo-utils";
 import { planeAround } from "@/maps/geo-utils/plane";
 import { shrinkRings, signedArea } from "@/maps/geo-utils/shrink";
-import {
-    luxembourgBorders,
-    luxembourgDivision,
-    luxembourgZoneById,
-} from "@/maps/luxembourgZones";
 import { createSharedMemo } from "@/maps/questions/memo";
 import { questionSchema } from "@/maps/schema";
+
+const luxembourgBorders = (level: number) => areaBorders("luxembourg", level);
+const luxembourgDivision = (level: number) => areaDivision("luxembourg", level);
 
 /** Metres from the line within which a place may end up on either side. */
 const MARGIN = 11;
@@ -116,7 +115,7 @@ const question = (
     }) as any;
 
 const LEVELS = [2, 6, 8, 9];
-const country = async () => (await luxembourgZoneById(2171347)) as any;
+const country = async () => (await areaZoneById(2171347)) as any;
 
 afterEach(() => {
     vi.unstubAllGlobals();

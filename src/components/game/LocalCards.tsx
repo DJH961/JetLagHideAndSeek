@@ -1,26 +1,34 @@
-/** Which of the printed Luxembourg cards the hiders may play. */
+/** Which of the local cards of the place the hiders may play. */
 import { useStore } from "@nanostores/react";
 
 import { boxClass, checkClass } from "@/components/hider/styles";
 import { Switch } from "@/components/settingsParts";
 import { houseRules } from "@/lib/game/ledger";
-import { localCards } from "@/lib/game/localCurses";
+import { localCards, packsHere } from "@/lib/game/localCurses";
 import { requestRules } from "@/lib/game/requests";
 
-/** "All 6 on"; null where there are none. */
+/** The heading and "All 6 on"; null where there are none. */
 export const useLocalCardsText = () => {
     const cards = useStore(localCards);
+    const packs = useStore(packsHere);
     const off = useStore(houseRules).cardsOff ?? [];
     if (!cards.length) return null;
     const on = cards.filter((c) => !off.includes(c.id)).length;
-    return on === cards.length
-        ? `All ${on} on`
-        : on
-          ? `${on} of ${cards.length} on`
-          : "Off";
+    const names = packs
+        .filter((x) => cards.some((c) => c.pack === x.id))
+        .map((x) => x.name);
+    return {
+        title: `${names.join(" and ")} curse cards`,
+        text:
+            on === cards.length
+                ? `All ${on} on`
+                : on
+                  ? `${on} of ${cards.length} on`
+                  : "Off",
+    };
 };
 
-export const LuxembourgCards = () => {
+export const LocalCards = () => {
     const cards = useStore(localCards);
     const off = useStore(houseRules).cardsOff ?? [];
     const turn = (ids: string[], on: boolean, label: string) => {
@@ -41,7 +49,7 @@ export const LuxembourgCards = () => {
                     turn(
                         cards.map((c) => c.id),
                         on,
-                        "Luxembourg cards",
+                        "Local curse cards",
                     )
                 }
             />

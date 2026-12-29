@@ -1,0 +1,7 @@
+{
+    "iso": "LU",
+    "relation": 2171347,
+    "linesBbox": [49.33, 5.65, 50.25, 6.72],
+    "zoneLevels": [2, 6, 8, 9],
+    "gtfs": "https://data.public.lu/en/datasets/horaires-et-arrets-des-transport-publics-gtfs/"
+}

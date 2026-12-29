@@ -15,11 +15,9 @@ import { toast } from "react-toastify";
 import {
     colorblindMode,
     lineColourWords,
-    panel,
     showColourWords,
     theme,
 } from "@/lib/appearance";
-import { applyEdition, applyGameSize } from "@/lib/applyEdition";
 import {
     allowGooglePlusCodes,
     animateMapMovements,
@@ -29,8 +27,6 @@ import {
     customInitPreference,
     defaultCustomQuestions,
     followMe,
-    hidingRadius,
-    hidingRadiusUnits,
     overpassCustomHost,
     overpassHost,
     permanentOverlay,
@@ -38,10 +34,8 @@ import {
     thunderforestApiKey,
     tutorialStep,
 } from "@/lib/context";
-import { type Edition, edition, EDITIONS, type GameSize } from "@/lib/edition";
-import { isLocked, sizeNow } from "@/lib/game/ledger";
-import { dropProposal, proposals, propose } from "@/lib/game/proposals";
-import { radiusText } from "@/lib/game/setupChange";
+import { isLocked } from "@/lib/game/ledger";
+import { openGameSetup } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
 import { followGps, gpsError } from "@/lib/hiderController";
 import { locationState, shareLocation } from "@/lib/share/gameRoom";
@@ -57,102 +51,17 @@ import { turnOnLocation } from "@/lib/share/seekerLocation";
 import { CARTO_API_KEY, OVERPASS_HOSTS } from "@/maps/api/constants";
 
 import { Resets } from "./flow/Resets";
-import { AskBar } from "./game/AskBar";
-import { HouseRules } from "./game/HouseRules";
 import { NotificationSettings } from "./game/NotificationSettings";
-import { PrepareAreaButton } from "./PrepareAreaButton";
+import { KeepScreenOn } from "./KeepScreenOn";
 import PresetsDialog from "./PresetsDialog";
 import { openRulebook } from "./rulebook/Rulebook";
 import { Row, Section, Switch } from "./settingsParts";
 import { HiderStations } from "./stations/HiderStations";
 import { Button } from "./ui/button";
-import { Input, RawInput } from "./ui/input";
+import { Input } from "./ui/input";
 import { Segmented } from "./ui/segmented";
 import { Select } from "./ui/select";
-import { UnitSelect } from "./UnitSelect";
 import { AppVersion } from "./UpdateNotice";
-
-const RadiusInput = () => {
-    const $radius = useStore(hidingRadius);
-    const $unit = useStore(hidingRadiusUnits);
-    const locked = useStore(isLocked);
-    const asked = useStore(proposals).radius?.change.records?.radius as
-        | { value: number; unit: typeof $unit }
-        | undefined;
-    const [draft, setDraft] = useState(String($radius));
-
-    useEffect(() => {
-        setDraft(String($radius));
-    }, [$radius]);
-
-    const ask = (value: number, unit: typeof $unit) => {
-        if (value === $radius && unit === $unit) return dropProposal("radius");
-        propose(
-            "radius",
-            `Hiding radius: ${radiusText($radius, $unit)} to ${radiusText(value, unit)}`,
-            { records: { radius: { value, unit } } },
-        );
-    };
-
-    const commit = () => {
-        const value = Number(draft.replace(",", "."));
-        const valid =
-            draft.trim() !== "" && Number.isFinite(value) && value >= 0;
-        // Stays until agreed to
-        if (locked || !valid) setDraft(String($radius));
-        if (!valid || draft === String($radius)) return;
-        if (locked) ask(value, asked?.unit ?? $unit);
-        else hidingRadius.set(value);
-    };
-
-    return (
-        <div className="flex shrink-0 gap-2">
-            <RawInput
-                aria-label="Hiding zone radius"
-                inputMode="decimal"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={commit}
-                onKeyDown={(e) => e.key === "Enter" && commit()}
-                className="w-16 tabular-nums"
-            />
-            <div className="w-28">
-                <UnitSelect
-                    unit={$unit}
-                    onChange={(unit) =>
-                        locked
-                            ? ask(asked?.value ?? $radius, unit)
-                            : hidingRadiusUnits.set(unit)
-                    }
-                />
-            </div>
-        </div>
-    );
-};
-
-const NAMES = {
-    metric: "Metric",
-    imperial: "Imperial",
-    small: "Small",
-    medium: "Medium",
-    large: "Large",
-};
-
-/** Edition or size during a game, with the radius which comes with it. */
-const askSize = (key: "size" | "edition", value: Edition | GameSize) => {
-    const now = {
-        edition: edition.get() ?? "metric",
-        size: sizeNow.get(),
-    };
-    if (value === now[key]) return dropProposal(key);
-    const next = { ...now, [key]: value } as typeof now;
-    const radius = EDITIONS[next.edition].hidingRadius[next.size];
-    propose(
-        key,
-        `${key === "size" ? "Game size" : "Edition"}: ${NAMES[now[key]]} to ${NAMES[value]}, radius ${radiusText(hidingRadius.get(), hidingRadiusUnits.get())} to ${radiusText(radius.value, radius.unit)}`,
-        { records: { [key]: value } },
-    );
-};
 
 const clipboardText = async () => {
     try {
@@ -323,9 +232,6 @@ const LiveLocation = () => {
 };
 
 export const SettingsPanel = () => {
-    const locked = useStore(isLocked);
-    const $edition = useStore(edition);
-    const $size = useStore(sizeNow);
     const $theme = useStore(theme);
     const $colorblind = useStore(colorblindMode);
     const $colourWords = useStore(showColourWords);
@@ -347,66 +253,23 @@ export const SettingsPanel = () => {
             <LiveLocation />
             <Section title="Notifications">
                 <NotificationSettings />
+                <KeepScreenOn />
             </Section>
             <Section title="Game">
-                {locked && (
-                    <p className="py-2 text-[13px] text-muted-foreground">
-                        A game is running, so the other side has to agree to a
-                        change.
-                    </p>
-                )}
-                <div className="divide-y">
-                    <Row label="Edition">
-                        <Segmented
-                            label="Edition"
-                            value={$edition}
-                            options={[
-                                { value: "metric", label: "Metric" },
-                                { value: "imperial", label: "Imperial" },
-                            ]}
-                            onChange={(value) =>
-                                locked
-                                    ? askSize("edition", value)
-                                    : applyEdition(value)
-                            }
-                            className="shrink-0"
-                        />
-                    </Row>
-                    <Row label="Game size">
-                        <Segmented
-                            label="Game size"
-                            value={$size}
-                            options={[
-                                { value: "small", label: "Small" },
-                                { value: "medium", label: "Medium" },
-                                { value: "large", label: "Large" },
-                            ]}
-                            onChange={(value) =>
-                                locked
-                                    ? askSize("size", value)
-                                    : applyGameSize(value)
-                            }
-                            className="shrink-0"
-                        />
-                    </Row>
-                    <Row label="Hiding zone radius">
-                        <RadiusInput />
-                    </Row>
-                </div>
-                <Row label="Stations">
+                <Row
+                    label="Game set-up"
+                    hint="Area, size, stations and house rules, in the Game tab"
+                >
                     <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => panel.set("stations")}
+                        onClick={() => openGameSetup()}
                     >
-                        Choose
+                        Open
                     </Button>
                 </Row>
                 <HiderStations />
-                <PrepareAreaButton />
             </Section>
-
-            <HouseRules />
 
             <Section title="Appearance">
                 <Row label="Theme">
@@ -692,7 +555,6 @@ export const SettingsPanel = () => {
                 </div>
             </details>
             <AppVersion />
-            <AskBar className="sticky bottom-0 z-10 mx-2" />
         </div>
     );
 };

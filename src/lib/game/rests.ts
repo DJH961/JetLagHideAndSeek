@@ -4,17 +4,12 @@
  * same everywhere without anybody doing it. Pure; `public/push-sw.js` has the
  * same rules.
  */
-import type {
-    GameClock,
-    HouseRules,
-    Rest,
-    RestCut,
-    Span,
-} from "./model";
+import type { GameClock, HouseRules, Rest, RestCut, Span } from "./model";
 
 const DAY = 24 * 60 * 60_000;
 /** A round of more days than this is not known. */
 const DAYS = 7;
+/** For rests stored without a zone, which were all made for Luxembourg. */
 export const REST_ZONE = "Europe/Luxembourg";
 
 const formats = new Map<string, Intl.DateTimeFormat>();

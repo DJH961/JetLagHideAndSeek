@@ -38,6 +38,11 @@ export default {
     				DEFAULT: 'hsl(var(--destructive))',
     				foreground: 'hsl(var(--destructive-foreground))'
     			},
+    			curse: {
+    				DEFAULT: 'hsl(var(--curse))',
+    				foreground: 'hsl(var(--curse-foreground))',
+    				rim: 'hsl(var(--curse-rim))'
+    			},
     			border: 'hsl(var(--border))',
     			input: 'hsl(var(--input))',
     			ring: 'hsl(var(--ring))',

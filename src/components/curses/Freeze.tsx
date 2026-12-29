@@ -5,8 +5,10 @@ import { useEffect, useRef } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
 import { noticeToast } from "@/components/game/NoticeToast";
+import { Top } from "@/components/game/Top";
 import { actionClass } from "@/components/hider/styles";
 import { here } from "@/lib/game/cursePlace";
+import { raiseFlag } from "@/lib/game/flags";
 import {
     type Freeze,
     FREEZE_M,
@@ -20,6 +22,9 @@ import { formatClock } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { mapOverlays } from "@/lib/mapOverlays";
 import { currentFix } from "@/lib/share/seekerLocation";
+import { RANK } from "@/lib/topItems";
+
+const AWAY_MS = 60_000;
 
 /** Out of reach, whatever the GPS is off by. */
 const isAway = (id: string) => {
@@ -83,13 +88,40 @@ export const FreezeLine = () => {
         }
     }, [id, away]);
 
+    // A minute to go back, then the hiders are told
+    useEffect(() => {
+        if (!away || !id) return;
+        const timer = setTimeout(
+            () =>
+                raiseFlag(`frozen-${id}`, {
+                    title: "Seekers may have moved while frozen",
+                }),
+            AWAY_MS,
+        );
+        return () => clearTimeout(timer);
+    }, [id, away]);
+
     if (!freeze) return null;
     const metres = strayed(freeze.id);
     return (
         <div
             role="status"
-            className="relative z-[1040] flex min-h-11 w-full shrink-0 items-center gap-2 border-b border-border bg-card px-3 text-card-foreground"
+            className="flex min-h-11 w-full items-center gap-2 px-3"
         >
+            <Top
+                id="frozen"
+                rank={away ? RANK.away : RANK.frozen}
+                Icon={Snowflake}
+                text={
+                    away ? `Go back, ${distanceText(metres!)} off` : "Stay here"
+                }
+                end={
+                    !away && Number.isFinite(freeze.until)
+                        ? formatClock(freeze.until - now)
+                        : undefined
+                }
+                tone={away ? "warn" : "ask"}
+            />
             <Snowflake aria-hidden className="size-4 shrink-0" />
             <p className="min-w-0 flex-1 text-[15px] font-semibold leading-tight tabular-nums">
                 {away

@@ -186,20 +186,33 @@ const share = (id: string, stopId: string | null) => {
 const ownGuess = persistentAtom<{
     stationId: string;
     stopId: string | null;
+    /** Server milliseconds. */
+    at?: number;
 } | null>("endgameGuess", null, { encode: JSON.stringify, decode: JSON.parse });
-
-/** In a room only while the shared choice is still this station. */
-export const resumeSearch = () => {
-    const own = ownGuess.get();
-    if (!own || stationSearch.get() || hider.get().enabled) return;
-    const shared = sharedEndgame.get();
-    if (room.get() && shared?.id !== own.stationId) return;
-    startSearch(own.stationId, shared?.stopId ?? own.stopId);
-};
 
 /** The choices made at a station, so that coming back loses nothing. */
 const keptBasis = new Map<string, Record<number, HiderBasis>>();
 roundCount.listen(() => keptBasis.clear());
+
+const nowThere = () =>
+    Math.round(Date.now() + (room.get()?.state.clockOffset ?? 0));
+
+/** Goes on after a reload, but never from an earlier round. */
+export const resumeSearch = () => {
+    const own = ownGuess.get();
+    if (!own || stationSearch.get() || hider.get().enabled) return;
+    if (room.get() && sharedEndgame.get()?.id !== own.stationId) {
+        const from = gameClock.get()?.hidingFrom;
+        if (!from || !own.at || own.at < from) return;
+    }
+    const { stationId, stopId } = own;
+    stationSearch.set({
+        stationId,
+        stopId,
+        basis: keptBasis.get(stationId) ?? {},
+        hider: false,
+    });
+};
 
 /** The seekers' guess; hiders never learn of it. */
 export const startSearch = (
@@ -209,7 +222,7 @@ export const startSearch = (
     if (hider.get().enabled) return;
     const basis = keptBasis.get(stationId) ?? {};
     stationSearch.set({ stationId, stopId, basis, hider: false });
-    ownGuess.set({ stationId, stopId });
+    ownGuess.set({ stationId, stopId, at: nowThere() });
     share(stationId, stopId);
 };
 
@@ -232,14 +245,16 @@ export const stopSearch = () => {
     stationSearch.set(null);
 };
 
-/** "Stop endgame": back to all stations, for every seeker at this one. */
+/** Whether the others know this station from me. */
+const isMyShare = (stationId: string) => {
+    const shared = sharedEndgame.get();
+    return shared?.id === stationId && shared.by === room.get()?.name;
+};
+
+/** Back to all stations on this phone; the others go on as they like. */
 export const endSearch = () => {
     const search = stationSearch.get();
-    if (
-        search &&
-        !search.hider &&
-        sharedEndgame.get()?.id === search.stationId
-    ) {
+    if (search && !search.hider && isMyShare(search.stationId)) {
         publishRecords({ [ENDGAME_KEY]: null }, { soon: true });
     }
     if (search && !search.hider) keptBasis.set(search.stationId, search.basis);
@@ -256,10 +271,12 @@ export const setSearchStop = (stopId: string | null) => {
     if (!search) return;
     change({ stopId });
     if (!search.hider) {
-        ownGuess.set({ stationId: search.stationId, stopId });
-    }
-    if (!search.hider && sharedEndgame.get()?.id === search.stationId) {
-        share(search.stationId, stopId);
+        ownGuess.set({
+            stationId: search.stationId,
+            stopId,
+            at: nowThere(),
+        });
+        if (isMyShare(search.stationId)) share(search.stationId, stopId);
     }
 };
 export const setSearchBasis = (key: number, basis: HiderBasis) =>
@@ -267,25 +284,11 @@ export const setSearchBasis = (key: number, basis: HiderBasis) =>
 /** Back to what the answers really used. */
 export const resetSearchBasis = () => change({ basis: {} });
 
-/** Keeps a seeker who is at the shared station in step with it. */
-const followShared = (
-    next: SharedEndgame | null,
-    previous: SharedEndgame | null | undefined,
-) => {
-    const search = stationSearch.get();
-    if (!search || search.hider || !room.get()) return;
-    if (!next) {
-        if (previous?.id === search.stationId) stopSearch();
-    } else if (next.id === search.stationId && next.stopId !== search.stopId) {
-        change({ stopId: next.stopId });
-    }
-};
-
 /* ------------------------------------------------------------- suggestions */
 
 export interface Suggestion {
-    /** Another seeker chose it, a tapped dot, standing there, the last one. */
-    kind: "join" | "selected" | "near" | "last";
+    /** Another seeker is there, a tapped dot, or the last one possible. */
+    kind: "join" | "selected" | "last";
     id: string;
     stopId: string | null;
     by?: string;
@@ -293,37 +296,15 @@ export interface Suggestion {
     key: string;
 }
 
-/** The nearest station whose zone holds this point. */
-export const stationAt = (
-    point: { lat: number; lng: number },
-    stations: StationPlace[],
-    radius: number,
-    unit: Units,
-): string | null => {
-    const near = stations.map((station) => ({
-        id: station.properties.id,
-        away: Math.min(
-            ...allStops([station]).map((stop) =>
-                turf.distance([point.lng, point.lat], stop, { units: unit }),
-            ),
-        ),
-    }));
-    const best = _.minBy(near, "away");
-    return best && best.away <= radius ? best.id : null;
-};
-
-/** In a city one is always inside some zone, so this must be near the end. */
-const FEW_STATIONS = 5;
-
-/** What to offer a seeker on the map, or nothing. */
+/**
+ * What to offer a seeker on the map, or nothing. Never by where they stand: the
+ * hiders' own endgame starts there too, and both at once looked like one.
+ */
 export const suggestEndgame = ({
     current,
     shared,
     selected,
     stations,
-    me,
-    radius,
-    unit,
     dismissed,
 }: {
     /** The station of the endgame this phone is in. */
@@ -333,10 +314,6 @@ export const suggestEndgame = ({
     selected: string;
     /** Those still possible. */
     stations: StationPlace[];
-    /** Where this seeker is, when they share it. */
-    me: { lat: number; lng: number } | null;
-    radius: number;
-    unit: Units;
     dismissed: string[];
 }): Suggestion | null => {
     const offers: Suggestion[] = [];
@@ -355,11 +332,6 @@ export const suggestEndgame = ({
     }
     if (!current) {
         if (selected) add("selected", selected);
-        const near =
-            me &&
-            stations.length <= FEW_STATIONS &&
-            stationAt(me, stations, radius, unit);
-        if (near) add("near", near);
         if (stations.length === 1) add("last", stations[0].properties.id);
     }
     return offers.find((x) => !dismissed.includes(x.key)) ?? null;
@@ -1075,7 +1047,6 @@ export const startStationSearch = () => {
     );
     followEndgame();
     roundCount.listen(stopSearch);
-    sharedEndgame.listen(followShared);
     sharedEndgame.subscribe(resumeSearch);
     [questions, zoneRadius, hidingRadiusUnits, houseRules].forEach((store) =>
         (store as { listen: (fn: () => void) => () => void }).listen(schedule),

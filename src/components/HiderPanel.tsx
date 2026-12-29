@@ -1,13 +1,12 @@
 import { useStore } from "@nanostores/react";
 import {
-    BookOpen,
     ClipboardPaste,
     Crosshair,
     MapPin,
     MapPinOff,
     Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { TEXT_BUTTON } from "@/components/cards/shared";
 import {
@@ -26,6 +25,7 @@ import {
 } from "@/lib/hider";
 import {
     awayFromSpot,
+    awayFromZone,
     basisSentence,
     ensureHiderController,
     followGps,
@@ -46,7 +46,12 @@ import {
     zoneState,
 } from "@/lib/hiderController";
 import { parseCoordinates } from "@/lib/parseCoordinates";
-import { isHiderEndgame, showMyZone, stationSearch } from "@/lib/searchStation";
+import {
+    isHiderEndgame,
+    showMyZone,
+    startStationSearch,
+    stationSearch,
+} from "@/lib/searchStation";
 import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { LOCATION_FRESH_MS, players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -56,10 +61,9 @@ import { automaticBasis, hasFixedBasis } from "@/maps/hiderAnswer";
 
 import { distanceText, timeText } from "./EndgameBanner";
 import { AnswerTimer } from "./game/AnswerTimer";
-import { CardsLine } from "./game/CardReminder";
-import { HoldControls } from "./game/HoldControls";
 import { RunningThermometers } from "./game/RunningThermometers";
-import { AskToMove, MoveStatus, PlayMove } from "./hider/AskToMove";
+import { AskToMove, MoveStatus } from "./hider/AskToMove";
+import { HiderCards } from "./hider/HiderCards";
 import { SeekerDistances } from "./hider/SeekerDistances";
 import { choosing, spotWanted, stopChoosing } from "./hider/stationChoice";
 import { StationSection } from "./hider/StationSection";
@@ -70,11 +74,10 @@ import {
     inputClass,
     primaryClass,
 } from "./hider/styles";
+import { TryQuestions } from "./hider/TryQuestions";
 import { currentPosition, pickOnMap } from "./hider/useStationList";
 import { Warning } from "./hider/Warning";
-import { KeepScreenOn } from "./KeepScreenOn";
-import { openRulebook } from "./rulebook/Rulebook";
-import { ShowMyZone } from "./stations/ShowMyZone";
+import { PanelTabs } from "./PanelTabs";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -86,9 +89,10 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "./ui/alert-dialog";
-import { Segmented } from "./ui/segmented";
 
 ensureHiderController();
+// Also needed where the Stations panel was never opened
+startStationSearch();
 
 const ago = (time: number) => {
     const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
@@ -100,14 +104,7 @@ const ago = (time: number) => {
 /** Three in a row, the text wrapping where it must. */
 const spotButton = cn(actionClass, "flex-auto gap-1.5 px-2 text-[13px]");
 
-function SpotSection({
-    state,
-    withCard = false,
-}: {
-    state: HiderState;
-    /** Also offer the Move card, where the station does not. */
-    withCard?: boolean;
-}) {
+function SpotSection({ state }: { state: HiderState }) {
     const lock = useStore(spotState);
     const fixed = isFixed(lock);
     const watching = useStore(watchesGps);
@@ -208,7 +205,6 @@ function SpotSection({
                 state={lock}
                 locked="Stay here until the endgame is over."
             />
-            {fixed && withCard && <PlayMove />}
             {fixed &&
                 (watching ? (
                     <p className="text-[13px]">
@@ -398,13 +394,12 @@ function RoomNotes() {
     );
 }
 
-type View = "place" | "play" | "endgame";
+type View = "play" | "place";
 
-/** The parts of a round, in order; each shows only what it needs. */
+/** What to do now, and where I hide. */
 const VIEWS: { value: View; label: string }[] = [
-    { value: "place", label: "Hiding place" },
-    { value: "play", label: "Hiding" },
-    { value: "endgame", label: "Endgame" },
+    { value: "play", label: "Now" },
+    { value: "place", label: "My place" },
 ];
 
 /** Questions waiting for an answer; one tap opens them. */
@@ -478,6 +473,26 @@ function EndgameChoice({
     );
 }
 
+/** My endgame: folded away until it is near. */
+function EndgameFold({
+    open: near,
+    children,
+}: {
+    open: boolean;
+    children: ReactNode;
+}) {
+    const [open, setOpen] = useState(near);
+    useEffect(() => setOpen(near), [near]);
+    return (
+        <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+            <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">
+                Endgame
+            </summary>
+            <div className="flex flex-col gap-2">{children}</div>
+        </details>
+    );
+}
+
 export function HiderPanel() {
     const inRoom = !!useStore(room);
     const state = useStore(hider);
@@ -490,7 +505,6 @@ export function HiderPanel() {
 
     const gameArea = useStore(mapGeoJSON);
     const edge = useStore(houseRules).edge;
-    const viewing = !!useStore(stationSearch);
     const answered = useStore(replies);
 
     const eliminated = useMemo(
@@ -531,6 +545,7 @@ export function HiderPanel() {
             : [];
 
     const away = useStore(awayFromSpot);
+    const zoneAway = useStore(awayFromZone);
     /** An old spot, or one from another zone, is not fixed until confirmed. */
     const zone = useStore(zoneState);
     const unconfirmed =
@@ -568,7 +583,15 @@ export function HiderPanel() {
             {away > 0 && (
                 <Warning>
                     You are {distanceText(away)} from your spot. Go back, or ask
-                    to change it.
+                    to change it. If you stay away, the seekers are told that
+                    you may have moved, not where.
+                </Warning>
+            )}
+            {zoneAway > 0 && (
+                <Warning>
+                    You are {distanceText(zoneAway)} outside your hiding zone.
+                    Go back. If you stay out, the seekers are told that you may
+                    have moved, not where.
                 </Warning>
             )}
             {unconfirmed && (
@@ -587,7 +610,7 @@ export function HiderPanel() {
                     <button
                         type="button"
                         className="ml-3 min-h-11 font-semibold underline underline-offset-4"
-                        onClick={() => setView("endgame")}
+                        onClick={() => setView("place")}
                     >
                         No, update it
                     </button>
@@ -608,7 +631,7 @@ export function HiderPanel() {
                         onClick={() =>
                             void currentPosition()
                                 .then(({ lat, lng }) => setSpot(lat, lng))
-                                .catch(() => setView("endgame"))
+                                .catch(() => setView("place"))
                         }
                     >
                         Use my GPS
@@ -660,75 +683,57 @@ export function HiderPanel() {
                     <HiddenPlace />
                     <RunningThermometers />
                     <ToAnswer />
-                    <CardsLine />
-                    <HoldControls />
+                    <HiderCards />
                 </>
             ) : (
                 <>
-                    <div className="flex items-center gap-1">
-                        <Segmented
-                            label="Part of the game"
-                            value={view}
-                            options={VIEWS}
-                            onChange={setView}
-                            className="min-w-0 flex-1"
-                        />
-                        <button
-                            type="button"
-                            aria-label="Rules"
-                            className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            onClick={() =>
-                                openRulebook(
-                                    view === "endgame" ? "endgame" : "hiding",
-                                )
-                            }
-                        >
-                            <BookOpen aria-hidden className="size-5" />
-                        </button>
-                    </div>
+                    <PanelTabs
+                        label="Hider"
+                        value={view}
+                        options={VIEWS}
+                        onChange={setView}
+                        rules={view === "place" && near ? "endgame" : "hiding"}
+                    />
                     {inRoom && <SeekerDistances />}
                     <RunningThermometers />
                     {warnings}
-                    {view === "place" && (
+                    {view === "play" ? (
+                        <>
+                            <ToAnswer />
+                            <HiderCards />
+                        </>
+                    ) : (
                         <>
                             <StationSection state={state} inRoom={inRoom} />
                             {state.station && (
                                 <>
                                     <SpotSection state={state} />
-                                    <KeepScreenOn />
+                                    <EndgameFold open={near}>
+                                        <EndgameChoice
+                                            state={state}
+                                            basis={basisSentence(
+                                                list,
+                                                state,
+                                                radius,
+                                                unit,
+                                            )}
+                                            zone={near}
+                                        />
+                                        <p className="text-[13px] text-muted-foreground">
+                                            It starts and stops by itself as
+                                            seekers with a shared location enter
+                                            and leave your zone. Start it
+                                            yourself if you know they are there.
+                                        </p>
+                                        {inRoom && <RoomNotes />}
+                                    </EndgameFold>
                                 </>
                             )}
-                            <RemovePlace state={state} />
+                            <TryQuestions />
                             <p className="text-[13px] text-muted-foreground">
                                 Your station and spot stay on this phone.
                             </p>
-                        </>
-                    )}
-                    {view === "play" && (
-                        <>
-                            <ToAnswer />
-                            <CardsLine />
-                            <HoldControls />
-                        </>
-                    )}
-                    {view === "endgame" && (
-                        <>
-                            {viewing && <ShowMyZone />}
-                            <EndgameChoice
-                                state={state}
-                                basis={basisSentence(list, state, radius, unit)}
-                                zone={near}
-                            />
-                            {!near && (
-                                <p className="text-[13px] text-muted-foreground">
-                                    It starts and stops by itself as seekers
-                                    with a shared location enter and leave your
-                                    zone. Start it yourself if you know they are
-                                    there.
-                                </p>
-                            )}
-                            <SpotSection state={state} withCard />
-                            {inRoom && <RoomNotes />}
+                            <RemovePlace state={state} />
                         </>
                     )}
                     <button

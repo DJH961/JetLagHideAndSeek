@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Builds public/lux-lines.json: every train, tram and bus line of Luxembourg
-with its stops and its way along rails and streets, so that the app needs no
-map server for them.
+"""Builds public/areas/<area>/lines.json: every train, tram and bus line of an
+area with its stops and its way along rails and streets, so that the app needs
+no map server for them.
 
-    python -I scripts/build-lux-lines.py rail.json bus.json gtfs.zip
+    python -I scripts/areas/build_lines.py <area> --query
+    python -I scripts/areas/build_lines.py <area> rail.json bus.json [--gtfs gtfs.zip]
 
-The first files are answers of the Overpass API to QUERY; more than one is fine,
-as the buses alone are 60 MB. Source: OpenStreetMap contributors, ODbL. The
-timetable (data.public.lu, CC BY) only fills in lines the map does not have.
-Standard library only.
+The files are answers of the Overpass API to the query which `--query` prints;
+more than one is fine, as the buses of a country can be 60 MB. A timetable only
+fills in lines the map does not have. Settings from
+`src/areas/<area>/build.json`: `iso` (country code), `relation` or `bbox`, and
+`linesBbox` [south, west, north, east], beyond which lines are cut off.
+Source: OpenStreetMap contributors, ODbL. Standard library only.
 """
 
 import argparse
@@ -22,13 +25,43 @@ import re
 import sys
 import zipfile
 
-QUERY = """[out:json][timeout:180];
-area["ISO3166-1"="LU"][admin_level=2]->.a;
-rel(area.a)[type=route][route~"^(bus|tram|train|light_rail|subway)$"];
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def config_of(area):
+    """What `src/areas/<area>/build.json` says; nothing without the file."""
+    path = os.path.join(ROOT, "src", "areas", area, "build.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
+
+
+def out_of(area, name):
+    folder = os.path.join(ROOT, "public", "areas", area)
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, name)
+
+
+def query_of(config):
+    modes = "|".join(config.get("modes", ["bus", "tram", "train", "light_rail", "subway"]))
+    if "bbox" in config:
+        box = ",".join(str(x) for x in config["bbox"])
+        return f"""[out:json][timeout:180];
+rel({box})[type=route][route~"^({modes})$"];
+out geom({box});"""
+    if "iso" in config:
+        area = f'area["ISO3166-1"="{config["iso"]}"][admin_level=2]->.a;'
+    else:
+        area = f"area({3600000000 + config['relation']})->.a;"
+    return f"""[out:json][timeout:180];
+{area}
+rel(area.a)[type=route][route~"^({modes})$"];
 out geom;"""
 
-# Lines leave the country; what is farther out is of no use to a game
-SOUTH, WEST, NORTH, EAST = 49.33, 5.65, 50.25, 6.72
+
+# Lines may leave the area; what is farther out is of no use to a game
+SOUTH, WEST, NORTH, EAST = -90.0, -180.0, 90.0, 180.0
 SIMPLIFY = 6
 """Metres a drawn line may be off."""
 JOIN = 25
@@ -39,7 +72,13 @@ BRANCH = 200
 """Shorter side ways are left out, such as the other side of a square."""
 
 LAT = 111195.0
-LNG = LAT * math.cos(math.radians(49.75))
+LNG = LAT
+
+
+def set_bbox(south, west, north, east):
+    global SOUTH, WEST, NORTH, EAST, LNG
+    SOUTH, WEST, NORTH, EAST = south, west, north, east
+    LNG = LAT * math.cos(math.radians((south + north) / 2))
 
 
 def flat(p):
@@ -325,13 +364,71 @@ def read_timetable(path):
     return ways, count
 
 
-def build(files, timetable):
+STATION_REACH = 400
+"""Metres, as in src/maps/lines.ts: trains stop some way from their station."""
+
+
+def at_stations(relations, stations):
+    """Only the lines which stop at a station of the ready-made area."""
+    near = collections.defaultdict(list)
+    for s in stations:
+        x, y = flat((s["lat"], s["lng"]))
+        near[int(x // STATION_REACH), int(y // STATION_REACH)].append((s["lat"], s["lng"]))
+
+    def stops_here(relation):
+        for m in relation["members"]:
+            if m["type"] != "node" or "lat" not in m:
+                continue
+            p = (m["lat"], m["lon"])
+            x, y = (int(v // STATION_REACH) for v in flat(p))
+            for i in (-1, 0, 1):
+                for j in (-1, 0, 1):
+                    if any(metres(p, q) <= STATION_REACH for q in near.get((x + i, y + j), ())):
+                        return True
+        return False
+
+    return {k: r for k, r in relations.items() if stops_here(r)}
+
+
+def tell_apart(relations, names):
+    """One number may stand for a line of each association: "S1 (Ostwind)".
+    `names` holds what to call an association; its keys are matched as they are
+    in the map's `network`."""
+    groups = collections.defaultdict(list)
+    for id_ in sorted(relations):
+        tags = relations[id_]["tags"]
+        ref = ref_of(tags)
+        if not ref:
+            continue
+        own = {x.strip() for x in tags.get("network", "").split(";") if x.strip()}
+        same, others = [], []
+        for group in groups[mode_of(tags["route"]), ref]:
+            (same if not own or not group[0] or own & group[0] else others).append(group)
+        joined = (own.union(*(g[0] for g in same)), sum((g[1] for g in same), []) + [id_])
+        groups[mode_of(tags["route"]), ref] = others + [joined]
+    for (_, ref), found in groups.items():
+        if len(found) < 2:
+            continue
+        for networks, ids in found:
+            known = [names[x] for x in names if x in networks]
+            name = known[0] if known else sorted(networks)[0]
+            print(f"{ref} ({name}): {len(ids)} directions")
+            for id_ in ids:
+                relations[id_]["tags"]["ref"] = f"{ref} ({name})"
+
+
+def build(files, timetable, config=None, stations=()):
+    config = config or {}
     relations = {}
     for name in files:
         with open(name, encoding="utf-8") as file:
             for element in json.load(file)["elements"]:
                 if element["type"] == "relation":
                     relations[element["id"]] = element
+    if config.get("onlyAtStations"):
+        relations = at_stations(relations, stations)
+    if "networks" in config:
+        tell_apart(relations, config["networks"])
     nodes, node_at, kept = [], {}, []
     by_line = collections.defaultdict(list)
     for id_ in sorted(relations):
@@ -342,7 +439,7 @@ def build(files, timetable):
         mode = mode_of(tags["route"])
         stops = []
         for m in members:
-            if m["type"] != "node" or not inside((m["lat"], m["lon"])):
+            if m["type"] != "node" or "lat" not in m or not inside((m["lat"], m["lon"])):
                 continue
             if m["ref"] not in node_at:
                 node_at[m["ref"]] = len(nodes)
@@ -440,16 +537,30 @@ def good(c):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    args.add_argument("files", nargs="+", help="answers to QUERY; a .zip is the timetable")
-    args.add_argument("--out", default=os.path.join(root, "public", "lux-lines.json"))
+    args.add_argument("area", help="the folder in src/areas")
+    args.add_argument("files", nargs="*", help="answers to the query")
+    args.add_argument("--gtfs", help="the timetable, as a zip file")
+    args.add_argument("--query", action="store_true", help="only print the query")
+    args.add_argument("--out")
     args.add_argument("--checks", help="writes all measurements there")
     options = args.parse_args()
-    zips = [x for x in options.files if x.endswith(".zip")]
-    data, checks = build(
-        [x for x in options.files if not x.endswith(".zip")], zips[0] if zips else None
-    )
+    config = config_of(options.area)
+    if not {"iso", "relation", "bbox"} & set(config):
+        sys.exit(f"src/areas/{options.area}/build.json needs `iso`, `relation` or `bbox`")
+    if options.query:
+        print(query_of(config))
+        return
+    if not options.files:
+        sys.exit("No answers of the map server given")
+    if "linesBbox" in config:
+        set_bbox(*config["linesBbox"])
+    options.out = options.out or out_of(options.area, "lines.json")
+    with open(
+        os.path.join(ROOT, "src", "areas", options.area, "area.json"), encoding="utf-8"
+    ) as file:
+        stations = json.load(file).get("ready", {}).get("stations", [])
+    data, checks = build(options.files, options.gtfs, config, stations)
     with open(options.out, "w", encoding="utf-8", newline="\n") as file:
         json.dump(data, file, ensure_ascii=False, separators=(",", ":"))
     if options.checks:

@@ -3,6 +3,8 @@ const base =
 
 export const actionClass = `${base} border border-input bg-background text-foreground hover:bg-accent`;
 export const primaryClass = `${base} bg-primary text-primary-foreground hover:bg-primary/90`;
+/** Purple, as the printed curse cards: only for what plays or shows a curse. */
+export const curseClass = `${base} bg-curse text-curse-foreground hover:bg-curse/90`;
 export const inputClass =
     "min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-[15px]";
 /**

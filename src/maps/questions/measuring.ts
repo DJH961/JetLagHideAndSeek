@@ -4,6 +4,7 @@ import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
+import { noZoneReason } from "@/lib/areas";
 import {
     additionalMapGeoLocations,
     mapGeoJSON,
@@ -19,6 +20,7 @@ import {
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
+import { areaBorders, areaDivision, zonePackAt } from "@/maps/areaZones";
 import {
     arcBufferToPoint,
     arcDistance,
@@ -27,8 +29,6 @@ import {
     modifyMapData,
     splitAtBorders,
 } from "@/maps/geo-utils";
-import { inLuxembourg, noZoneReason } from "@/maps/luxembourg";
-import { luxembourgBorders, luxembourgDivision } from "@/maps/luxembourgZones";
 import type { APILocations, MeasuringQuestion } from "@/maps/schema";
 
 import { createMemo, createSharedMemo } from "./memo";
@@ -132,7 +132,13 @@ const bboxExtension = (
 const hasAllBorders = (
     { lat, lng }: { lat: number; lng: number },
     adminLevel: number,
-) => [6, 8, 9].includes(adminLevel) && inLuxembourg(lat, lng);
+) => {
+    const pack = zonePackAt(lat, lng);
+    // Below the country itself, whose outline is its only border
+    return adminLevel > 2 && pack?.levels?.some((x) => x.level === adminLevel)
+        ? pack.id
+        : null;
+};
 
 export const determineMeasuringBoundary = async (
     question: MeasuringQuestion,
@@ -180,8 +186,9 @@ export const determineMeasuringBoundary = async (
             (question as any).cat.zoneName = zoneInfo.name;
 
             // The nearest border may be far from the seekers' own zone
-            if (hasAllBorders(question, adminLevel)) {
-                return [await luxembourgBorders(adminLevel)];
+            const own = hasAllBorders(question, adminLevel);
+            if (own) {
+                return [await areaBorders(own, adminLevel)];
             }
 
             // Convert the polygon to its outline (the border)
@@ -422,8 +429,9 @@ const splitByBorder = async (
         [lat, lng, adminLevel].join(),
         async (signal) => {
             let division;
-            if (hasAllBorders(question, adminLevel)) {
-                division = await luxembourgDivision(adminLevel);
+            const own = hasAllBorders(question, adminLevel);
+            if (own) {
+                division = await areaDivision(own, adminLevel);
             } else {
                 const { boundary } = (await findAdminZoneInfo(
                     lat,

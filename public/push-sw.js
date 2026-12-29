@@ -470,6 +470,21 @@ const newsFrom = (records, ctx, now) => {
                       : "Rest is over",
                 it.by ? `Changed by ${it.by}` : "",
             );
+        } else if (key.startsWith("q:flag-")) {
+            const mine = (it.side === "hiders") === hiding;
+            if (mine || it.at > now || now - it.at > NEWS_MS) continue;
+            say(
+                it.at,
+                `flag-${it.id}-${it.at}`,
+                it.title,
+                [
+                    it.key === undefined ? "" : labelOf(String(it.key)),
+                    it.detail,
+                    it.by && `by ${it.by}`,
+                ]
+                    .filter(Boolean)
+                    .join(", "),
+            );
         } else if (key === "q:game") {
             const pause = it.pauses?.[it.pauses.length - 1];
             if (pause && it.foundAt === null) {
@@ -617,7 +632,7 @@ const VIBRATIONS = {
 
 const kindFor = (tag) => {
     const [, what] = tag.split("-");
-    if (["minute", "endgame", "rest", "pause", "cut"].includes(what)) {
+    if (["minute", "endgame", "rest", "pause", "cut", "flag"].includes(what)) {
         return "warning";
     }
     if (["submitted", "entered", "question", "test"].includes(what)) {

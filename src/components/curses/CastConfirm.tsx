@@ -5,14 +5,19 @@ import { Coins } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect, useMemo, useState } from "react";
 
-import { actionClass, primaryClass } from "@/components/hider/styles";
+import {
+    actionClass,
+    curseClass,
+    primaryClass,
+} from "@/components/hider/styles";
 import { Sheet } from "@/components/share/parts";
 import { hidingRadiusUnits } from "@/lib/context";
 import {
     AIRPORT_CARD,
     type CastCost,
     type CastFacts,
-    isDiscard,
+    type CostKind,
+    costKind,
     OFF_STATION,
 } from "@/lib/game/castCost";
 import type { Spot } from "@/lib/game/cursePlace";
@@ -25,9 +30,11 @@ import { zoneRadius } from "@/lib/zoneRadius";
 import { airportPlaces } from "@/maps/reference";
 import { loadAllStations } from "@/maps/stations";
 
-/** Looks switched off, but can be pressed; the reason stands beside the cost. */
-export const greyClass =
-    "border border-dashed border-muted-foreground bg-muted text-muted-foreground hover:bg-muted";
+import { CurseHead } from "./CurseHead";
+
+/** Works like any other, but asks first; the reason stands beside the cost. */
+export const warnedClass =
+    "border-2 border-foreground bg-background text-foreground hover:bg-accent";
 
 /** Locations get old by themselves; looked at now and then, not every second. */
 const tick = computed(second, (at) => Math.floor(at / 10_000));
@@ -106,6 +113,30 @@ export const useCastFacts = (cards: (string | undefined)[]): CastFacts => {
     ]);
 };
 
+/** Above the cost, then the question before sending and the yes to it. */
+const WORDS: Record<CostKind, { box: string; ask: string; yes: string }> = {
+    discard: {
+        box: "Casting cost, you pay",
+        ask: "Have you discarded?",
+        yes: "Yes, discarded",
+    },
+    deed: {
+        box: "Casting cost, you do",
+        ask: "Did you do this?",
+        yes: "Yes, done",
+    },
+    condition: {
+        box: "Only allowed if",
+        ask: "Is this so right now?",
+        yes: "Yes, it is",
+    },
+    effect: {
+        box: "Good to know, this follows",
+        ask: "Are you aware of this?",
+        yes: "Yes, I know",
+    },
+};
+
 /** In a box of its own, so that nobody takes it for a task of the seekers. */
 export const CostBox = ({ cost }: { cost: CastCost }) => {
     const unmet = cost.status === "unmet";
@@ -121,7 +152,7 @@ export const CostBox = ({ cost }: { cost: CastCost }) => {
         >
             <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
                 <Coins aria-hidden className="size-4 shrink-0" />
-                Casting cost, you pay
+                {WORDS[costKind(cost)].box}
             </h3>
             <p className="text-[17px] font-bold leading-snug">{cost.text}</p>
             {/* Always there, so that it is read out when it changes */}
@@ -150,14 +181,12 @@ export const CastConfirm = ({
     onSend: () => void;
 }) => {
     const unmet = cost?.status === "unmet";
-    const discard = !unmet && !!cost && isDiscard(cost);
+    const words = WORDS[cost ? costKind(cost) : "deed"];
     const title = warning
         ? "Send it like this?"
         : unmet
           ? "Cost not met"
-          : discard
-            ? "Have you discarded?"
-            : "Did you pay?";
+          : words.ask;
     const [opened] = useState(() => performance.now());
     const [before] = useState(() => document.activeElement);
     const unlessTooSoon = (act: () => void) => () => {
@@ -172,7 +201,7 @@ export const CastConfirm = ({
     );
     return (
         <Sheet label={title} onDismiss={unlessTooSoon(onBack)}>
-            <h2 className="text-[17px] font-semibold">{title}</h2>
+            <CurseHead title={title} />
             {warning && <p className="text-[15px]">{warning}</p>}
             {cost && <CostBox cost={cost} />}
             {(unmet || warning) && (
@@ -190,15 +219,11 @@ export const CastConfirm = ({
                 </button>
                 <button
                     type="button"
-                    className={primaryClass}
+                    className={unmet || warning ? primaryClass : curseClass}
                     disabled={disabled}
                     onClick={unlessTooSoon(onSend)}
                 >
-                    {unmet || warning
-                        ? "Send anyway"
-                        : discard
-                          ? "Yes, discarded"
-                          : "Yes, send"}
+                    {unmet || warning ? "Send anyway" : words.yes}
                 </button>
             </div>
         </Sheet>

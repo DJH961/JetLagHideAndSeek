@@ -70,7 +70,7 @@ import { answerMinutes, MINUTE, subjectOf } from "./rules";
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-)/;
+    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -329,9 +329,7 @@ export const replies = computed([questions, sentReplies], (all, sent) => {
     const entered = all
         .filter(
             (q) =>
-                stageOf(q) === "answered" &&
-                !known.has(q.key) &&
-                !isOfCurse(q),
+                stageOf(q) === "answered" && !known.has(q.key) && !isOfCurse(q),
         )
         .map((q): Reply => {
             const at = (q.data as { submittedAt?: number }).submittedAt ?? 0;

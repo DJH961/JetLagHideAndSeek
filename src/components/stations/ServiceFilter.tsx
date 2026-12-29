@@ -1,4 +1,4 @@
-/** Leaving out the stations of Luxembourg which hardly have a bus. */
+/** Leaving out the stations which hardly have a bus, by the area's timetable. */
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
 import {
@@ -12,12 +12,12 @@ import {
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { actionClass, inputClass } from "@/components/hider/styles";
+import { packAt } from "@/lib/areas";
 import { disabledStations } from "@/lib/context";
 import type { askStationsAndFilter } from "@/lib/game/askedFilter";
 import { isLocked } from "@/lib/game/ledger";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
-import { inLuxembourg } from "@/maps/luxembourg";
 import {
     applyFilter,
     classify,
@@ -55,28 +55,30 @@ const noteOf = ({ status, probably }: Info, day: string) =>
             ? "Paused in the holidays"
             : null;
 
-/** The timetable and what it says about each station, in Luxembourg only. */
+/** The timetable and what it says about each station, where an area has one. */
 export function useService(stations: StationPlace[] | null) {
     const filter = useStore(serviceFilter);
-    const here = useMemo(
-        () =>
-            !!stations?.some((x) =>
-                inLuxembourg(
-                    x.geometry.coordinates[1],
-                    x.geometry.coordinates[0],
-                ),
-            ),
-        [stations],
-    );
-    const [data, setData] = useState<ServiceData | null>(null);
+    const pack = useMemo(() => {
+        for (const x of stations ?? []) {
+            const [lng, lat] = x.geometry.coordinates;
+            const found = packAt(lat, lng, (p) => p.timetable);
+            if (found) return found;
+        }
+    }, [stations]);
+    const here = !!pack;
+    const [loaded, setLoaded] = useState<[string, ServiceData] | null>(null);
+    const data = loaded && loaded[0] === pack?.id ? loaded[1] : null;
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
-        if (!here) return;
+        if (!pack) return;
         setFailed(false);
-        loadService().then(setData, () => setFailed(true));
-    }, [here, attempt]);
+        loadService(pack.id).then(
+            (found) => setLoaded([pack.id, found]),
+            () => setFailed(true),
+        );
+    }, [pack?.id, attempt]);
 
     const matches = useMemo(
         () => (here && data ? matchStations(stations!, data) : null),
@@ -103,6 +105,7 @@ export function useService(stations: StationPlace[] | null) {
 
     return {
         here,
+        credit: pack?.timetable?.credit,
         data,
         matches,
         infos,
@@ -126,7 +129,7 @@ export const WaitingNote = () => (
 );
 
 export function ServiceFilter({
-    service: { here, data, matches, infos, day, failed, retry },
+    service: { here, credit, data, matches, infos, day, failed, retry },
     stations,
     waiting,
     ask,
@@ -498,8 +501,8 @@ export function ServiceFilter({
                         </>
                     )}
                     <p className="text-[11px] text-muted-foreground">
-                        Timetable: ATP Luxembourg, CC BY. From{" "}
-                        {dayText(data.made)}, read until {dayText(data.until)}.
+                        {credit}. From {dayText(data.made)}, read until{" "}
+                        {dayText(data.until)}.
                     </p>
                 </>
             )}

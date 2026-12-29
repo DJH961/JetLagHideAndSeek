@@ -370,9 +370,6 @@ const hidingZoneMatchingQuestionsSchema = baseMatchingQuestionSchema.extend({
             .literal("same-train-line")
             .describe("Station On Same Train Line Question"),
         z.literal("same-line").describe("My Line Reaches Your Station"),
-        z
-            .literal("same-line-group")
-            .describe("A Line Of My Group Reaches Your Station"),
         z.literal("same-mode").describe("My Transport Stops At Your Station"),
     ]),
     /** The seekers' line as in `LineData`, for questions about lines. */
@@ -528,7 +525,16 @@ export const questionSchema = z.union([
     }),
 ]);
 
-export const questionsSchema = z.array(questionSchema);
+/** Kinds which are no longer asked: such a stored question is left out. */
+const dropRemoved = (list: unknown) =>
+    Array.isArray(list)
+        ? list.filter((q) => q?.data?.type !== "same-line-group")
+        : list;
+
+export const questionsSchema = z.preprocess(
+    dropRemoved,
+    z.array(questionSchema),
+);
 
 export type Units = z.infer<typeof unitsSchema>;
 export type RadiusQuestion = z.infer<typeof radiusQuestionSchema>;

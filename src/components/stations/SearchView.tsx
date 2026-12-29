@@ -36,7 +36,6 @@ import {
     stopSearch,
     type ZoneStop,
 } from "@/lib/searchStation";
-import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
 const BASES: [HiderBasis, string][] = [
@@ -149,7 +148,6 @@ export function SearchView() {
     const shown = useStore(searchState);
     /** The station whose check is open. */
     const [checked, setChecked] = useState<string | null>(null);
-    const stop = useSure(!!useStore(room), endSearch);
     if (!search) return null;
 
     const found = shown?.state === "ready" ? shown : null;
@@ -162,7 +160,7 @@ export function SearchView() {
         <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
                 <h3 className="min-w-0 break-words text-[17px] font-semibold leading-tight">
-                    {search.hider ? "Your zone: " : "Endgame at "}
+                    {search.hider ? "Your zone: " : "Searching "}
                     {found?.name ?? "…"}
                 </h3>
                 <span className="flex shrink-0 items-center gap-1">
@@ -172,7 +170,7 @@ export function SearchView() {
                             className={primaryClass}
                             onClick={stopSearch}
                         >
-                            Close
+                            Whole map
                         </button>
                     )}
                     <button
@@ -196,14 +194,14 @@ export function SearchView() {
                             setChecked(check ? null : search.stationId)
                         }
                     >
-                        Check
+                        Does it fit?
                     </button>
                     <button
                         type="button"
                         className={actionClass}
-                        onClick={stop.tap}
+                        onClick={endSearch}
                     >
-                        {stop.sure ? "Yes, for all" : "Stop endgame"}
+                        Whole map
                     </button>
                 </div>
             )}

@@ -315,7 +315,6 @@ interface Entry {
 /** Cheap to tell from the stations alone, so each answer can be counted. */
 const COUNTED_BY_NAME = new Set([
     "same-line",
-    "same-line-group",
     "same-mode",
     "same-first-letter-station",
     "same-length-station",

@@ -1,4 +1,4 @@
-/** Which stations of Luxembourg have passenger trains, by its timetable. */
+/** Which stations have passenger trains, by an area's timetable. */
 import type { StationPlace } from "@/maps/api";
 import { matchStations, type ServiceData } from "@/maps/service";
 

@@ -3,6 +3,7 @@
  * over, how many pictures it takes, what helps the seekers, and the finer rules
  * people argue about. Numbers in braces as in `taskText`.
  */
+import { AREA_PACKS } from "@/lib/areas";
 import type { GameSize } from "@/lib/edition";
 
 import type { Curse, PhotoRef } from "./model";
@@ -628,65 +629,13 @@ export const SPECS: Record<string, CurseSpec> = {
         ],
     },
 
-    /* Luxembourg */
-    "lux-1": {
-        details: [
-            "Three phrases from three people. Say all three from memory at the end.",
-            "In transit, get off at the next stop first.",
-        ],
-        tools: [{ type: "list", items: ["Phrase 1", "Phrase 2", "Phrase 3"] }],
-        shots: 1,
-    },
-    "lux-2": {
-        details: ["No boarding until the 30 m are done."],
-        shots: 1,
-        noTransit: true,
-    },
-    "lux-3": {
-        details: [
-            "Three different kinds of item, one for each country. One photo each.",
-        ],
-        tools: [{ type: "list", items: ["Belgium", "France", "Germany"] }],
-        shots: 3,
-    },
-    "lux-4": {
-        details: ["At least three languages. English does not count."],
-        tools: [{ type: "every", minutes: 5, label: "Next language" }],
-    },
-    "lux-5": {
-        details: ["Chips, crisps, dumplings: anything made of potato."],
-        shots: 1,
-    },
-    "lux-6": {
-        details: ["Five different lions."],
-        subject: "Photo of a lion",
-        shots: 5,
-    },
-    "lux-7": {
-        details: ["Hold it for the full 2 min, or start again."],
-        tools: [{ type: "watch", minutes: [2, 2, 2], label: "Posing" }],
-        shots: 1,
-        noTransit: true,
-    },
-    "lux-8": {
-        details: [
-            "Make the legend up yourselves and tell it for a full minute.",
-        ],
-        tools: [{ type: "watch", minutes: [1, 1, 1], label: "Telling" }],
-        shots: 1,
-        noTransit: true,
-    },
-    "lux-9": {
-        details: ["Up and down again with the same lift or funicular."],
-        tools: [{ type: "list", items: ["One way", "Way back"] }],
-        shots: 1,
-        noTransit: true,
-    },
-    "lux-10": {
-        details: ["Three different bridges, a hand in each photo."],
-        shots: 3,
-        noTransit: true,
-    },
+    /* The cards of the area packs */
+    ...Object.fromEntries(
+        AREA_PACKS.flatMap((pack) => pack.cards ?? []).map((card) => [
+            card.id,
+            (card.spec ?? { details: [] }) as unknown as CurseSpec,
+        ]),
+    ),
 };
 
 const NONE: CurseSpec = { details: [] };

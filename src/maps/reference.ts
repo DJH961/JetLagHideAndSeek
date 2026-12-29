@@ -320,7 +320,6 @@ const referenceFor = async (
         case "same-train-line":
             return station(pin, options);
         case "same-line":
-        case "same-line-group":
         case "same-mode":
             // About the line, wherever the pin is
             return null;
@@ -670,7 +669,6 @@ const matchingZone = async (
         case "same-train-line":
             return stationZone(pin, data.type, options);
         case "same-line":
-        case "same-line-group":
         case "same-mode":
             return null;
     }

@@ -4,6 +4,7 @@ import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
+import { type AreaPack, inPack, noZoneReason } from "@/lib/areas";
 import {
     additionalMapGeoLocations,
     mapGeoLocation,
@@ -17,10 +18,9 @@ import {
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
+import { areaZonesByLetter, zonePackAt } from "@/maps/areaZones";
 import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
-import { inLuxembourg, noZoneReason } from "@/maps/luxembourg";
-import { luxembourgZonesByLetter } from "@/maps/luxembourgZones";
 import type { APILocations, MatchingQuestion } from "@/maps/schema";
 
 import { createMemo } from "./memo";
@@ -137,12 +137,13 @@ export const determineMatchingBoundary = async (
     return boundaries(key, () => computeMatchingBoundary(question, options));
 };
 
-const gameInLuxembourg = () => {
+/** Whether the whole game area is within the pack's. */
+const gameInPack = (pack: AreaPack) => {
     const drawn = polyGeoJSON.get();
     if (drawn) {
         return turf
             .coordAll(drawn)
-            .every(([lng, lat]) => inLuxembourg(lat, lng));
+            .every(([lng, lat]) => inPack(pack, lat, lng));
     }
     return [
         mapGeoLocation.get(),
@@ -150,7 +151,7 @@ const gameInLuxembourg = () => {
             .get()
             .filter((x) => x.added)
             .map((x) => x.location),
-    ].every((x) => x.properties.countrycode === "LU");
+    ].every((x) => !!pack.country && x.properties.countrycode === pack.country);
 };
 
 const computeMatchingBoundary = async (
@@ -175,7 +176,6 @@ const computeMatchingBoundary = async (
         case "same-length-station":
         case "same-train-line":
         case "same-line":
-        case "same-line-group":
         case "same-mode": {
             return false;
         }
@@ -260,14 +260,13 @@ const computeMatchingBoundary = async (
                             x.geometry.type === "MultiPolygon"),
                 );
 
-            if (
-                inLuxembourg(question.lat, question.lng) &&
-                (level === 2 || level === 6 || level === 8 || level === 9)
-            ) {
-                const own = await luxembourgZonesByLetter(level, letter);
+            const pack = zonePackAt(question.lat, question.lng);
+            const known = pack?.levels?.find((x) => x.level === level);
+            if (pack && known) {
+                const own = await areaZonesByLetter(pack.id, level, letter);
                 // A game may reach communes across the border
                 const abroad =
-                    level === 8 && !gameInLuxembourg()
+                    known.abroad && !gameInPack(pack)
                         ? await search().catch(() => {
                               // Without a connection the own ones still count
                               options.signal?.throwIfAborted();

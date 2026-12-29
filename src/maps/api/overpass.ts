@@ -10,9 +10,8 @@ import {
     overpassHost,
     polyGeoJSON,
 } from "@/lib/context";
+import { areaZoneAt, areaZoneById, zonePackAt } from "@/maps/areaZones";
 import { safeUnion } from "@/maps/geo-utils";
-import { inLuxembourg } from "@/maps/luxembourg";
-import { luxembourgZoneAt, luxembourgZoneById } from "@/maps/luxembourgZones";
 
 import { rethrowLoadFailure, throwIfAborted } from "./abort";
 import {
@@ -117,7 +116,9 @@ export const requestQuietly = async (query: string, signal: AbortSignal) => {
         (base) => `${base}?data=${encodeURIComponent(query)}`,
     );
     try {
-        return await usableData(await requestOverpass(urls, signal, { quiet: true }));
+        return await usableData(
+            await requestOverpass(urls, signal, { quiet: true }),
+        );
     } catch {
         throwIfAborted(signal);
         return null;
@@ -161,7 +162,7 @@ export const determineGeoJSON = async (
     // Known without a map server, which may be down when somebody joins
     const own =
         osmTypeLetter === "R"
-            ? await luxembourgZoneById(Number(osmId)).catch(() => undefined)
+            ? await areaZoneById(Number(osmId)).catch(() => undefined)
             : undefined;
     if (own) return turf.featureCollection([own]);
     const osmTypeMap: { [key: string]: string } = {
@@ -192,8 +193,9 @@ export const findAdminBoundary = async (
     adminLevel: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10,
     options: RequestOptions = {},
 ): Promise<any> => {
-    if (inLuxembourg(latitude, longitude)) {
-        return luxembourgZoneAt(latitude, longitude, adminLevel);
+    const pack = zonePackAt(latitude, longitude);
+    if (pack) {
+        return areaZoneAt(pack.id, latitude, longitude, adminLevel);
     }
     const query = `
 [out:json];

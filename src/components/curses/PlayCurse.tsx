@@ -1,13 +1,14 @@
 /** For hiders: find a curse, adjust it, add the photo and send it. */
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
-import { Ban, Dices, Plus, Trash2, X } from "lucide-react";
+import { Ban, Dices, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
     actionClass,
     boxClass,
     checkClass,
+    curseClass,
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
@@ -37,7 +38,7 @@ import {
     second,
     sizeNow,
 } from "@/lib/game/ledger";
-import { curseChoice } from "@/lib/game/localCurses";
+import { areaCardSets, curseChoice } from "@/lib/game/localCurses";
 import { infoToSend } from "@/lib/game/mapInfo";
 import {
     formatClock,
@@ -53,7 +54,8 @@ import { mapPick } from "@/lib/mapOverlays";
 import type { Player } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
 
-import { CastConfirm, CostBox, greyClass, useCastFacts } from "./CastConfirm";
+import { CastConfirm, CostBox, useCastFacts, warnedClass } from "./CastConfirm";
+import { CurseHead } from "./CurseHead";
 import { Die } from "./Die";
 import { LongShotCast } from "./LongShot";
 import { FarPreview, NextStation } from "./MapInfo";
@@ -306,6 +308,9 @@ export const Compose = ({
             !spec.give?.every((f) => Number(values[f.id]) > 0) &&
             `Not filled in: ${spec.give?.map((f) => f.label).join(", ")}.`,
         travel && !place && "No place is chosen.",
+        blocks &&
+            blocking &&
+            `${blocking.name} blocks questions already. The rulebook allows only one such curse at a time.`,
     ]
         .filter(Boolean)
         .join(" ");
@@ -324,6 +329,7 @@ export const Compose = ({
         problem,
     });
     const unmet = cost?.status === "unmet";
+    const warned = unmet || !!warning;
     const [confirm, setConfirm] = useState<{ after?: number } | null>(null);
     const sent = useRef(false);
 
@@ -385,36 +391,32 @@ export const Compose = ({
 
     return (
         <>
-            <div className="flex items-center gap-1">
-                {found ? (
-                    <h2 className="min-w-0 flex-1 break-words text-[17px] font-semibold">
-                        {draft.number && `No. ${draft.number} `}
-                        {name}
-                    </h2>
-                ) : (
-                    <input
-                        className={cn(inputClass, "flex-1")}
-                        aria-label="Name of the curse"
-                        placeholder="Name of the curse"
-                        maxLength={60}
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                    />
-                )}
+            <CurseHead
+                number={found ? draft.number : undefined}
+                large={!!found}
+                title={
+                    found ? (
+                        name
+                    ) : (
+                        <input
+                            className={inputClass}
+                            aria-label="Name of the curse"
+                            placeholder="Name of the curse"
+                            maxLength={60}
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                        />
+                    )
+                }
+            >
                 <RulesIcon section="curses" />
-            </div>
+            </CurseHead>
             {cost && <CostBox cost={cost} />}
             {spec.far && <SeekersFar far={spec.far} />}
             {spec.far && (
                 <FarPreview far={spec.far} onChange={setInfo} hide={hide} />
             )}
             {turn && <NextStation onChange={setInfo} hide={hide} />}
-            {blocks && blocking && (
-                <Note>
-                    {blocking.name} blocks questions already. The rulebook
-                    allows only one such curse at a time.
-                </Note>
-            )}
             {spec.cast && <CastDie works={spec.cast} onDone={setWorks} />}
             {spec.castWatch && (
                 <CastWatch
@@ -587,6 +589,7 @@ export const Compose = ({
             {openAsk && waits && (
                 <Note>It takes the place of {waits.curse.name}.</Note>
             )}
+            {!tooLate && warning && <Note>{warning}</Note>}
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2">
                 <button type="button" className={actionClass} onClick={onBack}>
                     Back
@@ -594,25 +597,32 @@ export const Compose = ({
                 <button
                     type="button"
                     className={cn(
-                        openAsk && !atOnce ? actionClass : primaryClass,
-                        (unmet || !!warning) && greyClass,
+                        openAsk && !atOnce ? actionClass : curseClass,
+                        warned && warnedClass,
                     )}
                     disabled={off}
                     onClick={() => trySend()}
                 >
+                    {warned && (
+                        <TriangleAlert
+                            aria-hidden
+                            className="size-4 shrink-0"
+                        />
+                    )}
                     {openAsk
-                        ? "Play now"
-                        : photo || subject || atOnce
-                          ? "Send"
-                          : "Send without photo"}
+                        ? warned
+                            ? "Play now anyway…"
+                            : "Play now"
+                        : warned
+                          ? "Send anyway…"
+                          : photo || subject || atOnce
+                            ? "Send"
+                            : "Send without photo"}
                 </button>
                 {openAsk && !atOnce && (
                     <button
                         type="button"
-                        className={cn(
-                            primaryClass,
-                            (unmet || !!warning) && greyClass,
-                        )}
+                        className={cn(curseClass, warned && warnedClass)}
                         disabled={off}
                         onClick={() => trySend(openAsk.key)}
                     >
@@ -673,11 +683,7 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
         [facts, ids.join()],
     );
     const sets = [
-        {
-            title: "Luxembourg",
-            list: found.filter((c) => c.set === "luxembourg" && !c.city),
-        },
-        { title: "Luxembourg City", list: found.filter((c) => c.city) },
+        ...areaCardSets(found),
         { title: "Base game", list: found.filter((c) => c.set === "base") },
         {
             title: "Expansion",
@@ -702,10 +708,7 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
                 />
             ) : (
                 <>
-                    <div className="flex items-center gap-1">
-                        <h2 className="flex-1 text-[17px] font-semibold">
-                            Play a curse
-                        </h2>
+                    <CurseHead title="Play a curse">
                         <RulesIcon section="curses" />
                         <button
                             type="button"
@@ -715,7 +718,7 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
                         >
                             <X aria-hidden className="size-5" />
                         </button>
-                    </div>
+                    </CurseHead>
                     <input
                         type="search"
                         className={inputClass}

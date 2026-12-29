@@ -25,6 +25,7 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { focusedQuestion, panel } from "@/lib/appearance";
+import { defaultZoneLevel } from "@/lib/areas";
 import { addQuestion, leafletMapContext } from "@/lib/context";
 import {
     type Distance,
@@ -64,7 +65,6 @@ import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { currentFix } from "@/lib/share/seekerLocation";
-import { defaultZoneLevel } from "@/maps/luxembourg";
 import type { APILocations, Question, Units } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";

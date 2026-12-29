@@ -41,6 +41,7 @@ import {
     startSeekingNow,
     undoFound,
 } from "@/lib/game/clock";
+import { raiseFlag } from "@/lib/game/flags";
 import {
     agreementState,
     endScreen,
@@ -81,6 +82,7 @@ import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
 import { BonusFix } from "./BonusFix";
+import { useFlagged } from "./Flagged";
 import { useClockText } from "./GameStrip";
 import { Minutes, PenaltyAnswer } from "./ProposePenalty";
 
@@ -116,7 +118,6 @@ const SetUp = ({ results: best }: { results: Fold | null }) => {
                         Start
                     </button>
                 )}
-                <RulesIcon section="round" />
             </div>
             <Folds items={[best]} />
         </div>
@@ -357,6 +358,7 @@ const Running = ({
     // The strip above the map has the time already
     const { phase, paused, late, Icon } = useClockText(clock);
     const { waiting, fold } = useDeductions(clock);
+    const flagged = useFlagged();
     const pause = useStore(standstill);
     const state = paused
         ? pause?.kind === "rest"
@@ -377,14 +379,27 @@ const Running = ({
                         <button
                             type="button"
                             className={actionClass}
-                            onClick={startSeekingNow}
+                            onClick={() => {
+                                if (startSeekingNow()) {
+                                    raiseFlag("seek", {
+                                        title: "Hiding time ended early",
+                                    });
+                                }
+                            }}
                         >
                             Seek now
                         </button>
                         <button
                             type="button"
                             className={actionClass}
-                            onClick={() => addHidingTime(10)}
+                            onClick={() => {
+                                if (addHidingTime(10)) {
+                                    raiseFlag("later", {
+                                        title: "Hiding time made longer",
+                                        detail: `Now ${clock.hidingMinutes + 10} min`,
+                                    });
+                                }
+                            }}
                         >
                             +10 min
                         </button>
@@ -431,7 +446,6 @@ const Running = ({
                         </span>
                     )}
                 </p>
-                <RulesIcon section={phase === "hiding" ? "hiding" : "asking"} />
                 {paused ? (
                     <button
                         type="button"
@@ -446,7 +460,7 @@ const Running = ({
                 )}
             </div>
             {waiting}
-            <Folds items={[fold, options, best]} />
+            <Folds items={[flagged, fold, options, best]} />
         </div>
     );
 };
@@ -475,6 +489,7 @@ const Finish = ({
     useStore(replies);
     useStore(penalties);
     const typed = useStore(bonusEntry);
+    const flagged = useFlagged();
     const bonus = typed?.round === clock.hidingFrom ? typed.minutes : 0;
     return (
         <div className="flex flex-col gap-2">
@@ -483,7 +498,6 @@ const Finish = ({
                     {clock.team} found after{" "}
                     {formatClock(resultTimes(clock, bonus).hidden)}
                 </p>
-                <RulesIcon section="results" />
             </div>
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
                 <button
@@ -498,13 +512,18 @@ const Finish = ({
                     type="button"
                     className={cn(actionClass, "text-[13px]")}
                     onClick={() => {
-                        if (undoFound()) writeRecords({ "q:bonus": null });
+                        if (!undoFound()) return;
+                        writeRecords({ "q:bonus": null });
+                        raiseFlag("unfound", {
+                            title: "Not found after all",
+                            detail: "The clock runs again",
+                        });
                     }}
                 >
                     Not found after all
                 </button>
             </div>
-            <Folds items={[best]} />
+            <Folds items={[flagged, best]} />
         </div>
     );
 };
@@ -521,7 +540,6 @@ const Saved = ({
             <p className="min-w-0 flex-1 break-words text-[15px] font-semibold tabular-nums">
                 Saved: {result.team}, {formatClock(result.total)}
             </p>
-            <RulesIcon section="results" />
         </div>
         <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
             <button
@@ -550,13 +568,21 @@ const Saved = ({
     </div>
 );
 
-const DeleteButton = ({ id }: { id: string }) => {
+const DeleteButton = ({ id, team }: { id: string; team: string }) => {
     const [sure, setSure] = useState(false);
     return (
         <button
             type="button"
             className={cn(actionClass, "self-start text-[13px]")}
-            onClick={() => (sure ? deleteResult(id) : setSure(true))}
+            onClick={() => {
+                if (!sure) return setSure(true);
+                deleteResult(id);
+                raiseFlag(
+                    `result-${id}`,
+                    { title: "Result deleted", detail: team },
+                    { always: true },
+                );
+            }}
         >
             <Trash2 aria-hidden className="size-4" />
             {sure ? "Yes, delete" : "Delete"}
@@ -570,44 +596,47 @@ const useResults = (): Fold | null => {
     if ($results.length === 0) return null;
     const list = (
         <div className="flex flex-col items-start gap-2 [&>ul]:self-stretch">
-        <Rows>
-            {bestResults($results).map((best) => (
-                <li key={best.team}>
-                    <Disclosure
-                        label={
-                            <span className="flex justify-between gap-3">
-                                <span className="min-w-0 break-words">
-                                    {best.team}
+            <Rows>
+                {bestResults($results).map((best) => (
+                    <li key={best.team}>
+                        <Disclosure
+                            label={
+                                <span className="flex justify-between gap-3">
+                                    <span className="min-w-0 break-words">
+                                        {best.team}
+                                    </span>
+                                    <span className="shrink-0 font-semibold tabular-nums">
+                                        {formatClock(best.total)}
+                                    </span>
                                 </span>
-                                <span className="shrink-0 font-semibold tabular-nums">
-                                    {formatClock(best.total)}
-                                </span>
-                            </span>
-                        }
-                    >
-                        {$results
-                            .filter((r) => r.team === best.team)
-                            .map((r) => (
-                                <div
-                                    key={r.id}
-                                    className="flex flex-col gap-1 pb-2"
-                                >
-                                    <p className="text-[15px] tabular-nums">
-                                        {formatClock(r.total)}
-                                        {r.names.length > 0 &&
-                                            `, ${joinNames(r.names)}`}
-                                    </p>
-                                    <Note>{times(r)}</Note>
-                                    <BonusFix result={r}>
-                                        <DeleteButton id={r.id} />
-                                    </BonusFix>
-                                </div>
-                            ))}
-                    </Disclosure>
-                </li>
-            ))}
-        </Rows>
-        {!running && <EndGameOrShow />}
+                            }
+                        >
+                            {$results
+                                .filter((r) => r.team === best.team)
+                                .map((r) => (
+                                    <div
+                                        key={r.id}
+                                        className="flex flex-col gap-1 pb-2"
+                                    >
+                                        <p className="text-[15px] tabular-nums">
+                                            {formatClock(r.total)}
+                                            {r.names.length > 0 &&
+                                                `, ${joinNames(r.names)}`}
+                                        </p>
+                                        <Note>{times(r)}</Note>
+                                        <BonusFix result={r}>
+                                            <DeleteButton
+                                                id={r.id}
+                                                team={r.team}
+                                            />
+                                        </BonusFix>
+                                    </div>
+                                ))}
+                        </Disclosure>
+                    </li>
+                ))}
+            </Rows>
+            {!running && <EndGameOrShow />}
         </div>
     );
     return { id: "results", label: "Results", content: list };
@@ -634,5 +663,5 @@ const Round = () => {
     );
 };
 
-/** Clock controls, teams, penalties and results, for the Room panel. */
+/** Clock controls, teams, penalties and results, for the Game panel. */
 export const GamePanel = () => <Round />;

@@ -7,7 +7,10 @@ import {
     TriangleAlert,
 } from "lucide-react";
 
-import { CurseLine, CurseMark, useCurseLine } from "@/components/curses/Curses";
+import { CurseBanner } from "@/components/curses/Curses";
+import { EndgameBanner } from "@/components/EndgameBanner";
+import { LocationStrip } from "@/components/GameNotices";
+import { Safe } from "@/components/Safe";
 import { panel, panelSize } from "@/lib/appearance";
 import { savedResult } from "@/lib/game/clock";
 import { endScreen } from "@/lib/game/flow";
@@ -32,12 +35,15 @@ import {
     timeLeft,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
-import { endgame } from "@/lib/share/endgame";
+import { topItems } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 
+import { AnswerTimer } from "./AnswerTimer";
 import { PenaltyPrompt } from "./ProposePenalty";
+import { RequestPrompt } from "./Requests";
 import { SpotBar } from "./SpotBar";
 import { StandstillBar } from "./StandstillBar";
+import { TopRow } from "./Top";
 
 /** Phase and time of a running clock, as shown in the strip and the panel. */
 export const useClockText = (clock: GameClock) => {
@@ -91,72 +97,105 @@ export const useClockText = (clock: GameClock) => {
     return { phase, paused, late, text, Icon };
 };
 
-const Strip = ({ clock }: { clock: GameClock }) => {
+const ClockButton = ({
+    clock,
+    alone,
+}: {
+    clock: GameClock;
+    alone: boolean;
+}) => {
     const seeking = !useStore(hider).enabled;
-    const banner = useStore(endgame).length > 0;
     const { phase, paused, late, text, Icon } = useClockText(clock);
     const saved = savedResult(clock, useStore(results));
     const over = phase === "found";
-    const curses = useCurseLine();
-    const cursed = curses === "line";
     return (
-        <div
+        <button
+            type="button"
             className={cn(
-                "relative z-[1040] shrink-0 border-b border-border bg-card text-card-foreground",
-                // The banner above keeps clear of the notch already
-                !banner && "pt-[env(safe-area-inset-top)]",
+                "flex min-h-9 min-w-0 items-center justify-center gap-2 px-3 text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                alone ? "flex-1" : "max-w-[50%] shrink-0",
                 over && "bg-primary text-primary-foreground",
             )}
+            onClick={() => {
+                if (over) return endScreen.set("open");
+                panel.set("share");
+                panelSize.set("half");
+            }}
         >
-            <div className="flex">
-                <button
-                    type="button"
-                    className={cn(
-                        "flex h-9 min-w-0 flex-1 items-center justify-center gap-2 px-3 text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                        // Joined by the curses, in one line
-                        cursed && "h-11 max-w-[55%] flex-none",
-                        curses === "mark" && "px-14",
+            <Icon aria-hidden className="size-4 shrink-0" />
+            {alone ? (
+                <span className="truncate">
+                    {over
+                        ? saved
+                            ? `Round over, ${formatClock(saved.total)}. Leaderboard`
+                            : `Round over. ${text}`
+                        : text}
+                    {late && ", stopped: answer late"}
+                    {seeking && phase === "hiding" && !paused && (
+                        <span className="font-normal">, then ask</span>
                     )}
-                    onClick={() => {
-                        if (over) return endScreen.set("open");
-                        panel.set("share");
-                        panelSize.set("half");
-                    }}
-                >
-                    <Icon aria-hidden className="size-4 shrink-0" />
-                    <span className="truncate">
+                </span>
+            ) : (
+                // The icon says the rest
+                <span className="truncate">
+                    <span className="sr-only">{text}</span>
+                    <span aria-hidden>
                         {over
-                            ? saved
-                                ? `Round over, ${formatClock(saved.total)}. Leaderboard`
-                                : `Round over. ${text}`
-                            : text}
-                        {late &&
-                            (cursed ? ", stopped" : ", stopped: answer late")}
-                        {seeking && phase === "hiding" && !paused && (
-                            <span className="font-normal">, then ask</span>
-                        )}
+                            ? "Round over"
+                            : (text.match(/\d+(:\d+)+( left)?/)?.[0] ??
+                              "Stopped")}
                     </span>
-                </button>
-                {cursed && <CurseLine className="flex-1" />}
-                {curses === "mark" && (
-                    // Over the free end, so that the clock stays in the middle
-                    <CurseMark
-                        className={cn(
-                            "absolute right-0",
-                            over && "text-primary-foreground",
-                        )}
-                    />
-                )}
-            </div>
-            <StandstillBar clock={clock} />
-            <SpotBar />
-            <PenaltyPrompt />
-        </div>
+                </span>
+            )}
+        </button>
     );
 };
 
-/** The game clock at the top of the map. */
-export const GameStrip = () => {
+/** The row on top of the map; not there while there is nothing to say. */
+export const GameStrip = ({ blocked }: { blocked: boolean }) => {
     const clock = useStore(gameClock);
-    return clock && <Strip clock={clock} />;
+    const items = useStore(topItems);
+    return (
+        <div
+            className={cn(
+                "relative z-[1040] shrink-0 bg-card text-card-foreground",
+                (clock || items.length > 0) &&
+                    "border-b border-border pt-[env(safe-area-inset-top)]",
+            )}
+        >
+            <TopRow
+                clock={(alone) =>
+                    clock ? (
+                        <ClockButton clock={clock} alone={alone} />
+                    ) : (
+                        alone && <span className="flex-1" />
+                    )
+                }
+            >
+                {/* In the order of the list; each only while it has something */}
+                {!blocked && (
+                    <>
+                        <Safe>
+                            <RequestPrompt />
+                        </Safe>
+                        <Safe>
+                            <AnswerTimer top />
+                        </Safe>
+                    </>
+                )}
+                {clock && <PenaltyPrompt />}
+                <Safe>
+                    <EndgameBanner />
+                </Safe>
+                {clock && <StandstillBar clock={clock} />}
+                {!blocked && (
+                    <Safe>
+                        <CurseBanner />
+                    </Safe>
+                )}
+                {!blocked && <LocationStrip />}
+                {clock && <SpotBar />}
+            </TopRow>
+        </div>
+    );
 };

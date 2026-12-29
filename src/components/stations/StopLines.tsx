@@ -13,6 +13,7 @@ import { useLines } from "@/components/hider/useLines";
 import { useAllStations } from "@/components/hider/useStationList";
 import { LineBadge } from "@/components/LineBadge";
 import { panel, panelSize, showColourWords } from "@/lib/appearance";
+import { packAt } from "@/lib/areas";
 import { colourName } from "@/lib/colourName";
 import { disabledStations } from "@/lib/context";
 import { hider } from "@/lib/hider";
@@ -21,7 +22,6 @@ import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
 import { type Line, linesAt } from "@/maps/lines";
-import { inLuxembourg } from "@/maps/luxembourg";
 import {
     loadService,
     matchStations,
@@ -41,19 +41,23 @@ const ROW_WIDTH = 190;
 
 const isoToday = () => new Date().toLocaleDateString("sv-SE");
 
-/** The timetable, loaded only for a stop in Luxembourg. */
+/** The area's timetable, loaded only for a stop within it. */
 const useTimetable = (place: StationPlace | undefined) => {
-    const here = useMemo(() => {
-        if (!place) return false;
+    const pack = useMemo(() => {
+        if (!place) return undefined;
         const [lng, lat] = place.geometry.coordinates;
-        return inLuxembourg(lat, lng);
+        return packAt(lat, lng, (x) => x.timetable)?.id;
     }, [place]);
-    const [data, setData] = useState<ServiceData | null>(null);
+    const [loaded, setLoaded] = useState<[string, ServiceData] | null>(null);
     useEffect(() => {
         // Without it the map's lines are shown
-        if (here) loadService().then(setData, () => {});
-    }, [here]);
-    return here ? data : null;
+        if (pack)
+            loadService(pack).then(
+                (data) => setLoaded([pack, data]),
+                () => {},
+            );
+    }, [pack]);
+    return loaded && loaded[0] === pack ? loaded[1] : null;
 };
 
 /** The lines of a station. Nothing waits for them. */

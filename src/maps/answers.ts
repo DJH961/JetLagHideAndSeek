@@ -44,7 +44,6 @@ const ZONE_ONLY_TYPES = new Set([
     "same-length-station",
     "same-train-line",
     "same-line",
-    "same-line-group",
     "same-mode",
     "mcdonalds",
     "seven11",

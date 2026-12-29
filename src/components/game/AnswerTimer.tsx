@@ -15,7 +15,10 @@ import {
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { room } from "@/lib/share/roomSession";
+import { RANK, topOpen } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
+
+import { Top } from "./Top";
 
 /** The deadline of a question as button text: when it is, and how soon. */
 export const DeadlineLabel = ({
@@ -37,7 +40,12 @@ export const DeadlineLabel = ({
     </span>
 );
 
-export const AnswerTimer = () => {
+export const AnswerTimer = ({
+    top = false,
+}: {
+    /** In the list on top, not in the panel. */
+    top?: boolean;
+}) => {
     const hiding = useStore(hider).enabled;
     const inRoom = !!useStore(room);
     const clock = useStore(gameClock);
@@ -65,6 +73,8 @@ export const AnswerTimer = () => {
                           ask,
                           late: false,
                           held: true,
+                          short: "Sent, seen in",
+                          end: formatClock(left),
                           text: `Sent. Seekers see the ${nameOf(ask)} answer in ${formatClock(left)}`,
                       },
                   ]
@@ -82,14 +92,38 @@ export const AnswerTimer = () => {
                 ask,
                 late: left < 0,
                 held: false,
+                short: `Answer ${$numbers.get(ask.key) || ""}`.trim(),
+                end: time.replace(" left", ""),
                 text: `Answer ${nameOf(ask)}: ${time}`,
             },
         ];
     });
 
-    return shown.map(({ ask, late, held, text }) => {
+    return shown.map(({ ask, late, held, text, short, end }) => {
         const Icon = held ? Hourglass : Timer;
-        return (
+        return top ? (
+            <button
+                key={ask.key}
+                type="button"
+                onClick={() => {
+                    topOpen.set(false);
+                    open(ask);
+                }}
+                className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+                <Top
+                    id={`answer-${ask.key}`}
+                    rank={held ? RANK.sent : RANK.answer}
+                    Icon={ask.type === "photo" && !held ? Camera : Icon}
+                    text={short}
+                    end={end}
+                    tone={held ? undefined : late ? "warn" : "ask"}
+                    onTap={() => open(ask)}
+                />
+                <Icon aria-hidden className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1">{text}</span>
+            </button>
+        ) : (
             <button
                 key={ask.key}
                 type="button"

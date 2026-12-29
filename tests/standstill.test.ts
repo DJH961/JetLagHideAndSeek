@@ -105,9 +105,7 @@ describe("pause and rest", () => {
         vi.advanceTimersByTime(MIN);
         expect(isResting()).toBe(false);
         expect(extendRest(15)).toBe(false);
-        const next = gameClock
-            .get()!
-            .pauses.find((p) => p.from > Date.now())!;
+        const next = gameClock.get()!.pauses.find((p) => p.from > Date.now())!;
         cutRest(next.id!);
         vi.setSystemTime(next.from + MIN);
         expect(isResting()).toBe(false);
@@ -141,7 +139,7 @@ describe("Luxembourg cards", () => {
         const ids = () =>
             curseChoice
                 .get()
-                .filter((c) => c.set === "luxembourg")
+                .filter((c) => c.set === "area")
                 .map((c) => c.id);
         expect(ids()).toHaveLength(6);
         const off = ids()[1];

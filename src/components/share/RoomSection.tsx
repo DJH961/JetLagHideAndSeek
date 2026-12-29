@@ -2,20 +2,19 @@ import { useStore } from "@nanostores/react";
 import { LogOut, RefreshCw, Users } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Resets } from "@/components/flow/Resets";
 import { CheckAnswers } from "@/components/game/CheckAnswers";
 import { GamePanel } from "@/components/game/GamePanel";
-import { NotificationSettings } from "@/components/game/NotificationSettings";
-import { KeepScreenOn } from "@/components/KeepScreenOn";
+import { GameSetup } from "@/components/game/GameSetup";
 import { NewRoundButton } from "@/components/NewRound";
-import { PrepareAreaButton } from "@/components/PrepareAreaButton";
+import { PanelTabs } from "@/components/PanelTabs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Segmented } from "@/components/ui/segmented";
 import { panel, panelSize } from "@/lib/appearance";
 import { followMe, questions } from "@/lib/context";
 import { checkable } from "@/lib/game/check";
+import { oldQuestions } from "@/lib/game/clearing";
 import { savedResult } from "@/lib/game/clock";
+import { raiseFlag } from "@/lib/game/flags";
 import {
     gameClock,
     gameNow,
@@ -25,17 +24,21 @@ import {
     solo,
     writeRecords,
 } from "@/lib/game/ledger";
+import { phaseOf } from "@/lib/game/model";
 import { agreeRequest } from "@/lib/game/requests";
+import { type GameTab, gameTab } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { comparedMap } from "@/lib/share/compareSession";
 import { continueAlone } from "@/lib/share/continueAlone";
+import { clockTick } from "@/lib/share/endgame";
 import { players, type Role, shareLocation } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
 import {
     leaveRoom,
     room,
     roomStatus,
+    startNewRound,
     startRoom,
     syncNow,
 } from "@/lib/share/roomSession";
@@ -45,10 +48,10 @@ import { cn } from "@/lib/utils";
 
 import { Folds } from "./Folds";
 import { MapSharing } from "./MapSharing";
-import { inputClass, Note, Problem } from "./parts";
+import { inputClass, Note, Problem, Sheet } from "./parts";
 import { Players } from "./Players";
 import { ROOM_STATES } from "./roomStates";
-import { type RoomTab, Waiting } from "./Waiting";
+import { Waiting } from "./Waiting";
 
 /** Name, role and location choice for starting and joining. */
 export const useRoomChoice = () => {
@@ -168,23 +171,86 @@ const RoomFields = ({
     </>
 );
 
-const TABS: { value: RoomTab; label: string }[] = [
+const TABS: { value: GameTab; label: string }[] = [
     { value: "game", label: "Game" },
     { value: "players", label: "Players" },
-    { value: "more", label: "More" },
+    { value: "setup", label: "Set-up" },
 ];
 
-const LeaveButton = ({ className }: { className?: string }) => (
-    <Button
-        type="button"
-        variant="outline"
-        className={cn("h-11", className)}
-        onClick={leaveRoom}
-    >
-        <LogOut aria-hidden />
-        Leave room
-    </Button>
-);
+/** Without a room there is nobody to list. */
+const ALONE = TABS.filter(({ value }) => value !== "players");
+
+/** The part of the rules which fits the moment. */
+const useRules = (tab: GameTab) => {
+    const clock = useStore(gameClock);
+    useStore(clockTick);
+    if (tab !== "game" || !clock) return "round";
+    if (clock.foundAt !== null) return "results";
+    return phaseOf(clock, gameNow()) === "hiding" ? "hiding" : "asking";
+};
+
+/** Leaves at once, or first asks what happens to the questions. */
+const LeaveButton = ({ className }: { className?: string }) => {
+    const count = useStore(oldQuestions);
+    const [asking, setAsking] = useState(false);
+    const leave = (clear: boolean) => {
+        setAsking(false);
+        leaveRoom();
+        // Without the room this is for this phone only
+        if (clear) startNewRound();
+    };
+    return (
+        <>
+            <Button
+                type="button"
+                variant="outline"
+                className={cn("h-11", className)}
+                onClick={() => (count ? setAsking(true) : leave(false))}
+            >
+                <LogOut aria-hidden />
+                Leave room
+            </Button>
+            {asking && (
+                <Sheet label="Leave room" onDismiss={() => setAsking(false)}>
+                    <h2 className="text-[17px] font-semibold">
+                        Leave and clear the old questions?
+                    </h2>
+                    <p className="text-[15px]">
+                        {count === 1
+                            ? "1 question is"
+                            : `${count} questions are`}{" "}
+                        left on this phone. The room keeps them for the others.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className={small}
+                            onClick={() => leave(false)}
+                        >
+                            Leave, keep them
+                        </Button>
+                        <Button
+                            type="button"
+                            className={small}
+                            onClick={() => leave(true)}
+                        >
+                            Leave and clear
+                        </Button>
+                    </div>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        className="h-11"
+                        onClick={() => setAsking(false)}
+                    >
+                        Stay in the room
+                    </Button>
+                </Sheet>
+            )}
+        </>
+    );
+};
 
 /** Nothing while all is well: the map's sync button shows that. */
 const Problems = () => {
@@ -281,6 +347,10 @@ const TechProblems = ({ gone }: { gone: boolean }) => {
             },
             { soon: true },
         );
+        raiseFlag("solo", {
+            title: `Playing on without the ${others}`,
+            detail: "Requests count as agreed",
+        });
         // What waits for them counts as agreed now
         for (const r of requests.get()) {
             if (r.state === "open" && r.by === side) agreeRequest(r.id);
@@ -344,53 +414,80 @@ const TechProblems = ({ gone }: { gone: boolean }) => {
     );
 };
 
-type Part = "check" | "share" | "area" | "help";
-
-const More = ({
+/** What belongs to playing: the clock, the check of the answers, what is next. */
+const Playing = ({
     gone,
-    part,
-    onPart,
+    checking,
+    onCheck,
 }: {
     gone: boolean;
-    part: Part | null;
-    onPart: (part: Part | null) => void;
+    checking: boolean;
+    onCheck: (open: boolean) => void;
 }) => {
-    const saved = savedResult(useStore(gameClock), useStore(results));
+    const clock = useStore(gameClock);
+    const saved = savedResult(clock, useStore(results));
     const checks = checkable(useStore(questions), useStore(replies)).length > 0;
-    const opener = (id: Part, label: string) => (
-        <Opener
-            label={label}
-            open={part === id}
-            onClick={() => onPart(part === id ? null : id)}
-        />
-    );
+    // After a saved result the game itself offers it
+    const newRound = !gone && !!clock && !saved;
     return (
         <div className="flex flex-col gap-2">
-            <div className="flex flex-col">
-                <NotificationSettings compact />
-                <KeepScreenOn />
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-                {checks && opener("check", "Check answers")}
-                {opener("share", "Share map")}
-                {opener("area", "Prepare area")}
-                {opener("help", "Help")}
-                {/* After a saved result the game part offers it */}
-                {!gone && !saved && <NewRoundButton className={small} />}
-                {!gone && <LeaveButton className={small} />}
-            </div>
-            <TechProblems gone={gone} />
-            {!gone && <Resets />}
+            <GamePanel />
+            {(checks || newRound) && (
+                <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+                    {checks && (
+                        <Opener
+                            label="Check answers"
+                            open={checking}
+                            onClick={() => onCheck(!checking)}
+                        />
+                    )}
+                    {newRound && <NewRoundButton className={small} />}
+                </div>
+            )}
             {/* Stays mounted, so that a check is not lost */}
-            <div hidden={part !== "check"}>
+            <div hidden={!checking}>
                 <CheckAnswers />
             </div>
+        </div>
+    );
+};
+
+/** Who plays, how others get in, and the ways out. */
+const People = ({
+    now,
+    gone,
+    sharing,
+}: {
+    now: number;
+    gone: boolean;
+    sharing: boolean;
+}) => {
+    const [part, setPart] = useState<"share" | "help" | null>(
+        sharing ? "share" : null,
+    );
+    const toggle = (id: "share" | "help") => setPart(part === id ? null : id);
+    return (
+        <div className="flex flex-col gap-2">
+            <Players now={now} gone={gone} />
+            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+                <Opener
+                    label="Share map"
+                    open={part === "share"}
+                    onClick={() => toggle("share")}
+                />
+                <Opener
+                    label="Phone trouble"
+                    open={part === "help"}
+                    onClick={() => toggle("help")}
+                />
+                {!gone && <LeaveButton className={small} />}
+            </div>
             {part === "share" && <MapSharing />}
-            {part === "area" && <PrepareAreaButton />}
-            {part === "help" && (
+            {part === "help" && <TechProblems gone={gone} />}
+            {!gone && (
                 <Note>
-                    Keep the app open for updates. Leaving keeps the map. Change
-                    role at the top of the map.
+                    Leaving keeps the map. Change your role at the top of the
+                    map.
                 </Note>
             )}
         </div>
@@ -400,40 +497,47 @@ const More = ({
 const InRoom = () => {
     const gone = useStore(roomStatus).state === "gone";
     const now = useServerNow();
-    // Right after starting a room, inviting is what there is to do
-    const [tab, setTab] = useState<RoomTab>(() =>
-        !gameClock.get() && players.get().length <= 1 ? "players" : "game",
-    );
+    const tab = useStore(gameTab);
     const comparing = !!useStore(comparedMap);
-    const [part, setPart] = useState<Part | null>(comparing ? "share" : null);
+    const [checking, setChecking] = useState(false);
+    // Right after starting a room, inviting is what there is to do
+    useEffect(() => {
+        if (gameTab.get() === "setup") return;
+        const inviting = !gameClock.get() && players.get().length <= 1;
+        gameTab.set(inviting || comparing ? "players" : "game");
+    }, []);
 
     return (
         <>
             <Problems />
             <Waiting
                 tab={tab}
-                checking={tab === "more" && part === "check"}
-                onOpen={(next) => {
-                    setTab(next);
-                    if (next === "more") setPart("check");
+                checking={tab === "game" && checking}
+                onOpen={(to) => {
+                    gameTab.set(to === "check" ? "game" : to);
+                    if (to === "check") setChecking(true);
                 }}
             />
-            <Segmented
+            <PanelTabs
                 label="Game"
                 value={tab}
                 options={TABS}
-                onChange={setTab}
-                className="p-0 [&>button]:h-11"
+                onChange={gameTab.set}
+                rules={useRules(tab)}
             />
             {/* All stay mounted, so that nothing typed or checked is lost */}
             <div hidden={tab !== "game"}>
-                <GamePanel />
+                <Playing
+                    gone={gone}
+                    checking={checking}
+                    onCheck={setChecking}
+                />
             </div>
             <div hidden={tab !== "players"}>
-                <Players now={now} gone={gone} />
+                <People now={now} gone={gone} sharing={comparing} />
             </div>
-            <div hidden={tab !== "more"}>
-                <More gone={gone} part={part} onPart={setPart} />
+            <div hidden={tab !== "setup"}>
+                <GameSetup />
             </div>
         </>
     );
@@ -453,6 +557,9 @@ export const RoomSection = () => {
     const $questions = useStore(questions);
     const choice = useRoomChoice();
     const compared = !!useStore(comparedMap);
+    const tab = useStore(gameTab);
+    const alone = tab === "setup" ? "setup" : "game";
+    const rules = useRules(alone);
     const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
     const top = useRef<HTMLDivElement>(null);
 
@@ -486,69 +593,82 @@ export const RoomSection = () => {
                 <InRoom />
             ) : (
                 <>
-                    {/* A running clock comes before joining */}
-                    {clock && <Game />}
-                    <form
-                        aria-label="Live room"
-                        className="flex flex-col gap-2"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            void start();
-                        }}
-                    >
-                        <RoomFields choice={choice} />
-                        {choice.role === "hider" && unanswered > 0 && (
-                            <Note>
-                                {unanswered === 1
-                                    ? "Your 1 unanswered question becomes a draft"
-                                    : `Your ${unanswered} unanswered questions become drafts`}{" "}
-                                only seekers can see.
-                            </Note>
-                        )}
-                        <Button
-                            type="submit"
-                            className="h-11"
-                            disabled={
-                                !choice.name.trim() ||
-                                !choice.role ||
-                                state === "busy"
-                            }
-                        >
-                            <Users aria-hidden />
-                            {state === "busy"
-                                ? "Starting…"
-                                : !choice.role
-                                  ? "Choose seeker or hider"
-                                  : choice.shares
-                                    ? "Start and share location"
-                                    : "Start a live room"}
-                        </Button>
-                        {state === "failed" && (
-                            <Problem>
-                                Could not start the room. Check your connection
-                                and try again.
-                            </Problem>
-                        )}
-                        <Note>
-                            Play together. A room is deleted 30 days after its
-                            last change.
-                        </Note>
-                    </form>
-                    <Folds
-                        defaultOpen={compared ? "share" : null}
-                        items={[
-                            !clock && {
-                                id: "clock",
-                                label: "Game clock",
-                                content: <Game />,
-                            },
-                            {
-                                id: "share",
-                                label: "Share or open a map",
-                                content: <MapSharing />,
-                            },
-                        ]}
+                    <PanelTabs
+                        label="Game"
+                        value={alone}
+                        options={ALONE}
+                        onChange={gameTab.set}
+                        rules={rules}
                     />
+                    {alone === "setup" && <GameSetup />}
+                    <div
+                        className="flex flex-col gap-2"
+                        hidden={alone === "setup"}
+                    >
+                        {/* A running clock comes before joining */}
+                        {clock && <Game />}
+                        <form
+                            aria-label="Live room"
+                            className="flex flex-col gap-2"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                void start();
+                            }}
+                        >
+                            <RoomFields choice={choice} />
+                            {choice.role === "hider" && unanswered > 0 && (
+                                <Note>
+                                    {unanswered === 1
+                                        ? "Your 1 unanswered question becomes a draft"
+                                        : `Your ${unanswered} unanswered questions become drafts`}{" "}
+                                    only seekers can see.
+                                </Note>
+                            )}
+                            <Button
+                                type="submit"
+                                className="h-11"
+                                disabled={
+                                    !choice.name.trim() ||
+                                    !choice.role ||
+                                    state === "busy"
+                                }
+                            >
+                                <Users aria-hidden />
+                                {state === "busy"
+                                    ? "Starting…"
+                                    : !choice.role
+                                      ? "Choose seeker or hider"
+                                      : choice.shares
+                                        ? "Start and share location"
+                                        : "Start a live room"}
+                            </Button>
+                            {state === "failed" && (
+                                <Problem>
+                                    Could not start the room. Check your
+                                    connection and try again.
+                                </Problem>
+                            )}
+                            <Note>
+                                Play together. A room is deleted 30 days after
+                                its last change.
+                            </Note>
+                        </form>
+                        <Folds
+                            defaultOpen={compared ? "share" : null}
+                            items={[
+                                !clock && {
+                                    id: "clock",
+                                    label: "Game clock",
+                                    content: <Game />,
+                                },
+                                {
+                                    id: "share",
+                                    label: "Share or open a map",
+                                    content: <MapSharing />,
+                                },
+                            ]}
+                        />
+                    </div>
                 </>
             )}
         </div>

@@ -25,7 +25,10 @@ import { timeText } from "@/lib/game/rests";
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { RANK } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
+
+import { Top } from "./Top";
 
 const away = (metres: number, there: boolean) =>
     there
@@ -182,7 +185,15 @@ export const SpotBar = () => {
     const Icon = there ? Check : MapPin;
     return (
         <>
-            <div className="flex min-h-11 items-center gap-2 border-t border-border pl-3 pr-1">
+            <div className="flex min-h-11 items-center gap-2 pl-3 pr-1">
+                <Top
+                    id="start"
+                    rank={RANK.start}
+                    Icon={Icon}
+                    text={text}
+                    quiet={!seeking || there}
+                    onTap={() => setOpen(true)}
+                />
                 <Icon aria-hidden className="size-4 shrink-0" />
                 <p className="min-w-0 flex-1 text-[13px] font-semibold leading-tight tabular-nums">
                     {text}

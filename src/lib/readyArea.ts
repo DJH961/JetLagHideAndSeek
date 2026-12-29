@@ -1,15 +1,25 @@
-/** The stations which come and go with the ready-made game area. */
+/** The stations which come and go with a ready-made game area. */
 import { persistentAtom } from "@nanostores/persistent";
 
+import { type AreaPack, readyPackOf, readyStations } from "@/lib/areas";
 import { readStations, type StationSettings } from "@/lib/share/mapState";
-import { isLakeConstance, lakeConstanceStations } from "@/maps/lakeConstance";
 
-type Listed = ReturnType<typeof lakeConstanceStations>;
+type Listed = Pick<
+    StationSettings,
+    | "useCustomStations"
+    | "includeDefaultStations"
+    | "customStations"
+    | "disabledStations"
+>;
 
-/** What to return to: the user's own set-up, and their edits to the list. */
+/**
+ * What to return to: the user's own set-up, and their edits to each area's
+ * list. `edited` is from before there were several areas.
+ */
 export const readyAreaStations = persistentAtom<{
     before?: Listed;
     edited?: Listed;
+    edits?: Record<string, Listed>;
 }>("readyAreaStations", {}, { encode: JSON.stringify, decode: JSON.parse });
 
 const NONE: Listed = {
@@ -26,26 +36,34 @@ const listed = (x: StationSettings): Listed => ({
     disabledStations: x.disabledStations,
 });
 
+const editsOf = (
+    pack: AreaPack,
+    { edited, edits }: ReturnType<typeof readyAreaStations.get>,
+) => edits?.[pack.id] ?? (pack.ready!.legacyStationEdits ? edited : undefined);
+
+type Area = Parameters<typeof readyPackOf>[0];
+
 /**
  * The station settings for a new game area, or null when they stay. Keeps the
  * present ones for the way back.
  */
 export const stationsForArea = (
-    from: Parameters<typeof isLakeConstance>[0],
-    to: Parameters<typeof isLakeConstance>[0],
+    from: Area,
+    to: Area,
 ): StationSettings | null => {
-    const enters = isLakeConstance(to);
-    if (isLakeConstance(from) === enters) return null;
+    const left = readyPackOf(from);
+    const entered = readyPackOf(to);
+    if (left === entered) return null;
     const now = readStations();
-    const kept = readyAreaStations.get();
-    readyAreaStations.set({
-        ...kept,
-        [enters ? "before" : "edited"]: listed(now),
-    });
+    const stored = readyAreaStations.get();
+    const kept = left
+        ? { ...stored, edits: { ...stored.edits, [left.id]: listed(now) } }
+        : { ...stored, before: listed(now) };
+    readyAreaStations.set(kept);
     return {
         ...now,
-        ...(enters
-            ? (kept.edited ?? lakeConstanceStations())
+        ...(entered
+            ? (editsOf(entered, kept) ?? readyStations(entered))
             : (kept.before ?? NONE)),
     };
 };

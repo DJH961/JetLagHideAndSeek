@@ -12,6 +12,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { defaultZoneLevel } from "@/lib/areas";
 import { defaultCustomQuestions } from "@/lib/context";
 import {
     bestOf,
@@ -24,7 +25,6 @@ import {
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import { cn } from "@/lib/utils";
-import { defaultZoneLevel } from "@/maps/luxembourg";
 
 import {
     CATEGORIES,

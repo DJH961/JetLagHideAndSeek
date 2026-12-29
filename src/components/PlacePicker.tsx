@@ -2,6 +2,7 @@ import { useStore } from "@nanostores/react";
 import {
     Check,
     ChevronsUpDown,
+    Map as MapIcon,
     Minus,
     Pencil,
     Undo2,
@@ -36,6 +37,7 @@ import {
 } from "@/components/ui/popover";
 import { useTutorialStep } from "@/hooks/use-tutorial-step";
 import { useDebounce } from "@/hooks/useDebounce";
+import { AREA_PACKS, areaLabel, readyArea, readyPackOf } from "@/lib/areas";
 import {
     additionalMapGeoLocations,
     defaultUnit,
@@ -44,6 +46,7 @@ import {
     polyGeoJSON,
     questions,
 } from "@/lib/context";
+import { clearForNewArea, lostWithArea } from "@/lib/game/clearing";
 import { isLocked } from "@/lib/game/ledger";
 import { dropProposal, proposals, propose } from "@/lib/game/proposals";
 import { clearQuestions } from "@/lib/game/requests";
@@ -63,12 +66,6 @@ import {
     placeDetail,
     placeKind,
 } from "@/maps/api";
-import {
-    areaLabel,
-    isLakeConstance,
-    LAKE_CONSTANCE,
-    lakeConstanceArea,
-} from "@/maps/lakeConstance";
 
 import { AskBar } from "./game/AskBar";
 import { Button } from "./ui/button";
@@ -89,12 +86,20 @@ export const PlacePicker = ({
     const draft = useStore(proposals).area?.change.area as
         | { area: GameArea }
         | undefined;
+    /** What is being put together; it counts once the picker is closed. */
+    const [edited, setEdited] = useState<GameArea | null>(null);
+    /** A new area which costs questions, until that is confirmed. */
+    const [asking, setAsking] = useState<
+        { area: GameArea } | { draw: true } | null
+    >(null);
+    const lostByMove = useStore(lostWithArea);
     /** As it would be, with what was not asked for yet. */
-    const shown: GameArea = (gameLocked && draft?.area) || {
-        location: $mapGeoLocation,
-        additionalLocations: $additionalMapGeoLocations,
-        polygon: $polyGeoJSON,
-    };
+    const shown: GameArea = edited ||
+        (gameLocked && draft?.area) || {
+            location: $mapGeoLocation,
+            additionalLocations: $additionalMapGeoLocations,
+            polygon: $polyGeoJSON,
+        };
     const places = shown.additionalLocations;
     const [open, setOpen] = useState(false);
     const [clearing, setClearing] = useState(false);
@@ -154,29 +159,52 @@ export const PlacePicker = ({
                 .join("; ")
           : "Game area";
 
-    /** At once before a game; during one, the other side is asked. */
-    const change = (more: Partial<GameArea>) => {
-        const next = { ...shown, ...more };
-        if (isLocked.get()) {
-            const now: GameArea = {
-                location: mapGeoLocation.get(),
-                additionalLocations: additionalMapGeoLocations.get(),
-                polygon: polyGeoJSON.get(),
-            };
-            if (sameJson(now, next)) return dropProposal("area");
-            const stations = stationsForArea(now.polygon, next.polygon);
-            propose("area", areaText(now, next), {
-                area: { area: next, ...(stations && { stations }) },
-            });
-            return;
-        }
+    const change = (more: Partial<GameArea>) =>
+        setEdited({ ...shown, ...more });
+
+    const apply = (next: GameArea) => {
         const stations = stationsForArea(polyGeoJSON.get(), next.polygon);
+        clearForNewArea();
         mapGeoLocation.set(next.location!);
         additionalMapGeoLocations.set(next.additionalLocations);
         polyGeoJSON.set(next.polygon as any);
         if (stations) applyStations(stations);
         mapGeoJSON.set(null);
         questions.set([...questions.get()]);
+    };
+
+    /**
+     * Once before a game; during one, the other side is asked. False when there
+     * is no place to play in, so the picker has to stay.
+     */
+    const finish = (next: GameArea | null): boolean => {
+        if (!next) return true;
+        if (!next.location && !next.polygon) {
+            toast.error("Choose a place first.", { toastId: "no-place" });
+            return false;
+        }
+        const now: GameArea = {
+            location: mapGeoLocation.get(),
+            additionalLocations: additionalMapGeoLocations.get(),
+            polygon: polyGeoJSON.get(),
+        };
+        setEdited(null);
+        if (isLocked.get()) {
+            if (sameJson(now, next)) {
+                dropProposal("area");
+                return true;
+            }
+            const stations = stationsForArea(now.polygon, next.polygon);
+            propose("area", areaText(now, next), {
+                area: { area: next, ...(stations && { stations }) },
+            });
+            // Open for the button which asks the other side
+            return false;
+        }
+        if (sameJson(now, next)) return true;
+        if (lostWithArea.get()) setAsking({ area: next });
+        else apply(next);
+        return true;
     };
 
     const clear = () => {
@@ -197,14 +225,20 @@ export const PlacePicker = ({
                       : `${count} question${count === 1 ? "" : "s"}`,
               ]
             : []),
-        ...($polyGeoJSON && !isLakeConstance($polyGeoJSON)
+        ...($polyGeoJSON && !readyPackOf($polyGeoJSON)
             ? ["the drawn area"]
             : []),
         "the saved map of the game area",
     ];
 
     const picker = (
-        <Popover open={useTutorialStep(open, [1])} onOpenChange={(next) => setOpen(next && !stopForRest())}>
+        <Popover
+            open={useTutorialStep(open, [1])}
+            onOpenChange={(next) => {
+                if (next) setOpen(!stopForRest());
+                else if (finish(edited)) setOpen(false);
+            }}
+        >
             <PopoverTrigger asChild>
                 <Button
                     variant="outline"
@@ -225,7 +259,7 @@ export const PlacePicker = ({
                 className="max-h-[var(--radix-popover-content-available-height)] w-[min(340px,calc(100vw-1rem))] overflow-y-auto p-0"
                 data-tutorial-id="place-picker-content"
             >
-                <div className="flex gap-1 border-b p-1 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:whitespace-normal">
+                <div className="flex flex-wrap gap-1 border-b p-1 [&>button]:min-w-0 [&>button]:grow [&>button]:basis-24 [&>button]:whitespace-normal">
                     {shown.polygon && (
                         <Button
                             variant="outline"
@@ -247,26 +281,43 @@ export const PlacePicker = ({
                         variant="outline"
                         className="h-11 font-normal"
                         onClick={() => {
-                            drawArea.set(true);
+                            setEdited(null);
                             setOpen(false);
+                            if (lostByMove && !gameLocked) {
+                                setAsking({ draw: true });
+                            } else drawArea.set(true);
                         }}
                     >
                         <Pencil aria-hidden />
                         Draw game area
                     </Button>
-                    {!isLakeConstance(shown.polygon) && (
-                        <Button
-                            variant="outline"
-                            className="h-11 font-normal"
-                            onClick={() => {
-                                change({ polygon: lakeConstanceArea() });
-                                setOpen(false);
-                            }}
-                        >
-                            <Waves aria-hidden />
-                            {LAKE_CONSTANCE}
-                        </Button>
-                    )}
+                    {AREA_PACKS.filter(
+                        (x) => x.ready && x !== readyPackOf(shown.polygon),
+                    ).map((pack) => {
+                        const Icon =
+                            pack.ready!.icon === "waves" ? Waves : MapIcon;
+                        return (
+                            <Button
+                                key={pack.id}
+                                variant="outline"
+                                className="h-11 font-normal"
+                                onClick={() => {
+                                    const next = {
+                                        ...shown,
+                                        // The places below stay for the way back
+                                        location:
+                                            shown.location ??
+                                            mapGeoLocation.get(),
+                                        polygon: readyArea(pack),
+                                    };
+                                    if (finish(next)) setOpen(false);
+                                }}
+                            >
+                                <Icon aria-hidden />
+                                {pack.name}
+                            </Button>
+                        );
+                    })}
                 </div>
                 <ul
                     className={cn(
@@ -275,7 +326,15 @@ export const PlacePicker = ({
                     )}
                 >
                     {[
-                        { location: shown.location!, added: true, base: true },
+                        ...(shown.location
+                            ? [
+                                  {
+                                      location: shown.location,
+                                      added: true,
+                                      base: true,
+                                  },
+                              ]
+                            : []),
                         ...places,
                     ].map((location) => (
                         <li
@@ -329,16 +388,13 @@ export const PlacePicker = ({
                                     className="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     onClick={() => {
                                         if (location.base) {
+                                            // The next one takes its place
                                             const next = places.find(
                                                 (x) => x.added,
                                             );
-                                            if (!next) {
-                                                return toast.error(
-                                                    "Add another place before removing this one.",
-                                                );
-                                            }
                                             change({
-                                                location: next.location,
+                                                location:
+                                                    next?.location ?? null,
                                                 additionalLocations:
                                                     places.filter(
                                                         (x) => x !== next,
@@ -368,6 +424,11 @@ export const PlacePicker = ({
                         </li>
                     ))}
                 </ul>
+                {!shown.location && !shown.polygon && (
+                    <p className="px-3 py-2 text-[13px]" role="status">
+                        No place chosen yet. Search for one below.
+                    </p>
+                )}
                 <Command shouldFilter={false}>
                     <CommandInput
                         placeholder="Search a place to add"
@@ -393,17 +454,24 @@ export const PlacePicker = ({
                                 <CommandItem
                                     key={`${result.properties.osm_id}${result.properties.name}`}
                                     onSelect={() =>
-                                        change({
-                                            additionalLocations: [
-                                                ...places,
-                                                {
-                                                    added: true,
-                                                    location: result,
-                                                    base: false,
-                                                },
-                                            ],
-                                            polygon: null,
-                                        })
+                                        change(
+                                            shown.location
+                                                ? {
+                                                      additionalLocations: [
+                                                          ...places,
+                                                          {
+                                                              added: true,
+                                                              location: result,
+                                                              base: false,
+                                                          },
+                                                      ],
+                                                      polygon: null,
+                                                  }
+                                                : {
+                                                      location: result,
+                                                      polygon: null,
+                                                  },
+                                        )
                                     }
                                     className="min-h-10 cursor-pointer"
                                 >
@@ -458,7 +526,25 @@ export const PlacePicker = ({
                         </p>
                     )}
                 </Command>
-                <AskBar className="sticky bottom-0 m-1" />
+                {edited && (
+                    <div className="sticky bottom-0 flex gap-2 border-t bg-popover p-2 [&>button]:h-11 [&>button]:flex-1">
+                        <Button
+                            variant="outline"
+                            onClick={() => {
+                                setEdited(null);
+                                setOpen(false);
+                            }}
+                        >
+                            Keep the old area
+                        </Button>
+                        <Button
+                            onClick={() => finish(edited) && setOpen(false)}
+                        >
+                            Use this area
+                        </Button>
+                    </div>
+                )}
+                {!edited && <AskBar className="sticky bottom-0 m-1" />}
             </PopoverContent>
         </Popover>
     );
@@ -466,6 +552,41 @@ export const PlacePicker = ({
     return (
         <>
             {picker}
+            <AlertDialog
+                open={!!asking}
+                onOpenChange={(next) => !next && setAsking(null)}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            Change the game area?
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This clears {lostByMove ?? "nothing"}
+                            {inRoom && ", for everybody in the room"}: a new
+                            area starts a new round. Saved results stay.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel className="h-11">
+                            Keep the old area
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                            className="h-11"
+                            onClick={() => {
+                                // A game may have begun meanwhile
+                                if (!asking || isLocked.get()) return;
+                                if ("draw" in asking) drawArea.set(true);
+                                else apply(asking.area);
+                            }}
+                        >
+                            {asking && "draw" in asking
+                                ? "Draw a new one"
+                                : "Change and clear"}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
             <AlertDialog open={clearing} onOpenChange={setClearing}>
                 <AlertDialogContent>
                     <AlertDialogHeader>

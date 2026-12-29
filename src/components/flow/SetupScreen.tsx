@@ -10,11 +10,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import { openHouseRules } from "@/components/game/HouseRules";
-import {
-    LuxembourgCards,
-    useLocalCardsText,
-} from "@/components/game/LuxembourgCards";
+import { LocalCards, useLocalCardsText } from "@/components/game/LocalCards";
 import { Minutes } from "@/components/game/ProposePenalty";
 import { Rests, restsText } from "@/components/game/Rests";
 import {
@@ -23,7 +19,8 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { Note } from "@/components/share/parts";
-import { panel, panelSize } from "@/lib/appearance";
+import { panel } from "@/lib/appearance";
+import { areaLabel } from "@/lib/areas";
 import {
     customStations,
     disabledStations,
@@ -59,31 +56,30 @@ import { agreements, houseRules, results, roundPlan } from "@/lib/game/ledger";
 import { type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
 import { photosInPlay } from "@/lib/game/photoRules";
 import { answerMinutes } from "@/lib/game/rules";
+import { openGameSetup } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
-import { areaLabel } from "@/maps/lakeConstance";
 
 import { CurseCards } from "./CurseCards";
 import { RulesIcon } from "./RulesIcon";
 import { Screen, sideBySide } from "./Screen";
 
-type Target = "map" | "stations" | "settings";
+type Target = "map" | "stations" | "setup" | "rules";
 
 /** Leaves the screen to change something; a button leads back. */
 const change = (to: Target) => {
     setupScreen.set("closed");
-    panelSize.set(to === "settings" ? "full" : "half");
-    panel.set(to);
+    if (to === "map") return panel.set("map");
+    openGameSetup(to === "setup" ? undefined : to);
 };
 
-/** To the house rules themselves, and back once the settings are left. */
+/** To the house rules themselves, and back once the panel is left. */
 const changeRules = () => {
-    change("settings");
-    openHouseRules();
+    change("rules");
     const stop = panel.listen((open) => {
-        if (open === "settings") return;
+        if (open === "share") return;
         stop();
         if (setupScreen.get() === "closed") setupScreen.set("open");
     });
@@ -208,12 +204,12 @@ const Details = () => {
                 <Row
                     label="Zone radius"
                     value={distanceText({ value: radius, unit })}
-                    to="settings"
+                    to="setup"
                 />
                 <Row
                     label="Game size"
                     value={`${size[0].toUpperCase()}${size.slice(1)}, ${chosen}`}
-                    to="settings"
+                    to="setup"
                 />
             </ul>
             <div className="mt-3 flex items-center gap-1">
@@ -239,9 +235,9 @@ const Details = () => {
                 <CurseCards />
                 {localCards && (
                     <Fold
-                        title={`Luxembourg curse cards: ${localCards.toLowerCase()}`}
+                        title={`${localCards.title}: ${localCards.text.toLowerCase()}`}
                     >
-                        <LuxembourgCards />
+                        <LocalCards />
                     </Fold>
                 )}
             </div>

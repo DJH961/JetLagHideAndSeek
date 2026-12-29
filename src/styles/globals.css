@@ -169,6 +169,10 @@ textarea {
         --accent-foreground: 208.7 36.5% 12.4%;
         --destructive: 3.2 71.3% 41%;
         --destructive-foreground: 0 0% 100%;
+        /* The purple of the printed curse cards, and the rim of the show's star */
+        --curse: 260 48% 34%;
+        --curse-rim: 196 33% 63%;
+        --curse-foreground: 0 0% 100%;
         --border: 208.2 16.8% 80.2%;
         --input: 208.8 11.6% 57.8%;
         --ring: 208 71.1% 36.7%;
@@ -200,6 +204,9 @@ textarea {
         --accent-foreground: 204 26.3% 96.3%;
         --destructive: 4.7 100% 75.1%;
         --destructive-foreground: 208.7 36.5% 12.4%;
+        --curse: 261 46% 39%;
+        --curse-rim: 196 33% 63%;
+        --curse-foreground: 0 0% 100%;
         --border: 209 21.1% 28.8%;
         --input: 208.2 13.7% 48.6%;
         --ring: 208.1 74.5% 70.8%;

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Builds public/lux-service.json from Luxembourg's official GTFS timetable.
+"""Builds public/areas/<area>/service.json from a GTFS timetable.
 
-    python -I scripts/build-lux-service.py path/to/gtfs.zip
+    python -I scripts/areas/build_service.py <area> path/to/gtfs.zip
 
-Source: Administration des transports publics, data.public.lu, CC BY.
+`src/areas/<area>/build.json` may give `schoolWords`, a pattern for the names
+of school buses. Name the timetable's source in the pack's `timetable.credit`.
 Standard library only. A folder of the unpacked files works as well.
 """
 
@@ -69,6 +70,24 @@ class Feed:
             return max(dt.date(*x.date_time[:3]) for x in self.zip.infolist())
         stamp = os.path.getmtime(os.path.join(self.path, "stops.txt"))
         return dt.date.fromtimestamp(stamp)
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def config_of(area):
+    """What `src/areas/<area>/build.json` says; nothing without the file."""
+    path = os.path.join(ROOT, "src", "areas", area, "build.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
+
+
+def out_of(area, name):
+    folder = os.path.join(ROOT, "public", "areas", area)
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, name)
 
 
 def date_of(text):
@@ -434,12 +453,17 @@ def report(data, findings):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    args.add_argument("area", help="the folder in src/areas")
     args.add_argument("gtfs", help="the zip file, or its unpacked folder")
     args.add_argument("--start", type=dt.date.fromisoformat, default=dt.date.today())
-    args.add_argument("--out", default=os.path.join(root, "public", "lux-service.json"))
+    args.add_argument("--out")
     options = args.parse_args()
+    global SCHOOL_WORDS
+    words = config_of(options.area).get("schoolWords")
+    if words:
+        SCHOOL_WORDS = re.compile(words, re.IGNORECASE)
+    options.out = options.out or out_of(options.area, "service.json")
     data, findings = build(options.gtfs, options.start)
     with open(options.out, "w", encoding="utf-8", newline="\n") as file:
         json.dump(data, file, ensure_ascii=False, separators=(",", ":"))

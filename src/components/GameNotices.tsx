@@ -5,12 +5,13 @@ import {
     Check,
     CirclePause,
     Coffee,
+    Flag,
     Footprints,
     Hourglass,
     MapPinOff,
     Pencil,
     PencilLine,
-    Sparkles,
+    Skull,
     Thermometer,
     Undo2,
     X,
@@ -23,11 +24,13 @@ import { CATEGORIES } from "@/components/cards/categories";
 import { Die } from "@/components/curses/Die";
 import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
 import { noticeToast, showNotice } from "@/components/game/NoticeToast";
+import { Top } from "@/components/game/Top";
 import { nearestStation } from "@/components/hider/useStationList";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
 import { questions, trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { dieRoll, openedCurse, unlifted, watchCurses } from "@/lib/game/curses";
+import { flags } from "@/lib/game/flags";
 import {
     askOf,
     asks,
@@ -56,7 +59,7 @@ import {
 import { restDues, restNews } from "@/lib/game/rests";
 import { answerMinutes } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
-import { awayFromSpot, leftSpot } from "@/lib/hiderController";
+import { awayFromSpot, awayFromZone, leftSpot } from "@/lib/hiderController";
 import { numbersOf, questionNumber } from "@/lib/numbering";
 import { alertVibrate, signal, unlockSound } from "@/lib/share/alerts";
 import { notifyRoom } from "@/lib/share/api";
@@ -101,6 +104,7 @@ import {
 import { answerText, questionTitle } from "@/lib/share/send";
 import type { NotifyRequest } from "@/lib/share/types";
 import { keepWhile, startToastSweeper } from "@/lib/toasts";
+import { RANK } from "@/lib/topItems";
 import type { Question } from "@/maps/schema";
 
 const ring =
@@ -122,10 +126,13 @@ export function LocationStrip() {
     }
 
     return (
-        <div
-            role="status"
-            className="pointer-events-auto flex w-[calc(100%-3.5rem)] items-center gap-2 self-start rounded-md border border-input bg-card py-1 pl-3 pr-1 text-card-foreground shadow"
-        >
+        <div role="status" className="flex items-center gap-2 py-1 pl-3 pr-1">
+            <Top
+                id="location"
+                rank={RANK.location}
+                Icon={MapPinOff}
+                text={off ? "Location off" : "Location blocked"}
+            />
             <MapPinOff className="size-4 shrink-0" aria-hidden />
             <p className="min-w-0 flex-1 text-[13px] leading-snug">
                 {off
@@ -234,7 +241,7 @@ const curseNews = (
         found.shot?.verdict === "right"
             ? "Right guess"
             : { done: "Done?", lifted: "Lifted", freed: "Unblocked" }[what];
-    noticeToast(Sparkles, title, {
+    noticeToast(Skull, title, {
         detail: found.name,
         sentence: news.toast,
         onOpen: what === "done" ? () => openedCurse.set(id) : undefined,
@@ -547,11 +554,13 @@ const watchRecords = () => {
                     ? [Pencil, "Answer entered"]
                     : found.tag.startsWith("jetlag-trap-")
                       ? [Hourglass, "Time trap"]
-                      : /^jetlag-(pause|cut)-/.test(found.tag)
-                        ? [CirclePause, found.title]
-                        : curseId
-                          ? [Sparkles, found.title]
-                      : [BellRing, "Request"];
+                      : found.tag.startsWith("jetlag-flag-")
+                        ? [Flag, found.title]
+                        : /^jetlag-(pause|cut)-/.test(found.tag)
+                          ? [CirclePause, found.title]
+                          : curseId
+                            ? [Skull, found.title]
+                            : [BellRing, "Request"];
             noticeToast(Icon, title, {
                 // What it is about is in the body for some, else in the title
                 detail: entered !== undefined ? found.title : found.body,
@@ -573,7 +582,10 @@ const watchRecords = () => {
         // The last minute to guess comes without a change
         second.listen(() => {
             const open = curses.get().some((c) => c.shot && !c.shot.guess);
-            if (open) look();
+            // Also what is told along with an answer held back until now
+            const now = gameNow();
+            const due = flags.get().some((f) => Math.abs(now - f.at) < 2000);
+            if (open || due) look();
         }),
     ];
     return () => stops.forEach((stop) => stop());
@@ -594,7 +606,7 @@ const watchSignals = () => {
     const stopLeft = leftSpot.listen(() => {
         signal("warning");
         noticeToast(Footprints, "You left your spot", {
-            detail: "Go back to it, or ask the seekers",
+            detail: "Go back to it, or the seekers are told",
             toastId: "left-spot",
             autoClose: 15_000,
         });
@@ -602,10 +614,21 @@ const watchSignals = () => {
     const stopBack = awayFromSpot.listen((away) => {
         if (away === 0) toast.dismiss("left-spot");
     });
+    const stopZone = awayFromZone.listen((away, before) => {
+        if (away === 0) return toast.dismiss("left-zone");
+        if (before) return;
+        signal("warning");
+        noticeToast(Footprints, "You left your hiding zone", {
+            detail: "Go back into it, or the seekers are told",
+            toastId: "left-zone",
+            autoClose: 15_000,
+        });
+    });
     return () => {
         stop();
         stopLeft();
         stopBack();
+        stopZone();
         navigator.serviceWorker?.removeEventListener("message", onMessage);
     };
 };

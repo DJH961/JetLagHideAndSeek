@@ -135,7 +135,8 @@ describe.skipIf(!python)("the timetable script", () => {
         const out = join(dir, "out", "service.json");
         execFileSync(python!, [
             "-I",
-            "scripts/build-lux-service.py",
+            "scripts/areas/build_service.py",
+            "luxembourg",
             dir,
             "--start",
             "2026-12-28",

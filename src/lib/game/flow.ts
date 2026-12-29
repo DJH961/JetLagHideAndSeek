@@ -173,7 +173,7 @@ export const SETUP_PARTS = {
     edge: "Edge of the map",
     distances: "Distances",
     rests: "Rest times",
-    cards: "Luxembourg cards",
+    cards: "Local curse cards",
     photos: "Photo questions",
     deck: "Curse cards",
 } as const;
@@ -331,7 +331,7 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     ],
     rests: (rests) => [["Rest", rests?.join(" and ") || "none"]],
     cards: (off) => [
-        ["Luxembourg cards", off?.length ? `without ${off.length}` : "all"],
+        ["Local curse cards", off?.length ? `without ${off.length}` : "all"],
     ],
     distances: ([radar, thermometer, long, free, tentacles, any]) => [
         ["Radar list", lengths(radar)],
@@ -860,6 +860,7 @@ export const STORED_KEYS = [
     "theme",
     "thunderforestApiKey",
     "useCustomStations",
+    "tryQuestions",
 ];
 
 /** Leaves the room and forgets all; `reload` then starts as on the first day. */

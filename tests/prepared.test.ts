@@ -151,7 +151,9 @@ describe("prepared data", () => {
         });
         // Only the app's own list of lines, which is no map server
         const asked = fetchMock.mock.calls.map(([url]) => String(url));
-        expect(asked.filter((x) => !x.includes("lux-lines.json"))).toEqual([]);
+        expect(
+            asked.filter((x) => !x.includes("areas/luxembourg/lines.json")),
+        ).toEqual([]);
     });
 
     it("rejects bad items", async () => {

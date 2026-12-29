@@ -28,6 +28,7 @@ import {
 } from "@/lib/context";
 import { startDivisions } from "@/lib/divisions";
 import { edition, formatDistance } from "@/lib/edition";
+import { dropFlag, raiseFlag } from "@/lib/game/flags";
 import {
     amendReply,
     askOf,
@@ -50,6 +51,7 @@ import {
     type GameClock,
     type HouseRules,
     isActive,
+    isPaused,
     phaseOf,
 } from "@/lib/game/model";
 import { movingNow } from "@/lib/game/move";
@@ -353,7 +355,9 @@ const tellOfStart = () => {
     void showSystemNotice(
         {
             title: "Endgame",
-            body: "Seekers are in your zone",
+            body: hider.get().spotFixed
+                ? "Seekers are in your zone. Stay at your spot."
+                : "Seekers are in your zone. Open the app and set your spot.",
             tag: "jetlag-endgame",
             kind: "warning",
         },
@@ -733,6 +737,45 @@ export const holdPicks = map<Record<number, boolean>>({});
 const remember = (key: number, sent: HiderState["sent"][number]) =>
     update({ sent: { ...hider.get().sent, [key]: sent } });
 
+const answerFlag = (key: number) => `answer-${key}`;
+
+/**
+ * Tells the seekers when an answer is another one than the app works out by
+ * itself, picked by hand or by counting from the other place. They are not
+ * told which of the two, nor the app's own answer.
+ */
+const flagAnswer = async (
+    question: Question,
+    state: HiderState,
+    answerId: string,
+) => {
+    if (!room.get()) return;
+    const { key } = question;
+    const own = await determineHiderAnswer(
+        question,
+        { ...state, basisOverrides: _.omit(state.basisOverrides, key) },
+        zoneRadius.get(),
+        hidingRadiusUnits.get(),
+        new AbortController().signal,
+    ).catch(() => null);
+    // Undone or corrected meanwhile
+    if (hider.get().sent[key]?.answerId !== answerId) return;
+    // Where the app is not sure, the hiders know better
+    if (own?.status !== "ok" || own.closeCall || own.answerId === answerId) {
+        dropFlag(answerFlag(key));
+        return;
+    }
+    const revealAt = replyOf(key)?.revealAt ?? 0;
+    raiseFlag(answerFlag(key), {
+        title: "Answer chosen by hand",
+        detail: "Not what the app worked out",
+        key,
+        side: "hiders",
+        // One held back must not be told of before its time
+        at: Math.round(Math.max(gameNow(), revealAt)),
+    });
+};
+
 /**
  * Sends the computed answer and freezes it. With `atDeadline` the question
  * stays as it is and the seekers see the answer when the time is up. False when
@@ -762,6 +805,12 @@ export const sendAnswer = (
     };
     picking.delete(key);
     changing.setKey(key, undefined);
+    // Once all is written, as it looks at the reply
+    if (key in state.basisOverrides) {
+        void Promise.resolve().then(() =>
+            flagAnswer(question, state, sent.answerId),
+        );
+    } else dropFlag(answerFlag(key));
     if (replyOf(key)?.entered) {
         if (sent.previousAnswerId === sent.answerId) confirmEntered(key);
         else tell(key, answer.label, answer.patch);
@@ -808,10 +857,11 @@ const sendLoaded = async (
         if (isOtherwiseReplied(key)) return drop();
         if (held || replyOf(key)?.entered) {
             tell(key, sent.label, choice.patch, held);
-            return;
+        } else {
+            updateQuestionData(key, { ...choice.patch, answered: true });
+            tellNow(key, sent.label, choice.patch);
         }
-        updateQuestionData(key, { ...choice.patch, answered: true });
-        tellNow(key, sent.label, choice.patch);
+        void flagAnswer(question, hider.get(), sent.answerId);
     } catch {
         if (picking.get(key) !== sent) return;
         picking.delete(key);
@@ -864,6 +914,7 @@ export const sendChosen = (
     if (entered && currentAnswerId(question) === answerId) {
         confirmEntered(key);
         remember(key, sent);
+        void flagAnswer(question, state, answerId);
         return;
     }
     const before = state.sent[key];
@@ -885,6 +936,7 @@ export const showNow = (key: number) => {
  */
 export const undoSent = (key: number) => {
     picking.delete(key);
+    dropFlag(answerFlag(key));
     const told = replyOf(key);
     if (told?.entered) {
         // The seekers' own entry is not ours to take back
@@ -926,6 +978,7 @@ export const takeBackReply = (key: number) => {
     picking.delete(key);
     // Corrected or confirmed instead
     if (replyOf(key)?.entered) return false;
+    dropFlag(answerFlag(key));
     return undoReply(key);
 };
 
@@ -1207,9 +1260,93 @@ const checkSpot = (here: LatLng, accuracy: number) => {
     );
 };
 
+/** Metres outside my fixed zone by GPS; 0 while I am in it. */
+export const awayFromZone = atom(0);
+/** Beyond the edge this is no longer the GPS or the platform. */
+const ZONE_TOLERANCE = 50;
+/** So far away the seekers are told at once, metres from spot and zone. */
+const FAR_FROM_SPOT = 100;
+const FAR_FROM_ZONE = 150;
+/** Nearer than that, they are told once it has lasted this long. */
+export const AWAY_TOO_LONG_MS = 4 * 60_000;
+
+/** When I was first seen away, how often in a row far away, and if told. */
+let gone: { since: number; far: number; told: boolean } | null = null;
+
+const backInPlace = () => {
+    gone = null;
+    awayFromZone.set(0);
+};
+
+/**
+ * Whether I left where I have to stay. A little and for a short time only
+ * warns me. More is told to the seekers in words which are the same for the
+ * zone and the spot, so that they learn neither the place nor of the endgame.
+ */
+const checkPlace = (here: LatLng, accuracy: number) => {
+    const { enabled, station, spotFixed } = hider.get();
+    const atSpot = !!spotFixed && spotLock() === "locked";
+    if (
+        !enabled ||
+        !station ||
+        (!atSpot && zoneLock() !== "locked") ||
+        isPaused(gameClock.get(), gameNow()) ||
+        movingNow()
+    ) {
+        return backInPlace();
+    }
+    const zone = turf.convertLength(
+        zoneRadius.get(),
+        hidingRadiusUnits.get(),
+        "meters",
+    );
+    if (!atSpot && !(zone > 0)) return backInPlace();
+    const gap = atSpot ? metres(spotFixed, here) : metres(station, here) - zone;
+    const allowed = atSpot ? SPOT_TOLERANCE : ZONE_TOLERANCE;
+    if (gap <= allowed) return backInPlace();
+    const sure = gap - accuracy;
+    // It may still be inside
+    if (sure <= allowed) return;
+    const now = Date.now();
+    gone ??= { since: now, far: 0, told: false };
+    gone.far =
+        sure > (atSpot ? FAR_FROM_SPOT : FAR_FROM_ZONE) ? gone.far + 1 : 0;
+    if (!atSpot && (gone.far > 0 || now - gone.since > 10_000)) {
+        const before = awayFromZone.get();
+        awayFromZone.set(Math.round(gap / 10) * 10);
+        if (
+            before === 0 &&
+            !hidesLocation.get() &&
+            typeof document !== "undefined"
+        ) {
+            void showSystemNotice(
+                {
+                    title: "You left your hiding zone",
+                    body: "Go back into it",
+                    tag: "jetlag-left-zone",
+                    kind: "warning",
+                },
+                null,
+                { vibrate: alertVibrate.get() },
+            );
+        }
+    }
+    if (gone.told) return;
+    // One fix alone can be a jump
+    if (gone.far < 3 && now - gone.since < AWAY_TOO_LONG_MS) return;
+    gone.told = true;
+    // Several hiders who move together are told of once
+    raiseFlag(`place-${Math.floor(gameNow() / (10 * 60_000))}`, {
+        title: "The hiders may be out of place",
+        detail: "They may have left where they should be",
+        side: "hiders",
+    });
+};
+
 /** A GPS position moves the spot, or during the endgame only checks it. */
 export const takeFix = (here: LatLng, accuracy = 0) => {
     checkSpot(here, accuracy);
+    checkPlace(here, accuracy);
     const now = Date.now();
     const state = hider.get();
     const { spot } = state;
@@ -1246,13 +1383,21 @@ const askWhetherAllowed = () => {
         .catch(() => {});
 };
 
-/** Whether GPS runs: to follow me, or to check that I stay in my spot. */
+/** Whether GPS runs: to follow me, or to check that I stay where I hide. */
 export const watchesGps = computed(
-    [followGps, gpsAllowed, spotState],
-    (follow, allowed, state) => follow || (allowed && isFixed(state)),
+    [followGps, gpsAllowed, spotState, zoneState],
+    (follow, allowed, spot, zone) =>
+        follow || (allowed && (isFixed(spot) || isFixed(zone))),
 );
 
-const watchGps = () => {
+/** The edge of a zone does not need the battery which a spot does. */
+const gpsMode = computed(
+    [watchesGps, followGps, spotState],
+    (watch, follow, spot) =>
+        !watch ? "off" : follow || isFixed(spot) ? "exact" : "rough",
+);
+
+const watchGps = (exact: boolean) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
         gpsError.set("This device has no GPS. Tap the map or paste instead.");
         followGps.set(false);
@@ -1274,7 +1419,7 @@ const watchGps = () => {
             );
             if (error.code === 1) followGps.set(false);
         },
-        { enableHighAccuracy: true, maximumAge: 5000 },
+        { enableHighAccuracy: exact, maximumAge: exact ? 5000 : 30_000 },
     );
     return () => navigator.geolocation.clearWatch(id);
 };
@@ -1337,9 +1482,12 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
             const had = before.station || before.spot;
             if (had && !now.station && !now.spot) locationHidden.set(false);
         }),
-        watchesGps.subscribe((watch) => {
+        gpsMode.subscribe((mode) => {
             stopGps?.();
-            stopGps = watch ? watchGps() : undefined;
+            stopGps = mode === "off" ? undefined : watchGps(mode === "exact");
+        }),
+        zoneState.listen((state) => {
+            if (!isFixed(state)) backInPlace();
         }),
         spotState.listen((state) => {
             if (!isFixed(state)) backAtSpot();

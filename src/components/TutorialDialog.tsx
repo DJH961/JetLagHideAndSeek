@@ -85,7 +85,7 @@ const STEPS: TutorialStep[] = [
     {
         title: "Stations",
         content:
-            "See the possible hiding zones and cross off stations. The zone radius is set in Settings.",
+            "See the possible hiding zones and cross off stations. Which stations count is set in the Game tab, under Set-up.",
         panel: "stations",
         target: byId("panel-sheet"),
         place: "top",
@@ -99,9 +99,9 @@ const STEPS: TutorialStep[] = [
         place: "bottom",
     },
     {
-        title: "Room",
+        title: "Playing together",
         content:
-            "Tap Room to play together live, as seeker or hider; your spot stays on your phone. You can also send your map there.",
+            "Tap Game to play together live, as seeker or hider; your spot stays on your phone. You can also send your map there.",
         panel: "map",
         target: byId("nav-share"),
         place: "top",
@@ -109,7 +109,7 @@ const STEPS: TutorialStep[] = [
     {
         title: "Playing a game",
         content:
-            "The Room tab has the game clock. Photo questions sit with the other questions, and the rules are in Settings.",
+            "The Game tab has the clock, the players and the set-up: size, stations and house rules. Photo questions sit with the other questions.",
         panel: "map",
         target: byId("nav-share"),
         place: "top",
@@ -117,7 +117,7 @@ const STEPS: TutorialStep[] = [
     {
         title: "Settings",
         content:
-            "Live location, edition, theme, colorblind mode, the rules, saving to a file and this tutorial are all here.",
+            "What is only for this phone: live location, notifications, theme, colorblind mode, saving to a file and this tutorial.",
         panel: "settings",
         target: byId("panel-sheet"),
         place: "top",

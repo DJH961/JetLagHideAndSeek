@@ -1,17 +1,18 @@
 /**
- * On the map, also while the panel is closed: the endgame being played, and
- * for seekers the offer to start or join one.
+ * On the map, also while the panel is closed: the one zone the seekers search,
+ * and the offer to search a tapped one or join another seeker. Hiders only get
+ * the way back from the map of their own zone.
  */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { BookOpen, Flag, X } from "lucide-react";
+import { BookOpen, Map as MapIcon, ScanSearch, X } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { endgameNews } from "@/components/EndgameBanner";
 import { selectedStation } from "@/components/hider/stationsController";
-import { useSure } from "@/components/hider/useSure";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 import { Button } from "@/components/ui/button";
 import { panel } from "@/lib/appearance";
@@ -19,7 +20,6 @@ import {
     disabledStations,
     disregardedStations,
     drawingQuestionKey,
-    hidingRadiusUnits,
     trainStations,
 } from "@/lib/context";
 import { resting, stopForRest } from "@/lib/game/resting";
@@ -37,11 +37,8 @@ import {
     suggestEndgame,
     type Suggestion,
 } from "@/lib/searchStation";
-import { serverNow } from "@/lib/share/endgame";
 import { roundCount } from "@/lib/share/gameEvents";
-import { LOCATION_FRESH_MS, players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
-import { zoneRadius } from "@/lib/zoneRadius";
 import { extractStationLabel } from "@/maps/geo-utils";
 
 const dismissed = atom<string[]>([]);
@@ -73,6 +70,9 @@ const useFullscreen = () => {
     return full;
 };
 
+const pill =
+    "flex h-10 items-center gap-1.5 rounded-full border border-input bg-card px-3 text-[13px] font-semibold text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 const HideButton = ({ onClick }: { onClick: () => void }) => (
     <Button
         variant="ghost"
@@ -91,9 +91,6 @@ const useSuggestion = () => {
     const zones = useStore(trainStations);
     const disregarded = useStore(disregardedStations);
     const disabled = useStore(disabledStations);
-    const radius = useStore(zoneRadius);
-    const unit = useStore(hidingRadiusUnits);
-    const list = useStore(players);
     const closed = useStore(dismissed);
     const hiding = useStore(hider).enabled;
     const open = useStore(panel) !== "map";
@@ -109,22 +106,18 @@ const useSuggestion = () => {
             ? String(extractStationLabel(found.properties))
             : "a station";
     };
-    const own = list.find((x) => x.isMe)?.location;
-
     // Hiders are never told what the seekers chose
-    const offer = hiding || rest
-        ? null
-        : suggestEndgame({
-              current: search?.stationId ?? null,
-              shared,
-              // Beside a panel its card would cover what is left of the map
-              selected: open ? "" : selected,
-              stations,
-              me: own && serverNow() - own.at < LOCATION_FRESH_MS ? own : null,
-              radius,
-              unit,
-              dismissed: closed,
-          });
+    const offer =
+        hiding || rest
+            ? null
+            : suggestEndgame({
+                  current: search?.stationId ?? null,
+                  shared,
+                  // Beside a panel its card would cover what is left of the map
+                  selected: open ? "" : selected,
+                  stations,
+                  dismissed: closed,
+              });
     return { offer, nameOf };
 };
 
@@ -132,16 +125,12 @@ function Offer({ offer, name }: { offer: Suggestion; name: string }) {
     const myName = useStore(room)?.name;
     const { kind, id, stopId, by, key } = offer;
     const who = by && by !== myName ? by : by ? "You" : "A seeker";
-    // Joining changes nothing for the others
-    const { sure, tap } = useSure(!!useStore(room) && kind !== "join", () =>
-        stopForRest() || startSearch(id, stopId),
-    );
     const text =
         kind === "join"
-            ? `${who} started the endgame at ${name}`
+            ? `${who} ${who === "You" ? "are" : "is"} searching ${name}`
             : kind === "selected"
               ? name
-              : `Are you at ${name}?`;
+              : `Only ${name} is left`;
     return (
         <>
             <span className="line-clamp-3 min-w-0 flex-1 break-words leading-tight">
@@ -151,13 +140,13 @@ function Offer({ offer, name }: { offer: Suggestion; name: string }) {
                 className="h-11 shrink-0 px-3"
                 aria-label={
                     kind === "join"
-                        ? `Join the endgame at ${name}`
-                        : `Start endgame here: ${name}`
+                        ? `Also search ${name}`
+                        : `Search the zone of ${name}`
                 }
-                onClick={tap}
+                onClick={() => stopForRest() || startSearch(id, stopId)}
             >
-                <Flag aria-hidden />
-                {kind === "join" ? "Join" : sure ? "Yes, for all" : "Start endgame"}
+                <ScanSearch aria-hidden />
+                {kind === "join" ? "Join" : "Search zone"}
             </Button>
             <HideButton
                 onClick={() =>
@@ -183,17 +172,17 @@ export const EndgameBar = () => {
     const full = useFullscreen();
     const { offer, nameOf } = useSuggestion();
     const ref = useRef<HTMLDivElement>(null);
-    const stop = useSure(!!useStore(room) && !search?.hider, endSearch);
+    const banner = useStore(endgameNews);
     // The bar of MapBar takes the same place
     const shown =
-        (!!search || !!offer) && !pick && !drawing && drawingKey === -1;
+        // The hiders' line on top has the same button
+        (search?.hider ? !banner : !!search || !!offer) &&
+        !pick &&
+        !drawing &&
+        drawingKey === -1;
     const inMap = full || !target;
     // Another station, or somebody starting anew, shows it again
-    const event =
-        search &&
-        (search.hider
-            ? search.stationId
-            : `${search.stationId}:${shared?.id}:${shared?.at}`);
+    const event = search && `${search.stationId}:${shared?.id}:${shared?.at}`;
     const folded = !offer && !!search && hidden === event;
 
     useEffect(() => {
@@ -203,6 +192,25 @@ export const EndgameBar = () => {
     }, [shown, inMap, folded]);
 
     if (!shown) return null;
+
+    if (search?.hider) {
+        const back = (
+            <div
+                ref={ref}
+                className={
+                    inMap
+                        ? "jl-bar jl-bar-pill"
+                        : "jl-endgame pointer-events-auto self-start"
+                }
+            >
+                <button type="button" onClick={stopSearch} className={pill}>
+                    <MapIcon aria-hidden className="size-4" />
+                    Show the whole map
+                </button>
+            </div>
+        );
+        return inMap ? back : createPortal(back, target);
+    }
 
     const ready = found?.state === "ready" ? found : null;
     const name = ready ? ready.name : "…";
@@ -221,12 +229,12 @@ export const EndgameBar = () => {
         >
             <button
                 type="button"
-                aria-label={`Show the endgame at ${name}`}
+                aria-label={`Show the search at ${name}`}
                 onClick={() => hiddenBar.set(null)}
-                className="flex h-10 items-center gap-1.5 rounded-full border border-input bg-card px-3 text-[13px] font-semibold text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={pill}
             >
-                <Flag aria-hidden className="size-4" />
-                {search!.hider ? "Your zone" : "Endgame"}
+                <ScanSearch aria-hidden className="size-4" />
+                Searching
             </button>
         </div>
     ) : (
@@ -238,18 +246,14 @@ export const EndgameBar = () => {
                 <>
                     <span className="min-w-0 flex-1 leading-tight">
                         <span className="block truncate">
-                            <span className="sr-only">
-                                {search!.hider ? "Your zone: " : "Endgame at "}
-                            </span>
-                            <b>{name}</b>
+                            Searching <b>{name}</b>
                         </span>
                         {ready && ready.problems.length > 0 ? (
                             <span className="block truncate text-[13px] text-destructive">
                                 {ready.problems[0]}
                             </span>
                         ) : (
-                            ready &&
-                            !search!.hider && (
+                            ready && (
                                 <span className="block truncate text-[13px] tabular-nums">
                                     {shareText(
                                         turf.area(ready.remaining) /
@@ -263,18 +267,11 @@ export const EndgameBar = () => {
                     <Button
                         variant="outline"
                         className="h-11 shrink-0 px-3"
-                        aria-label={
-                            search!.hider || stop.sure
-                                ? undefined
-                                : "Stop endgame"
-                        }
-                        onClick={search!.hider ? stopSearch : stop.tap}
+                        aria-label="Back to the whole map"
+                        onClick={endSearch}
                     >
-                        {search!.hider
-                            ? "Close"
-                            : stop.sure
-                              ? "Stop for all?"
-                              : "Stop"}
+                        <MapIcon aria-hidden />
+                        Whole map
                     </Button>
                     <Button
                         variant="ghost"

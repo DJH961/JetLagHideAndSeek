@@ -89,7 +89,7 @@ export interface PreparedData {
 /** The data of the last complete preparation in this session, or null. */
 export const preparedData = atom<PreparedData | null>(null);
 
-/** Raised to ask the Stations panel to open its Setup tab. */
+/** Raised to ask the set-up to unfold the kinds of stations. */
 export const stationSetupRequest = atom(0);
 
 /** Keys of the areas whose stations have been chosen. */

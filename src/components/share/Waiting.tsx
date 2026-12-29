@@ -13,11 +13,10 @@ import {
 } from "@/lib/game/check";
 import { agreedBy, mySide, savedResult } from "@/lib/game/clock";
 import { gameClock, penalties, replies, results } from "@/lib/game/ledger";
+import type { GameTab } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
 import { locationState, shareLocation } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
-
-export type RoomTab = "game" | "players" | "more";
 
 /** The check result which the seekers have already looked at. */
 const seenCheck = persistentAtom<string>("roomSeenCheck", "");
@@ -50,10 +49,10 @@ export const Waiting = ({
     checking,
     onOpen,
 }: {
-    tab: RoomTab;
+    tab: GameTab;
     /** The answer check is on screen. */
     checking: boolean;
-    onOpen: (tab: RoomTab) => void;
+    onOpen: (to: GameTab | "check") => void;
 }) => {
     const hiding = useStore(hider).enabled;
     const clock = useStore(gameClock);
@@ -103,7 +102,7 @@ export const Waiting = ({
                 <Notice
                     text="The seekers ask you to check all answers"
                     action="Check"
-                    onClick={() => onOpen("more")}
+                    onClick={() => onOpen("check")}
                 />
             )}
             {news && !checking && (
@@ -114,7 +113,7 @@ export const Waiting = ({
                             : `The hiders corrected ${corrected} answers`
                     }
                     action="Show"
-                    onClick={() => onOpen("more")}
+                    onClick={() => onOpen("check")}
                 />
             )}
             {blocked && tab !== "players" && (

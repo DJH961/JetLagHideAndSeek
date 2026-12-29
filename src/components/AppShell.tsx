@@ -6,7 +6,6 @@ import { ToastContainer } from "react-toastify";
 import { AskSheet } from "@/components/game/AskSheet";
 import { CardReminder } from "@/components/game/CardReminder";
 import { GameStrip } from "@/components/game/GameStrip";
-import { RequestPrompt } from "@/components/game/Requests";
 import { HiderPanel } from "@/components/HiderPanel";
 import { Map } from "@/components/Map";
 import { QuestionList } from "@/components/QuestionList";
@@ -17,6 +16,7 @@ import { StationsPanel } from "@/components/ZoneSidebar";
 import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
+import { raiseFlag } from "@/lib/game/flags";
 import { gameClock, startLedger } from "@/lib/game/ledger";
 import { blockedBy } from "@/lib/game/passenger";
 import { startPlaces } from "@/lib/game/places";
@@ -25,18 +25,17 @@ import { setHiderEnabled } from "@/lib/hiderController";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
 import { startRoomPrepare } from "@/lib/share/roomPrepare";
 import { room } from "@/lib/share/roomSession";
+import { topItems } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
 
 import { BottomBar } from "./BottomBar";
-import { CurseBanner, CursePopup } from "./curses/Curses";
+import { CursePopup } from "./curses/Curses";
 import { PassengerScreen } from "./curses/Passenger";
-import { EndgameBanner, EndgameChip, endgameNews } from "./EndgameBanner";
 import { FlowScreens } from "./flow/FlowScreens";
-import { AnswerTimer } from "./game/AnswerTimer";
 import { PhotoChips } from "./game/PhotoChips";
 import { DrawShow } from "./game/RandomDraw";
-import { EventNotices, LocationStrip } from "./GameNotices";
+import { EventNotices } from "./GameNotices";
 import { NewRoundNews } from "./NewRound";
 import { PanelSheet } from "./PanelSheet";
 import { PlacePicker } from "./PlacePicker";
@@ -109,14 +108,19 @@ const TopBar = () => {
     const inRoom = !!useStore(room);
     // A strip above the map already keeps clear of the notch
     const clock = useStore(gameClock);
-    const banner = useStore(endgameNews);
-    const strip = !!clock || banner;
+    const strip = useStore(topItems).length > 0 || !!clock;
     const [confirming, setConfirming] = useState(false);
     const Icon = enabled ? EyeOff : Search;
     const role = enabled ? "hider" : "seeker";
     const other = enabled ? "seeker" : "hider";
 
     const change = () => {
+        // Told to the side which the player joins
+        raiseFlag(`role-${room.get()?.clientId}`, {
+            title: `${room.get()?.name || "A player"} is a ${other} now`,
+            detail: "Changed during the round",
+            side: enabled ? "hiders" : "seekers",
+        });
         setHiderEnabled(!enabled);
         if (enabled) return;
         panelSize.set("half");
@@ -132,7 +136,6 @@ const TopBar = () => {
         >
             <div className="flex w-full gap-2">
                 <PlacePicker className="pointer-events-auto min-w-0 flex-1" />
-                <EndgameChip />
                 <HiddenChip />
                 <div
                     className="pointer-events-auto shrink-0"
@@ -150,8 +153,6 @@ const TopBar = () => {
                     </button>
                 </div>
             </div>
-            <LocationStrip />
-            <AnswerTimer />
             <PhotoChips />
             <EndgameSlot />
             <AlertDialog open={confirming} onOpenChange={setConfirming}>
@@ -222,26 +223,15 @@ export const AppShell = () => {
             style={keyboard ?? undefined}
         >
             <ThemeController />
-            <Safe>
-                <EndgameBanner />
-            </Safe>
             <div className="contents" inert={blocked}>
                 <Safe>
-                    <GameStrip />
+                    <GameStrip blocked={blocked} />
                 </Safe>
             </div>
             {!blocked && (
-                <>
-                    <Safe>
-                        <RequestPrompt />
-                    </Safe>
-                    <Safe>
-                        <CurseBanner />
-                    </Safe>
-                    <Safe>
-                        <StopStrip />
-                    </Safe>
-                </>
+                <Safe>
+                    <StopStrip />
+                </Safe>
             )}
             <div
                 className="relative min-h-0 flex-1 md:flex"

@@ -1,6 +1,14 @@
 /** What the other side asks for, and what became of my side's requests. */
 import { useStore } from "@nanostores/react";
-import { Ban, Check, Footprints } from "lucide-react";
+import {
+    Ban,
+    Check,
+    ClipboardCheck,
+    Footprints,
+    Hourglass,
+    MessageCircleQuestion,
+    UserX,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { noticeToast } from "@/components/game/NoticeToast";
@@ -31,6 +39,9 @@ import {
 } from "@/lib/game/requests";
 import { MINUTE } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
+import { RANK } from "@/lib/topItems";
+
+import { Top } from "./Top";
 
 type BlockRequest = Extract<Request, { type: "block" }>;
 
@@ -65,6 +76,18 @@ const shortText = (request: Request) =>
         : request.type === "block"
           ? "Your report"
           : request.label;
+
+/** For the row on top. Never what a change of zone is about. */
+const askText = (request: Request) =>
+    request.type === "delete"
+        ? request.back
+            ? "Take one back?"
+            : "Delete one?"
+        : request.type === "zone"
+          ? "Hiders may move?"
+          : request.type === "block"
+            ? "Seekers report"
+            : "Change the rules?";
 
 const Question = ({ request, now }: { request: Request; now: number }) => {
     const rules = useStore(houseRules);
@@ -110,7 +133,7 @@ const Question = ({ request, now }: { request: Request; now: number }) => {
     );
 };
 
-/** A line under the clock while the other side waits for a yes or no. */
+/** In the list on top while the other side waits for a yes or no. */
 export const RequestPrompt = () => {
     const all = useStore(requests);
     const side = mySide(useStore(hider).enabled);
@@ -179,6 +202,13 @@ export const RequestPrompt = () => {
     );
     const note = gone && (
         <div className="flex items-center gap-2">
+            <Top
+                id="solo"
+                rank={RANK.note}
+                Icon={UserX}
+                text={`Playing without the ${gone.absent}`}
+                quiet
+            />
             <p role="status" className="min-w-0 flex-1 text-[13px]">
                 {gone.absent === side
                     ? "The others are playing without you."
@@ -195,6 +225,13 @@ export const RequestPrompt = () => {
     );
     const check = unchecked && (
         <div className="flex flex-col gap-1">
+            <Top
+                id="check"
+                rank={RANK.check}
+                Icon={ClipboardCheck}
+                text="Check an answer"
+                tone="ask"
+            />
             <p className="text-[13px]">
                 The seekers entered{" "}
                 {$asks.find((a) => a.key === unchecked.key)?.label}:{" "}
@@ -221,12 +258,19 @@ export const RequestPrompt = () => {
     if (!next) {
         if (!note && !mine && !check) return null;
         return (
-            <div className="relative z-[1040] shrink-0 border-b border-border bg-card text-card-foreground">
+            <div className="bg-card text-card-foreground">
                 <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-3 py-1">
                     {note}
                     {check}
                     {mine && (
                         <div className="flex items-center gap-2">
+                            <Top
+                                id="mine"
+                                rank={RANK.note}
+                                Icon={Hourglass}
+                                text="Waiting for a yes"
+                                quiet
+                            />
                             <p className="min-w-0 flex-1 text-[13px]">
                                 Waiting for the{" "}
                                 {side === "hiders" ? "seekers" : "hiders"}:{" "}
@@ -246,9 +290,16 @@ export const RequestPrompt = () => {
         );
     }
     return (
-        <div className="relative z-[1040] shrink-0 border-b border-border bg-card text-card-foreground">
+        <div className="bg-card text-card-foreground">
             <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-3 py-2">
                 {note}
+                <Top
+                    id="request"
+                    rank={RANK.request}
+                    Icon={MessageCircleQuestion}
+                    text={askText(next)}
+                    tone="ask"
+                />
                 <Question request={next} now={now} />
                 {waiting.length > 1 && (
                     <p className="text-[13px]">{waiting.length - 1} more</p>

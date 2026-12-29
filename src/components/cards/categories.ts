@@ -1,7 +1,7 @@
 import { persistentAtom } from "@nanostores/persistent";
 
 import type { PlaceValue } from "@/components/PlaceIcon";
-import { zoneNoun } from "@/maps/luxembourg";
+import { zoneNoun } from "@/lib/areas";
 
 export type CategoryKind = "matching" | "measuring" | "tentacles";
 
@@ -109,12 +109,6 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             "Division's first letter",
         ),
         category("Transit", "same-line", "Transit line", "Transit line"),
-        category(
-            "Transit",
-            "same-line-group",
-            "Line family, 10–19",
-            "Line family",
-        ),
         category("Transit", "same-mode", "Transit type", "Transit type"),
         category(
             "Transit",

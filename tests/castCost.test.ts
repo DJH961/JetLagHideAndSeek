@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CastConfirm } from "@/components/curses/CastConfirm";
 import { Compose, PlayCurse } from "@/components/curses/PlayCurse";
-import { castCost, type CastFacts, isDiscard } from "@/lib/game/castCost";
+import {
+    castCost,
+    type CastFacts,
+    costKind,
+    isDiscard,
+} from "@/lib/game/castCost";
 import { CURSES, draftOf } from "@/lib/game/curses";
 import { SPECS } from "@/lib/game/curseSpecs";
 import { records as stored, second } from "@/lib/game/ledger";
@@ -57,6 +62,26 @@ it("knows every cost which is paid from the hand", () => {
     );
     expect(paid.length).toBeGreaterThan(20);
     for (const { id } of paid) expect(isDiscard(of(id))).toBe(true);
+});
+
+it("tells what is paid from what only follows or must be true", () => {
+    const by = (kind: string) =>
+        CURSES.filter((c) => costKind(of(c.id)) === kind).map((c) => c.id);
+    expect(by("effect")).toEqual([
+        "impressionable-consumer",
+        "empty-mind",
+        "gilded-inquiry",
+        "tiny-home",
+    ]);
+    expect(by("condition")).toEqual(
+        expect.arrayContaining(["long-shot", "queue", "u-turn", "rewind"]),
+    );
+    expect(by("deed")).toEqual(
+        expect.arrayContaining(["luxury-car", "cairn", "strider"]),
+    );
+    expect(by("deed").filter((id) => /seek/i.test(of(id).text))).toEqual([
+        "sniper",
+    ]);
 });
 
 describe("a cost by distance", () => {
@@ -221,14 +246,15 @@ describe("on the screen", () => {
             }),
         );
     const sendButton = (html: string) =>
-        html.match(/<button[^>]*>(?=Send)/)![0];
+        html.match(/<button[^>]*>(?:<svg(?:(?!<button).)*?<\/svg>)?Send[^<]*/)![0];
 
-    it("greys out what is not met, but it can be sent", () => {
+    it("marks what is not met, but it can be sent", () => {
         const html = compose("bridge-troll");
         expect(html).toContain("Not met: Seekers are 6 km away, must be 10 km");
-        expect(sendButton(html)).toContain("border-dashed");
-        expect(sendButton(html)).not.toContain("disabled=");
-        expect(sendButton(compose("oracle"))).not.toContain("border-dashed");
+        expect(sendButton(html)).toContain("Send anyway");
+        // It must not look switched off
+        expect(sendButton(html)).not.toMatch(/disabled=|dashed|text-muted/);
+        expect(sendButton(compose("oracle"))).not.toContain("anyway");
     });
 
     it("refuses no card at all, whatever is missing", () => {
@@ -236,8 +262,12 @@ describe("on the screen", () => {
             const button = sendButton(compose(id));
             expect([id, button.includes("disabled=")]).toEqual([id, false]);
         }
-        for (const id of ["mediocre-travel-agent", "drained-brain"]) {
-            expect(sendButton(compose(id))).toContain("border-dashed");
+        for (const id of [
+            "mediocre-travel-agent",
+            "drained-brain",
+            "long-shot",
+        ]) {
+            expect(sendButton(compose(id))).toContain("Send anyway");
         }
     });
 
@@ -259,10 +289,13 @@ describe("on the screen", () => {
                     onSend: () => {},
                 }),
             );
-        expect(ask("met")).toMatch(/Did you pay\?.*Pay it.*Back.*Yes, send/);
+        expect(ask("met")).toMatch(/Did you do this\?.*Pay it.*Back.*Yes, done/);
         expect(ask("met")).not.toContain("Too near");
         expect(ask("met", "Discard a time bonus")).toMatch(
             /Have you discarded\?.*Casting cost.*Discard a time bonus.*Yes, discarded/,
+        );
+        expect(ask("met", "Their next question is free")).toMatch(
+            /Are you aware.*this follows.*Yes, I know/,
         );
         expect(ask("unmet")).toMatch(/Cost not met.*Too near.*Send anyway/);
         vi.unstubAllGlobals();

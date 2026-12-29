@@ -334,33 +334,25 @@ describe("offering the endgame", () => {
         shared: null,
         selected: "",
         stations: [{ ...WEST }, stop("node/3", 6.3)],
-        me: null,
-        radius: 500,
-        unit: "meters" as const,
         dismissed: [] as string[],
     };
 
     it("offers nothing without a reason", () => {
         expect(suggestEndgame(base)).toBeNull();
-        expect(suggestEndgame({ ...base, me: { lat: 0, lng: 0 } })).toBeNull();
     });
 
-    it("offers the tapped, the near and the last station", () => {
-        expect(suggestEndgame({ ...base, selected: "node/3" })?.kind).toBe(
-            "selected",
-        );
-        const near = { ...base, me: { lat: 49.6, lng: 6.101 } };
-        expect(suggestEndgame(near)).toMatchObject({
-            kind: "near",
+    it("offers the tapped and the last station", () => {
+        const tapped = { ...base, selected: "node/3" };
+        expect(suggestEndgame(tapped)?.kind).toBe("selected");
+        const last = { ...base, stations: [{ ...WEST }] };
+        expect(suggestEndgame(last)).toMatchObject({
+            kind: "last",
             id: "node/1",
         });
         expect(
-            suggestEndgame({ ...near, dismissed: ["near:node/1"] }),
+            suggestEndgame({ ...last, dismissed: ["last:node/1"] }),
         ).toBeNull();
-        expect(suggestEndgame({ ...base, stations: [{ ...WEST }] })?.kind).toBe(
-            "last",
-        );
-        expect(suggestEndgame({ ...near, current: "node/3" })).toBeNull();
+        expect(suggestEndgame({ ...tapped, current: "node/1" })).toBeNull();
     });
 
     it("offers to join another seeker, not to switch", () => {

@@ -1,4 +1,4 @@
-/** Under the clock: a pause or rest which is on, or a rest soon to come. */
+/** In the list on top: a pause or rest which is on, or a rest soon to come. */
 import { useStore } from "@nanostores/react";
 import { CirclePause, Coffee } from "lucide-react";
 import { useState } from "react";
@@ -14,7 +14,10 @@ import {
 } from "@/lib/game/model";
 import { nextRest, timeText } from "@/lib/game/rests";
 import { hider } from "@/lib/hider";
+import { RANK } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
+
+import { Top } from "./Top";
 
 const SOON_MS = 15 * 60_000;
 
@@ -60,11 +63,31 @@ export const StandstillBar = ({ clock }: { clock: GameClock }) => {
         <div
             role="status"
             className={cn(
-                "flex min-h-12 flex-wrap items-center gap-2 border-t border-border px-3 py-0.5",
+                "flex min-h-12 flex-wrap items-center gap-2 px-3 py-0.5",
                 pause && "bg-primary text-primary-foreground",
             )}
         >
-            <Icon aria-hidden className="size-5 shrink-0" />
+            <Top
+                id="standstill"
+                rank={pause ? RANK.standstill : RANK.restSoon}
+                Icon={Icon}
+                text={
+                    pause
+                        ? rest
+                            ? "Rest"
+                            : moving
+                              ? "New zone"
+                              : "Paused"
+                        : "Rest soon"
+                }
+                end={
+                    pause && !pause.to
+                        ? formatClock(now - pause.from)
+                        : formatClock((pause?.to ?? next!.from) - now)
+                }
+                tone={pause ? "ask" : undefined}
+            />
+            <Icon aria-hidden className="size-4 shrink-0" />
             <p className="min-w-0 flex-1 basis-32 text-[15px] font-semibold leading-tight tabular-nums">
                 {pause
                     ? lineOf(pause, now)

@@ -2,6 +2,7 @@ import * as turf from "@turf/turf";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 
+import { AREA_PACKS, listedTags, loadAreaFile } from "@/lib/areas";
 import {
     additionalMapGeoLocations,
     customStations,
@@ -22,10 +23,8 @@ import {
     type StationPlace,
 } from "@/maps/api";
 import { extractStationName, mergeDuplicateStation } from "@/maps/geo-utils";
-import { listedTags } from "@/maps/lakeConstance";
-import { LUXEMBOURG_ID } from "@/maps/luxembourg";
-import { TRAIN_FILTERS } from "@/maps/luxembourgTrains";
 import type { Units } from "@/maps/schema";
+import { TRAIN_FILTERS } from "@/maps/trainStations";
 
 /** Converts a distance (e.g. the hiding radius) between the user's units. */
 export const convertRadius = (value: number, from: Units, to: Units) =>
@@ -230,16 +229,22 @@ export const loadStationSuperset = async (
 };
 
 /**
- * The train stations of a game in all of Luxembourg come with the app: map
+ * The train stations of a game in all of a pack's area come with the app: map
  * servers may be down when somebody joins. Null for any other game.
  */
-const ownStations = async (options: string[]) =>
-    !polyGeoJSON.get() &&
-    additionalMapGeoLocations.get().length === 0 &&
-    mapGeoLocation.get().properties.osm_id === LUXEMBOURG_ID &&
-    options.every((filter) => TRAIN_FILTERS.includes(filter))
-        ? (await import("./luxembourgStations.json")).default
-        : null;
+const ownStations = async (options: string[]): Promise<any> => {
+    const pack =
+        !polyGeoJSON.get() &&
+        additionalMapGeoLocations.get().length === 0 &&
+        options.every((filter) => TRAIN_FILTERS.includes(filter))
+            ? AREA_PACKS.find(
+                  (x) =>
+                      x.stations &&
+                      x.relation === mapGeoLocation.get().properties.osm_id,
+              )
+            : undefined;
+    return pack ? await loadAreaFile(pack, "stations") : null;
+};
 
 /** The stations of all types, only if downloaded before. */
 const cachedSuperset = async (options: RequestOptions) => {
@@ -300,8 +305,8 @@ export const loadAllStations = async (
         const superset = own
             ? own
             : options.every(isCovered)
-            ? await cachedSuperset({ signal, onData })
-            : null;
+              ? await cachedSuperset({ signal, onData })
+              : null;
         const data = superset
             ? {
                   ...superset,

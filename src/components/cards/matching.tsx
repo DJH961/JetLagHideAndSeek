@@ -7,13 +7,13 @@ import { noticeToast } from "@/components/game/NoticeToast";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { lineReach } from "@/components/map/lineOverlay";
 import { PlaceIcon } from "@/components/PlaceIcon";
+import { defaultZoneLevel } from "@/lib/areas";
 import {
     customInitPreference,
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
 import { isLineQuestion, lineFor, lineText } from "@/maps/lines";
-import { defaultZoneLevel } from "@/maps/luxembourg";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,

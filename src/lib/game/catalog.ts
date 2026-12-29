@@ -7,6 +7,7 @@ import {
     CATEGORIES,
     type CategoryKind,
 } from "@/components/cards/categories";
+import { levelsAt as packLevelsAt } from "@/lib/areas";
 import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
 import {
     type Distance,
@@ -16,7 +17,6 @@ import {
     tentacleDistance,
 } from "@/lib/edition";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
-import { inLuxembourg, LUXEMBOURG_LEVELS } from "@/maps/luxembourg";
 import type { APILocations } from "@/maps/schema";
 
 import { bannedBy } from "./curseEffects";
@@ -92,9 +92,9 @@ export interface Asked {
 }
 
 const levelsAt = (at?: { lat: number; lng: number }) =>
-    at && inLuxembourg(at.lat, at.lng)
-        ? LUXEMBOURG_LEVELS.map((x) => x.level)
-        : [2, 3, 4, 5, 6, 7, 8, 9, 10];
+    (at && packLevelsAt(at.lat, at.lng)?.map((x) => x.level)) ?? [
+        2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ];
 
 const distances = (
     type: "radius" | "thermometer",

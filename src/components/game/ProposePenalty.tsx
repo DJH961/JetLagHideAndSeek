@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { Ban, Send, Timer } from "lucide-react";
+import { Ban, Scale, Send, Timer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { noticeToast } from "@/components/game/NoticeToast";
@@ -23,7 +23,10 @@ import { askOf, asks, gameClock, penalties, results } from "@/lib/game/ledger";
 import type { Penalty } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { room } from "@/lib/share/roomSession";
+import { RANK } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
+
+import { Top } from "./Top";
 
 const step = cn(actionClass, "shrink-0 px-0 min-w-11 tabular-nums");
 
@@ -235,7 +238,18 @@ export const PenaltyPrompt = () => {
     if (!next) return null;
     const label = labels.find((a) => a.key === next.askKey)?.label;
     return (
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-3 pb-2">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-3 py-2">
+            <Top
+                id="penalty"
+                rank={RANK.penalty}
+                Icon={Scale}
+                text={
+                    next.minutes < 0
+                        ? `Give ${-next.minutes} min?`
+                        : `Take ${next.minutes} min off?`
+                }
+                tone="ask"
+            />
             <p className="text-[15px]">
                 {/* Below zero is a gain of the hiders */}
                 <strong>

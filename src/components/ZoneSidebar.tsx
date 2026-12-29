@@ -1,15 +1,21 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
-import { BookOpen, ChevronDown, Flag, TriangleAlert } from "lucide-react";
+import { ChevronDown, ScanSearch, TriangleAlert } from "lucide-react";
 import { atom } from "nanostores";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
-import { AskBar } from "@/components/game/AskBar";
-import { useSure } from "@/components/hider/useSure";
 import { shownLines } from "@/components/map/lineOverlay";
 import { panelSize } from "@/lib/appearance";
+import {
+    type AreaPack,
+    isTypeOn,
+    readyPackOf,
+    readyTypes,
+    switchType,
+    typeCount,
+} from "@/lib/areas";
 import {
     customStations,
     disabledStations,
@@ -39,13 +45,6 @@ import {
     type StationPlace,
 } from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
-import {
-    isLakeConstance,
-    isTypeOn,
-    LAKE_TYPES,
-    switchType,
-    typeCount,
-} from "@/maps/lakeConstance";
 import { type Line, type LineMode, linesAt, loadStopOrder } from "@/maps/lines";
 import { type Badge, focusedLine, matchesSearch } from "@/maps/stopLines";
 
@@ -63,51 +62,32 @@ import {
     zoneNotices,
     zoneStatus,
 } from "./hider/stationsController";
-import {
-    actionClass,
-    boxClass,
-    checkClass,
-    inputClass,
-    primaryClass,
-} from "./hider/styles";
+import { actionClass, boxClass, checkClass, inputClass } from "./hider/styles";
 import { useLines } from "./hider/useLines";
 import { kindsOf } from "./hider/useStationList";
 import { LineBadge } from "./LineBadge";
-import { openRulebook } from "./rulebook/Rulebook";
+import { PanelTabs } from "./PanelTabs";
 import { LineView } from "./stations/LineView";
 import { RuledOutStations } from "./stations/RuledOutStations";
 import { SearchView } from "./stations/SearchView";
-import { ShowMyZone } from "./stations/ShowMyZone";
 import { StationSetup } from "./stations/StationSetup";
 import { LineBadges, useStopLines } from "./stations/StopLines";
 import { TrainPreset } from "./stations/TrainPreset";
 
-/** In a room it starts for all seekers, so the first tap only asks. */
-const StartHere = ({ id, name }: { id: string; name?: string }) => {
-    const { sure, tap } = useSure(
-        !!useStore(room),
-        () => stopForRest() || startSearch(id),
-    );
-    return (
-        <button
-            type="button"
-            aria-label={
-                name && !sure ? `Start endgame here: ${name}` : undefined
-            }
-            className={
-                name ? cn(actionClass, "gap-1 px-2 text-[13px]") : primaryClass
-            }
-            onClick={tap}
-        >
-            <Flag aria-hidden className="size-4" />
-            {sure
-                ? "Yes, for all"
-                : name
-                  ? "Endgame"
-                  : "Start endgame here"}
-        </button>
-    );
-};
+/** Narrows the map to this one zone; the other seekers may join. */
+const SearchHere = ({ id, name }: { id: string; name?: string }) => (
+    <button
+        type="button"
+        aria-label={name ? `Search the zone of ${name}` : undefined}
+        className={
+            name ? cn(actionClass, "gap-1 px-2 text-[13px]") : actionClass
+        }
+        onClick={() => stopForRest() || startSearch(id)}
+    >
+        <ScanSearch aria-hidden className="size-4" />
+        {name ? "Search" : "Search this zone"}
+    </button>
+);
 
 // Imported with the app, so zones are found while the panel is closed
 startStationsController();
@@ -201,22 +181,27 @@ function useStationSettings() {
     };
 }
 
-/** Lake Constance brings its own list: a type switches its stations there. */
-function LakeTypes() {
+/** A ready-made area brings its own list: a type switches its stations. */
+function ReadyTypes({ pack }: { pack: AreaPack }) {
     const off = useStore(disabledStations);
     return (
         <div className="grid grid-cols-2 gap-x-3">
-            {LAKE_TYPES.map((type) => {
-                const { on, all } = typeCount(type, off);
+            {readyTypes(pack).map((type) => {
+                const { on, all } = typeCount(pack, type, off);
                 return (
                     <label key={type} className={checkClass}>
                         <input
                             type="checkbox"
                             className={boxClass}
-                            checked={isTypeOn(type, off)}
+                            checked={isTypeOn(pack, type, off)}
                             onChange={(e) =>
                                 askStationsAndFilter(
-                                    switchType(type, e.target.checked, off),
+                                    switchType(
+                                        pack,
+                                        type,
+                                        e.target.checked,
+                                        off,
+                                    ),
                                     `${e.target.checked ? "Use" : "Leave out"} type ${type}`,
                                     { kind: "hand" },
                                 )
@@ -238,7 +223,7 @@ function LakeTypes() {
 function TypeChoice() {
     const { chosen, custom, withDefault } = useStationSettings();
     const disabled = custom && !withDefault;
-    const lake = isLakeConstance(useStore(polyGeoJSON));
+    const ready = readyPackOf(useStore(polyGeoJSON));
 
     const toggle = (name: string, filters: string[], on: boolean) => {
         const others = chosen.filter((x) => !filters.includes(x));
@@ -251,7 +236,7 @@ function TypeChoice() {
     };
 
     return (
-        <fieldset className="flex flex-col" disabled={disabled && !lake}>
+        <fieldset className="flex flex-col" disabled={disabled && !ready}>
             <legend className="mb-1 text-[17px] font-semibold">
                 Station types
             </legend>
@@ -272,8 +257,8 @@ function TypeChoice() {
                     </label>
                 ))}
             </div>
-            {disabled && lake && <LakeTypes />}
-            {disabled && !lake && (
+            {disabled && ready && <ReadyTypes pack={ready} />}
+            {disabled && !ready && (
                 <p className="text-[13px] text-muted-foreground">
                     Only your imported stations are used.
                 </p>
@@ -547,7 +532,7 @@ function StationRow({
                 />
             </button>
             <span className="ml-auto flex shrink-0 items-center gap-1">
-                {!hiding && !isOff && <StartHere id={id} name={name} />}
+                {!hiding && !isOff && <SearchHere id={id} name={name} />}
                 {controls && (
                     <button
                         type="button"
@@ -746,11 +731,7 @@ function StationRows() {
     const hiding = useStore(hider).enabled;
     const selected = useStore(selectedStation);
     const [search, setSearch] = useState("");
-    // No lines are known there, so their place goes to the types
-    const lake = isLakeConstance(useStore(polyGeoJSON));
-    const groupings = GROUPINGS.filter(([x]) => !(lake && x === "line"));
-    const stored = useStore(stationGrouping);
-    const chosenGrouping = lake && stored === "line" ? "kind" : stored;
+    const chosenGrouping = useStore(stationGrouping);
     // A station searched by name is wanted once, not under each of its lines
     const focus = useStore(focusedLine);
     const grouping = focus || search.trim() ? "none" : chosenGrouping;
@@ -886,7 +867,7 @@ function StationRows() {
                     </button>
                 </div>
             )}
-            {current && !hiding && <StartHere id={selected} />}
+            {current && !hiding && <SearchHere id={selected} />}
             <div className="flex items-center gap-1 text-xs">
                 <div
                     className="flex items-center"
@@ -896,7 +877,7 @@ function StationRows() {
                     <span aria-hidden className="mr-1 text-muted-foreground">
                         Group by
                     </span>
-                    {groupings.map(([value, name]) => (
+                    {GROUPINGS.map(([value, name]) => (
                         <button
                             key={value}
                             type="button"
@@ -989,111 +970,156 @@ function StationRows() {
     );
 }
 
-type Tab = "endgame" | "possible" | "lines" | "setup";
+/** Which stations count, for the set-up of the game. */
+export function StationSetupPanel() {
+    const { custom } = useStationSettings();
+    const merge = useStore(mergeDuplicates);
+    const asked = useStore(stationSetupRequest);
+    return (
+        <div className="flex flex-col gap-4 py-2">
+            <TrainPreset />
 
-const TABS: [Tab, string][] = [
-    ["possible", "Still possible"],
-    ["lines", "Lines"],
-    ["setup", "Setup"],
+            <details open={asked > 0}>
+                <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">
+                    Station types and sources
+                </summary>
+                <div className="flex min-w-0 flex-col gap-2">
+                    <TypeChoice />
+                    <div className="flex flex-col">
+                        <label className={checkClass}>
+                            <input
+                                type="checkbox"
+                                className={boxClass}
+                                checked={merge}
+                                onChange={(e) =>
+                                    mergeDuplicates.set(e.target.checked)
+                                }
+                            />
+                            Merge duplicated stations
+                        </label>
+                        <label className={checkClass}>
+                            <input
+                                type="checkbox"
+                                className={boxClass}
+                                checked={custom}
+                                onChange={(e) =>
+                                    proposeStations({
+                                        useCustomStations: e.target.checked,
+                                    })
+                                }
+                            />
+                            Use a custom station list
+                        </label>
+                        {custom && <CustomList />}
+                    </div>
+                </div>
+            </details>
+
+            <details>
+                <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">
+                    Stations one by one
+                </summary>
+                <StationSetup />
+            </details>
+        </div>
+    );
+}
+
+/** What the map shows of the hiding zones, on this phone. */
+function ZonesOnMap() {
+    const show = useStore(displayHidingZones);
+    const style = useStore(displayHidingZonesStyle);
+    const stations = useStore(trainStations);
+    return (
+        <details open={!show}>
+            <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">
+                Zones on the map
+            </summary>
+            <div className="flex flex-col gap-2">
+                <label className={cn(checkClass, "font-semibold")}>
+                    <input
+                        type="checkbox"
+                        className={boxClass}
+                        checked={show}
+                        onChange={(e) =>
+                            displayHidingZones.set(e.target.checked)
+                        }
+                    />
+                    <span>
+                        Show hiding zones
+                        <span className="block text-[13px] font-normal text-muted-foreground">
+                            Can slow down older phones.
+                        </span>
+                    </span>
+                </label>
+
+                {show && stations.length > 0 && (
+                    <div
+                        className="grid grid-cols-4 gap-1"
+                        role="group"
+                        aria-label="What the map shows"
+                    >
+                        {DISPLAY_STYLES.map(([value, name]) => (
+                            <button
+                                key={value}
+                                type="button"
+                                aria-pressed={style === value}
+                                className={cn(
+                                    actionClass,
+                                    "px-1 text-[13px]",
+                                    style === value &&
+                                        "border-primary bg-primary text-primary-foreground hover:bg-primary",
+                                )}
+                                onClick={() => {
+                                    selectedStation.set("");
+                                    displayHidingZonesStyle.set(value);
+                                }}
+                            >
+                                {name}
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </details>
+    );
+}
+
+type Tab = "possible" | "lines";
+
+const TABS: { value: Tab; label: string }[] = [
+    { value: "possible", label: "Still possible" },
+    { value: "lines", label: "Lines" },
 ];
-
-let answeredSetupRequest = 0;
 
 export function StationsPanel() {
     const show = useStore(displayHidingZones);
-    const style = useStore(displayHidingZonesStyle);
-    const { custom } = useStationSettings();
-    const merge = useStore(mergeDuplicates);
     const stations = useStore(trainStations);
     const loading = useStore(zoneStatus);
     const checking = useStore(selectionStatus);
     const found = useStore(zoneNotices);
     const checked = useStore(selectionNotices);
     const search = useStore(stationSearch);
-    /** The station seekers play the endgame at. */
-    const endgameAt = search && !search.hider ? search.stationId : null;
-    const [chosen, setTab] = useState<Tab>(show ? "possible" : "setup");
-    const tab = chosen === "endgame" && !endgameAt ? "possible" : chosen;
-    const asked = useStore(stationSetupRequest);
-    const locked = useStore(isLocked);
-
-    // Also when it was asked for before this panel was first shown
-    useEffect(() => {
-        if (asked === answeredSetupRequest) return;
-        answeredSetupRequest = asked;
-        setTab("setup");
-    }, [asked]);
+    const [tab, setTab] = useState<Tab>("possible");
 
     const focus = useStore(focusedLine);
     useEffect(() => {
         if (focus) setTab("possible");
     }, [focus]);
 
-    // Whoever enters a room comes to play, not to set up
-    const roomId = useStore(room)?.id;
-    useEffect(() => {
-        if (roomId) setTab("possible");
-    }, [roomId]);
-    useEffect(() => {
-        if (endgameAt) setTab("endgame");
-    }, [endgameAt]);
-
-    // Their own zone takes the whole panel of hiders
-    if (search?.hider) {
-        return (
-            <div className="p-3 text-foreground">
-                <ShowMyZone />
-            </div>
-        );
-    }
-
     return (
-        <div className="flex flex-col gap-4 p-3 text-foreground">
-            <ShowMyZone />
-            <div
-                className={cn(
-                    "grid gap-1",
-                    endgameAt
-                        ? "grid-cols-[1fr_1fr_1fr_1fr_auto]"
-                        : "grid-cols-[1fr_1fr_1fr_auto]",
-                )}
-                role="group"
-                aria-label="Stations"
-            >
-                {(endgameAt
-                    ? [["endgame", "Endgame"] as [Tab, string], ...TABS]
-                    : TABS
-                ).map(([value, name]) => (
-                    <button
-                        key={value}
-                        type="button"
-                        aria-pressed={tab === value}
-                        className={cn(
-                            actionClass,
-                            "px-1 text-[13px]",
-                            tab === value &&
-                                "border-primary bg-primary text-primary-foreground hover:bg-primary",
-                        )}
-                        onClick={() => {
-                            focusedLine.set(null);
-                            setTab(value);
-                            if (value === "possible") {
-                                displayHidingZones.set(true);
-                            }
-                        }}
-                    >
-                        {name}
-                    </button>
-                ))}
-                <button
-                    type="button"
-                    aria-label="Rules"
-                    className="flex size-11 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() => openRulebook("hiding")}
-                >
-                    <BookOpen aria-hidden className="size-5" />
-                </button>
-            </div>
+        <div className="flex flex-col gap-3 p-3 pt-2 text-foreground">
+            <PanelTabs
+                label="Stations"
+                value={tab}
+                options={TABS}
+                onChange={(value) => {
+                    focusedLine.set(null);
+                    setTab(value);
+                    if (value === "possible") displayHidingZones.set(true);
+                }}
+                rules="hiding"
+            />
             <Status
                 status={loading}
                 loading="Finding hiding zones…"
@@ -1122,109 +1148,24 @@ export function StationsPanel() {
                 </p>
             ))}
 
-            {tab === "endgame" ? (
-                <SearchView />
-            ) : tab === "lines" ? (
+            {tab === "lines" ? (
                 <LineView />
-            ) : tab === "setup" ? (
-                <>
-                    <label className={cn(checkClass, "font-semibold")}>
-                        <input
-                            type="checkbox"
-                            className={boxClass}
-                            checked={show}
-                            onChange={(e) =>
-                                displayHidingZones.set(e.target.checked)
-                            }
-                        />
-                        <span>
-                            Show hiding zones
-                            <span className="block text-[13px] font-normal text-muted-foreground">
-                                Can slow down older phones.
-                            </span>
-                        </span>
-                    </label>
-
-                    {show && stations.length > 0 && (
-                        <div
-                            className="grid grid-cols-4 gap-1"
-                            role="group"
-                            aria-label="What the map shows"
-                        >
-                            {DISPLAY_STYLES.map(([value, name]) => (
-                                <button
-                                    key={value}
-                                    type="button"
-                                    aria-pressed={style === value}
-                                    className={cn(
-                                        actionClass,
-                                        "px-1 text-[13px]",
-                                        style === value &&
-                                            "border-primary bg-primary text-primary-foreground hover:bg-primary",
-                                    )}
-                                    onClick={() => {
-                                        selectedStation.set("");
-                                        displayHidingZonesStyle.set(value);
-                                    }}
-                                >
-                                    {name}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-
-                    <TrainPreset />
-
-                    <details open={asked > 0}>
-                        <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">
-                            Station types and sources
-                        </summary>
-                        <div className="flex min-w-0 flex-col gap-2">
-                            {locked && (
-                                <p className="text-[13px] text-muted-foreground">
-                                    A game is running: the other side has to
-                                    agree.
-                                </p>
-                            )}
-                            <TypeChoice />
-                            <div className="flex flex-col">
-                                <label className={checkClass}>
-                                    <input
-                                        type="checkbox"
-                                        className={boxClass}
-                                        checked={merge}
-                                        onChange={(e) =>
-                                            mergeDuplicates.set(
-                                                e.target.checked,
-                                            )
-                                        }
-                                    />
-                                    Merge duplicated stations
-                                </label>
-                                <label className={checkClass}>
-                                    <input
-                                        type="checkbox"
-                                        className={boxClass}
-                                        checked={custom}
-                                        onChange={(e) =>
-                                            proposeStations({
-                                                useCustomStations:
-                                                    e.target.checked,
-                                            })
-                                        }
-                                    />
-                                    Use a custom station list
-                                </label>
-                                {custom && <CustomList />}
-                            </div>
-                        </div>
-                    </details>
-
-                    <StationSetup />
-                    <AskBar className="sticky bottom-0 z-10" />
-                </>
             ) : (
-                <StationRows />
+                <>
+                    {/* Folded: the list of stations stays what this tab is */}
+                    {search && !search.hider && (
+                        <details className="rounded-md border-2 border-foreground px-3">
+                            <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">
+                                The zone you search
+                            </summary>
+                            <div className="pb-3">
+                                <SearchView />
+                            </div>
+                        </details>
+                    )}
+                    <ZonesOnMap />
+                    {show && <StationRows />}
+                </>
             )}
         </div>
     );

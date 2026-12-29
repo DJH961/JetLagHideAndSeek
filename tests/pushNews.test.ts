@@ -17,6 +17,7 @@ import {
     correctionNotice,
     curseNotice,
     enteredNotice,
+    flagNotice,
     noticeFor,
     ownSends,
     pauseNotice,
@@ -659,5 +660,52 @@ describe("pushes for requests and traps", () => {
             [undefined, undefined],
             [NOW + 5000, "reply-1"],
         ]);
+    });
+});
+
+describe("what went against the app", () => {
+    const flag = {
+        id: "answer-1",
+        side: "hiders" as const,
+        by: "Hal",
+        at: 990_000,
+        title: "Answer chosen by hand",
+        detail: "Not what the app worked out",
+        key: 1,
+    };
+    const records = { "q:flag-answer-1": theirs(flag) };
+
+    it("is told to the other side alone, in the same words", () => {
+        const said = words(newsFrom(records, ctx("seeker"), NOW));
+        expect(said).toEqual(
+            app(flagNotice(flag, "Radar 500 m, Gare Centrale")),
+        );
+        expect(newsFrom(records, ctx("hider"), NOW)).toEqual([]);
+        const inApp = (role: "seeker" | "hider") =>
+            recordNews(records, { role, clientId: "me", now: NOW });
+        expect(inApp("seeker")).toHaveLength(1);
+        expect(inApp("hider")).toEqual([]);
+    });
+
+    it("waits for an answer which is held back", () => {
+        const held = {
+            "q:flag-answer-1": theirs({ ...flag, at: NOW + 60_000 }),
+        };
+        expect(newsFrom(held, ctx("seeker"), NOW)).toEqual([]);
+        expect(
+            recordNews(held, { role: "seeker", clientId: "me", now: NOW }),
+        ).toEqual([]);
+        const value = held["q:flag-answer-1"].value;
+        const sent = (pending: unknown): Record<string, SentRecord> => ({
+            "q:flag-answer-1": { value, clientId: "me", pending },
+        });
+        expect(
+            ownSends(
+                sent(1),
+                sent(undefined),
+                { clientId: "me", role: "hider", now: NOW },
+                new Set(),
+            ),
+        ).toEqual([{ to: "seeker", from: "me", at: NOW + 60_000 }]);
     });
 });

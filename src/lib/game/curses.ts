@@ -7,6 +7,7 @@ import { persistentAtom } from "@nanostores/persistent";
 import * as turf from "@turf/turf";
 import { atom, computed } from "nanostores";
 
+import { AREA_PACKS } from "@/lib/areas";
 import { edition, type GameSize } from "@/lib/edition";
 import { hider } from "@/lib/hider";
 import { gameEvent } from "@/lib/share/gameEvents";
@@ -43,11 +44,13 @@ type BySize = [small: number, medium: number, large: number];
 export interface CurseCard {
     id: string;
     name: string;
-    set: "base" | "expansion" | "luxembourg";
+    set: "base" | "expansion" | "area";
+    /** The area pack of a local card. */
+    pack?: string;
     /** As printed on the card. */
     number?: string;
-    /** Made for the city, not for the whole country. */
-    city?: boolean;
+    /** For games within this part of the pack's area only. */
+    region?: string;
     /** `{a/b/c|d/e/f}`: metric and miles, each for small, medium and large. */
     task: string;
     /** What the hiders pay to play it. */
@@ -82,7 +85,6 @@ type More = Partial<
         | "bonusFactor"
         | "notInEndgame"
         | "questions"
-        | "city"
     >
 >;
 
@@ -107,75 +109,19 @@ const card =
 
 const base = card("base");
 const extra = card("expansion");
-const printed = card("luxembourg");
-/** The group's own cards for Luxembourg, in the order of their numbers. */
-const LUXEMBOURG: CurseCard[] = [
-    printed(
-        "Moien",
-        "Discard 1 card",
-        true,
-        "Get three different strangers to teach you how to say something new in Luxembourgish. A non-Luxembourgish member of the team must repeat all three phrases from memory. You must get off your current transport if you are in transit.",
-    ),
-    printed(
-        "Echternach Hop",
-        "Discard a time bonus",
-        true,
-        "Holding a tissue or scarf between you, hop 30 metres in the style of the Echternach dancing procession. A solo seeker holds it in both hands. You cannot board transport until this curse is completed.",
-    ),
-    printed(
-        "Three Borders",
-        "Discard 2 cards",
-        true,
-        "Find something connected to each neighbour: Belgium, France and Germany. A number plate, product label or flag counts, but each must be a different kind of item.",
-    ),
-    printed(
-        "Polyglot",
-        "Discard 1 card",
-        false,
-        "For 30 minutes, speak to each other only in German or in another non-English language, with a minimum of three different languages spoken, switching language every 5 minutes.",
-        { minutes: [30, 30, 30] },
-    ),
-    printed(
-        "Gromperekichelchen",
-        "Discard 1 card",
-        true,
-        "Find a potato product, and each eat or share a bite.",
-    ),
-    printed(
-        "Red Lion",
-        "Take a picture of a lion",
-        true,
-        "Photograph 5 different lions: statues, logos, crests or signs.",
-    ),
-    printed(
-        "Gëlle Fra",
-        "Discard a power-up",
-        true,
-        "One seeker poses as the Golden Lady, arms outstretched with an improvised wreath, for 2 full minutes. No transport until this curse is cleared.",
-        { city: true },
-    ),
-    printed(
-        "Melusina",
-        "Seekers must be within 200 m of the Alzette or Pétrusse",
-        true,
-        "Get a photo with the Alzette or Pétrusse and tell an original 1-minute mermaid legend. No transport until this curse is cleared.",
-        { city: true },
-    ),
-    printed(
-        "Upper and Lower Town",
-        "Discard 2 cards",
-        true,
-        "Change altitude by using a public lift or the funicular, then return the same way. No other transport until this curse is cleared.",
-        { city: true },
-    ),
-    printed(
-        "Bridge Collector",
-        "Discard two 5-minute time bonuses",
-        true,
-        'Photograph 3 different bridges or viaducts, each with a seeker\'s hand "holding it up". No transport until this curse is cleared.',
-        { city: true },
-    ),
-].map((c, i) => ({ ...c, id: `lux-${i + 1}`, number: String(i + 1) }));
+/** The cards of the area packs, in the order of their numbers. */
+const LOCAL: CurseCard[] = AREA_PACKS.flatMap((pack) =>
+    // The spec goes to `curseSpecs.ts`
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    (pack.cards ?? []).map(({ id, spec, ...c }, i) => ({
+        ...c,
+        id,
+        pack: pack.id,
+        set: "area" as const,
+        number: String(i + 1),
+        ends: c.minutes ? ("time" as const) : ("done" as const),
+    })),
+);
 
 const lifted = { ends: "lifted" } as const;
 const flat = (n: number): BySize => [n, n, n];
@@ -662,7 +608,7 @@ export const CURSES: CurseCard[] = [
         "No talking or writing to each other.",
         { minutes: [10, 20, 30] },
     ),
-    ...LUXEMBOURG,
+    ...LOCAL,
 ];
 
 export const curseCard = (id: string | undefined) =>

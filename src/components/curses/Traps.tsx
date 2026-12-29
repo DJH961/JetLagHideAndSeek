@@ -4,6 +4,7 @@ import { ChevronRight, Timer, X } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useState } from "react";
 
+import { Top } from "@/components/game/Top";
 import {
     actionClass,
     inputClass,
@@ -25,6 +26,7 @@ import {
 import { hider } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { players } from "@/lib/share/gameRoom";
+import { RANK } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 
 const small = "min-w-0 flex-1 px-2 text-[13px]";
@@ -140,9 +142,20 @@ export const TrapLine = () => {
     if (hiding || lying.length === 0 || clock?.foundAt != null) return null;
     return (
         <>
+            <Top
+                id="trap"
+                rank={RANK.trap}
+                Icon={Timer}
+                text={
+                    lying.length === 1
+                        ? `Time trap: ${lying[0].station.name}`
+                        : `${lying.length} time traps`
+                }
+                onTap={() => setOpen(true)}
+            />
             <button
                 type="button"
-                className="relative z-[1040] flex min-h-11 w-full shrink-0 items-center gap-2 border-b border-border bg-card px-3 text-left text-[15px] text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 onClick={() => setOpen(true)}
             >
                 <Timer aria-hidden className="size-4 shrink-0" />

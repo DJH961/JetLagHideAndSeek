@@ -3,13 +3,15 @@ import { useStore } from "@nanostores/react";
 import { Check, Circle, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { panel, panelSize } from "@/lib/appearance";
+import { panel } from "@/lib/appearance";
+import { areaLabel } from "@/lib/areas";
 import {
     mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
     showTutorial,
 } from "@/lib/context";
+import { openGameSetup } from "@/lib/gameTab";
 import { drawArea, mapPick } from "@/lib/mapOverlays";
 import {
     cancelPrepare,
@@ -23,7 +25,6 @@ import {
     stationSetupRequest,
 } from "@/lib/prepareArea";
 import { room } from "@/lib/share/roomSession";
-import { areaLabel } from "@/maps/lakeConstance";
 
 /** Keys of the areas whose card was closed. */
 const closedFor = persistentAtom<string[]>("setupCardClosed", [], {
@@ -168,8 +169,7 @@ export const SetupCard = () => {
                 action="Choose"
                 onClick={() => {
                     markStationsChosen();
-                    panelSize.set("half");
-                    panel.set("stations");
+                    openGameSetup("stations");
                     stationSetupRequest.set(stationSetupRequest.get() + 1);
                 }}
             />

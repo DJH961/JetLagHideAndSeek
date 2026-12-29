@@ -1,6 +1,7 @@
 import * as turf from "@turf/turf";
 import type { Feature, FeatureCollection } from "geojson";
 
+import { noZoneReason, zoneNoun } from "@/lib/areas";
 import { defaultUnit } from "@/lib/context";
 import { edition, EDITIONS, formatDistance } from "@/lib/edition";
 import type { HiderBasis, HiderState } from "@/lib/hider";
@@ -17,7 +18,6 @@ import { findTentacleLocations, nearestToQuestion } from "./api/places";
 import { QuestionSpecificLocation } from "./api/types";
 import { allStops, arcDistance, extractStationName } from "./geo-utils";
 import { askedAbout, isLineQuestion, linesAt, lineText } from "./lines";
-import { noZoneReason, zoneNoun } from "./luxembourg";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -78,7 +78,6 @@ const STATION_NAME_TYPES = new Set([
     "same-length-station",
     "same-train-line",
     "same-line",
-    "same-line-group",
     "same-mode",
 ]);
 
@@ -183,7 +182,7 @@ export const questionHash = (question: Question) =>
 /** A reason to give no answer, worded for the hider. */
 class Unanswerable extends Error {}
 
-/** A hider in no zone of a Luxembourg level has no truthful answer. */
+/** A hider in no zone of a pack's level has no truthful answer. */
 const requireZone = async (
     point: { lat: number; lng: number },
     level: any,

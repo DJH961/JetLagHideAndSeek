@@ -1,12 +1,12 @@
 /** For hiders: play a curse or a powerup. Curses on are in the line on top. */
 import { useStore } from "@nanostores/react";
-import { Sparkles, WandSparkles } from "lucide-react";
+import { Skull, WandSparkles } from "lucide-react";
 import { useState } from "react";
 
 import { PlayCurse } from "@/components/curses/PlayCurse";
 import { Powerups } from "@/components/curses/Powerups";
 import { TimeTraps } from "@/components/curses/Traps";
-import { actionClass } from "@/components/hider/styles";
+import { actionClass, curseClass } from "@/components/hider/styles";
 import { cancelNext, playNow } from "@/lib/game/curses";
 import { asks, curseNext, gameClock } from "@/lib/game/ledger";
 import { resting } from "@/lib/game/resting";
@@ -20,7 +20,7 @@ const Waiting = () => {
     if (!next) return null;
     const gone = !list.some((a) => a.key === next.after);
     return (
-        <div className="flex items-center gap-2 rounded-md border border-primary p-2">
+        <div className="flex items-center gap-2 rounded-md border-2 border-curse p-2">
             <p className="min-w-0 flex-1 break-words text-[13px]">
                 <b className="block text-[15px]">{next.curse.name}</b>
                 {gone
@@ -60,11 +60,11 @@ export const HoldControls = () => {
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
                 <button
                     type="button"
-                    className={actionClass}
+                    className={curseClass}
                     disabled={rest}
                     onClick={() => setOpen("curse")}
                 >
-                    <Sparkles className="size-4 shrink-0" aria-hidden />
+                    <Skull className="size-4 shrink-0" aria-hidden />
                     Play a curse
                 </button>
                 <button

@@ -10,7 +10,6 @@ import {
 } from "react";
 
 import { CurseDeckSetup } from "@/components/curses/CurseDeck";
-import { RulesIcon } from "@/components/flow/RulesIcon";
 import {
     actionClass,
     boxClass,
@@ -20,7 +19,6 @@ import {
 } from "@/components/hider/styles";
 import { Row, Section, Switch } from "@/components/settingsParts";
 import { Segmented } from "@/components/ui/segmented";
-import { panel, panelSize } from "@/lib/appearance";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
 import {
     type DistanceKind,
@@ -45,10 +43,11 @@ import { proposals, proposePhotos } from "@/lib/game/proposals";
 import { requestRules, requestSetup } from "@/lib/game/requests";
 import { answerMinutes } from "@/lib/game/rules";
 import { applyPhotoDelta } from "@/lib/game/setupChange";
+import { openGameSetup, SETUP_SECTIONS } from "@/lib/gameTab";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
-import { LuxembourgCards, useLocalCardsText } from "./LuxembourgCards";
+import { LocalCards, useLocalCardsText } from "./LocalCards";
 import { Rests, restsText } from "./Rests";
 import { SavedRules, useRulesInUse } from "./SavedRules";
 
@@ -64,32 +63,18 @@ type Topic =
     | "sizes"
     | "photos"
     | "curses"
-    | "luxembourg"
+    | "local"
     | "breaks"
     | "rest";
 
 /** One topic at a time, so that the list stays short. */
 const openTopic = atom<Topic | null>(null);
 
-/** Opens the list of photo questions in the settings. */
+/** Opens the list of photo questions in the set-up. */
 export const choosePhotos = () => {
     openTopic.set("photos");
-    panelSize.set("full");
-    panel.set("settings");
+    openGameSetup("rules");
 };
-
-const SECTION = "house-rules";
-
-/** Scrolls the open settings to the house rules. */
-export const openHouseRules = () =>
-    // Once the panel is shown
-    setTimeout(
-        () =>
-            document
-                .getElementById(SECTION)
-                ?.scrollIntoView({ block: "start" }),
-        50,
-    );
 
 const GROUPS: [GameSize, string][] = [
     ["small", "Every game"],
@@ -540,7 +525,7 @@ const sentence = (parts: (string | false | undefined)[]) => {
     return text && text[0].toUpperCase() + text.slice(1);
 };
 
-/** What the players agree on, for the settings. */
+/** What the players agree on. */
 export const HouseRules = () => {
     const rules = useStore(houseRules);
     const size = useStore(sizeNow);
@@ -556,17 +541,17 @@ export const HouseRules = () => {
     return (
         <Section
             title={
-                <span id={SECTION} className="flex items-center gap-1">
+                <span
+                    id={SETUP_SECTIONS.rules}
+                    className="flex items-center gap-1"
+                >
                     House rules
-                    <RulesIcon section="round" />
                 </span>
             }
         >
-            {inRoom && (
+            {inRoom && !locked && (
                 <p className="pb-2 text-[13px] text-muted-foreground">
-                    {locked
-                        ? "A game is running, so the other side has to agree to a change."
-                        : "These apply to everybody in the room."}
+                    These apply to everybody in the room.
                 </p>
             )}
             <Group
@@ -683,20 +668,18 @@ export const HouseRules = () => {
             <Group
                 topic="sizes"
                 title="Radar, thermometer, tentacles"
-                now={
-                    sentence([
-                        rules.distances?.radius && "own radar sizes",
-                        rules.freeRadar === false
-                            ? "only the listed radars"
-                            : "any radar distance",
-                        rules.longRadars && "wide radars",
-                        rules.distances?.thermometer && "own thermometer sizes",
-                        rules.freeThermometer && "any thermometer distance",
-                        size === "small" &&
-                            rules.smallTentacles &&
-                            "tentacles allowed",
-                    ])
-                }
+                now={sentence([
+                    rules.distances?.radius && "own radar sizes",
+                    rules.freeRadar === false
+                        ? "only the listed radars"
+                        : "any radar distance",
+                    rules.longRadars && "wide radars",
+                    rules.distances?.thermometer && "own thermometer sizes",
+                    rules.freeThermometer && "any thermometer distance",
+                    size === "small" &&
+                        rules.smallTentacles &&
+                        "tentacles allowed",
+                ])}
             >
                 <div className="divide-y">
                     <Distances kind="radius" title="Radar sizes">
@@ -771,11 +754,11 @@ export const HouseRules = () => {
             </Group>
             {localCards && (
                 <Group
-                    topic="luxembourg"
-                    title="Luxembourg curse cards"
-                    now={localCards}
+                    topic="local"
+                    title={localCards.title}
+                    now={localCards.text}
                 >
-                    <LuxembourgCards />
+                    <LocalCards />
                 </Group>
             )}
             <Group topic="breaks" title="Rest times" now={restsText(rules)}>

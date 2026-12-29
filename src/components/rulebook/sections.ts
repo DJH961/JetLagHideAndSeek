@@ -380,8 +380,8 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                         "Played instead of answering: no answer and no cards. The question counts as asked.",
                         "In the printed rules it may be asked again at double cost.",
                         DEFAULT_RULES.veto === "block"
-                            ? "Our house rule, and the usual setting: it is blocked for the rest of the round. This can be changed in the settings."
-                            : "The settings can block it for the rest of the round instead.",
+                            ? "Our house rule, and the usual setting: it is blocked for the rest of the round. This can be changed under Game, Set-up."
+                            : "The house rules can block it for the rest of the round instead.",
                     ],
                 },
                 {

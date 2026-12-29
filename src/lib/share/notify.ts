@@ -7,6 +7,7 @@ import { persistentAtom } from "@nanostores/persistent";
 import { atom } from "nanostores";
 
 import { formatDistance } from "@/lib/edition";
+import type { Flag } from "@/lib/game/flags";
 import type {
     Ask,
     Curse,
@@ -290,6 +291,20 @@ export const trapNotice = (trap: Trap, sprung: boolean): Notice =>
               "curse",
           );
 
+/** Somebody of the other side went against the app or the usual order. */
+export const flagNotice = (
+    { id, at, by, title, detail, key }: Flag,
+    label = "",
+): Notice =>
+    makeNotice(
+        title,
+        [key === undefined ? "" : label, detail, by && `by ${by}`]
+            .filter(Boolean)
+            .join(", "),
+        `flag-${id}-${at}`,
+        "warning",
+    );
+
 export const roundNotice = (clock: GameClock): Notice =>
     clock.foundAt === null
         ? makeNotice(
@@ -417,6 +432,11 @@ export function recordNews(
             out.push(...curseNews(value, hiding, now));
         } else if (key.startsWith("q:cut-")) {
             if (now - value.at <= NEWS_MS) out.push(cutNotice(value));
+        } else if (key.startsWith("q:flag-")) {
+            const mine = (value.side === "hiders") === hiding;
+            if (!mine && value.at <= now && now - value.at <= NEWS_MS) {
+                out.push(flagNotice(value, labelOf(value.key)));
+            }
         }
     }
     return out;
@@ -678,6 +698,12 @@ export function ownSends(
             for (const to of ["hider", "seeker"] as const) {
                 out.push({ to, from: clientId });
             }
+        } else if (key.startsWith("q:flag-")) {
+            once(
+                `${key}-${value.at}`,
+                value.side === "hiders" ? "seeker" : "hider",
+                value.at > now ? value.at : undefined,
+            );
         } else if (key.startsWith("q:travel-")) {
             if (role === "seeker") once(`${key}-${value.at}`, "hider");
         } else if (key.startsWith("q:curse-")) {
@@ -713,10 +739,7 @@ export function ownSends(
                     once(`${key}-done-${value.doneAt}`, "hider");
                 }
             } else if (value.liftedAt) {
-                if (
-                    failed?.at !== value.liftedAt &&
-                    recent(value.liftedAt)
-                ) {
+                if (failed?.at !== value.liftedAt && recent(value.liftedAt)) {
                     once(`${key}-lifted`, "seeker");
                 }
             } else if (value.freedAt) {
@@ -833,7 +856,8 @@ export function planRests(
     const both = (rest: Partial<NotifyRequest>): NotifyRequest[] =>
         (["hider", "seeker"] as const).map((to) => ({ to, from, ...rest }));
     // Not all phones in the same second
-    const wait = ([...clientId].reduce((n, c) => n + c.charCodeAt(0), 0) % 60) * 1000;
+    const wait =
+        ([...clientId].reduce((n, c) => n + c.charCodeAt(0), 0) % 60) * 1000;
     const next: Record<string, number> = {};
     const send: NotifyRequest[] = [];
     for (const { id, at } of dues) {
