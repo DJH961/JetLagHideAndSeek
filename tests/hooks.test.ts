@@ -54,7 +54,7 @@ const misplacedHooks = (file: string, text: string) => {
                     found.push(`${file}:${line + 1} ${name}`);
                 }
             }
-            const [always, sometimes]: [ts.Node[], ts.Node[]] =
+            const [always, sometimes]: (readonly ts.Node[])[] =
                 ts.isIfStatement(node)
                     ? [
                           [node.expression],
