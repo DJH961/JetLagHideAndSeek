@@ -34,6 +34,7 @@ export const RANK = {
     frozen: 55,
     check: 50,
     curse: 45,
+    search: 42,
     location: 40,
     restSoon: 35,
     sent: 30,

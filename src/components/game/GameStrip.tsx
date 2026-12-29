@@ -8,9 +8,10 @@ import {
 } from "lucide-react";
 
 import { CurseBanner } from "@/components/curses/Curses";
-import { EndgameBanner } from "@/components/EndgameBanner";
+import { EndgameBanner, ZoneWarning } from "@/components/EndgameBanner";
 import { LocationStrip } from "@/components/GameNotices";
 import { Safe } from "@/components/Safe";
+import { SearchSlot } from "@/components/stations/EndgameBar";
 import { panel, panelSize } from "@/lib/appearance";
 import { savedResult } from "@/lib/game/clock";
 import { endScreen } from "@/lib/game/flow";
@@ -185,6 +186,7 @@ export const GameStrip = ({ blocked }: { blocked: boolean }) => {
                 )}
                 {clock && <PenaltyPrompt />}
                 <Safe>
+                    <ZoneWarning />
                     <EndgameBanner />
                 </Safe>
                 {clock && <StandstillBar clock={clock} />}
@@ -193,6 +195,7 @@ export const GameStrip = ({ blocked }: { blocked: boolean }) => {
                         <CurseBanner />
                     </Safe>
                 )}
+                {!blocked && <SearchSlot />}
                 {!blocked && <LocationStrip />}
                 {clock && <SpotBar />}
             </TopRow>

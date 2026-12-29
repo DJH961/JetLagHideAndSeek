@@ -3,7 +3,7 @@
  * it starts and stops. Silent, as sound gives away.
  */
 import { useStore } from "@nanostores/react";
-import { Flag, Map as MapIcon, ScanSearch } from "lucide-react";
+import { Flag, Map as MapIcon, ScanSearch, TriangleAlert } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect } from "react";
 
@@ -15,7 +15,12 @@ import {
     hidesLocation,
     runningEndgame,
 } from "@/lib/hider";
-import { awayFromSpot, isFixed, spotState } from "@/lib/hiderController";
+import {
+    awayFromSpot,
+    awayFromZone,
+    isFixed,
+    spotState,
+} from "@/lib/hiderController";
 import { showMyZone, stationSearch, stopSearch } from "@/lib/searchStation";
 import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { RANK, topOpen } from "@/lib/topItems";
@@ -55,6 +60,31 @@ export const distanceText = (value: number) =>
 
 const bannerButton =
     "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-input px-3 text-[13px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** For a hider out of their zone. Where that is stays out of the row. */
+export function ZoneWarning() {
+    const away = useStore(awayFromZone);
+    if (useStore(hidesLocation) || !(away > 0)) return null;
+    return (
+        <div className="flex min-h-11 items-center gap-2 px-3">
+            <Top
+                id="zone"
+                rank={RANK.away}
+                Icon={TriangleAlert}
+                text="Back to your zone"
+                tone="warn"
+            />
+            <TriangleAlert aria-hidden className="size-4 shrink-0" />
+            <p className="min-w-0 flex-1 text-[13px] leading-tight">
+                <span className="block text-[15px] font-semibold">
+                    You left your hiding zone
+                </span>
+                {distanceText(away)} outside. If you stay out, the seekers are
+                told that you may have moved, not where.
+            </p>
+        </div>
+    );
+}
 
 export function EndgameBanner() {
     const news = useStore(endgameNews);

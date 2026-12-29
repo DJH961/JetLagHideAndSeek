@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { endgameNews } from "@/components/EndgameBanner";
+import { Top } from "@/components/game/Top";
 import { selectedStation } from "@/components/hider/stationsController";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
     drawingQuestionKey,
     trainStations,
 } from "@/lib/context";
+import { gameClock } from "@/lib/game/ledger";
 import { resting, stopForRest } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
 import { drawArea, mapPick } from "@/lib/mapOverlays";
@@ -39,6 +41,7 @@ import {
 } from "@/lib/searchStation";
 import { roundCount } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
+import { RANK, topOpen } from "@/lib/topItems";
 import { extractStationLabel } from "@/maps/geo-utils";
 
 const dismissed = atom<string[]>([]);
@@ -57,6 +60,13 @@ const slot = atom<HTMLDivElement | null>(null);
 /** Where the bar goes: below the other rows at the top of the map. */
 export const EndgameSlot = () => (
     <div ref={(element) => slot.set(element)} className="contents" />
+);
+
+const topSlot = atom<HTMLDivElement | null>(null);
+
+/** Where the running search goes: into the list of the row on top. */
+export const SearchSlot = () => (
+    <div ref={(element) => topSlot.set(element)} className="empty:hidden" />
 );
 
 /** The top rows are not shown in fullscreen, where the map has to have it. */
@@ -95,6 +105,7 @@ const useSuggestion = () => {
     const hiding = useStore(hider).enabled;
     const open = useStore(panel) !== "map";
     const rest = useStore(resting);
+    const over = useStore(gameClock)?.foundAt != null;
 
     const out = new Set([...disregarded, ...disabled]);
     const stations = zones
@@ -108,7 +119,7 @@ const useSuggestion = () => {
     };
     // Hiders are never told what the seekers chose
     const offer =
-        hiding || rest
+        hiding || rest || over
             ? null
             : suggestEndgame({
                   current: search?.stationId ?? null,
@@ -181,15 +192,18 @@ export const EndgameBar = () => {
         !drawing &&
         drawingKey === -1;
     const inMap = full || !target;
+    const top = useStore(topSlot);
+    // Only an offer has to be on the map itself
+    const inTop = !inMap && !!top && !!search && !search.hider && !offer;
     // Another station, or somebody starting anew, shows it again
     const event = search && `${search.stationId}:${shared?.id}:${shared?.at}`;
-    const folded = !offer && !!search && hidden === event;
+    const folded = !inTop && !offer && !!search && hidden === event;
 
     useEffect(() => {
         if (!ref.current) return;
         L.DomEvent.disableClickPropagation(ref.current);
         L.DomEvent.disableScrollPropagation(ref.current);
-    }, [shown, inMap, folded]);
+    }, [shown, inMap, inTop, folded]);
 
     if (!shown) return null;
 
@@ -214,9 +228,11 @@ export const EndgameBar = () => {
 
     const ready = found?.state === "ready" ? found : null;
     const name = ready ? ready.name : "…";
-    const look = inMap
-        ? "jl-bar"
-        : "jl-endgame pointer-events-auto flex w-[calc(100%-3.5rem)] max-w-[420px] items-center gap-1 self-start rounded-md border border-input bg-card py-0.5 pl-3 pr-0.5 text-[15px] text-card-foreground shadow-md";
+    const look = inTop
+        ? "flex min-h-11 items-center gap-2 pl-3 pr-1 text-[15px]"
+        : inMap
+          ? "jl-bar"
+          : "jl-endgame pointer-events-auto flex w-[calc(100%-3.5rem)] max-w-[420px] items-center gap-1 self-start rounded-md border border-input bg-card py-0.5 pl-3 pr-0.5 text-[15px] text-card-foreground shadow-md";
 
     const bar = folded ? (
         <div
@@ -244,6 +260,22 @@ export const EndgameBar = () => {
                 <Offer key={offer.key} offer={offer} name={nameOf(offer.id)} />
             ) : (
                 <>
+                    {inTop && (
+                        <Top
+                            id="search"
+                            rank={RANK.search}
+                            Icon={ScanSearch}
+                            text={name}
+                            end={
+                                ready
+                                    ? shareText(
+                                          turf.area(ready.remaining) /
+                                              turf.area(ready.zone),
+                                      )
+                                    : undefined
+                            }
+                        />
+                    )}
                     <span className="min-w-0 flex-1 leading-tight">
                         <span className="block truncate">
                             Searching <b>{name}</b>
@@ -268,7 +300,10 @@ export const EndgameBar = () => {
                         variant="outline"
                         className="h-11 shrink-0 px-3"
                         aria-label="Back to the whole map"
-                        onClick={endSearch}
+                        onClick={() => {
+                            endSearch();
+                            topOpen.set(false);
+                        }}
                     >
                         <MapIcon aria-hidden />
                         Whole map
@@ -281,10 +316,12 @@ export const EndgameBar = () => {
                     >
                         <BookOpen aria-hidden />
                     </Button>
-                    <HideButton onClick={() => hiddenBar.set(event)} />
+                    {!inTop && (
+                        <HideButton onClick={() => hiddenBar.set(event)} />
+                    )}
                 </>
             )}
         </div>
     );
-    return inMap ? bar : createPortal(bar, target);
+    return inMap ? bar : createPortal(bar, inTop ? top : target);
 };

@@ -29,7 +29,7 @@ import { nearestStation } from "@/components/hider/useStationList";
 import { panel, panelSize, showQuestion } from "@/lib/appearance";
 import { questions, trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
-import { dieRoll, openedCurse, unlifted, watchCurses } from "@/lib/game/curses";
+import { dieRoll, openedCurse, watchCurses } from "@/lib/game/curses";
 import { flags } from "@/lib/game/flags";
 import {
     askOf,
@@ -216,7 +216,6 @@ const curseNews = (
     { id, what }: Extract<GameEvent, { type: "curse" }>,
     told: Set<string>,
 ) => {
-    const curse = () => unlifted(records.get()).find((c) => c.id === id);
     const found = records.get()[`q:curse-${id}`] as
         | Pick<Curse, "name" | "task" | "shot">
         | undefined;
@@ -235,20 +234,18 @@ const curseNews = (
     if (what !== "done") told.add(toastId);
     tellOnce(news.tag);
     tell(news, null);
-    // An arrival has its pop-up
-    if (what === "played") return;
+    // An arrival has its pop-up, and the row on top asks whether it is done
+    if (what === "played" || what === "done") return;
     const title =
         found.shot?.verdict === "right"
             ? "Right guess"
-            : { done: "Done?", lifted: "Lifted", freed: "Unblocked" }[what];
+            : { lifted: "Lifted", freed: "Unblocked" }[what];
     noticeToast(Skull, title, {
         detail: found.name,
         sentence: news.toast,
-        onOpen: what === "done" ? () => openedCurse.set(id) : undefined,
         toastId,
         autoClose: what === "lifted" ? BRIEF_MS : 8000,
     });
-    if (what === "done") keepWhile(toastId, () => !!curse()?.doneAt);
 };
 
 const travelNews = (key: number, told: Set<string>) => {

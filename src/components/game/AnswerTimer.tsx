@@ -1,6 +1,6 @@
 /** On the map of a hider: what is still to be answered, and by when. */
 import { useStore } from "@nanostores/react";
-import { Camera, Hourglass, Timer } from "lucide-react";
+import { Camera, Hourglass, MessageCircleQuestion, Timer } from "lucide-react";
 
 import { panelSize, showQuestion } from "@/lib/appearance";
 import { asks, gameClock, replies, second } from "@/lib/game/ledger";
@@ -114,7 +114,13 @@ export const AnswerTimer = ({
                 <Top
                     id={`answer-${ask.key}`}
                     rank={held ? RANK.sent : RANK.answer}
-                    Icon={ask.type === "photo" && !held ? Camera : Icon}
+                    Icon={
+                        held
+                            ? Hourglass
+                            : ask.type === "photo"
+                              ? Camera
+                              : MessageCircleQuestion
+                    }
                     text={short}
                     end={end}
                     tone={held ? undefined : late ? "warn" : "ask"}
