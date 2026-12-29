@@ -33,7 +33,7 @@ import { hider, hidesLocation } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
 
-import { type CustomShown, PlaceHidden } from "./parts";
+import { type CustomShown, PlaceHidden, WhichSeeker } from "./parts";
 
 /* For the hiders, before playing it */
 
@@ -50,7 +50,8 @@ export const LongShotCast = ({
     const list = useStore(players);
     const size = useStore(sizeNow);
     useStore(second);
-    const live = seekersAt(list, gameNow());
+    const [wanted, setWanted] = useState<string>();
+    const live = seekersAt(list, gameNow(), wanted);
     const [tapped, setTapped] = useState<{ lat: number; lng: number }>();
     const km = SHOT_KM[size];
     const guess = GUESS_MINUTES;
@@ -76,6 +77,13 @@ export const LongShotCast = ({
     if (secret) return <PlaceHidden />;
     return (
         <>
+            <WhichSeeker
+                value={tapped ? undefined : live?.clientId}
+                onChange={(p) => {
+                    setWanted(p.clientId);
+                    setTapped(undefined);
+                }}
+            />
             <p className="text-[15px] font-semibold">
                 {km} km circle, {guess} min to guess, frozen for {freeze} min
             </p>
@@ -88,7 +96,7 @@ export const LongShotCast = ({
                           : "The seekers share no location. Ask them, then tap it."
                       : inside
                         ? `Allowed: your station is ${distanceText(away)} from ${tapped ? "that point" : live!.name}.`
-                        : `Not allowed: your station is ${distanceText(away)} away.`}
+                        : `Not allowed: your station is ${distanceText(away)} from ${tapped ? "that point" : live!.name}.`}
             </p>
             <button
                 type="button"

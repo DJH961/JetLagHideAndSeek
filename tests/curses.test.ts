@@ -1295,6 +1295,77 @@ describe("the Long Shot", () => {
 });
 
 describe("the Travel Agent", () => {
+    it("counts what a place gives away", async () => {
+        const { ruledOutBy, stationsLeft } = await import(
+            "@/lib/game/travelAgent"
+        );
+        const turf = await import("@turf/turf");
+        const seekers = { lat: 49.6, lng: 6.1 };
+        const place = { lat: 49.604, lng: 6.1 };
+        const south = { lat: 49.4, lng: 6.1 };
+        const north = { lat: 49.9, lng: 6.1 };
+        // Its zone still reaches the other side
+        const edge = { lat: 49.605, lng: 6.1 };
+        expect(stationsLeft([south, north, edge], seekers, place, 500)).toBe(2);
+        const out = ruledOutBy(seekers, place);
+        // As the map draws it, where long lines do not stay straight
+        const drawn = turf.toMercator(out);
+        const isOut = (p: typeof south) =>
+            turf.booleanPointInPolygon(
+                turf.toMercator([p.lng, p.lat]),
+                drawn,
+            );
+        expect([north, place, seekers, south].map(isOut)).toEqual([
+            true,
+            true,
+            false,
+            false,
+        ]);
+    });
+
+    it("is not done before the task is", async () => {
+        const { tooEarly } = await import("@/lib/game/tooEarly");
+        const early = (card: string, tools = {}, more = {}) =>
+            tooEarly({ card, tools, ...more } as never, "medium", 600_000);
+        const place = { name: "Park", lat: 49.6, lng: 6.1 };
+        const trip = "mediocre-travel-agent";
+        expect(early(trip, {}, { place })?.text).toContain("5 min");
+        expect(early(trip, { spent: 300_000 }, { place })).toBeNull();
+        expect(early("mind-meld")).not.toBeNull();
+        expect(early("hidden-hangman", { mask: "R__ER" })).not.toBeNull();
+        expect(early("hidden-hangman", { mask: "RIVER" })).toBeNull();
+        expect(early("shrewd-critic", { missedAt: 500_000 })?.text).toContain(
+            "Wait",
+        );
+        expect(early("shrewd-critic", { missedAt: 100_000 })).toBeNull();
+        expect(early("queue", { spent: 1000 })?.soft).toBe(true);
+        expect(early("egg-partner")).toBeNull();
+    });
+
+    it("stays with one phone while two seekers are apart", async () => {
+        const { seekerGroups, seekersAt } = await import(
+            "@/lib/game/travelAgent"
+        );
+        const seeker = (clientId: string, lat: number, at: number) =>
+            ({
+                clientId,
+                name: clientId,
+                role: "seeker",
+                location: { lat, lng: 6.1, at },
+            }) as never;
+        const now = 1_000_000;
+        const first = [seeker("a", 49.6, now - 5), seeker("b", 49.8, now)];
+        const next = [seeker("a", 49.6, now), seeker("b", 49.8, now - 5)];
+        expect(seekersAt(first, now)?.name).toBe("a");
+        expect(seekersAt(next, now)?.name).toBe("a");
+        expect(seekersAt(first, now, "b")?.name).toBe("b");
+        expect(seekerGroups(first, now)).toHaveLength(2);
+        // Together there is nothing to choose
+        expect(
+            seekerGroups([first[0], seeker("b", 49.6005, now)], now),
+        ).toEqual([]);
+    });
+
     it("allows only near the seekers and farther from the hiders", async () => {
         const { judgeTrip, rankTrips, travelRange } = await import(
             "@/lib/game/travelAgent"

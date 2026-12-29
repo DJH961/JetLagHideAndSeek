@@ -2,7 +2,7 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import { MapPin } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
 import { GoogleMapsLink } from "@/components/GoogleMapsLink";
@@ -13,6 +13,12 @@ import {
     useStationList,
 } from "@/components/hider/useStationList";
 import { Note } from "@/components/share/parts";
+import { colorblindMode } from "@/lib/appearance";
+import {
+    hidingRadiusUnits,
+    leafletMapContext,
+    trainStations,
+} from "@/lib/context";
 import { here } from "@/lib/game/cursePlace";
 import { setTools } from "@/lib/game/curses";
 import { gameNow, second, sizeNow } from "@/lib/game/ledger";
@@ -21,6 +27,7 @@ import {
     findPublicPlaces,
     judgeTrip,
     rankTrips,
+    ruledOutBy,
     seekersAt,
     spotsOf,
     stayMs,
@@ -35,23 +42,66 @@ import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { parseCoordinates } from "@/lib/parseCoordinates";
 import { players } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
+import { zoneRadius } from "@/lib/zoneRadius";
 
-import { type CustomShown, PlaceHidden } from "./parts";
+import { type CustomShown, PlaceHidden, WhichSeeker } from "./parts";
+import { PreviewMap } from "./PreviewMap";
 import { Clock } from "./Tools";
 
 type Spot = { lat: number; lng: number };
 
 const SHOWN = 12;
 
-const reasons = ({ away, detour, toStation, problem }: Trip) =>
+const reasons = ({ away, toStation, problem }: Trip) =>
     [
         problem,
-        `${distanceText(away)} for them`,
-        detour > 0 && `${distanceText(detour)} farther from you`,
-        toStation !== null && `station ${distanceText(toStation)}`,
+        `${distanceText(away)} to go`,
+        toStation !== null && `${distanceText(toStation)} from a station`,
     ]
         .filter(Boolean)
         .join(", ");
+
+/** As planning draws an answer: what stays is blue, the rest grey. */
+const sidesOf = (
+    seekers: Spot,
+    place: Spot,
+    colorblind: boolean,
+): Overlay[] => [
+    {
+        type: "area",
+        id: "vacation-out",
+        area: ruledOutBy(seekers, place),
+        fill: "#6B7280",
+        fillOpacity: 0.45,
+        stroke: "#6B7280",
+        dashed: true,
+        label: "Ruled out",
+    },
+    {
+        type: "area",
+        id: "vacation-in",
+        area: ruledOutBy(place, seekers),
+        fill: "#0072B2",
+        fillOpacity: 0.3,
+        stroke: "#0072B2",
+        strong: true,
+        label: "Still possible",
+        pattern: colorblind ? "diagonal" : undefined,
+    },
+];
+
+const reachOf = (seekers: Spot, range: number): Overlay => ({
+    type: "area",
+    id: "vacation-range",
+    area: turf.circle([seekers.lng, seekers.lat], range, {
+        units: "meters",
+        steps: 48,
+    }),
+    fill: "#14202B",
+    fillOpacity: 0,
+    stroke: "#14202B",
+    dashed: true,
+});
 
 /** Which place to send; null while none is chosen or none is allowed. */
 export const VacationPicker = ({
@@ -70,9 +120,28 @@ export const VacationPicker = ({
     const range = travelRange(size);
     const live = seekersAt(list, gameNow());
     // Fixed once the list is open, so that places do not jump about
-    const [base, setBase] = useState<(Spot & { tapped?: boolean }) | null>(
-        live && !live.old ? { lat: live.lat, lng: live.lng } : null,
+    const [base, setBase] = useState<
+        (Spot & { of?: string; name?: string }) | null
+    >(
+        live && !live.old
+            ? {
+                  lat: live.lat,
+                  lng: live.lng,
+                  of: live.clientId,
+                  name: live.name,
+              }
+            : null,
     );
+    // One of them may only just have opened the app again
+    useEffect(() => {
+        if (base || !live || live.old) return;
+        setBase({
+            lat: live.lat,
+            lng: live.lng,
+            of: live.clientId,
+            name: live.name,
+        });
+    }, [base, live?.old, live?.clientId]);
     const { stations } = useStationList();
     const [places, setPlaces] = useState<(Place & { kind?: string })[] | null>(
         null,
@@ -83,6 +152,7 @@ export const VacationPicker = ({
     const [pasted, setPasted] = useState("");
     const [chosen, setChosen] = useState<Place | null>(null);
     const [attempt, setAttempt] = useState(0);
+    const colorblind = useStore(colorblindMode);
 
     useEffect(() => {
         if (!base) return;
@@ -100,6 +170,21 @@ export const VacationPicker = ({
         return () => controller.abort();
     }, [base, range, attempt]);
 
+    // Those left by the answers so far, if this phone has worked them out
+    const open = useStore(trainStations);
+    const radius = turf.convertLength(
+        useStore(zoneRadius),
+        useStore(hidingRadiusUnits),
+        "meters",
+    );
+    const possible = useMemo(() => {
+        const ids = new Set(open.map((s) => s.properties.properties.id));
+        const fitting = (stations ?? []).filter((s) =>
+            ids.has(s.properties.id),
+        );
+        return spotsOf(fitting.length ? fitting : stations);
+    }, [open, stations]);
+
     const trips = useMemo(() => {
         if (!base || !me) return [];
         const judge = (place: Place & { kind?: string }) =>
@@ -108,11 +193,13 @@ export const VacationPicker = ({
                 seekers: base,
                 range,
                 stations: spotsOf(stations),
+                possible,
+                radius,
             });
         return rankTrips((places ?? []).map(judge))
             .filter((t) => !t.problem)
             .slice(0, SHOWN);
-    }, [base, me, places, stations, range]);
+    }, [base, me, places, stations, range, possible, radius]);
     const ownTrip =
         own && base && me
             ? judgeTrip(own, {
@@ -120,6 +207,8 @@ export const VacationPicker = ({
                   seekers: base,
                   range,
                   stations: spotsOf(stations),
+                  possible,
+                  radius,
               })
             : null;
     const choose = (place: Place | null) => {
@@ -142,24 +231,19 @@ export const VacationPicker = ({
         choose(fine ? place : null);
     };
 
+    // The look of it is what decides, so it comes into view
+    const preview = useRef<HTMLElement>(null);
+    useEffect(() => {
+        preview.current?.scrollIntoView({ block: "nearest" });
+    }, [chosen]);
+
     // On the hider's own map only
     useEffect(() => {
         // The places would point away from the hider
         if (!base || secret) return;
         const shown: Overlay[] = [
-            {
-                type: "area",
-                id: "vacation-range",
-                area: turf.circle([base.lng, base.lat], range, {
-                    units: "meters",
-                    steps: 48,
-                }),
-                fill: "#0ea5e9",
-                fillOpacity: 0.12,
-                stroke: "#0ea5e9",
-                dashed: true,
-                label: "In reach",
-            },
+            ...(chosen ? sidesOf(base, chosen, colorblind) : []),
+            reachOf(base, range),
             ...trips.map(
                 (t): Overlay => ({
                     type: "point",
@@ -173,7 +257,34 @@ export const VacationPicker = ({
         ];
         mapOverlays.setKey("curses", shown);
         return () => mapOverlays.setKey("curses", undefined);
-    }, [base, trips, secret]);
+    }, [base, trips, secret, chosen, colorblind]);
+
+    /** The sheet makes room; a tap there is a place of one's own. */
+    const showOnMap = () => {
+        if (!base) return;
+        hide(true);
+        pickOnMap(
+            "Tap another place, or cancel.",
+            (lat, lng) => {
+                useOwn({ lat, lng });
+                hide(false);
+            },
+        );
+        const [west, south, east, north] = turf.bbox(
+            turf.circle([base.lng, base.lat], range * 1.3, { units: "meters" }),
+        );
+        leafletMapContext.get()?.fitBounds(
+            [
+                [south, west],
+                [north, east],
+            ],
+            {
+                animate: false,
+                paddingTopLeft: [0, 150],
+                paddingBottomRight: [0, window.innerHeight / 2],
+            },
+        );
+    };
 
     const tapSeekers = (
         <button
@@ -182,7 +293,7 @@ export const VacationPicker = ({
             onClick={() => {
                 hide(true);
                 pickOnMap("Tap where the seekers are", (lat, lng) => {
-                    setBase({ lat, lng, tapped: true });
+                    setBase({ lat, lng });
                     choose(null);
                     hide(false);
                 });
@@ -215,7 +326,7 @@ export const VacationPicker = ({
     const choice = (trip: Trip) => (
         <label
             key={`${trip.name}${trip.lat}`}
-            className="flex min-h-11 cursor-pointer items-center gap-2 py-1"
+            className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 py-1.5"
         >
             <input
                 type="radio"
@@ -232,14 +343,39 @@ export const VacationPicker = ({
                     {reasons(trip)}
                 </span>
             </span>
+            {!trip.problem && possible.length > 0 && (
+                <span className="shrink-0 text-right text-[13px] leading-tight text-muted-foreground">
+                    <b className="block text-[17px] tabular-nums text-foreground">
+                        {trip.left} of {possible.length}
+                    </b>
+                    stations fit
+                </span>
+            )}
         </label>
     );
     return (
         <>
+            <WhichSeeker
+                value={base.of}
+                onChange={({ clientId, name, location }) => {
+                    setBase({
+                        lat: location!.lat,
+                        lng: location!.lng,
+                        of: clientId,
+                        name: name || "Seeker",
+                    });
+                    choose(null);
+                }}
+            />
             <p className="text-[13px] text-muted-foreground">
                 Within {distanceText(range)} of{" "}
-                {base.tapped ? "the point you tapped" : (live?.name ?? "them")}{" "}
-                and farther from you. Best first. Not while they are on transit.
+                {base.name ?? "the point you tapped"} and farther from you. Not
+                while they are on transit.
+            </p>
+            <p className="text-[15px]">
+                <b>What it tells them:</b> you are nearer to them than to this
+                place. The more stations still fit, the less they learn. Best
+                first.
             </p>
             {places === null ? (
                 <Note>Looking for places…</Note>
@@ -256,12 +392,46 @@ export const VacationPicker = ({
                 <div
                     role="radiogroup"
                     aria-label="Places"
-                    className="flex max-h-[32dvh] flex-col divide-y divide-border overflow-y-auto"
+                    className="flex max-h-[32dvh] flex-col divide-y divide-border overflow-y-auto pr-3"
                 >
                     {trips.map(choice)}
                 </div>
             )}
             {ownTrip && choice(ownTrip)}
+            {chosen && (
+                <figure ref={preview} className="flex flex-col gap-1">
+                    <PreviewMap
+                        label="Show it on the big map"
+                        around={{ ...base, metres: range }}
+                        overlays={[
+                            ...sidesOf(base, chosen, colorblind),
+                            reachOf(base, range),
+                            {
+                                type: "point",
+                                id: "seekers",
+                                kind: "person",
+                                lat: base.lat,
+                                lng: base.lng,
+                                label: base.name ?? "Seekers",
+                                permanent: true,
+                            },
+                            {
+                                type: "point",
+                                id: "place",
+                                kind: "place",
+                                lat: chosen.lat,
+                                lng: chosen.lng,
+                                label: chosen.name,
+                                permanent: true,
+                            },
+                        ]}
+                        onOpen={showOnMap}
+                    />
+                    <figcaption className="text-[13px] text-muted-foreground">
+                        What the seekers know then. Tap the map to see it large.
+                    </figcaption>
+                </figure>
+            )}
             <input
                 className={inputClass}
                 aria-label="Coordinates or a map link"
@@ -366,10 +536,7 @@ export const VacationStatus = ({
                         </span>
                     )}
                 </p>
-                <GoogleMapsLink
-                    at={place}
-                    name={place.name}
-                />
+                <GoogleMapsLink at={place} name={place.name} />
             </div>
             {started ? (
                 <>

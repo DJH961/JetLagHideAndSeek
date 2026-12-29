@@ -18,7 +18,13 @@ import {
     second,
     writeRecords,
 } from "./ledger";
-import { type GameClock, isBeforeRound, pauseAt, phaseOf } from "./model";
+import {
+    type GameClock,
+    isBeforeRound,
+    pauseAt,
+    phaseOf,
+    seekingFrom,
+} from "./model";
 import { timeText } from "./rests";
 
 /** Record `q:place-<moment>_<clientId>`. */
@@ -210,8 +216,11 @@ export const currentMoment = computed(
         ) {
             return rest;
         }
+        if (phaseOf(clock, now) === "hiding") return start;
         const asked = all.some((a) => !isBeforeRound(a, clock));
-        return phaseOf(clock, now) === "hiding" || !asked ? start : undefined;
+        // Later they are long on their way
+        const late = now - seekingFrom(clock) > START_MS;
+        return asked || late ? undefined : start;
     },
 );
 

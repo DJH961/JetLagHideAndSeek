@@ -31,13 +31,26 @@ export const THERE_M = 100;
 
 /* For the hiders */
 
-/** Where the seekers are, from the phone heard of last. */
-export const seekersAt = (list: Player[], now: number) => {
-    const [last] = list
-        .filter((p) => p.role === "seeker" && p.location)
-        .sort((a, b) => b.location!.at - a.location!.at);
+/** Closer together than this they count as one group. */
+const TOGETHER_M = 200;
+
+/**
+ * Where the seekers are: always the same phone while its location is fresh, or
+ * the one chosen, so that nothing jumps between two groups. If all are old, the
+ * one heard of last.
+ */
+export const seekersAt = (list: Player[], now: number, wanted?: string) => {
+    const known = list.filter((p) => p.role === "seeker" && p.location);
+    const fresh = known
+        .filter((p) => now - p.location!.at < LOCATION_FRESH_MS)
+        .sort((a, b) => (a.clientId < b.clientId ? -1 : 1));
+    const last =
+        fresh.find((p) => p.clientId === wanted) ??
+        fresh[0] ??
+        known.sort((a, b) => b.location!.at - a.location!.at)[0];
     return last
         ? {
+              clientId: last.clientId,
               name: last.name || "Seeker",
               lat: last.location!.lat,
               lng: last.location!.lng,
@@ -45,6 +58,24 @@ export const seekersAt = (list: Player[], now: number) => {
               age: now - last.location!.at,
           }
         : null;
+};
+
+/** One seeker of each group, if they are apart; otherwise nobody. */
+export const seekerGroups = (list: Player[], now: number): Player[] => {
+    const groups: Player[] = [];
+    for (const p of [...list].sort((a, b) =>
+        a.clientId < b.clientId ? -1 : 1,
+    )) {
+        if (
+            p.role === "seeker" &&
+            p.location &&
+            now - p.location.at < LOCATION_FRESH_MS &&
+            groups.every((g) => metres(g.location!, p.location!) > TOGETHER_M)
+        ) {
+            groups.push(p);
+        }
+    }
+    return groups.length > 1 ? groups : [];
 };
 
 export interface Trip extends Place {
@@ -56,9 +87,52 @@ export interface Trip extends Place {
     detour: number;
     /** To the nearest station; null when none is known. */
     toStation: number | null;
+    /**
+     * How many stations still fit once the seekers know the place: it is always
+     * farther from the hiders than they are, which gives a side away.
+     */
+    left: number;
     /** Why it is not allowed; null when it is. */
     problem: string | null;
 }
+
+/**
+ * How far a point is past the line halfway between seekers and place, on the
+ * side of the place. The hiders are never there.
+ */
+const pastMiddle = (at: Spot, seekers: Spot, place: Spot) => {
+    const apart = metres(seekers, place);
+    if (!apart) return -Infinity;
+    return (metres(at, seekers) ** 2 - metres(at, place) ** 2) / (2 * apart);
+};
+
+/** Stations whose zone reaches the side on which the hiders must be. */
+export const stationsLeft = (
+    stations: Spot[],
+    seekers: Spot,
+    place: Spot,
+    radius: number,
+) => stations.filter((s) => pastMiddle(s, seekers, place) < radius).length;
+
+/** What the seekers can rule out by the place, as far as the map goes. */
+export const ruledOutBy = (seekers: Spot, place: Spot) => {
+    // Flat, as over such a distance a line on the globe bends by kilometres
+    const wide = Math.cos((seekers.lat * Math.PI) / 180);
+    const x = (place.lng - seekers.lng) * wide;
+    const y = place.lat - seekers.lat;
+    const long = Math.hypot(x, y) || 1;
+    /** Degrees of latitude along and across the way, from halfway. */
+    const at = (along: number, across: number) => [
+        (seekers.lng + place.lng) / 2 + (along * x - across * y) / long / wide,
+        (seekers.lat + place.lat) / 2 + (along * y + across * x) / long,
+    ];
+    // Drawn from end to end the map would bend it: exact near the middle
+    const across = [
+        -1.5, -0.5, -0.15, -0.05, -0.01, 0, 0.01, 0.05, 0.15, 0.5, 1.5,
+    ];
+    const line = across.map((side) => at(0, side));
+    return turf.polygon([[...line, at(1.5, 1.5), at(1.5, -1.5), line[0]]]);
+};
 
 export const judgeTrip = (
     place: Place & { kind?: string },
@@ -67,11 +141,17 @@ export const judgeTrip = (
         seekers,
         range,
         stations = [],
+        possible = stations,
+        radius = 500,
     }: {
         me: Spot;
         seekers: Spot;
         range: number;
         stations?: Spot[];
+        /** Those the answers so far have left. */
+        possible?: Spot[];
+        /** Of the hiding zone, in metres. */
+        radius?: number;
     },
 ): Trip => {
     const away = metres(seekers, place);
@@ -80,6 +160,7 @@ export const judgeTrip = (
         ...place,
         away,
         detour,
+        left: stationsLeft(possible, seekers, place, radius),
         toStation: stations.length
             ? Math.min(...stations.map((s) => metres(s, place)))
             : null,
@@ -92,9 +173,14 @@ export const judgeTrip = (
     };
 };
 
-/** Allowed ones first, and those which cost the seekers most on top. */
+/**
+ * Allowed ones first. On top those which give least away, then those which
+ * cost the seekers most.
+ */
 export const rankTrips = (trips: Trip[]) => {
-    const worth = (t: Trip) => t.away + t.detour + (t.toStation ?? 0) / 2;
+    const most = Math.max(1, ...trips.map((t) => t.left));
+    const worth = (t: Trip) =>
+        (t.left / most) * 2000 + t.away + t.detour + (t.toStation ?? 0) / 2;
     return [...trips].sort(
         (a, b) =>
             Number(!!a.problem) - Number(!!b.problem) || worth(b) - worth(a),
