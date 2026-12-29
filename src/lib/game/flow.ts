@@ -840,6 +840,7 @@ export const STORED_KEYS = [
     "roomSeenCheck",
     "ruleSets",
     "draftMakers",
+    "hiddenDrafts",
     "restPushes",
     "seekerTrail",
     "serviceFilter",

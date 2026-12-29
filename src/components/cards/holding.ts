@@ -1,9 +1,10 @@
 /** The rules of holding a control, apart from the screen. */
 import { persistentAtom } from "@nanostores/persistent";
-import { atom } from "nanostores";
+import { atom, computed } from "nanostores";
 
 import { focusedQuestion, panelSize, showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
+import { travels } from "@/lib/game/ledger";
 import { arrived, type Touch } from "@/lib/share/drafting";
 import { players, stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -38,8 +39,36 @@ room.listen((session) => {
 /** The draft of another seeker which is only looked at, not changed. */
 export const looking = atom<number | null>(null);
 
+const hiddenDrafts = persistentAtom<number[]>("hiddenDrafts", [], {
+    encode: JSON.stringify,
+    decode: JSON.parse,
+});
+/** Drafts off my own map. Once asked or under way they are there again. */
+export const awayDrafts = computed(
+    [hiddenDrafts, questions, travels],
+    (hidden, all, started): ReadonlySet<number> =>
+        new Set(
+            all
+                .filter(
+                    (q) =>
+                        hidden.includes(q.key) &&
+                        stageOf(q) === "draft" &&
+                        !started.some((t) => t.key === q.key),
+                )
+                .map((q) => q.key),
+        ),
+);
+/** Only on this phone; the others go on seeing it. */
+export const putAway = (key: number, away: boolean) => {
+    // Forgets the ones which are gone or asked by now
+    const others = [...awayDrafts.get()].filter((k) => k !== key);
+    hiddenDrafts.set(away ? [...others, key] : others);
+    if (away) lookAway(key);
+};
+
 /** Opens all of a draft: its card here and its preview on the map. */
 export const lookAt = (key: number) => {
+    putAway(key, false);
     panelSize.set("half");
     looking.set(key);
     showQuestion(key, "questions");

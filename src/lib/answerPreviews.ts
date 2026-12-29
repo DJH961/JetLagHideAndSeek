@@ -3,7 +3,7 @@ import { UserX } from "lucide-react";
 import { map } from "nanostores";
 import { toast } from "react-toastify";
 
-import { makers } from "@/components/cards/holding";
+import { awayDrafts, makers } from "@/components/cards/holding";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { isParked } from "@/lib/aim";
 import { colorblindMode, focusedQuestion } from "@/lib/appearance";
@@ -381,7 +381,12 @@ export const startAnswerPreviews = (): (() => void) => {
     const visible = () =>
         questions
             .get()
-            .filter((q) => !q.data.hidden && !closedKeys.get().has(q.key));
+            .filter(
+                (q) =>
+                    !q.data.hidden &&
+                    !closedKeys.get().has(q.key) &&
+                    !awayDrafts.get().has(q.key),
+            );
 
     const drawAnswers = () => {
         const list = visible();
@@ -937,6 +942,7 @@ export const startAnswerPreviews = (): (() => void) => {
             schedule();
         }),
         closedKeys.listen(schedule),
+        awayDrafts.listen(schedule),
         stationSearch.listen(schedule),
         searchState.listen(schedule),
         hiderAnswers.listen(drawAnswers),
