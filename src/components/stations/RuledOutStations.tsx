@@ -18,6 +18,7 @@ import { actionClass } from "@/components/hider/styles";
 import { panelSize } from "@/lib/appearance";
 import { displayHidingZones, trainStations } from "@/lib/context";
 import { numbers } from "@/lib/numbering";
+import { curseTitle } from "@/lib/questionStyle";
 import { questionTitle } from "@/lib/share/send";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
@@ -86,8 +87,9 @@ function Row({
                 {name}
                 {earlier && (
                     <span className="block text-xs font-normal tabular-nums">
-                        Station itself out since question{" "}
-                        {numberOf.get(earlier.key)}
+                        Station itself out since{" "}
+                        {curseTitle(earlier) ??
+                            `question ${numberOf.get(earlier.key)}`}
                     </span>
                 )}
                 <LineBadges
@@ -113,7 +115,8 @@ function Rows({
     return (
         <div className="pb-2">
             <h4 className="break-words px-1 py-1 text-xs text-muted-foreground tabular-nums">
-                Question {numberOf.get(question.key)}: {questionTitle(question)}{" "}
+                {curseTitle(question) ??
+                    `Question ${numberOf.get(question.key)}: ${questionTitle(question)}`}{" "}
                 ({stations.length})
             </h4>
             <ul className="flex flex-col">

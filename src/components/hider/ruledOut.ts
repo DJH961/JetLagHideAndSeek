@@ -10,7 +10,7 @@ import _ from "lodash";
 import { hidingRadiusUnits, mapGeoJSON, questions } from "@/lib/context";
 import { houseRules } from "@/lib/game/ledger";
 import { nextTask } from "@/lib/nextTask";
-import { questionNumber } from "@/lib/numbering";
+import { numbersOf, orderOf } from "@/lib/numbering";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { affectsArea } from "@/maps/answers";
 import type { StationCircle, StationPlace } from "@/maps/api";
@@ -87,9 +87,16 @@ export const findRuledOut = async (
 ): Promise<RuledOut> => {
     const none: RuledOut = { byLocation: [], fully: [] };
     const list = questions.get();
+    const order = orderOf(
+        list.map(({ key, data }) => ({
+            key,
+            at: (data as { submittedAt?: number }).submittedAt ?? 0,
+        })),
+        numbersOf(list),
+    );
     const asked = _.sortBy(
         (list as AnyQuestion[]).filter((x) => !isSkipped(x)),
-        (x) => questionNumber(list, x.key),
+        (x) => order.get(x.key),
     );
     const game = mapGeoJSON.get() as MapArea | null;
     const whole = game && (safeUnion(game) as Shape);

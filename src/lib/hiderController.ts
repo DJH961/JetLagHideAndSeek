@@ -65,7 +65,7 @@ import {
 } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { questionNumber } from "@/lib/numbering";
-import { QUESTION_LABELS } from "@/lib/questionStyle";
+import { curseTitle, QUESTION_LABELS } from "@/lib/questionStyle";
 import { alertVibrate } from "@/lib/share/alerts";
 import { clockTick, seekersInZone, serverNow } from "@/lib/share/endgame";
 import { LOCATION_FRESH_MS, players, stageOf } from "@/lib/share/gameRoom";
@@ -638,7 +638,9 @@ const withdrawStale = (question: Question, state: HiderState) => {
 export const recompute = () => {
     if (hider.get().enabled) stampSeen();
     const state = hider.get();
-    const list: Questions = state.enabled ? questions.get() : [];
+    const list: Questions = state.enabled
+        ? questions.get().filter((q) => !curseTitle(q))
+        : [];
     const wanted = new Set<number>();
 
     for (const question of list) {
@@ -970,6 +972,7 @@ export const spotQuestions = (
     list
         .filter(
             (q) =>
+                !curseTitle(q) &&
                 !isSentCurrent(q, state) &&
                 determineBasis(q, state, radius, unit) === "spot",
         )
@@ -1071,6 +1074,8 @@ export const rulingOutQuestions = (
         }
         if (!out) return [];
         const number = questionNumber(list, q.key);
+        const curse = curseTitle(q);
+        if (curse) return [curse];
         return [`question ${number} (${QUESTION_LABELS[q.id]})`];
     });
 };

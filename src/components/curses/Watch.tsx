@@ -11,7 +11,8 @@ import { secrets } from "@/lib/game/curseEffects";
 import { startCurseShots } from "@/lib/game/curseShots";
 import { replyHangman } from "@/lib/game/hangman";
 import { curses, gameNow, moves, second } from "@/lib/game/ledger";
-import { drawCircle, judgeGuesses } from "@/lib/game/longShot";
+import { judgeGuesses } from "@/lib/game/longShot";
+import { drawInfo, dropGone, infoOf } from "@/lib/game/mapInfo";
 import type { Moved } from "@/lib/game/model";
 import {
     forgetAnswers,
@@ -75,12 +76,13 @@ export const CurseWatch = () => {
             return;
         }
         for (const curse of list) {
-            if (curse.shot && firstTime(`circle-${curse.id}`)) {
-                drawCircle(curse);
+            if (infoOf(curse) && firstTime(`circle-${curse.id}`)) {
+                drawInfo(curse);
             }
         }
+        dropGone();
         // Again now and then, in case the stations did not load before
-    }, [hiding, station, list, mine, Math.floor(tick / 15_000)]);
+    }, [hiding, station, list, asked, mine, Math.floor(tick / 15_000)]);
 
     useEffect(() => {
         const move = lastMove();
