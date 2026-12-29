@@ -801,6 +801,8 @@ export const STORED_KEYS = [
     "drawsSeen",
     "edition",
     "endgameGuess",
+    "endgameWalk",
+    "endgameWalkShown",
     "enteredSeen",
     "flowSeen",
     "followMe",
