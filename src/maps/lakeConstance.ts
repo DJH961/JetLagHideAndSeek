@@ -37,6 +37,64 @@ export const isLakeConstance = (area: Drawn) =>
 export const areaLabel = (area: Drawn) =>
     isLakeConstance(area) ? LAKE_CONSTANCE : DRAWN_AREA;
 
+/** The Stations panel's types, as the map's tags. */
+const TYPE_TAGS: Record<string, Record<string, string>> = {
+    Train: { railway: "station" },
+    "Train halt": { railway: "halt" },
+    "Light rail": { railway: "halt", light_rail: "yes" },
+    Funicular: { railway: "funicular" },
+    Ferry: { amenity: "ferry_terminal" },
+};
+
+export const LAKE_TYPES = Object.keys(TYPE_TAGS);
+
+const byId = new Map(data.stations.map((x) => [x.id, x]));
+
+/**
+ * The tags of a listed station, none for any other. Looked up and not saved
+ * with the list, so lists from before the types have them too.
+ */
+export const listedTags = (id: string): Record<string, string> =>
+    Object.assign({}, ...(byId.get(id)?.types ?? []).map((x) => TYPE_TAGS[x]));
+
+/** How many stations of a type there are, and how many take part. */
+export const typeCount = (type: string, disabled: string[]) => {
+    const all = data.stations.filter((x) => x.types.includes(type));
+    return {
+        all: all.length,
+        on: all.filter((x) => !disabled.includes(x.id)).length,
+    };
+};
+
+/** A train station with a ferry does not tell whether ferries take part. */
+export const isTypeOn = (type: string, disabled: string[]) =>
+    data.stations.some(
+        (x) =>
+            x.types.length === 1 &&
+            x.types[0] === type &&
+            !disabled.includes(x.id),
+    );
+
+/**
+ * The stations to switch for a whole type. Those with trains on a few days
+ * stay as they are, and a train station with a ferry stays for its trains.
+ */
+export const switchType = (type: string, on: boolean, disabled: string[]) => {
+    const ids = data.stations
+        .filter(
+            (x) =>
+                x.types.includes(type) &&
+                disabled.includes(x.id) === on &&
+                (on
+                    ? !x.seasonal
+                    : x.types.every(
+                          (y) => y === type || !isTypeOn(y, disabled),
+                      )),
+        )
+        .map((x) => x.id);
+    return on ? { on: ids } : { off: ids };
+};
+
 /** Only the listed stations; those with trains on a few days are left out. */
 export const lakeConstanceStations = (): Pick<
     StationSettings,

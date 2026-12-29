@@ -11,6 +11,7 @@ vi.mock("@/maps/api", async (importOriginal) => ({
     findPlacesInZone,
 }));
 
+import { kindsOf } from "@/components/hider/useStationList";
 import {
     customStations,
     disabledStations,
@@ -28,8 +29,13 @@ import {
 } from "@/lib/share/mapState";
 import {
     isLakeConstance,
+    isTypeOn,
+    LAKE_TYPES,
     lakeConstanceArea,
     lakeConstanceStations,
+    listedTags,
+    switchType,
+    typeCount,
 } from "@/maps/lakeConstance";
 import { loadLines } from "@/maps/lines";
 import { loadAllStations, loadStations } from "@/maps/stations";
@@ -122,5 +128,53 @@ describe("Lake Constance", () => {
         applyGameArea(received);
         expect(isLakeConstance(polyGeoJSON.get())).toBe(true);
         expect(areaText(before, received)).toMatch(/to Lake Constance$/);
+    });
+
+    it("gives every station a type, also in lists saved before", async () => {
+        go(lakeConstanceArea());
+        // Saved lists hold no types
+        expect(customStations.get()[0]).not.toHaveProperty("types");
+        const kinds = new Map(
+            (await loadAllStations()).map((x) => [
+                x.properties.name,
+                kindsOf(x),
+            ]),
+        );
+        expect(kinds.get("Meersburg (ferry)")).toEqual(["Ferry stop"]);
+        expect(kinds.get("Romanshorn")).toEqual([
+            "Train station",
+            "Ferry stop",
+        ]);
+        expect(kinds.get("Spisertor")).toEqual(["Light rail stop"]);
+        expect(kinds.get("Mühlegg")).toEqual(["Funicular stop"]);
+        expect(kinds.get("St. Gallen")).toEqual(["Train station"]);
+        expect([...kinds.values()].flat()).not.toContain("Stop");
+        expect(listedTags("added-1")).toEqual({});
+    });
+
+    it("switches a type as a whole and back", () => {
+        const start = lakeConstanceStations().disabledStations;
+        for (const type of LAKE_TYPES) {
+            expect(isTypeOn(type, start)).toBe(true);
+            const { off } = switchType(type, false, start);
+            const without = [...start, ...off!];
+            expect(isTypeOn(type, without)).toBe(false);
+            const { on } = switchType(type, true, without);
+            // Those with trains on a few days stay out
+            expect(without.filter((x) => !on!.includes(x)).sort()).toEqual(
+                [...start].sort(),
+            );
+        }
+    });
+
+    it("keeps a train station when only its ferry goes", () => {
+        const start = lakeConstanceStations().disabledStations;
+        const noFerry = [...start, ...switchType("Ferry", false, start).off!];
+        expect(typeCount("Ferry", noFerry)).toEqual({ all: 4, on: 2 });
+        const noTrain = [
+            ...noFerry,
+            ...switchType("Train", false, noFerry).off!,
+        ];
+        expect(typeCount("Ferry", noTrain).on).toBe(0);
     });
 });
