@@ -3,15 +3,13 @@ import { useStore } from "@nanostores/react";
 import { ClipboardCopy } from "lucide-react";
 
 import { distanceText } from "@/components/EndgameBanner";
-import { GoogleMapsLink } from "@/components/GoogleMapsLink";
+import { GoogleMapsLink, smallIconClass } from "@/components/GoogleMapsLink";
 import { copyCoordinates } from "@/lib/copyCoordinates";
 import { hider } from "@/lib/hider";
 import { seekerDistances } from "@/lib/seekersOnMap";
 import { clockTick, serverNow } from "@/lib/share/endgame";
 import { players } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
-
-import { actionClass } from "./styles";
 
 const ageText = (age: number) => {
     const minutes = Math.floor(age / 60_000);
@@ -31,10 +29,10 @@ export function SeekerDistances() {
             <h3 className="text-muted-foreground">
                 Seekers, from your {found.from}
             </h3>
-            <ul className="flex flex-col gap-1.5">
+            <ul className="flex flex-col">
                 {found.seekers.map((s) => (
-                    <li key={s.clientId} className="flex flex-col gap-1">
-                        <div className="flex items-baseline gap-2 tabular-nums">
+                    <li key={s.clientId}>
+                        <div className="flex items-center gap-2 tabular-nums">
                             <span className="min-w-0 flex-1 truncate">
                                 {s.name}
                             </span>
@@ -59,31 +57,29 @@ export function SeekerDistances() {
                                     </span>
                                 </>
                             )}
-                        </div>
-                        {s.place && (
-                            <div className="flex gap-2 [&>*]:min-w-0 [&>*]:flex-1">
-                                <button
-                                    type="button"
-                                    aria-label={`Copy the coordinates of ${s.name}`}
-                                    className={cn(
-                                        actionClass,
-                                        "px-2 text-[13px]",
-                                    )}
-                                    onClick={() => copyCoordinates(s.place!)}
-                                >
-                                    <ClipboardCopy
-                                        aria-hidden
-                                        className="size-4 shrink-0"
+                            {s.place && (
+                                <span className="-mr-2 flex shrink-0">
+                                    <button
+                                        type="button"
+                                        aria-label={`Copy the coordinates of ${s.name}`}
+                                        title="Copy the coordinates"
+                                        className={smallIconClass}
+                                        onClick={() =>
+                                            copyCoordinates(s.place!)
+                                        }
+                                    >
+                                        <ClipboardCopy
+                                            aria-hidden
+                                            className="size-4 shrink-0"
+                                        />
+                                    </button>
+                                    <GoogleMapsLink
+                                        at={s.place}
+                                        name={s.name}
                                     />
-                                    Coordinates
-                                </button>
-                                <GoogleMapsLink
-                                    at={s.place}
-                                    name={s.name}
-                                    className="px-2 text-[13px]"
-                                />
-                            </div>
-                        )}
+                                </span>
+                            )}
+                        </div>
                     </li>
                 ))}
             </ul>

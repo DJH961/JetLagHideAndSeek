@@ -802,6 +802,29 @@ function StationRows() {
                             {extractStationLabel(current.properties)}
                         </a>
                     </p>
+                    {coordinates && (
+                        <span className="ml-auto flex shrink-0">
+                            <GoogleMapsLink
+                                at={{
+                                    lat: coordinates[1],
+                                    lng: coordinates[0],
+                                }}
+                                name={String(
+                                    extractStationLabel(current.properties),
+                                )}
+                            />
+                            <GoogleMapsLink
+                                route
+                                at={{
+                                    lat: coordinates[1],
+                                    lng: coordinates[0],
+                                }}
+                                name={String(
+                                    extractStationLabel(current.properties),
+                                )}
+                            />
+                        </span>
+                    )}
                     <button
                         type="button"
                         className={actionClass}
@@ -809,21 +832,6 @@ function StationRows() {
                     >
                         Show all
                     </button>
-                </div>
-            )}
-            {current && coordinates && (
-                <div className="flex gap-2 [&>*]:min-w-0 [&>*]:flex-1">
-                    <GoogleMapsLink
-                        at={{ lat: coordinates[1], lng: coordinates[0] }}
-                        name={String(extractStationLabel(current.properties))}
-                        className="px-2"
-                    />
-                    <GoogleMapsLink
-                        route
-                        at={{ lat: coordinates[1], lng: coordinates[0] }}
-                        name={String(extractStationLabel(current.properties))}
-                        className="px-2"
-                    />
                 </div>
             )}
             {current && !hiding && <StartHere id={selected} />}
