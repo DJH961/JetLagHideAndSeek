@@ -320,7 +320,11 @@ const COUNTED_BY_NAME = new Set([
 
 /** How many stations each answer leaves; null where that takes too long. */
 const countStations = async (
-    { answers, question, before }: Pick<Entry, "question" | "before"> & {
+    {
+        answers,
+        question,
+        before,
+    }: Pick<Entry, "question" | "before"> & {
         answers: Computed[];
     },
     signal: AbortSignal,
@@ -566,8 +570,7 @@ export const startAnswerPreviews = (): (() => void) => {
                 // Loaded stations already obey a saved answer, so the
                 // counts of the other answers would be wrong
                 stations:
-                    question &&
-                    (current === null || current === answer.id)
+                    question && (current === null || current === answer.id)
                         ? (counts[i] ?? null)
                         : null,
             })),
@@ -714,9 +717,7 @@ export const startAnswerPreviews = (): (() => void) => {
                 await pause();
                 const area: Area | null =
                     base && answer.area
-                        ? turf.intersect(
-                              turf.featureCollection([base, answer.area]),
-                          )
+                        ? combineAreas(mapData, [base, answer.area])
                         : null;
                 answers.push({
                     ...answer,

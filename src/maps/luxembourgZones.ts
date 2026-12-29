@@ -85,7 +85,7 @@ export const luxembourgZonesByLetter = async (level: number, letter: string) =>
     );
 
 /** Every border between or around the zones of a level. */
-export const luxembourgBorders = async (level: number) => {
+export const luxembourgBorders = _.memoize(async (level: number) => {
     const { zones, ways } = await loadFile();
     const refs = _.uniq(
         zones
@@ -93,4 +93,34 @@ export const luxembourgBorders = async (level: number) => {
             .flatMap(({ outer, inner = [] }) => [...outer, ...inner]),
     );
     return turf.multiLineString(refs.map((ref) => _.chunk(ways[ref], 2)));
-};
+});
+
+/** The zones of a level with the outline around all of them. */
+export const luxembourgDivision = _.memoize(async (level: number) => {
+    const { zones, ways } = await loadFile();
+    const used = _.countBy(
+        zones
+            .filter((zone) => zone.level === level)
+            .flatMap(({ outer, inner = [] }) => [...outer, ...inner]),
+    );
+    const members = Object.keys(used)
+        // Between two zones a border belongs to both
+        .filter((ref) => used[ref] === 1)
+        .map((ref) => ({
+            type: "way",
+            ref: Number(ref),
+            role: "outer",
+            geometry: points(ways[ref]),
+        }));
+    const [outline] = osmtogeojson({
+        elements: [
+            {
+                type: "relation",
+                id: 1,
+                tags: { type: "boundary" },
+                members,
+            },
+        ],
+    }).features.filter((x) => /Polygon/.test(x.geometry.type)) as Zone[];
+    return { zones: await zonesOf(level), outline };
+});

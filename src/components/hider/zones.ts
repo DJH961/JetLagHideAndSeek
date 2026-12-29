@@ -48,7 +48,10 @@ import {
     extractStationName,
     geoSpatialVoronoi,
     holedMask,
+    isNearEdge,
     safeUnion,
+    zoneOutside,
+    zoneWithin,
 } from "@/maps/geo-utils";
 import {
     determineHiderAnswer,
@@ -94,6 +97,9 @@ export function styleStations(
             return turf.featureCollection(circles);
     }
 }
+
+/** Lines on the map may be off by less than this. */
+const CLOSE_METRES = 25;
 
 /** Longest stretch of work before the page may react. */
 export const SLICE_MS = 30;
@@ -308,7 +314,14 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
             // The answers are about the station, unless it was the endgame
             const open = !turf.booleanPointInPolygon(place, exact);
             const gone = !open && turf.booleanWithin(circle, unionized);
-            if (gone && near.length === 0) continue;
+            if (
+                gone &&
+                near.length === 0 &&
+                // So near to a line only its own distance tells
+                !isNearEdge(turf.getCoord(place), exact, CLOSE_METRES)
+            ) {
+                continue;
+            }
             if (!open && drawn.length > 0) {
                 try {
                     if (
@@ -403,8 +416,7 @@ const isPossible = async (
         // Then it was answered from the spot, which stays where it is
         const area = await computeQuestionArea(question, game, signal);
         zone ??= withinEdge(circle as Area, game, edge);
-        const left =
-            area && turf.intersect(turf.featureCollection([zone, area]));
+        const left = area && zoneWithin(zone, area);
         if (!left) return false;
         zone = left;
     }
@@ -949,14 +961,10 @@ export async function selectionProcess(
     // Places count from every location of this station
     const spread = spreadOf(station);
 
-    let mapData: any = turf.featureCollection([
-        safeUnion(
-            turf.featureCollection([
-                ...$questionFinishedMapData.features,
-                turf.mask(station),
-            ]),
-        ),
-    ]);
+    const open = zoneOutside(station, $questionFinishedMapData.features);
+    let mapData: any = open
+        ? turf.featureCollection([holedMask(open)!])
+        : BLANK_GEOJSON;
 
     for (const question of questions.get()) {
         if (isSkipped(question)) continue;

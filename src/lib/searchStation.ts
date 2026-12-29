@@ -56,7 +56,12 @@ import {
     type MapArea,
     withinEdge,
 } from "@/maps/engine";
-import { allStops, extractStationLabel, safeUnion } from "@/maps/geo-utils";
+import {
+    allStops,
+    extractStationLabel,
+    safeUnion,
+    zoneWithin,
+} from "@/maps/geo-utils";
 import {
     automaticBasis,
     determineBasis,
@@ -462,9 +467,7 @@ export const cutZone = async (
     if (affectsArea(question)) {
         if (!mapData) throw new Error("The game area is not loaded yet.");
         const possible = await computeQuestionArea(question, mapData, signal);
-        next =
-            possible &&
-            turf.intersect(turf.featureCollection([area, possible]));
+        next = possible && zoneWithin(area, possible);
     } else {
         const station = turf.circle(place.geometry.coordinates, radius, {
             units: unit,
@@ -840,9 +843,7 @@ const splitZone = async (
     if (affectsArea(question)) {
         const possible = await possibleAnswers(question, mapData, signal);
         return possible.map(({ area, ...choice }) => {
-            const inside =
-                area &&
-                turf.intersect(turf.featureCollection([remaining, area]));
+            const inside = area && zoneWithin(remaining, area);
             return {
                 ...choice,
                 area: inside && turf.area(inside) > NOTHING ? inside : null,

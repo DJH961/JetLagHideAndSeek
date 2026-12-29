@@ -53,7 +53,7 @@ import {
     CARTO_API_KEY,
     THUNDERFOREST_API_KEY,
 } from "@/maps/api/constants";
-import { combineAreas, computeQuestionArea } from "@/maps/engine";
+import { combineAreas, computeQuestionArea, maskOf } from "@/maps/engine";
 
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
@@ -484,7 +484,7 @@ export const Map = ({ className }: { className?: string }) => {
             if (revision !== drawnRevision) {
                 drawnState = state;
                 // Nothing left: shade everything
-                const mask = area ? holedMask(area) : BLANK_GEOJSON;
+                const mask = area ? maskOf(area) : BLANK_GEOJSON;
                 const maskData: any = {
                     type: "FeatureCollection",
                     features: mask

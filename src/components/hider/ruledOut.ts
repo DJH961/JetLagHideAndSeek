@@ -14,8 +14,13 @@ import { questionNumber } from "@/lib/numbering";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { affectsArea } from "@/maps/answers";
 import type { StationCircle, StationPlace } from "@/maps/api";
-import { type Area, computeQuestionArea, type MapArea } from "@/maps/engine";
-import { allStops, safeUnion } from "@/maps/geo-utils";
+import {
+    type Area,
+    combineAreas,
+    computeQuestionArea,
+    type MapArea,
+} from "@/maps/engine";
+import { allStops, partsNear, safeUnion, zoneWithin } from "@/maps/geo-utils";
 import { hasFixedBasis } from "@/maps/hiderAnswer";
 import type { Question } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
@@ -51,32 +56,11 @@ const CLOSE_KM = 2;
 
 type Shape = Feature<Polygon | MultiPolygon>;
 
-/**
- * What of an area is in the box around a zone. An area can have thousands of
- * corners, of which few are near.
- */
-const partsNear = (area: Shape, zone: Shape) => {
-    const near = turf.bboxClip(area, turf.bbox(zone)) as Shape;
-    const { geometry } = near;
-    return (
-        geometry.type === "Polygon"
-            ? [geometry.coordinates]
-            : geometry.coordinates
-    ).filter((rings) => rings[0]?.length > 3);
-};
-
 /** Whether part of a zone is in an area. */
 const isLeft = (zone: Shape, area: Shape | null) => {
     if (!area) return false;
     if (turf.booleanPointInPolygon(turf.centroid(zone), area)) return true;
-    const polygons = partsNear(area, zone);
-    if (polygons.length === 0) return false;
-    const left = turf.intersect(
-        turf.featureCollection<Polygon | MultiPolygon>([
-            zone,
-            turf.multiPolygon(polygons),
-        ]),
-    );
+    const left = zoneWithin(zone, area);
     return !!left && turf.area(left) > SLIVER_M2;
 };
 
@@ -160,14 +144,7 @@ export const findRuledOut = async (
             if (affectsArea(question)) {
                 area = await computeQuestionArea(question, game, signal);
                 after =
-                    before && area
-                        ? turf.intersect(
-                              turf.featureCollection<Polygon | MultiPolygon>([
-                                  before,
-                                  area,
-                              ]),
-                          )
-                        : null;
+                    before && area ? combineAreas(game, [before, area]) : null;
             } else {
                 // All locations, so that places are loaded once per question
                 const fit = await filterZones(

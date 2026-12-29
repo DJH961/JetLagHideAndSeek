@@ -74,12 +74,11 @@ import { room } from "@/lib/share/roomSession";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { answerChoices, currentAnswerId } from "@/maps/answers";
 import { leavesMap, type MapArea, withinEdge } from "@/maps/engine";
-import { holedMask } from "@/maps/geo-utils";
+import { zoneOutside } from "@/maps/geo-utils";
 import {
     determineBasis,
     determineHiderAnswer,
     type HiderAnswer,
-    isStationRuledOut,
     questionHash,
 } from "@/maps/hiderAnswer";
 import type { Question, Questions, Units } from "@/maps/schema";
@@ -1035,7 +1034,13 @@ export const isZoneEliminated = (
         ) {
             return false;
         }
-        return isStationRuledOut(station, holedMask(mask), radius, unit);
+        return !zoneOutside(
+            turf.circle([station.lng, station.lat], radius, {
+                units: unit,
+                steps: 64,
+            }),
+            mask.features,
+        );
     } catch {
         return false;
     }
