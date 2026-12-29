@@ -45,10 +45,10 @@ const lineOf = ({ kind, by, planned, to, from }: Span, now: number) => {
 
 export const StandstillBar = ({ clock }: { clock: GameClock }) => {
     useStore(second);
+    const hiding = useStore(hider).enabled;
     const now = gameNow();
     if (clock.foundAt !== null) return null;
     const pause = pauseAt(clock, now);
-    const hiding = useStore(hider).enabled;
     const moving = pause?.kind === "move";
     const next = nextRest(clock, now);
     // Seekers have the line which says that they are frozen
@@ -66,7 +66,9 @@ export const StandstillBar = ({ clock }: { clock: GameClock }) => {
         >
             <Icon aria-hidden className="size-5 shrink-0" />
             <p className="min-w-0 flex-1 basis-32 text-[15px] font-semibold leading-tight tabular-nums">
-                {pause ? lineOf(pause, now) : `Rest in ${formatClock(next!.from - now)}`}
+                {pause
+                    ? lineOf(pause, now)
+                    : `Rest in ${formatClock(next!.from - now)}`}
                 <span className="block text-[13px] font-normal">
                     {!pause
                         ? `Until ${timeText(next!.to!)}, for everybody`
@@ -83,10 +85,7 @@ export const StandstillBar = ({ clock }: { clock: GameClock }) => {
                 {pause?.planned && (
                     <button
                         type="button"
-                        className={cn(
-                            actionClass,
-                            "shrink-0 px-2 text-[13px]",
-                        )}
+                        className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
                         onClick={() => extendRest(15)}
                     >
                         +15 min
@@ -96,7 +95,11 @@ export const StandstillBar = ({ clock }: { clock: GameClock }) => {
                     <Sure
                         key="resume"
                         label={
-                            rest ? "End rest" : moving ? "We are hidden" : "Go on"
+                            rest
+                                ? "End rest"
+                                : moving
+                                  ? "We are hidden"
+                                  : "Go on"
                         }
                         onSure={resumeGame}
                     />
