@@ -648,13 +648,9 @@ export const computeSearch = async (
                 result.status === "ok" &&
                 result.answerId === currentAnswerId(question);
             if (result.status !== "ok") {
-                notices.push(
-                    `${called} can't be checked: ${result.message}`,
-                );
+                notices.push(`${called} can't be checked: ${result.message}`);
             } else if (!truth && result.closeCall) {
-                notices.push(
-                    `${called} is a close call at this station.`,
-                );
+                notices.push(`${called} is a close call at this station.`);
             }
             // Only a clear contradiction rules a location out
             fits.push(result.status !== "ok" || truth || result.closeCall);
@@ -726,9 +722,7 @@ export const computeSearch = async (
                     emptied = true;
                     remaining = zone;
                     row.problem = true;
-                    problems.push(
-                        `${called} leaves nothing of this zone.`,
-                    );
+                    problems.push(`${called} leaves nothing of this zone.`);
                 }
             } else if (input.check && fitting.length > 0) {
                 const fits = await locationFits(question);
@@ -747,9 +741,7 @@ export const computeSearch = async (
             }
         } catch (error) {
             signal.throwIfAborted();
-            notices.push(
-                `${called} could not be applied: ${errorText(error)}`,
-            );
+            notices.push(`${called} could not be applied: ${errorText(error)}`);
         }
         signal.throwIfAborted();
     }

@@ -322,7 +322,7 @@ describe("work shared by the map and the previews", () => {
         const owner = {};
         const [a, b] = [new AbortController(), new AbortController()];
         const seen: AbortSignal[] = [];
-        let finish = (_: number) => {};
+        let finish: (value: number) => void = () => {};
         const compute = (signal: AbortSignal) => {
             seen.push(signal);
             return new Promise<number>((resolve) => (finish = resolve));
