@@ -251,6 +251,8 @@ export const Compose = ({
     hide: CustomShown;
 }) => {
     const found = curseCard(draft.card);
+    // What a card says is not up to the hiders, only an own curse is
+    const fixed = !!found || !!draft.number;
     const [name, setName] = useState(draft.name);
     const [task, setTask] = useState(draft.task);
     const [minutes, setMinutes] = useState(String(draft.minutes ?? ""));
@@ -412,40 +414,62 @@ export const Compose = ({
                     Your spot is outside the halved zone.
                 </p>
             )}
-            <textarea
-                className={cn(inputClass, "py-2")}
-                aria-label="What the seekers must do"
-                placeholder="What the seekers must do"
-                rows={3}
-                maxLength={300}
-                value={task}
-                onChange={(e) => setTask(e.target.value)}
-            />
-            <div className={cn("flex items-center gap-3", long && "hidden")}>
-                <label className="flex min-w-0 flex-1 items-center gap-2 text-[15px]">
-                    <input
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        className={cn(inputClass, "w-20")}
-                        aria-label="Minutes, empty for until lifted"
-                        placeholder="∞"
-                        value={minutes}
-                        onChange={(e) => setMinutes(e.target.value)}
+            {fixed ? (
+                <>
+                    <p className="break-words text-[15px]">{task}</p>
+                    {!long && (
+                        <p className="text-[15px] font-semibold">
+                            {[
+                                minutes ? `${minutes} min` : "Until done",
+                                blocks
+                                    ? "blocks questions"
+                                    : "questions allowed",
+                                failing &&
+                                    `you get ${failing} min if they fail`,
+                            ]
+                                .filter(Boolean)
+                                .join(", ")}
+                        </p>
+                    )}
+                </>
+            ) : (
+                <>
+                    <textarea
+                        className={cn(inputClass, "py-2")}
+                        aria-label="What the seekers must do"
+                        placeholder="What the seekers must do"
+                        rows={3}
+                        maxLength={300}
+                        value={task}
+                        onChange={(e) => setTask(e.target.value)}
                     />
-                    min
-                </label>
-                <label className={checkClass}>
-                    <input
-                        type="checkbox"
-                        className={boxClass}
-                        checked={blocks}
-                        onChange={(e) => setBlocks(e.target.checked)}
-                    />
-                    Blocks questions
-                </label>
-            </div>
-            {!found && (
+                    <div className={"flex items-center gap-3"}>
+                        <label className="flex min-w-0 flex-1 items-center gap-2 text-[15px]">
+                            <input
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                className={cn(inputClass, "w-20")}
+                                aria-label="Minutes, empty for until lifted"
+                                placeholder="∞"
+                                value={minutes}
+                                onChange={(e) => setMinutes(e.target.value)}
+                            />
+                            min
+                        </label>
+                        <label className={checkClass}>
+                            <input
+                                type="checkbox"
+                                className={boxClass}
+                                checked={blocks}
+                                onChange={(e) => setBlocks(e.target.checked)}
+                            />
+                            Blocks questions
+                        </label>
+                    </div>
+                </>
+            )}
+            {!fixed && (
                 <div className="grid grid-cols-6 gap-1">
                     {[...LENGTHS, null].map((length) => (
                         <button
@@ -466,7 +490,7 @@ export const Compose = ({
                     ))}
                 </div>
             )}
-            {(!found || found.failMinutes) && (
+            {!fixed && (
                 <label className="flex items-center gap-2 text-[15px]">
                     <span className="flex-1">Your bonus if they fail, min</span>
                     <input

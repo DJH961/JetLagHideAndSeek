@@ -369,8 +369,6 @@ export const VacationStatus = ({
                 <GoogleMapsLink
                     at={place}
                     name={place.name}
-                    label="Maps"
-                    className="shrink-0"
                 />
             </div>
             {started ? (

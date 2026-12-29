@@ -1506,7 +1506,7 @@ describe("the revised cards", () => {
         const [curse] = hal.ledger.curses.get();
         expect(curse.failed).toMatchObject({ side: "seekers", minutes: 30 });
         const [notice] = hal.notify.curseNews(curse, true, serverTime);
-        expect(notice.title).toBe("Failed: Curse of Water Weight");
+        expect(notice.title).toBe("Failed: Water Weight");
         expect(notice.body).toContain("30 min");
     });
 
@@ -1531,7 +1531,7 @@ describe("the revised cards", () => {
     it("blocks the passenger until it is over or an emergency", async () => {
         const phones = await pair();
         const { ann, hal } = phones;
-        const clientId = ann.session.room.get()!.clientId;
+        const clientId = ann.room.get()!.clientId;
         await named(phones, "Passenger Princess", {
             passenger: { clientId, name: "Ann" },
         });
@@ -1540,10 +1540,10 @@ describe("the revised cards", () => {
         const { blockedBy } = ann.passenger;
         blockedBy.listen(() => {});
         // Never a seeker alone
-        ann.game.players.set(list("hider", "seeker"));
+        ann.players.set(list("hider", "seeker"));
         expect(blockedBy.get()).toBeNull();
-        ann.game.players.set(list("hider", "seeker", "seeker"));
-        expect(blockedBy.get()?.name).toBe("Curse of the Passenger Princess");
+        ann.players.set(list("hider", "seeker", "seeker"));
+        expect(blockedBy.get()?.name).toBe("Passenger Princess");
         hal.passenger.blockedBy.listen(() => {});
         expect(hal.passenger.blockedBy.get()).toBeNull();
         ann.passenger.leavePassenger(blockedBy.get()!);

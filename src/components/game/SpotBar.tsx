@@ -99,7 +99,6 @@ const Places = ({
                         at={place}
                         route
                         name={place.name || "Seeker"}
-                        className="shrink-0 px-2 text-[13px]"
                     />
                 </div>
             ))}

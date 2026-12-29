@@ -17,7 +17,6 @@ import {
 import { Note } from "@/components/share/parts";
 import { trainStations } from "@/lib/context";
 import { metres } from "@/lib/game/cursePlace";
-import { forSize } from "@/lib/game/curseSpecs";
 import { gameNow, second, sizeNow } from "@/lib/game/ledger";
 import {
     FREEZE_MINUTES,
@@ -38,28 +37,6 @@ import { type CustomShown, PlaceHidden } from "./parts";
 
 /* For the hiders, before playing it */
 
-const Minutes = ({
-    label,
-    value,
-    onChange,
-}: {
-    label: string;
-    value: number;
-    onChange: (value: number) => void;
-}) => (
-    <label className="flex min-w-0 flex-1 flex-col gap-1 text-[13px]">
-        {label}
-        <input
-            type="number"
-            inputMode="decimal"
-            min={0}
-            className={inputClass}
-            value={value || ""}
-            onChange={(e) => onChange(Number(e.target.value))}
-        />
-    </label>
-);
-
 /** What is sent along; null while it cannot be played. */
 export const LongShotCast = ({
     onChange,
@@ -75,14 +52,9 @@ export const LongShotCast = ({
     useStore(second);
     const live = seekersAt(list, gameNow());
     const [tapped, setTapped] = useState<{ lat: number; lng: number }>();
-    const [km, setKm] = useState(SHOT_KM[size]);
-    const [guess, setGuess] = useState(GUESS_MINUTES);
-    const [freeze, setFreeze] = useState(
-        forSize(
-            Object.values(FREEZE_MINUTES) as [number, number, number],
-            size,
-        ),
-    );
+    const km = SHOT_KM[size];
+    const guess = GUESS_MINUTES;
+    const freeze = FREEZE_MINUTES[size];
     const at = tapped ?? (live && !live.old ? live : null);
     const away = at && station ? metres(at, station) : null;
     const inside = away !== null && away <= km * 1000;
@@ -104,15 +76,9 @@ export const LongShotCast = ({
     if (secret) return <PlaceHidden />;
     return (
         <>
-            <div className="flex gap-2">
-                <Minutes label="Circle, km" value={km} onChange={setKm} />
-                <Minutes label="Guess, min" value={guess} onChange={setGuess} />
-                <Minutes
-                    label="Frozen, min"
-                    value={freeze}
-                    onChange={setFreeze}
-                />
-            </div>
+            <p className="text-[15px] font-semibold">
+                {km} km circle, {guess} min to guess, frozen for {freeze} min
+            </p>
             <p role="status" className="text-[15px] font-semibold">
                 {!station
                     ? "Choose your station first."
