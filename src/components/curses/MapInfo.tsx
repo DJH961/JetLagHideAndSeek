@@ -44,6 +44,7 @@ import type { Curse, MapInfo, Place } from "@/lib/game/model";
 import { seekersAt } from "@/lib/game/travelAgent";
 import { hider, hidesLocation } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
+import { questionStatus, retryQuestion } from "@/lib/questionStatus";
 import { curseTitle } from "@/lib/questionStyle";
 import { players } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
@@ -94,7 +95,7 @@ const viewOf = (info: Shown) => {
         metres:
             "to" in info
                 ? Math.max(spread * 2.5, 500)
-                : spread + info.km * 1500,
+                : spread + info.km * 1150,
     };
 };
 
@@ -296,7 +297,7 @@ export const NextStation = ({
 
     const typed = query.trim().toLowerCase();
     const list = useMemo(() => {
-        if (!settled) return [];
+        if (!settled || !me) return [];
         return (stations ?? [])
             .map(stationOf)
             .map((s) => ({
@@ -304,15 +305,20 @@ export const NextStation = ({
                 lat: s.lat,
                 lng: s.lng,
                 away: metres(settled, s),
+                fine: holdsFor(sideInfo(settled, s), me),
             }))
             .filter(
                 (s) =>
                     s.away > AT_STATION_M &&
                     s.name.toLowerCase().includes(typed),
             )
-            .sort((a, b) => a.away - b.away)
+            // Those the card allows first
+            .sort(
+                (a, b) =>
+                    Number(b.fine) - Number(a.fine) || a.away - b.away,
+            )
             .slice(0, SHOWN_STATIONS);
-    }, [stations, settled, typed]);
+    }, [stations, settled, typed, me?.lat, me?.lng]);
 
     if (secret) return <PlaceHidden />;
     if (!me) return <Note>Choose your station first. {NOTHING}</Note>;
@@ -488,6 +494,7 @@ export const InfoCard = ({ question }: { question: Question }) => {
     const { key } = question;
     const hidden = !!question.data.hidden;
     const title = curseTitle(question);
+    const failed = useStore(questionStatus)[key]?.state === "error";
 
     // Its pin was tapped
     useEffect(() => {
@@ -534,6 +541,7 @@ export const InfoCard = ({ question }: { question: Question }) => {
                     <span className="block text-xs text-muted-foreground">
                         {infoText(question, hiding)}
                         {hidden && " · Hidden"}
+                        {failed && " · Not on the map yet"}
                     </span>
                 </span>
                 <ChevronDown
@@ -541,6 +549,17 @@ export const InfoCard = ({ question }: { question: Question }) => {
                     className={cn("size-5 shrink-0", open && "rotate-180")}
                 />
             </button>
+            {failed && !hidden && (
+                <div className="flex px-2 pb-2">
+                    <button
+                        type="button"
+                        className={cn(BUTTON, "flex-1")}
+                        onClick={() => retryQuestion(key)}
+                    >
+                        Try again
+                    </button>
+                </div>
+            )}
             {open && (
                 <div className="flex gap-2 px-2 pb-2 [&>button]:min-w-0 [&>button]:flex-1">
                     <button
