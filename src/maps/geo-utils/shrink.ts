@@ -8,6 +8,7 @@
  * is the new edge and only has to be joined up.
  */
 import type { Position } from "./plane";
+import { atOnce, type Steps } from "./steps";
 
 export type Ring = Position[];
 export type Box = [number, number, number, number];
@@ -98,11 +99,11 @@ interface Piece {
  * is how far a rounded corner may be off. Null when the new edge could not be
  * joined up, which is rare.
  */
-export const shrinkRings = (
+export function* shrinkSteps(
     rings: Ring[],
     distance: number,
     round: number,
-): Ring[] | null => {
+): Steps<Ring[] | null> {
     /* All edges, and in a grid those near a place */
     const total = rings.reduce((sum, ring) => sum + ring.length - 1, 0);
     const ax = new Float64Array(total);
@@ -292,6 +293,7 @@ export const shrinkRings = (
         if (end - first < 3) continue;
         running = undefined;
         for (let i = first; i < end; i++) {
+            if (i % 256 === 255) yield;
             line(
                 i,
                 first,
@@ -331,6 +333,7 @@ export const shrinkRings = (
     }
 
     /* Join the ends which meet: the nearest ones first */
+    yield;
     const waiting = new Map<string, Piece[]>();
     const place = (at: Position, dx = 0, dy = 0) =>
         `${Math.floor(at[0] / JOIN) + dx},${Math.floor(at[1] / JOIN) + dy}`;
@@ -406,6 +409,7 @@ export const shrinkRings = (
     }
     if (missing > 0) return null;
 
+    yield;
     const found: Ring[] = [];
     for (const piece of pieces) {
         if (piece.used) continue;
@@ -423,4 +427,7 @@ export const shrinkRings = (
         }
     }
     return found;
-};
+}
+
+export const shrinkRings = (rings: Ring[], distance: number, round: number) =>
+    atOnce(shrinkSteps(rings, distance, round));

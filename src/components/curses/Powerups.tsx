@@ -83,14 +83,18 @@ export const Move = ({
                     </ul>
                     <label className="flex items-center gap-2 text-[15px]">
                         <span className="min-w-0 flex-1">Minutes to move</span>
-                        <input
-                            type="number"
-                            inputMode="numeric"
-                            min={1}
-                            className={`${inputClass} w-24`}
-                            value={minutes || ""}
-                            onChange={(e) => setMinutes(Number(e.target.value))}
-                        />
+                        <span className="w-24 shrink-0">
+                            <input
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                className={`${inputClass} w-24`}
+                                value={minutes || ""}
+                                onChange={(e) =>
+                                    setMinutes(Number(e.target.value))
+                                }
+                            />
+                        </span>
                     </label>
                 </>
             )}

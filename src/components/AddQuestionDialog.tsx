@@ -306,7 +306,9 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
     }, [view]);
 
     // A hider asks for absent seekers; a photo they can just send
-    const forHider = !!useStore(room) && useStore(hider).enabled;
+    const inRoom = !!useStore(room);
+    const hiding = useStore(hider).enabled;
+    const forHider = inRoom && hiding;
     const start = (entry: Entry) => {
         if (stopForRest()) return;
         if (entry.type === "photo") {

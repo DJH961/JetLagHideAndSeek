@@ -70,7 +70,7 @@ import {
 import type { StationPlace } from "@/maps/api";
 import {
     type Area,
-    combineAreas,
+    combineSoftly,
     computeQuestionArea,
     type MapArea,
 } from "@/maps/engine";
@@ -203,9 +203,10 @@ const answeredArea = async (
         answered.map((q) => computeQuestionArea(q, mapData, signal)),
     );
     signal.throwIfAborted();
-    return combineAreas(
+    return combineSoftly(
         mapData,
         results.flatMap((x) => (x.status === "fulfilled" ? [x.value] : [])),
+        signal,
     );
 };
 
@@ -722,7 +723,11 @@ export const startAnswerPreviews = (): (() => void) => {
                 await pause();
                 const area: Area | null =
                     base && answer.area
-                        ? combineAreas(mapData, [base, answer.area])
+                        ? await combineSoftly(
+                              mapData,
+                              [base, answer.area],
+                              signal,
+                          )
                         : null;
                 answers.push({
                     ...answer,

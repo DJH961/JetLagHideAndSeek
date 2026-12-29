@@ -16,7 +16,7 @@ import type {
 
 import { BLANK_GEOJSON } from "@/maps/api";
 
-import { cutHoles } from "./borders";
+import { cutHoles } from "./rings";
 
 export { geoSpatialVoronoi } from "@/maps/geo-utils/voronoi";
 

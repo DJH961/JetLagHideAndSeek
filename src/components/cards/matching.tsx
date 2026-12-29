@@ -258,7 +258,7 @@ export const MatchingQuestionComponent = ({
                 <div className="flex flex-col gap-2">
                     <h3 className="text-[17px] font-semibold">
                         {data.type === "same-mode"
-                            ? "What are you travelling with?"
+                            ? "What are you traveling with?"
                             : "Which line are you on?"}
                     </h3>
                     <Held questionKey={questionKey} control="line">

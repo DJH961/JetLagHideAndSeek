@@ -134,7 +134,7 @@ export const ShowMeButton = () => {
     return (
         <button
             type="button"
-            aria-label={on ? "Centre the map on me" : "Show me on the map"}
+            aria-label={on ? "Center the map on me" : "Show me on the map"}
             onClick={show}
             className="leaflet-full-screen-specific-name flex size-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border border-input bg-card text-foreground shadow-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >

@@ -595,7 +595,7 @@ export const SPECS: Record<string, CurseSpec> = {
         ],
         castWatch: { minutes: [30, 30, 30], label: "Time to walk" },
         give: [amount("metres", "Distance walked", "m")],
-        tools: [{ type: "count", label: "Metres", value: "metres" }],
+        tools: [{ type: "count", label: "Meters", value: "metres" }],
     },
     strongman: {
         details: [

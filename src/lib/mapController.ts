@@ -13,6 +13,12 @@ export interface MapControllerDeps {
         signal: AbortSignal,
     ) => Promise<Area | null>;
     combine: (mapData: MapArea, areas: (Area | null)[]) => Area | null;
+    /** The same with stops, used together with `breathe`. */
+    combineSoftly?: (
+        mapData: MapArea,
+        areas: (Area | null)[],
+        signal: AbortSignal,
+    ) => Promise<Area | null>;
     setStatus?: (key: number, status: QuestionStatus | null) => void;
     commands?: Pick<typeof questionCommand, "listen">;
     /**
@@ -107,10 +113,38 @@ export const createMapController = (
         void deliver();
     };
 
+    /** What is being combined; a newer result makes it outdated. */
+    let combining: AbortController | null = null;
+
     const deliver = async () => {
         await deps.breathe!();
         queued = false;
         if (destroyed) return;
+        combining?.abort();
+        if (deps.combineSoftly && mapData) {
+            const controller = (combining = new AbortController());
+            const { revision, areas } = appliedNow();
+            if (combined?.revision !== revision && !areas.includes(null)) {
+                try {
+                    const area = await deps.combineSoftly(
+                        mapData,
+                        areas,
+                        controller.signal,
+                    );
+                    if (controller.signal.aborted) return;
+                    combined = { revision, area };
+                } catch (error) {
+                    if (controller.signal.aborted) return;
+                    callbacks.onError?.(error);
+                    return;
+                }
+            }
+            // Something changed meanwhile without a result of its own
+            if (destroyed || appliedNow().revision !== revision) {
+                if (!destroyed && !queued) emit();
+                return;
+            }
+        }
         const snapshot = snapshotNow();
         if (!snapshot) return;
         // Combining and drawing are each long: not in one go
@@ -128,19 +162,26 @@ export const createMapController = (
         }
     };
 
+    const appliedNow = () => {
+        const list = order.map((key) => [key, entries.get(key)!] as const);
+        const applied = list.filter(([, e]) => e.area !== undefined);
+        return {
+            list,
+            revision: [mapId, ...applied.map(([, e]) => e.resultId)].join(),
+            areas: applied.map(([, e]) => e.area as Area | null),
+        };
+    };
+
     const snapshotNow = (): MapSnapshot | null => {
         if (!mapData) return null;
 
-        const list = order.map((key) => [key, entries.get(key)!] as const);
-        const applied = list.filter(([, e]) => e.area !== undefined);
-        const revision = [mapId, ...applied.map(([, e]) => e.resultId)].join();
+        const { list, revision, areas } = appliedNow();
 
         try {
             if (combined?.revision !== revision) {
-                const areas = applied.map(([, e]) => e.area!);
                 combined = {
                     revision,
-                    area: areas.includes(null as any)
+                    area: areas.includes(null)
                         ? null
                         : deps.combine(mapData, areas),
                 };
