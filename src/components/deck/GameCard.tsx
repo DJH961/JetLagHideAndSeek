@@ -4,19 +4,18 @@ import "./deck.css";
 import { useStore } from "@nanostores/react";
 import {
     Copy,
+    Dices,
     Footprints,
     Layers,
     type LucideIcon,
-    Shuffle,
     Skull,
     Trash2,
-    X,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import type { GameSize } from "@/lib/edition";
 import { curseCard, taskText } from "@/lib/game/curses";
-import { type CardKind, kindOf } from "@/lib/game/hiderDeck";
+import { type CardKind } from "@/lib/game/hiderDeck";
 import { sizeNow } from "@/lib/game/ledger";
 import { TRAP_GROWTH } from "@/lib/game/traps";
 import { cn } from "@/lib/utils";
@@ -37,8 +36,7 @@ const WEDGES: Record<string, string> = {
 };
 
 const POWERS: Record<string, LucideIcon> = {
-    veto: X,
-    randomize: Shuffle,
+    randomize: Dices,
     duplicate: Copy,
     move: Footprints,
     "discard-me": Trash2,
@@ -107,6 +105,66 @@ const TrapClock = () => (
     </Hexagon>
 );
 
+/** The question which is struck out. */
+const Struck = () => (
+    <Hexagon>
+        <g
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={6}
+            strokeLinejoin="round"
+        >
+            <rect x={36} y={29} width={28} height={42} rx={5} />
+            <path d="M74 13 26 87" />
+        </g>
+    </Hexagon>
+);
+
+/** A stack, with how many cards go and how many come. */
+const Swap = ({ swap }: { swap: NonNullable<CardKind["swap"]> }) => (
+    <Hexagon>
+        <Layers x={29} y={27} width={42} height={42} strokeWidth={2.4} />
+        <Badge x={80} y={22} text={`−${swap.discard}`} hidden={!swap.discard} />
+        <Badge x={22} y={78} text={`+${swap.draw}`} light />
+    </Hexagon>
+);
+
+const Badge = ({
+    x,
+    y,
+    text,
+    light = false,
+    hidden = false,
+}: {
+    x: number;
+    y: number;
+    text: string;
+    light?: boolean;
+    hidden?: boolean;
+}) =>
+    hidden ? null : (
+        <g>
+            <circle
+                cx={x}
+                cy={y}
+                r={17}
+                fill={light ? "#fff" : "currentColor"}
+                stroke={light ? "currentColor" : "#fff"}
+                strokeWidth={4}
+            />
+            <text
+                x={x}
+                y={y + 7}
+                textAnchor="middle"
+                fontSize={20}
+                fontWeight={900}
+                fill={light ? "currentColor" : "#fff"}
+            >
+                {text}
+            </text>
+        </g>
+    );
+
 const Emblem = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
     if (kind.type === "bonus") {
         const share = kind.percent
@@ -115,6 +173,8 @@ const Emblem = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
         return <Clock share={share} colour={WEDGES[kind.id]} />;
     }
     if (kind.type === "trap") return <TrapClock />;
+    if (kind.id === "veto") return <Struck />;
+    if (kind.swap) return <Swap swap={kind.swap} />;
     if (kind.type === "nothing") return <Hexagon />;
     const curse = kind.type === "curse";
     const Icon = curse ? Skull : (POWERS[kind.id] ?? Layers);
@@ -183,7 +243,7 @@ const Small = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
     const line = over(kind);
     return (
         <span className="jl-card-in items-center justify-between text-center">
-            <span className="w-[56%]">
+            <span className="w-[74%]">
                 <Emblem kind={kind} size={size} />
             </span>
             {kind.type === "bonus" ? (
@@ -231,13 +291,13 @@ const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
             <span
                 lang="en"
                 className="jl-card-name mt-[3cqw]"
-                style={at(nameSize(`${line ?? ""} ${kind.name}`, 11))}
+                style={at(nameSize(`${line ?? ""} ${kind.name}`, 12))}
             >
                 {line} {kind.name}
             </span>
             <span
                 className="mt-[4cqw] flex flex-col gap-[3cqw] leading-snug"
-                style={at(5.1)}
+                style={at(kind.text.length > 170 ? 5.1 : 6.3)}
             >
                 {kind.minutes && (
                     <span style={at(8)}>
@@ -274,7 +334,7 @@ const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
             {curse && (
                 <span
                     className="mt-auto pt-[3cqw] font-extrabold italic leading-tight"
-                    style={at(5.4)}
+                    style={at(6)}
                 >
                     Casting cost: {taskText(curse.cost, size)}
                 </span>
@@ -301,8 +361,6 @@ export const GameCard = ({
         </span>
     );
 };
-
-export const cardFace = (card: string) => <GameCard kind={kindOf(card)} />;
 
 /** Navy like the printed back, with the mark of this app. */
 export const CardBack = ({

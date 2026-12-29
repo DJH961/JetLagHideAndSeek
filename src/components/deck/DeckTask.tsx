@@ -14,7 +14,7 @@ import {
     settleCurse,
 } from "@/lib/game/hiderDeck";
 
-import { cardGrid, CardPick, CardTile, useCardName } from "./CardTile";
+import { cardGrid, CardPick, CardTile, Tray, useCardName } from "./CardTile";
 
 type Task = { by: string; card: DeckCurse };
 interface Props {
@@ -58,6 +58,7 @@ const Search = ({ task, pile, onClose }: Props) => {
             />
             <div className="h-[45dvh] overflow-y-auto overflow-x-hidden">
                 <CardPick
+                    of="draw"
                     cards={shown}
                     chosen={chosen}
                     empty="No such card in the deck."
@@ -92,7 +93,10 @@ const Sort = ({ task, pile, onClose }: Props) => {
             <Note>
                 Number 1 is drawn first. The rest keeps its order behind them.
             </Note>
-            <div className={`${cardGrid} max-h-[50dvh] overflow-y-auto`}>
+            <Tray
+                of="draw"
+                className={`${cardGrid} max-h-[50dvh] overflow-y-auto overflow-x-hidden`}
+            >
                 {top.map((card) => (
                     <CardTile
                         key={card}
@@ -107,7 +111,7 @@ const Sort = ({ task, pile, onClose }: Props) => {
                         }
                     />
                 ))}
-            </div>
+            </Tray>
             <button type="button" className={actionClass} onClick={onClose}>
                 Later
             </button>

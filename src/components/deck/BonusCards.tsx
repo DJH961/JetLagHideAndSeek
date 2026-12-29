@@ -10,7 +10,7 @@ export const BonusCards = ({ hand }: { hand: string[] }) => {
         ? [...bonus, ...hand.filter((c) => kindId(c) === "duplicate")]
         : [];
     return cards.length ? (
-        <div className="jl-table flex flex-wrap justify-center gap-2 py-1">
+        <div className="flex flex-wrap justify-center gap-2 py-1">
             {cards.map((card) => (
                 <span key={card} className="w-16">
                     <GameCard kind={kindOf(card)} />

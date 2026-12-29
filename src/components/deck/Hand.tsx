@@ -1,7 +1,12 @@
 /** The hider's hand, when the app deals the cards. */
 import { useStore } from "@nanostores/react";
 import { Undo2 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import {
+    type ComponentProps,
+    type ReactNode,
+    useEffect,
+    useState,
+} from "react";
 
 import { Compose } from "@/components/curses/PlayCurse";
 import { Move } from "@/components/curses/Powerups";
@@ -32,7 +37,7 @@ import { resting } from "@/lib/game/resting";
 import { mapPick } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 
-import { cardGrid, CardPick, CardTile } from "./CardTile";
+import { cardGrid, CardPick, CardTile, Tray } from "./CardTile";
 import { putOff } from "./DeckDraw";
 import { DeckTask } from "./DeckTask";
 import { held } from "./held";
@@ -210,7 +215,7 @@ const Held = ({
                 <h2 className="text-[17px] font-semibold">
                     Play it as a copy of
                 </h2>
-                <div className={cardGrid}>
+                <Tray className={cardGrid}>
                     {others
                         .filter((c) => canCopy(kindOf(c)))
                         .map((c) => (
@@ -226,7 +231,7 @@ const Held = ({
                                 }
                             />
                         ))}
-                </div>
+                </Tray>
                 <button
                     type="button"
                     className={actionClass}
@@ -293,6 +298,17 @@ const Held = ({
     );
 };
 
+/** Cards which lay in the hand already; coming back to it keeps them still. */
+const seen = new Set<string>();
+
+const HandTile = (props: ComponentProps<typeof CardTile>) => {
+    const [fresh] = useState(() => seen.size > 0 && !seen.has(props.card));
+    useEffect(() => {
+        seen.add(props.card);
+    }, [props.card]);
+    return <CardTile {...props} fresh={fresh} />;
+};
+
 export const Hand = () => {
     const deck = useStore(deckNow);
     const limit = useStore(handLimit);
@@ -302,6 +318,8 @@ export const Hand = () => {
     const [settling, setSettling] = useState(false);
     if (!deck) return null;
     const { hand, pile, offer, slip } = deck;
+    // Full rows, also where nothing limits the hand
+    const slots = Number.isFinite(limit) ? Math.max(0, limit - hand.length) : 0;
     const waiting = !!offer || hand.length > limit;
 
     return (
@@ -375,25 +393,27 @@ export const Hand = () => {
                     {offer ? "Choose from your draw" : "Too many: discard"}
                 </button>
             )}
-            {hand.length === 0 ? (
+            {hand.length === 0 && (
                 <Note>You draw cards when you answer questions.</Note>
-            ) : (
-                <div className={cardGrid}>
-                    {hand.map((card) => (
-                        <CardTile
-                            key={card}
-                            card={card}
-                            onTap={(e) =>
-                                held.set({
-                                    card,
-                                    as: kindOf(card),
-                                    from: e.currentTarget.getBoundingClientRect(),
-                                })
-                            }
-                        />
-                    ))}
-                </div>
             )}
+            <Tray className={cardGrid}>
+                {hand.map((card) => (
+                    <HandTile
+                        key={card}
+                        card={card}
+                        onTap={(e) =>
+                            held.set({
+                                card,
+                                as: kindOf(card),
+                                from: e.currentTarget.getBoundingClientRect(),
+                            })
+                        }
+                    />
+                ))}
+                {Array.from({ length: slots }, (_, i) => (
+                    <div key={i} aria-hidden className="jl-slot" />
+                ))}
+            </Tray>
             {open && hand.includes(open.card) && (
                 <Held
                     key={`${open.card} ${open.as.id}`}

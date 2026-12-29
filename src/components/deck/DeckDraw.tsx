@@ -20,11 +20,13 @@ import {
     textOf,
 } from "@/lib/game/hiderDeck";
 import { confirmDrawn, sizeNow } from "@/lib/game/ledger";
+import { cn } from "@/lib/utils";
 
-import { CardPick, useCardName } from "./CardTile";
+import { CardPick, Tray, useCardName } from "./CardTile";
+import { isCalm } from "./CurseStar";
 import { CardBack } from "./GameCard";
 import { held } from "./held";
-import { CurseCast, isCalm } from "./Stage";
+import { CurseCast } from "./Stage";
 
 interface Due {
     key: number;
@@ -55,7 +57,7 @@ const Texts = ({ cards }: { cards: string[] }) => {
     );
 };
 
-const LEAVE_MS = 280;
+const LEAVE_MS = 540;
 
 const Choose = ({
     title,
@@ -86,12 +88,11 @@ const Choose = ({
             <CardPick
                 cards={cards}
                 chosen={chosen}
+                of={dealt ? "draw" : "hand"}
                 className={
-                    leaving && dealt
-                        ? "jl-leave"
-                        : dealt && !leaving
-                          ? "jl-deal"
-                          : undefined
+                    dealt
+                        ? cn("jl-row", leaving ? "jl-leave" : "jl-pop")
+                        : undefined
                 }
                 empty="No cards are left in the deck."
                 onChange={(next) => {
@@ -109,7 +110,7 @@ const Choose = ({
                     setLeaving(true);
                     setTimeout(
                         () => onDone(chosen),
-                        dealt && !all && !isCalm() ? LEAVE_MS : 0,
+                        dealt && !isCalm() ? LEAVE_MS : 0,
                     );
                 }}
             >
@@ -133,7 +134,7 @@ const Pile = ({ left, onTap }: { left: number; onTap: () => void }) => (
         type="button"
         aria-label="Draw from the deck"
         onClick={onTap}
-        className="relative mx-auto my-2 block !w-28 !flex-none !basis-auto rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring"
+        className="relative mx-auto block !w-28 !flex-none !basis-auto rounded focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring"
     >
         {[3, 2, 1, 0]
             .filter((i) => left > i * 20)
@@ -224,9 +225,9 @@ const Draw = ({
         <Sheet key={key} label="Draw your cards" onDismiss={onLater}>
             <p className="text-[13px] text-muted-foreground">{label}</p>
             <h2 className="text-2xl font-bold">{drawText(cards)}</h2>
-            <div className="flex justify-center">
+            <Tray of="draw">
                 <Pile left={deck.pile?.length ?? 100} onTap={draw} />
-            </div>
+            </Tray>
             {cards.times > 1 && (
                 <Note>
                     Draw {turn} of {cards.times}

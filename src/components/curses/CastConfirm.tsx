@@ -159,7 +159,9 @@ export const CastConfirm = ({
         : unmet
           ? "Cost not met"
           : paying
-            ? "Pay with these cards?"
+            ? paying.length === 1
+                ? "Pay with this card?"
+                : "Pay with these cards?"
             : discard
               ? "Have you discarded?"
               : "Did you pay?";
