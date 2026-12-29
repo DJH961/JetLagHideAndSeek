@@ -53,7 +53,12 @@ import {
     CARTO_API_KEY,
     THUNDERFOREST_API_KEY,
 } from "@/maps/api/constants";
-import { combineAreas, computeQuestionArea, maskOf } from "@/maps/engine";
+import {
+    combineAreas,
+    combineSoftly,
+    computeQuestionArea,
+    maskOf,
+} from "@/maps/engine";
 
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
@@ -536,6 +541,7 @@ export const Map = ({ className }: { className?: string }) => {
             {
                 computeArea: computeQuestionArea,
                 combine: combineAreas,
+                combineSoftly,
                 breathe,
                 moving: movingPin,
             },

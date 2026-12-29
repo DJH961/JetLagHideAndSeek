@@ -28,9 +28,10 @@ import { affectsArea, answerChoices } from "@/maps/answers";
 import type { StationCircle, StationPlace } from "@/maps/api";
 import {
     type Area,
-    combineAreas,
+    combineSoftly,
     computeQuestionArea,
     type MapArea,
+    without,
 } from "@/maps/engine";
 import { allStops } from "@/maps/geo-utils";
 import type { Question } from "@/maps/schema";
@@ -116,7 +117,9 @@ export const assumeAll = async (
                     mapData,
                     signal,
                 );
-                next = area && combineAreas(mapData, [left, area]);
+                next =
+                    area &&
+                    (await combineSoftly(mapData, [left, area], signal));
             }
         } catch (error) {
             // What fails to load restricts nothing
@@ -135,7 +138,7 @@ export const assumeAll = async (
                 next === left || !left
                     ? null
                     : next
-                      ? turf.difference(turf.featureCollection([left, next]))
+                      ? await without(left, next, signal)
                       : left,
             left: next,
         });

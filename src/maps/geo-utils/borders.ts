@@ -22,18 +22,26 @@ import type {
 
 import { breathe } from "@/lib/pinMove";
 
-import { zoneWithin } from "./near";
 import { planeAround, type Position } from "./plane";
+import {
+    covers,
+    crosses,
+    cutHoles,
+    cutHoleSteps,
+    isInside,
+    polygonsOf,
+    type Shape,
+    touches,
+} from "./rings";
 import {
     type Box,
     boxOf,
     type Ring,
-    shrinkRings,
+    shrinkSteps,
     signedArea,
     thinOut,
 } from "./shrink";
-
-type Shape = Feature<Polygon | MultiPolygon>;
+import { inSteps, type Steps } from "./steps";
 
 export interface BorderAreas {
     closer: Feature<MultiPolygon> | null;
@@ -61,19 +69,12 @@ const SLICE_MS = 16;
 /** Farthest from its middle that a play area may reach on the flat map. */
 const MAX_REACH = 400_000;
 
-const polygonsOf = ({ geometry }: Shape): Ring[][] =>
-    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
-
 const grow = ([w, s, e, n]: Box, by: number): Box => [
     w - by,
     s - by,
     e + by,
     n + by,
 ];
-const touches = (a: Box, b: Box) =>
-    a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-const covers = (a: Box, b: Box) =>
-    a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3];
 const frame = ([w, s, e, n]: Box): Ring => [
     [w, s],
     [e, s],
@@ -86,57 +87,11 @@ const frame = ([w, s, e, n]: Box): Ring => [
 const directed = (ring: Ring, left: boolean) =>
     signedArea(ring) > 0 === left ? ring : [...ring].reverse();
 
-const isInside = ([x, y]: Position, ring: Ring) => {
-    let inside = false;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [ax, ay] = ring[i];
-        const [bx, by] = ring[j];
-        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) {
-            inside = !inside;
-        }
-    }
-    return inside;
-};
 const isWithin = (at: Position, polygons: Ring[][]) =>
     polygons.some(
         ([outer, ...holes]) =>
             isInside(at, outer) && !holes.some((hole) => isInside(at, hole)),
     );
-
-/** Whether a ring lies in another. They may touch, so not one corner decides. */
-const liesIn = (ring: Ring, around: Ring) => {
-    const corners = ring.length - 1;
-    const step = Math.max(1, Math.floor(corners / 5));
-    let votes = 0;
-    for (let i = 0; i < corners && Math.abs(votes) < 2; i += step) {
-        votes += isInside(ring[i], around) ? 1 : -1;
-    }
-    return votes > 0;
-};
-
-/** Cuts holes into polygons, each into the smallest one around it. */
-export const cutHoles = (outer: Ring[], holes: Ring[]): Ring[][] => {
-    const found = outer
-        .map((ring) => ({
-            rings: [ring],
-            box: boxOf([ring]),
-            size: Math.abs(signedArea(ring)),
-        }))
-        .sort((a, b) => a.size - b.size);
-    for (const hole of holes) {
-        const box = boxOf([hole]);
-        const size = Math.abs(signedArea(hole));
-        found
-            .find(
-                (x) =>
-                    x.size > size &&
-                    covers(x.box, box) &&
-                    liesIn(hole, x.rings[0]),
-            )
-            ?.rings.push(hole);
-    }
-    return found.map((x) => x.rings);
-};
 
 /** A straight line on a map in degrees is slightly bent on the flat one. */
 const LONGEST_LINE = 0.02;
@@ -187,27 +142,21 @@ const grouped = (rings: Ring[]) =>
         rings.filter((ring) => signedArea(ring) < 0),
     );
 
-const shrink = (rings: Ring[], distance: number) =>
-    shrinkRings(rings, distance, TOLERANCE.round) ??
-    fromArc(
-        bufferOperator.executeMany([toArc(rings)], [-distance], {
-            maxDeviation: TOLERANCE.round,
-        })[0],
+function* shrink(rings: Ring[], distance: number): Steps<Ring[]> {
+    return (
+        (yield* shrinkSteps(rings, distance, TOLERANCE.round)) ??
+        fromArc(
+            bufferOperator.executeMany([toArc(rings)], [-distance], {
+                maxDeviation: TOLERANCE.round,
+            })[0],
+        )
     );
+}
 
 const directedAll = (polygons: Ring[][]) =>
     polygons.flatMap((rings) =>
         rings.map((ring, i) => directed(ring, i === 0)),
     );
-
-const crosses = (a: Position, b: Position, c: Position, d: Position) => {
-    const side = (p: Position, q: Position, r: Position) =>
-        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-    return (
-        side(a, b, c) > 0 !== side(a, b, d) > 0 &&
-        side(c, d, a) > 0 !== side(c, d, b) > 0
-    );
-};
 
 const CELL = 500;
 
@@ -371,7 +320,7 @@ export const splitAtBorders = async (
         // Even a circle of this size would vanish
         const size = rings.reduce((sum, ring) => sum + signedArea(ring), 0);
         if (size <= Math.PI * cut * cut) continue;
-        const small = shrink(rings, cut);
+        const small = await inSteps(shrink(rings, cut), pause);
         await pause();
         const left = small
             .map((ring) => thinOut(ring, after))
@@ -433,15 +382,18 @@ export const splitAtBorders = async (
     }
     await pause();
     // The outside of what is farther is the inside of what is closer
-    const closer = cutHoles(
-        [
-            ...rest.map((rings) => rings[0]),
-            ...inside.flatMap((rings) => rings.slice(1)),
-        ],
-        [
-            ...rest.flatMap((rings) => rings.slice(1)),
-            ...inside.map((rings) => rings[0]),
-        ],
+    const closer = await inSteps(
+        cutHoleSteps(
+            [
+                ...rest.map((rings) => rings[0]),
+                ...inside.flatMap((rings) => rings.slice(1)),
+            ],
+            [
+                ...rest.flatMap((rings) => rings.slice(1)),
+                ...inside.map((rings) => rings[0]),
+            ],
+        ),
+        pause,
     );
     const feature = async (polygons: Ring[][]) => {
         const coordinates: Ring[][] = [];
@@ -458,45 +410,4 @@ export const splitAtBorders = async (
         return coordinates.length ? turf.multiPolygon(coordinates) : null;
     };
     return { closer: await feature(closer), farther: await feature(farther) };
-};
-
-/** With fewer polygons in both areas, nothing is gained by going one by one. */
-const MANY_PARTS = 20;
-/** Degrees enlarged to about metres, as the grid of `edgeOf` expects. */
-const SCALE = 1e5;
-
-/**
- * What two areas share. One with many small parts, as shrunk zones are, is
- * taken apart: most of them lie wholly inside or outside of the other area.
- */
-export const overlapOf = (a: Shape, b: Shape): Shape | null => {
-    const [many, other] =
-        polygonsOf(a).length >= polygonsOf(b).length ? [a, b] : [b, a];
-    if (polygonsOf(many).length < MANY_PARTS) {
-        return turf.intersect(turf.featureCollection([a, b]));
-    }
-    const enlarge = (rings: Ring[]) =>
-        rings.map((ring) => ring.map(([x, y]) => [x * SCALE, y * SCALE]));
-    const area = polygonsOf(other).map(enlarge);
-    const isSplit = edgeOf(area);
-    const kept: Ring[][] = [];
-    for (const rings of polygonsOf(many)) {
-        const part = enlarge(rings);
-        const box = boxOf(part);
-        if (
-            isSplit(part) ||
-            area.some((polygon) =>
-                polygon.some(
-                    ([[x, y]]) =>
-                        covers(box, [x, y, x, y]) && isWithin([x, y], [part]),
-                ),
-            )
-        ) {
-            const left = zoneWithin(turf.polygon(rings), other);
-            if (left) kept.push(...polygonsOf(left));
-        } else if (isWithin(part[0][0], area)) {
-            kept.push(rings);
-        }
-    }
-    return kept.length ? turf.multiPolygon(kept) : null;
 };

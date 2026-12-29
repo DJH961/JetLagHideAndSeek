@@ -15,7 +15,15 @@ import { breathe, isPinMoving } from "@/lib/pinMove";
 import type { Question } from "@/maps/schema";
 
 import { type RequestOptions, throwIfAborted } from "./api";
-import { holedMask, overlapOf, quickMask, safeUnion } from "./geo-utils";
+import {
+    atOnce,
+    holedMask,
+    inSteps,
+    overlapSteps,
+    quickMask,
+    safeUnion,
+    type Steps,
+} from "./geo-utils";
 import { adjustPerMatching } from "./questions/matching";
 import { adjustPerMeasuring } from "./questions/measuring";
 import { adjustPerRadius } from "./questions/radius";
@@ -233,27 +241,61 @@ export const computeQuestionArea = async (
     return area;
 };
 
-/** Intersection of all areas with `mapData`, or null when nothing is left. */
-export const combineAreas = (
+function* combineSteps(
     mapData: MapArea,
     areas: (Area | null)[],
-): Area | null => {
+): Steps<Area | null> {
     const base = unionOf(mapData);
     if (base === null || areas.some((area) => area === null)) return null;
 
     const restricting = (areas as Area[]).filter((area) => area !== base);
     if (restricting.length === 0) return base;
-    const known = restricting.every((area) => isCutFrom(area, base));
-    if (known && restricting.length === 1) return restricting[0];
-    const [first, ...others] = known ? restricting : [base, ...restricting];
-    const left = others.reduce<Area | null>(
-        (sum, area) => sum && overlapOf(sum, area),
-        first,
-    );
+    let left: Area | null;
+    if (restricting.every((area) => isCutFrom(area, base))) {
+        const [first, ...others] = restricting;
+        left = first;
+        for (const area of others) {
+            left = left && (yield* overlapSteps(left, area));
+        }
+    } else {
+        left = turf.intersect(turf.featureCollection([base, ...restricting]));
+    }
     if (left) cutFrom.set(left, base);
     return left;
+}
+
+/** Intersection of all areas with `mapData`, or null when nothing is left. */
+export const combineAreas = (mapData: MapArea, areas: (Area | null)[]) =>
+    atOnce(combineSteps(mapData, areas));
+
+/** Longest stretch of work before the page may react. */
+const SLICE_MS = 16;
+const pauses = (signal?: AbortSignal) => {
+    let start = Date.now();
+    return async () => {
+        if (Date.now() - start < SLICE_MS) return;
+        await breathe(signal);
+        start = Date.now();
+    };
 };
+
+/** The same without holding up the page. */
+export const combineSoftly = (
+    mapData: MapArea,
+    areas: (Area | null)[],
+    signal?: AbortSignal,
+) => inSteps(combineSteps(mapData, areas), pauses(signal));
 
 /** Everything but this area. */
 export const maskOf = (area: Area) =>
     cutFrom.has(area) ? quickMask(area) : holedMask(area);
+
+/** What of `area` is not in `other`, without holding up the page. */
+export const without = async (
+    area: Area,
+    other: Area,
+    signal?: AbortSignal,
+): Promise<Area | null> =>
+    cutFrom.has(area) && cutFrom.has(other)
+        ? inSteps(overlapSteps(area, quickMask(other)), pauses(signal))
+        : turf.difference(turf.featureCollection([area, other]));

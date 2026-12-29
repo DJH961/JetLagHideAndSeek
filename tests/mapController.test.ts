@@ -148,4 +148,48 @@ describe("map controller", () => {
         expect(last().area).toBeNull();
         controller.destroy();
     });
+
+    test("combines in steps, and drops what a newer result outdates", async () => {
+        const waiting: {
+            areas: any;
+            signal: AbortSignal;
+            finish: (area: any) => void;
+        }[] = [];
+        const { controller, calls, last } = setup({
+            breathe: async () => {},
+            combine: () => {
+                throw new Error("at once");
+            },
+            combineSoftly: (_mapData, areas, signal) =>
+                new Promise((finish) =>
+                    waiting.push({ areas, signal, finish }),
+                ),
+        });
+        controller.update([question(1), question(2)], mapData);
+        await tick();
+        waiting.splice(0).forEach((x) => x.finish("none"));
+        await tick();
+        calls[0].resolve("a");
+        await tick();
+        expect(waiting.map((x) => x.areas)).toEqual([["a"]]);
+        calls[1].resolve("b");
+        await tick();
+        expect(waiting[0].signal.aborted).toBe(true);
+        expect(waiting[1].areas).toEqual(["a", "b"]);
+        waiting[1].finish("both");
+        waiting[0].finish("old");
+        await tick();
+        expect(last().area).toBe("both");
+        expect(last().pending).toBe(0);
+
+        // Nothing is left: no need to combine
+        controller.update([question(1), question(2, { lat: 9 })], mapData);
+        await tick();
+        waiting.splice(0).forEach((x) => x.finish("a"));
+        calls[2].resolve(null);
+        await tick();
+        expect(waiting).toHaveLength(0);
+        expect(last().area).toBeNull();
+        controller.destroy();
+    });
 });
