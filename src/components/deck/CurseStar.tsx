@@ -1,9 +1,6 @@
 /** The purple star of a curse, with its ribbons, drawn anew for each frame. */
 import { type CSSProperties, useEffect, useRef } from "react";
 
-export const isCalm = () =>
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 const part = (value: number) => Math.min(1, Math.max(0, value));
 const easeOut = (value: number) => 1 - (1 - part(value)) ** 3;
 
@@ -66,10 +63,6 @@ export const CurseStar = ({ off = Infinity }: { off?: number }) => {
                 el.setAttribute("d", path);
             }
         };
-        if (isCalm()) {
-            draw(Math.min(3, off));
-            return;
-        }
         // From the first frame, as the animations of the card do
         let start: number | undefined;
         let frame = requestAnimationFrame(function next(now) {

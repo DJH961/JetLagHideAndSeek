@@ -1,17 +1,26 @@
-/** A power-up or trap leaves the hand; curses have their own, larger exit. */
+/** A power-up or trap leaves the hand; curses have their own, larger exit, if cards move. */
 import { useStore } from "@nanostores/react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
-import { deckNow, kindOf } from "@/lib/game/hiderDeck";
+import { type CardKind, deckNow, kindOf } from "@/lib/game/hiderDeck";
 
 import { GameCard } from "./GameCard";
+import { isCalm } from "./motion";
 import { Burst, colourOf } from "./Opening";
+import { casting } from "./Stage";
 
 const SHOWN_MS = 1300;
 
 /** Nothing waits for it, and taps go through. */
-const Leaving = ({ card, onEnd }: { card: string; onEnd: () => void }) => {
-    const kind = kindOf(card);
+const Leaving = ({
+    kind,
+    text = `${kind.name} played`,
+    onEnd,
+}: {
+    kind: CardKind;
+    text?: string;
+    onEnd: () => void;
+}) => {
     useEffect(() => {
         const timer = setTimeout(onEnd, SHOWN_MS);
         return () => clearTimeout(timer);
@@ -25,7 +34,7 @@ const Leaving = ({ card, onEnd }: { card: string; onEnd: () => void }) => {
             <div className="w-36">
                 <GameCard kind={kind} />
             </div>
-            <p role="status">{kind.name} played</p>
+            <p role="status">{text}</p>
         </div>
     );
 };
@@ -44,7 +53,24 @@ export const SendOff = () => {
         }
         before.current = count;
     }, [count]);
+    const curse = useStore(casting);
+    if (curse && isCalm()) {
+        return (
+            <Leaving
+                key={count}
+                kind={curse.kind}
+                text={curse.waits ? "Waits for the answer" : "They are cursed"}
+                onEnd={() => casting.set(null)}
+            />
+        );
+    }
     return (
-        card && <Leaving key={count} card={card} onEnd={() => setCard(null)} />
+        card && (
+            <Leaving
+                key={count}
+                kind={kindOf(card)}
+                onEnd={() => setCard(null)}
+            />
+        )
     );
 };

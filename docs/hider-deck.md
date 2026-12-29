@@ -20,7 +20,8 @@ Branch `feat/hider-deck`, with `master` up to `6b62ea4` (PR 40) merged into it. 
 - `src/lib/game/hiderDeck.ts`: cards and counts, shuffle, draw, keep, discard, prices, played cards, curses which change the deck, worth of the hand. Tests in `tests/hiderDeck.test.ts`.
 - `src/components/deck/`: `GameCard` (faces), `CardTile` (a card on a tray, choosing), `DeckDraw` (draw, keep, too many), `Opening` (the pack opening), `Hand`, `DeckTask` (Empty Mind, Prophet), `CurseStar` and `Stage` (the hand held up, a curse being sent), `SendOff` (other cards being played), `BonusCards` (end screen), `DeckSettings`, `deck.css`.
 - Settings > Hider cards > "Cards in the app". Expansion and Luxembourg curses are separate switches; a change of sets counts from the next round once cards were drawn.
-- Off: the screens are as before. On: "Draw" replaces "I have drawn it", and the hand replaces "Play a curse" and "Powerup".
+- "Card animations", below it and on by default, for this phone only. Off, or when the phone itself asks for less motion: no pack opening and no star, all drawn cards appear at once, and a played card shows still for a second (`motion.ts`).
+- Cards in the app off: the screens are as before. On: "Draw" replaces "I have drawn it", and the hand replaces "Play a curse" and "Powerup".
 - A new round (new `hidingFrom`) means a newly shuffled deck. The hand stays on the phone (`hiderDeck`, `hiderDeckSets`) and never enters the room.
 
 ## How the odd cases work

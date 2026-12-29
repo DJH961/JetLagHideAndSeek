@@ -812,6 +812,7 @@ export const STORED_KEYS = [
     "handExtra",
     "heldSendKnown",
     "hider",
+    "hiderCardMotion",
     "hiderDeck",
     "hiderDeckSets",
     "hidingRadius",

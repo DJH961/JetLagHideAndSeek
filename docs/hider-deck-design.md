@@ -74,7 +74,7 @@ While a curse runs, a small torn purple label with its name and a skull stays at
 - **Card games on phones:** cards are turned over one by one. The show has nothing like it.
 - **App:** the sheets, buttons, wording and system font. The emblem on the back is the app's own pin, not the plane of the show.
 - Colour never stands alone: a tick marks what is chosen, and words say whether it is a draw or the hand.
-- With reduced motion in the phone's settings, everything appears without moving.
+- With reduced motion in the phone's settings, or "Card animations" off in the app's, everything appears without moving.
 
 ## The three moments
 

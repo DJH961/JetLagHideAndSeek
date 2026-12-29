@@ -455,3 +455,9 @@
         opacity: 0;
     }
 }
+
+/* Card animations are off in the app's settings */
+[data-cards-calm] :is(.jl-tray, .jl-sendoff) * {
+    animation: none !important;
+    transition: none !important;
+}

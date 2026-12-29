@@ -12,6 +12,8 @@ import {
 } from "@/lib/game/hiderDeck";
 import { playedIn } from "@/lib/game/localCurses";
 
+import { cardMotion, phoneIsCalm } from "./motion";
+
 const MORE: { set: DeckSet; label: string; hint: string }[] = [
     {
         set: "expansion",
@@ -26,6 +28,7 @@ export const DeckSettings = () => {
     const other = useStore(dealtBy);
     const deck = useStore(deckNow);
     const place = useStore(playedIn);
+    const motion = useStore(cardMotion);
     const running = !!deck && deck.pile !== null && !isUntouched(deck);
     return (
         <Section title="Hider cards">
@@ -60,6 +63,20 @@ export const DeckSettings = () => {
                         }
                     />
                 ))}
+            {sets && other === null && (
+                <Switch
+                    label="Card animations"
+                    hint={
+                        motion && phoneIsCalm()
+                            ? "Off, as your phone is set to less motion"
+                            : motion
+                              ? "Cards are turned over one by one, curses get a star"
+                              : "Off: all cards appear at once"
+                    }
+                    checked={motion}
+                    onChange={(on) => cardMotion.set(on)}
+                />
+            )}
         </Section>
     );
 };

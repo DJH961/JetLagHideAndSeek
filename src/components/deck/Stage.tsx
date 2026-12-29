@@ -13,8 +13,9 @@ import {
 import type { CardKind } from "@/lib/game/hiderDeck";
 import { cn } from "@/lib/utils";
 
-import { CurseStar, isCalm, tornEdges, tornLabel } from "./CurseStar";
+import { CurseStar, tornEdges, tornLabel } from "./CurseStar";
 import { CardBack, GameCard } from "./GameCard";
+import { isCalm } from "./motion";
 
 export const useModal = () => {
     const ref = useRef<HTMLDialogElement>(null);
@@ -195,7 +196,7 @@ const Cast = ({ kind, waits }: { kind: CardKind; waits: boolean }) => {
     const ref = useModal();
     const end = () => casting.set(null);
     useEffect(() => {
-        const timer = setTimeout(end, (SHOWN + (isCalm() ? 0 : 0.6)) * 1000);
+        const timer = setTimeout(end, (SHOWN + 0.6) * 1000);
         return () => clearTimeout(timer);
     }, []);
     return (
@@ -234,7 +235,8 @@ const Cast = ({ kind, waits }: { kind: CardKind; waits: boolean }) => {
     );
 };
 
+/** Without animations `SendOff` says it instead. */
 export const CurseCast = () => {
     const now = useStore(casting);
-    return now && <Cast key={now.kind.id} {...now} />;
+    return now && !isCalm() && <Cast key={now.kind.id} {...now} />;
 };

@@ -21,10 +21,10 @@ import { confirmDrawn, sizeNow } from "@/lib/game/ledger";
 import { cn } from "@/lib/utils";
 
 import { CardPick, Tray, useCardName } from "./CardTile";
-import { isCalm } from "./CurseStar";
 import { CardBack } from "./GameCard";
 import { HeldNow } from "./Hand";
 import { held, opened, putOff } from "./held";
+import { isCalm } from "./motion";
 import { Opening } from "./Opening";
 import { SendOff } from "./SendOff";
 import { CurseCast } from "./Stage";
