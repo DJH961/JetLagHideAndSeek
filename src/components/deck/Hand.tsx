@@ -22,6 +22,7 @@ import {
     deckTask,
     discard,
     handLimit,
+    kindId,
     kindOf,
     lostPlay,
     mayDraw,
@@ -258,7 +259,7 @@ const Held = ({
         }
         setStep("play");
     };
-    let main: ReactNode = null;
+    let main: ReactNode;
     if (hint?.open) {
         main = (
             <button
@@ -273,9 +274,15 @@ const Held = ({
                 To the question
             </button>
         );
-    } else if (!hint) {
+    } else {
+        // Always there, so that no button moves while flicking through
         main = (
-            <button type="button" className={primaryClass} onClick={play}>
+            <button
+                type="button"
+                className={primaryClass}
+                disabled={!!hint}
+                onClick={play}
+            >
                 {kind.id === "duplicate" ? "Play as a copy" : "Play"}
             </button>
         );
@@ -283,13 +290,13 @@ const Held = ({
     return (
         <HeldCards
             // A Duplicate as a copy stands alone
-            kinds={kindOf(card) === kind ? hand.map(kindOf) : [kind]}
-            at={kindOf(card) === kind ? hand.indexOf(card) : 0}
+            kinds={kindId(card) === kind.id ? hand.map(kindOf) : [kind]}
+            at={kindId(card) === kind.id ? hand.indexOf(card) : 0}
             from={from}
             onAt={(i) => held.set({ card: hand[i], as: kindOf(hand[i]) })}
             onClose={close}
         >
-            {hint && <p>{hint.text}</p>}
+            <p className="min-h-11 content-center">{hint?.text}</p>
             {/* The app's own buttons, readable over the dark in both themes */}
             <div className={pair}>
                 <button type="button" className={actionClass} onClick={close}>
@@ -319,7 +326,7 @@ export const HeldNow = () => {
         <Held
             // Flicking through the hand keeps it open
             key={
-                kindOf(open.card) === open.as
+                kindId(open.card) === open.as.id
                     ? "hand"
                     : `${open.card} ${open.as.id}`
             }

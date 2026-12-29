@@ -221,10 +221,9 @@
     aspect-ratio: 1;
     border-radius: 50%;
     background: repeating-conic-gradient(
-        var(--glow) 0 9deg,
+        #2c475e 0 9deg,
         transparent 9deg 24deg
     );
-    opacity: 0.32;
     transition: scale 0.35s cubic-bezier(0.2, 1.2, 0.4, 1);
     scale: 1;
 }
@@ -242,8 +241,9 @@
 .jl-burst i:nth-child(3n) {
     background: #fff;
 }
-.jl-slot {
+.jl-opening .jl-slot {
     display: block;
+    background: rgb(255 255 255 / 0.12);
 }
 /* The scrollbar of the hand would lie under the cards */
 .jl-hand {
