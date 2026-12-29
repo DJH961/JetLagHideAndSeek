@@ -2,7 +2,7 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { atom } from "nanostores";
 
-import { panelSize, showQuestion } from "@/lib/appearance";
+import { focusedQuestion, panelSize, showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { arrived, type Touch } from "@/lib/share/drafting";
 import { players, stageOf } from "@/lib/share/gameRoom";
@@ -43,6 +43,11 @@ export const lookAt = (key: number) => {
     panelSize.set("half");
     looking.set(key);
     showQuestion(key, "questions");
+};
+/** Back to the faint pin on the map, as if it had never been opened. */
+export const lookAway = (key: number) => {
+    if (looking.get() === key) looking.set(null);
+    if (focusedQuestion.get() === key) focusedQuestion.set(null);
 };
 questions.listen((all) => {
     const key = looking.get();

@@ -4,10 +4,14 @@ import {
     busyWith,
     clashText,
     holderOf,
+    lookAt,
+    lookAway,
+    looking,
     makers,
     playerColor,
 } from "@/components/cards/holding";
 import { movedText } from "@/components/game/waitingText";
+import { focusedQuestion } from "@/lib/appearance";
 import { arrived, type Touch } from "@/lib/share/drafting";
 
 const touched = (name: string, control: string): Touch => ({
@@ -52,5 +56,14 @@ describe("screens for drafting together", () => {
         arrived.set({ key: 7, by: "Ben" });
         expect(makers.get()[7]).toBe("Ben");
         expect(playerColor("Ben")).toBe(playerColor("Ben"));
+    });
+
+    it("lets go of a draft which was only looked at", () => {
+        lookAt(7);
+        expect([looking.get(), focusedQuestion.get()]).toEqual([7, 7]);
+        lookAway(8);
+        expect([looking.get(), focusedQuestion.get()]).toEqual([7, 7]);
+        lookAway(7);
+        expect([looking.get(), focusedQuestion.get()]).toEqual([null, null]);
     });
 });
