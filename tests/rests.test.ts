@@ -9,7 +9,7 @@ import {
     pauseAt,
     timeLeft,
 } from "@/lib/game/model";
-import { follow, momentsOf, placeAt } from "@/lib/game/places";
+import { follow, momentsOf, placeAt, placesNow } from "@/lib/game/places";
 import {
     changeRests,
     isRest,
@@ -78,9 +78,7 @@ describe("planned rests", () => {
         const id = at("12:30");
         const cut = (over: object) => [{ id, by: "", ...over }] as never[];
         const first = (over: object) => spans(rules(), cut(over))[0];
-        expect(first({ at: at("12:20") })[0]).toBe(
-            at("12:30", "2026-12-30"),
-        );
+        expect(first({ at: at("12:20") })[0]).toBe(at("12:30", "2026-12-30"));
         expect(first({ at: at("12:50") })).toEqual([id, at("12:50")]);
         expect(first({ at: at("13:00"), to: at("13:30") })).toEqual([
             id,
@@ -224,5 +222,41 @@ describe("saved places", () => {
             what: "rest",
             until: at("13:15"),
         });
+    });
+
+    it("stay where they were at the start, also when somebody walks on", () => {
+        const start = at("12:30");
+        let seen = follow([], player(start - 40_000, 49.1));
+        seen = follow(seen, player(start + 5_000, 49.2));
+        expect(placeAt(seen, "s", start, true)?.lat).toBe(49.2);
+        seen = follow(seen, player(start + 55_000, 49.3));
+        expect(placeAt(seen, "s", start, true)?.lat).not.toBe(49.3);
+        const rough = player(start, 49.5);
+        rough[0].location!.accuracy = 800;
+        expect(follow(seen, rough)).toBe(seen);
+    });
+
+    it("count as reached only close by, by a good and new location", () => {
+        const now = at("12:30");
+        const moment = { at: now, what: "start", until: null } as const;
+        const saved = [
+            {
+                moment: now,
+                clientId: "s",
+                name: "Sam",
+                lat: 49,
+                lng: 6,
+                at: now,
+            },
+        ];
+        const there = (metres: number, accuracy = 10, age = 0) => {
+            const list = player(now - age, 49 + metres / 111_195);
+            list[0].location!.accuracy = accuracy;
+            return placesNow(moment, saved, list, now)[0].there;
+        };
+        expect(there(25)).toBe(true);
+        expect(there(80)).toBe(false);
+        expect(there(25, 90)).toBe(false);
+        expect(there(25, 10, 3 * 60_000)).toBe(false);
     });
 });

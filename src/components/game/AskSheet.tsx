@@ -14,7 +14,7 @@ import {
 } from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
 import { questions } from "@/lib/context";
-import { queuedText, reasonText } from "@/lib/game/catalog";
+import { reasonText } from "@/lib/game/catalog";
 import { closedAsk, inClosedCircle } from "@/lib/game/cursePlace";
 import {
     ask,
@@ -208,9 +208,10 @@ export const AskSheet = () => {
     // The minute after a queued question: this one would wait in its place
     const held = blocked ? null : queueWaitsUntil(now);
     const later = !!blocked || held !== null;
+    // The line above says until when it is not possible
     const when =
         held === null
-            ? queuedText(blocked, now, number).toLowerCase()
+            ? "asked automatically then"
             : `goes out in ${formatClock(held - now)}`;
 
     return (

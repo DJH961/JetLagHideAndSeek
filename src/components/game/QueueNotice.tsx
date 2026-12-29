@@ -96,7 +96,11 @@ export const QueueNotice = () => {
             <div className="flex items-center gap-2">
                 <Clock aria-hidden className="size-4 shrink-0" />
                 <p className="min-w-0 flex-1 break-words tabular-nums">
-                    {blocked && <span>{reasonText(blocked, now, number)}</span>}
+                    {/* The line below gives the same time */}
+                    {blocked &&
+                        !(blocked.why === "hiding" && next && !open) && (
+                            <span>{reasonText(blocked, now, number)}</span>
+                        )}
                     {next && !(open && many) && (
                         <span className="block font-semibold">
                             {next.title}: {when}
