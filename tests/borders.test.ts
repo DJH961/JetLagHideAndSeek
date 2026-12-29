@@ -13,7 +13,13 @@ vi.hoisted(() => {
 });
 
 import { possibleAnswers } from "@/maps/answers";
-import { combineAreas, computeQuestionArea, maskOf } from "@/maps/engine";
+import {
+    combineAreas,
+    combineSoftly,
+    computeQuestionArea,
+    maskOf,
+    without,
+} from "@/maps/engine";
 import { arcDistance, overlapOf, splitAtBorders } from "@/maps/geo-utils";
 import { planeAround } from "@/maps/geo-utils/plane";
 import { shrinkRings, signedArea } from "@/maps/geo-utils/shrink";
@@ -220,6 +226,76 @@ describe("distance to the borders of Luxembourg", () => {
         expect(size(overlapOf(a!, b!)) / size(both)).toBeCloseTo(1, 6);
         expect(combineAreas(mapData, [a])).toBe(a);
     });
+
+    it("combines them with every other kind of answer", async () => {
+        const area = await country();
+        const mapData = turf.featureCollection([area]) as any;
+        const other = (id: string, data: object) =>
+            questionSchema.parse({ id, key: 1, data }) as any;
+        const radar = { lat: 49.7, lng: 6.1, radius: 10, unit: "kilometers" };
+        const list = [
+            question({ lat: 49.98, lng: 6.02 }, 8),
+            question({ lat: 49.75, lng: 6.2 }, 8, false),
+            question({ lat: 49.75, lng: 6.2 }, 6),
+            question({ lat: 49.98, lng: 6.02 }, 6, false),
+            question({ lat: 49.8, lng: 6.2 }, 2),
+            question({ lat: 49.6116, lng: 6.1296 }, 9, false),
+            other("radius", { ...radar, within: true }),
+            other("radius", { ...radar, within: false }),
+            other("thermometer", {
+                latA: 49.6,
+                lngA: 6.1,
+                latB: 49.7,
+                lngB: 6.2,
+                warmer: true,
+            }),
+            other("matching", {
+                lat: 49.6116,
+                lng: 6.1296,
+                type: "zone",
+                cat: { adminLevel: 6 },
+                same: true,
+            }),
+            other("matching", {
+                lat: 49.75,
+                lng: 6.2,
+                type: "zone",
+                cat: { adminLevel: 8 },
+                same: false,
+            }),
+        ];
+        const areas = [];
+        for (const x of list) {
+            areas.push((await computeQuestionArea(x, mapData))!);
+        }
+        const places = placesIn(area, 80);
+        const inside = areas.map((x) => places.map((at) => holds(x, at)));
+        for (let i = 0; i < areas.length; i++) {
+            for (let j = 0; j < i; j++) {
+                const both = await combineSoftly(mapData, [areas[i], areas[j]]);
+                const cut = both ? await without(areas[i], both) : areas[i];
+                places.forEach((at, k) => {
+                    const open = inside[i][k] && inside[j][k];
+                    expect(holds(both, at), `${i} and ${j}: ${at}`).toBe(open);
+                    expect(holds(cut, at), `${i} less ${j}: ${at}`).toBe(
+                        inside[i][k] && !open,
+                    );
+                });
+                // The area turf gives for a long line depends on its corners
+                expect(
+                    (size(both) + size(cut) - size(areas[i])) / size(area),
+                ).toBeCloseTo(0, 5);
+            }
+        }
+        // Three at once, in either order
+        const some = [areas[0], areas[3], areas[8]];
+        const [there, back] = await Promise.all([
+            combineSoftly(mapData, some),
+            combineSoftly(mapData, [...some].reverse()),
+        ]);
+        expect(size(there)).toBeGreaterThan(0);
+        expect((size(there) - size(back)) / size(area)).toBeCloseTo(0, 5);
+    }, 120_000);
 });
 
 describe("distance to a border elsewhere", () => {
@@ -313,6 +389,69 @@ describe("shrinking on a flat map", () => {
         const left = total(shrinkRings([square(0, 1000), hole], 100, 0.5)!);
         const grown = 200 * 200 + 4 * 200 * 100 + Math.PI * 100 * 100;
         expect(Math.abs(left - (800 * 800 - grown))).toBeLessThan(400);
+    });
+});
+
+describe("what two areas with many corners share", () => {
+    /** A square with many corners on its sides. */
+    const square = (w: number, s: number, side: number, ...holes: any[]) => {
+        const steps = 60;
+        const at = (k: number) => (side * k) / steps;
+        const ks = Array.from({ length: steps }, (_, k) => k);
+        const ring = [
+            ...ks.map((k) => [w + at(k), s]),
+            ...ks.map((k) => [w + side, s + at(k)]),
+            ...ks.map((k) => [w + side - at(k), s + side]),
+            ...ks.map((k) => [w, s + side - at(k)]),
+            [w, s],
+        ];
+        return turf.polygon([
+            ring,
+            ...holes.map((x) => [...x.geometry.coordinates[0]].reverse()),
+        ]);
+    };
+    const same = (a: any, b: any) => {
+        const right = turf.intersect(turf.featureCollection([a, b]));
+        const found = overlapOf(a, b);
+        const slack = 1e-6 * Math.max(size(a), size(b));
+        expect(Math.abs(size(found) - size(right))).toBeLessThan(slack);
+        expect(Math.abs(size(overlapOf(b, a)) - size(right))).toBeLessThan(
+            slack,
+        );
+        if (found && right) {
+            const off = turf.difference(turf.featureCollection([found, right]));
+            expect(size(off)).toBeLessThan(slack);
+        }
+    };
+    const big = (...holes: any[]) => square(6, 49, 1, ...holes);
+
+    it("is right for holes in all positions", () => {
+        const hole = square(6.3, 49.3, 0.3);
+        // Two sides of a frame, which leave something between them
+        const left = square(6.25, 49.25, 0.4, square(6.3, 49.3, 0.3));
+        const cases: [any, any][] = [
+            [big(), big()],
+            [big(hole), big()],
+            [big(hole), big(hole)],
+            [big(hole), hole],
+            [big(hole), square(6.4, 49.4, 0.1)],
+            [big(hole), square(6.2, 49.2, 0.6)],
+            [big(hole), big(square(6.4, 49.4, 0.1))],
+            [big(hole), big(square(6.5, 49.5, 0.3))],
+            [big(hole), big(square(6.6, 49.3, 0.3))],
+            [big(hole), square(6.5, 49.5, 0.3)],
+            [big(hole), square(6.8, 49.8, 0.6)],
+            [big(hole), square(7.5, 49, 0.5)],
+            [big(hole), square(7, 49, 0.5)],
+            [big(hole), square(6.5, 49, 0.5)],
+            [big(hole), left],
+            [big(square(6.05, 49.05, 0.2), hole), square(5.9, 48.9, 0.5)],
+            [
+                big(square(6.1, 49.1, 0.3), square(6.5, 49.5, 0.3)),
+                big(square(6.35, 49.2, 0.35), square(6.2, 49.35, 0.35)),
+            ],
+        ];
+        for (const [a, b] of cases) same(a, b);
     });
 });
 

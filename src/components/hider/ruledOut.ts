@@ -16,7 +16,7 @@ import { affectsArea } from "@/maps/answers";
 import type { StationCircle, StationPlace } from "@/maps/api";
 import {
     type Area,
-    combineAreas,
+    combineSoftly,
     computeQuestionArea,
     type MapArea,
 } from "@/maps/engine";
@@ -151,7 +151,9 @@ export const findRuledOut = async (
             if (affectsArea(question)) {
                 area = await computeQuestionArea(question, game, signal);
                 after =
-                    before && area ? combineAreas(game, [before, area]) : null;
+                    before && area
+                        ? await combineSoftly(game, [before, area], signal)
+                        : null;
             } else {
                 // All locations, so that places are loaded once per question
                 const fit = await filterZones(
