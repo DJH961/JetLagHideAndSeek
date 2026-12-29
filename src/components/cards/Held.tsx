@@ -35,7 +35,7 @@ export const Held = ({
     };
     return (
         <div
-            className={cn("relative", className, onlyLooking && "opacity-60")}
+            className={cn("relative", className, onlyLooking && "opacity-80")}
             inert={onlyLooking}
             onPointerDownCapture={use}
             onKeyDownCapture={use}

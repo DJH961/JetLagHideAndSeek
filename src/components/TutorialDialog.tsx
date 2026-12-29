@@ -117,7 +117,7 @@ const STEPS: TutorialStep[] = [
     {
         title: "Settings",
         content:
-            "Live location, edition, theme, colourblind mode, the rules, saving to a file and this tutorial are all here.",
+            "Live location, edition, theme, colorblind mode, the rules, saving to a file and this tutorial are all here.",
         panel: "settings",
         target: byId("panel-sheet"),
         place: "top",

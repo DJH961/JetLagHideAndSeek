@@ -9,7 +9,13 @@ import { aimOf, metersBetween, type Place } from "@/lib/aim";
 import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
 import { type Distance, formatDistance } from "@/lib/edition";
 import { problemOf, stateOf, useAsked } from "@/lib/game/catalog";
-import { houseRules, second, sizeNow, travels } from "@/lib/game/ledger";
+import {
+    houseRules,
+    second,
+    sizeNow,
+    travels,
+    waiting,
+} from "@/lib/game/ledger";
 import type { Travel } from "@/lib/game/model";
 import { freeDistance, measure, offeredDistances } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
@@ -264,9 +270,17 @@ export const ThermometerQuestionComponent = ({
         updateQuestionData(questionKey, patch);
     const question = { id: "thermometer", key: questionKey, data } as const;
     const presets = offeredDistances("thermometer", chosen, size, rules);
+    /** The end was sent and put back in line: the whole question waits. */
+    const endWaits = useStore(waiting).some(
+        (w) => w.key === questionKey && w.first !== undefined,
+    );
     /** A draft of the seekers in a room, which is sent in two steps. */
     const twoSteps =
-        inRoom && !isHider && !!number && stageOf(question) === "draft";
+        inRoom &&
+        !isHider &&
+        !endWaits &&
+        !!number &&
+        stageOf(question) === "draft";
     const running = twoSteps ? travel : undefined;
 
     const [distance, setDistance] = useState<Distance | null>(null);

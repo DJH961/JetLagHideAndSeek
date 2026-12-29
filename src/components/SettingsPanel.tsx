@@ -422,13 +422,13 @@ export const SettingsPanel = () => {
                     />
                 </Row>
                 <Switch
-                    label="Colourblind mode"
-                    hint="Colours and patterns, this phone only"
+                    label="Colorblind mode"
+                    hint="Colors and patterns, this phone only"
                     checked={$colorblind}
                     onChange={colorblindMode.set}
                 />
                 <Switch
-                    label="Write line colours as words"
+                    label="Write line colors as words"
                     hint="Like T1 (dark blue)"
                     checked={$colourWords}
                     onChange={lineColourWords.set}
