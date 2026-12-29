@@ -39,6 +39,7 @@ import {
     zoneAnswers,
     zoneBasisOf,
 } from "@/lib/searchStation";
+import { busyFor } from "@/lib/share/drafting";
 import { stageOf } from "@/lib/share/gameRoom";
 import {
     answerUse,
@@ -378,6 +379,8 @@ export const startAnswerPreviews = (): (() => void) => {
         }
     >();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /** For a draft another seeker is changing. */
+    let waiting: ReturnType<typeof setTimeout> | undefined;
 
     const visible = () =>
         questions
@@ -908,8 +911,17 @@ export const startAnswerPreviews = (): (() => void) => {
                 updating: !!old?.shown,
             };
             entries.set(question.key, entry);
+            // Another seeker is still at it: every step on the way would cost
+            // this phone as much as the one that counts
+            const busy = old ? busyFor(question.key) : 0;
+            if (busy) {
+                entry.signature = "";
+                clearTimeout(waiting);
+                waiting = setTimeout(schedule, busy);
+            }
             if (entry.shown) publish(question.key);
             else answerPreviews.setKey(question.key, { state: "loading" });
+            if (busy) continue;
             if (zone) computeZone(question.key, entry, assumed, mapData!);
             else compute(question.key, entry, others, assumed, mapData!);
         }
@@ -972,6 +984,7 @@ export const startAnswerPreviews = (): (() => void) => {
 
     return () => {
         clearTimeout(timer);
+        clearTimeout(waiting);
         stops.forEach((stop) => stop());
         for (const key of [...entries.keys()]) drop(key);
         for (const reference of references.values()) {

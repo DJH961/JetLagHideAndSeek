@@ -13,7 +13,7 @@ import {
     MoreHorizontal,
     Trash2,
 } from "lucide-react";
-import { atom, computed } from "nanostores";
+import { computed } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { TrickMark } from "@/components/curses/TrickMark";
@@ -102,13 +102,11 @@ import {
     lookAway,
     looking,
     makers,
+    openCard,
     playerColor,
     putAway,
 } from "./holding";
 import { BUTTON, useEdition } from "./shared";
-
-/** The one expanded card; undefined until chosen, which means the newest. */
-const openCard = atom<number | null | undefined>(undefined);
 
 // A draft another seeker adds must neither open nor close a card here
 arrived.listen((added) => {

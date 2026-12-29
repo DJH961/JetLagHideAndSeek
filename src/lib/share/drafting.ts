@@ -41,6 +41,13 @@ export const TOUCH_GONE_MS = 5000;
 /** A finger which holds still still holds the pin. */
 const REPEAT_MS = 2000;
 
+/** So long after the last sign of another seeker a draft counts as quiet. */
+export const QUIET_MS = 2500;
+const theirsAt = new Map<number, number>();
+/** Milliseconds until another seeker is likely done with a draft; 0 if so. */
+export const busyFor = (key: number) =>
+    Math.max(0, (theirsAt.get(key) ?? -Infinity) + QUIET_MS - Date.now());
+
 const draftOf = (key: number) =>
     questions.get().find((q) => q.key === key && stageOf(q) === "draft");
 
@@ -51,12 +58,15 @@ export const touch = (
     key: number,
     control: string,
     position?: { lat: number; lng: number },
-) =>
+) => {
+    // My own change is shown at once
+    theirsAt.delete(key);
     sendTouch({
         key,
         control,
         ...(position && { lat: position.lat, lng: position.lng }),
     });
+};
 
 /** Let go without a change: the others see it end at once. */
 export const release = (key: number, control: string) =>
@@ -112,15 +122,18 @@ draftHooks.touch = (theirs) => {
     const id = `${theirs.key}:${theirs.control}`;
     const known = touches.get()[id];
     if (theirs.released) {
+        theirsAt.delete(theirs.key);
         if (known?.clientId === theirs.clientId) forget([id]);
         return;
     }
     // Sent before the question was, or before this phone has heard of it
     if (!draftOf(theirs.key)) return;
+    theirsAt.set(theirs.key, Date.now());
     keep(id, theirs);
 };
 
 draftHooks.changed = ({ key, by, clientId, added, lost }) => {
+    if (!added) theirsAt.set(key, Date.now());
     for (const [id, theirs] of Object.entries(touches.get())) {
         if (theirs.key !== key || theirs.clientId !== clientId) continue;
         // The pin itself is there now
@@ -183,6 +196,7 @@ export const copyDraft = (key: number): number | null => {
 /* The end of it */
 
 const clear = () => {
+    theirsAt.clear();
     forget(Object.keys(touches.get()));
     if (overtaken.get().length) overtaken.set([]);
     arrived.set(null);
