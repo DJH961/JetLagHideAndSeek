@@ -118,6 +118,11 @@ describe("a cost by distance", () => {
         expect(status(9)).toBe("unmet");
         expect(status(7, 9)).toBe("unknown");
         expect(of("long-shot", { chosen: true }).status).toBe("met");
+        // Open, and the circle does not hold or nobody knows
+        expect(of("long-shot", { chosen: false }).status).toBe("unmet");
+        expect(
+            of("mediocre-travel-agent", { chosen: true, problem: "Too far" }),
+        ).toMatchObject({ status: "unmet", reason: "Too far" });
     });
 });
 
@@ -224,13 +229,16 @@ describe("on the screen", () => {
         expect(sendButton(html)).toContain("border-dashed");
         expect(sendButton(html)).not.toContain("disabled=");
         expect(sendButton(compose("oracle"))).not.toContain("border-dashed");
-        // Not rolled yet: a warning only. No place chosen: it cannot work
-        expect(sendButton(compose("endless-tumble"))).not.toContain(
-            "disabled=",
-        );
-        expect(sendButton(compose("mediocre-travel-agent"))).toContain(
-            "disabled=",
-        );
+    });
+
+    it("refuses no card at all, whatever is missing", () => {
+        for (const { id } of CURSES) {
+            const button = sendButton(compose(id));
+            expect([id, button.includes("disabled=")]).toEqual([id, false]);
+        }
+        for (const id of ["mediocre-travel-agent", "drained-brain"]) {
+            expect(sendButton(compose(id))).toContain("border-dashed");
+        }
     });
 
     it("says why on the list", () => {

@@ -199,14 +199,12 @@ export const Clock = ({
     target,
     label,
     hiding,
-    mayStart = true,
 }: {
     curse: Curse;
     /** In milliseconds; 0 to only count. */
     target: number;
     label: string;
     hiding: boolean;
-    mayStart?: boolean;
 }) => {
     useStore(second);
     useStore(gameClock);
@@ -238,7 +236,6 @@ export const Clock = ({
                     <button
                         type="button"
                         className={primaryClass}
-                        disabled={!running && !mayStart}
                         aria-label={running ? "Stop" : "Start"}
                         onClick={() =>
                             setTools(

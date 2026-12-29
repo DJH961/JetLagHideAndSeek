@@ -618,7 +618,7 @@ const Details = ({
                         asking === "fail"
                             ? `Failed? The hiders get ${curse.failMinutes} min.`
                             : asking === "early"
-                              ? `${tooSoon?.text ?? `${missing} ${missing === 1 ? "photo is" : "photos are"} missing.`} Done anyway?`
+                              ? `${problem ?? tooSoon?.text ?? `${missing} ${missing === 1 ? "photo is" : "photos are"} missing.`} Done anyway?`
                               : null
                     }
                     yes={asking === "fail" ? "Yes, we failed" : "Yes, done"}
@@ -636,12 +636,8 @@ const Details = ({
                         <button
                             type="button"
                             className={primaryClass}
-                            disabled={
-                                problem !== null ||
-                                (!!tooSoon && !tooSoon.soft)
-                            }
                             onClick={() =>
-                                missing > 0 || tooSoon
+                                missing > 0 || tooSoon || problem
                                     ? setAsking("early")
                                     : finish()
                             }

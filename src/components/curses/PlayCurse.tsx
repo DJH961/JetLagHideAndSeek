@@ -286,6 +286,7 @@ export const Compose = ({
     const long = draft.card === "long-shot";
     const [passenger, setPassenger] = useState<Player>();
     const [place, setPlace] = useState<Place | null>(null);
+    const [problem, setProblem] = useState<string | null>(null);
     const [shot, setShot] = useState<LongShot | null>(null);
     // What it gives away on the seekers' map
     const [info, setInfo] = useState<MapInfo | null>(null);
@@ -295,6 +296,19 @@ export const Compose = ({
     const blocking = activeCurses().find((c) => c.blocks);
     const me = useStore(hider);
     const tooLate = !!found?.notInEndgame && !!runningEndgame(me);
+    // Nothing is refused: GPS can be off, and players may agree otherwise
+    const warning = [
+        tooLate && TOO_LATE,
+        drained &&
+            !banned.every(Boolean) &&
+            "Fewer than 3 questions are chosen.",
+        spec.needsGive &&
+            !spec.give?.every((f) => Number(values[f.id]) > 0) &&
+            `Not filled in: ${spec.give?.map((f) => f.label).join(", ")}.`,
+        travel && !place && "No place is chosen.",
+    ]
+        .filter(Boolean)
+        .join(" ");
     const [ran, setRan] = useState(0);
     const since = useStore(casting)[draft.card ?? ""] ?? 0;
     const facts = useCastFacts([draft.card]);
@@ -306,7 +320,8 @@ export const Compose = ({
             running: !!since,
         },
         values,
-        chosen: !!place || !!shot,
+        chosen: long ? shot?.lat !== undefined : !!place,
+        problem,
     });
     const unmet = cost?.status === "unmet";
     const [confirm, setConfirm] = useState<{ after?: number } | null>(null);
@@ -359,19 +374,11 @@ export const Compose = ({
         if (since) casting.set({ ...casting.get(), [draft.card!]: 0 });
         onSent();
     };
-    /** What costs something asks first whether it was paid. */
+    /** What costs something or is not allowed asks first. */
     const trySend = (after?: number) =>
-        cost ? setConfirm({ after }) : send(after);
+        cost || warning ? setConfirm({ after }) : send(after);
 
-    const off =
-        busy ||
-        sending ||
-        tooLate ||
-        (drained && !banned.every(Boolean)) ||
-        (!!spec.needsGive &&
-            !spec.give?.every((f) => Number(values[f.id]) > 0)) ||
-        (travel && !place) ||
-        (long && !shot);
+    const off = busy || sending;
     // Where the seekers are matters at the moment it is played
     const atOnce = travel || long || turn || !!spec.far;
 
@@ -424,9 +431,10 @@ export const Compose = ({
             )}
             {travel && (
                 <VacationPicker
-                    onChange={(to, gives) => {
+                    onChange={(to, gives, against) => {
                         setPlace(to);
                         setInfo(gives);
+                        setProblem(against);
                     }}
                     hide={hide}
                 />
@@ -445,7 +453,7 @@ export const Compose = ({
                     onChange={setValues}
                 />
             )}
-            {tooLate && <Note>Not allowed in the endgame.</Note>}
+            {tooLate && <Note>{TOO_LATE}</Note>}
             {fixed ? (
                 <>
                     <p className="break-words text-[15px]">{task}</p>
@@ -586,7 +594,7 @@ export const Compose = ({
                     type="button"
                     className={cn(
                         openAsk && !atOnce ? actionClass : primaryClass,
-                        unmet && greyClass,
+                        (unmet || !!warning) && greyClass,
                     )}
                     disabled={off}
                     onClick={() => trySend()}
@@ -600,7 +608,10 @@ export const Compose = ({
                 {openAsk && !atOnce && (
                     <button
                         type="button"
-                        className={cn(primaryClass, unmet && greyClass)}
+                        className={cn(
+                            primaryClass,
+                            (unmet || !!warning) && greyClass,
+                        )}
                         disabled={off}
                         onClick={() => trySend(openAsk.key)}
                     >
@@ -608,9 +619,10 @@ export const Compose = ({
                     </button>
                 )}
             </div>
-            {confirm && cost && (
+            {confirm && (cost || warning) && (
                 <CastConfirm
                     cost={cost}
+                    warning={warning}
                     disabled={off}
                     onBack={() => setConfirm(null)}
                     onSend={() => send(confirm.after)}
@@ -619,6 +631,8 @@ export const Compose = ({
         </>
     );
 };
+
+const TOO_LATE = "Not allowed in the endgame.";
 
 const Group = ({ title }: { title: string }) => (
     <li className="pt-2 text-[13px] font-semibold text-muted-foreground">
