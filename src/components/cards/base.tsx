@@ -421,6 +421,15 @@ export const QuestionCard = ({
     const fixed = hiding || (stage !== null && stage !== "draft");
     const rest = useStore(resting);
     const isLocked = locked || fixed || rest;
+    /** The pin alone can be locked as long as it could be moved at all. */
+    const canLockPin =
+        !!question &&
+        !hiding &&
+        !fixed &&
+        !locked &&
+        !running &&
+        (question.data as { type?: string }).type !== "custom-zone";
+    const pinLocked = canLockPin && !!question.data.pinLocked;
     /** In a room the location goes beside what is asked, to save height. */
     const beside = inRoom && !!color;
     const newest = $questions.findLast(
@@ -529,7 +538,7 @@ export const QuestionCard = ({
             : by && away
               ? "Off your map"
               : pinHidden && "Pin hidden",
-        locked && !fixed && "Locked",
+        locked && !fixed ? "Locked" : pinLocked && "Pin locked",
     ].filter(Boolean);
     const line = pickers.map((x) => x.label).join(" ");
     /** Only to see it: nothing on the card can be changed until asked for. */
@@ -677,6 +686,25 @@ export const QuestionCard = ({
                         <MapPinOff aria-hidden className="size-4" />
                     )}
                     {pinHidden ? "Show pin" : "Hide pin"}
+                </button>
+            )}
+            {canLockPin && (
+                <button
+                    type="button"
+                    aria-pressed={pinLocked}
+                    className={FOOTER_BUTTON}
+                    onClick={() =>
+                        updateQuestionData(questionKey, {
+                            pinLocked: !pinLocked,
+                        })
+                    }
+                >
+                    {pinLocked ? (
+                        <LockOpen aria-hidden className="size-4" />
+                    ) : (
+                        <Lock aria-hidden className="size-4" />
+                    )}
+                    {pinLocked ? "Unlock pin" : "Lock pin"}
                 </button>
             )}
             <button

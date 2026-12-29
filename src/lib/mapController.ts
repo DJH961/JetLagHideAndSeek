@@ -26,6 +26,11 @@ export interface MapControllerDeps {
      * only while no pin is being placed. Without it everything runs at once.
      */
     breathe?: () => Promise<void>;
+    /**
+     * With `breathe`: how long results wait for the ones still loading, so
+     * that they are combined and drawn once.
+     */
+    patience?: number;
     /** The pin being placed: what its question computes is outdated. */
     moving?: {
         listen: (run: (move: { key: number } | null) => void) => () => void;
@@ -34,10 +39,14 @@ export interface MapControllerDeps {
 
 export interface MapSnapshot {
     mapData: MapArea;
+    /** The questions as they were for this map. */
+    source: Question[];
     /** What is still possible; null when nothing is left. */
     area: Area | null;
     /** Number of questions still loading. */
     pending: number;
+    /** Their keys. */
+    loading: number[];
     /** Changes only when the set of applied results changes. */
     revision: string;
 }
@@ -66,11 +75,13 @@ const COSMETIC = new Set([
     "colorB",
     "collapsed",
     "pinHidden",
+    "pinLocked",
     "zoneName",
     "drag",
 ]);
 
-const stringify = (value: unknown) =>
+/** Everything in a question which can change the map, as text. */
+export const stringify = (value: unknown) =>
     JSON.stringify(value, (field, v) => {
         if (COSMETIC.has(field)) return undefined;
         if (v && typeof v === "object" && !Array.isArray(v)) {
@@ -91,6 +102,7 @@ export const createMapController = (
     const entries = new Map<number, Entry>();
     let order: number[] = [];
     let mapData: MapArea | null = null;
+    let source: Question[] = [];
     let mapId = 0;
     let resultCount = 0;
     let combined: { revision: string; area: Area | null } | null = null;
@@ -116,11 +128,26 @@ export const createMapController = (
     /** What is being combined; a newer result makes it outdated. */
     let combining: AbortController | null = null;
 
+    const pendingNow = () =>
+        order.filter((key) => entries.get(key)?.state === "loading").length;
+    let waitingSince: number | null = null;
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+
     const deliver = async () => {
         await deps.breathe!();
         queued = false;
         if (destroyed) return;
         combining?.abort();
+        clearTimeout(waiting);
+        if (deps.patience && mapData && pendingNow() > 0) {
+            waitingSince ??= Date.now();
+            const left = waitingSince + deps.patience - Date.now();
+            if (left > 0) {
+                waiting = setTimeout(emit, left);
+                return;
+            }
+        }
+        waitingSince = null;
         if (deps.combineSoftly && mapData) {
             const controller = (combining = new AbortController());
             const { revision, areas } = appliedNow();
@@ -187,11 +214,16 @@ export const createMapController = (
                 };
             }
 
+            const loading = list
+                .filter(([, e]) => e.state === "loading")
+                .map(([key]) => key);
             return {
                 mapData,
+                source,
                 area: combined.area,
                 revision,
-                pending: list.filter(([, e]) => e.state === "loading").length,
+                pending: loading.length,
+                loading,
             };
         } catch (error) {
             callbacks.onError?.(error);
@@ -302,6 +334,7 @@ export const createMapController = (
             const newMap = nextMapData !== mapData;
             if (newMap) mapId++;
             mapData = nextMapData;
+            source = questions;
 
             // Without a game area there is nothing to compute yet
             const visible = mapData
@@ -330,6 +363,7 @@ export const createMapController = (
         },
         destroy() {
             destroyed = true;
+            clearTimeout(waiting);
             stopListening();
             stopMoving?.();
             for (const key of [...entries.keys()]) remove(key);

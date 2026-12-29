@@ -173,7 +173,9 @@ export const copyDraft = (key: number): number | null => {
     if (!question) return null;
     const { endAtStart, ...data } = structuredClone(question.data) as any;
     // So that it gets its own
-    for (const field of ["color", "colorA", "colorB"]) delete data[field];
+    for (const field of ["color", "colorA", "colorB", "pinLocked"]) {
+        delete data[field];
+    }
     const made = addQuestion({
         id: question.id,
         key: Math.random(),

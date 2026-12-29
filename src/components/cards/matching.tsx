@@ -215,7 +215,7 @@ export const MatchingQuestionComponent = ({
                                 ...(lng !== null && { lng }),
                             })
                         }
-                        disabled={!data.drag}
+                        disabled={!data.drag || data.pinLocked}
                     />
                 )
             }
@@ -255,15 +255,17 @@ export const MatchingQuestionComponent = ({
                         question={question}
                         label={referenceLabel(data)}
                     />
-                    {data.drag && FROM_STATION.has(data.type) && (
-                        <Held questionKey={questionKey} control="pin">
-                            <StationChoice
-                                type={data.type}
-                                at={data}
-                                onPick={update}
-                            />
-                        </Held>
-                    )}
+                    {data.drag &&
+                        !data.pinLocked &&
+                        FROM_STATION.has(data.type) && (
+                            <Held questionKey={questionKey} control="pin">
+                                <StationChoice
+                                    type={data.type}
+                                    at={data}
+                                    onPick={update}
+                                />
+                            </Held>
+                        )}
                 </>
             ) : line ? (
                 <p className="text-[13px]">

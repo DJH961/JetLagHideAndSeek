@@ -148,6 +148,8 @@ const thermometerQuestionSchema = z
         hidden: z.boolean().default(false),
         /** Only the pin is not drawn; the question still counts. */
         pinHidden: z.boolean().optional(),
+        /** Nobody can move the pin of this draft until it is unlocked. */
+        pinLocked: z.boolean().optional(),
         answered: z.boolean().default(true),
         /** When it was submitted to the hiders of a room; absent for drafts. */
         submittedAt: z.number().optional(),
@@ -179,6 +181,8 @@ const ordinaryBaseQuestionSchema = z.object({
     hidden: z.boolean().default(false),
     /** Only the pin is not drawn; the question still counts. */
     pinHidden: z.boolean().optional(),
+    /** Nobody can move the pin of this draft until it is unlocked. */
+    pinLocked: z.boolean().optional(),
     /** False until the hider's answer is entered. Old data counts as true. */
     answered: z.boolean().default(true),
     /** When it was submitted to the hiders of a room; absent for drafts. */

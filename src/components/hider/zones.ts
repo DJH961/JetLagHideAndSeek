@@ -168,6 +168,27 @@ const regroup = (places: StationPlace[], circles: StationCircle[]) => {
     });
 };
 
+/** The zones of the locations for which `isLeft` holds, by station. */
+export const circlesOf = (
+    places: StationPlace[],
+    isLeft: (place: StationPlace, stop: StationPlace) => boolean,
+) =>
+    regroup(
+        places,
+        places.flatMap((place) =>
+            allStops([place])
+                .filter((stop) => isLeft(place, stop))
+                .map((stop) => circleOf(stop)),
+        ),
+    );
+
+const circleOf = (place: StationPlace): StationCircle =>
+    turf.circle(turf.getCoord(place), zoneRadius.get(), {
+        steps: 32,
+        units: hidingRadiusUnits.get(),
+        properties: place,
+    });
+
 export type AnyQuestion = Question & { data: any };
 
 /** Seekers this much outside the zone may still have been in it when asking. */
@@ -213,7 +234,7 @@ export const spotRule = (
 };
 
 /** The endgame the seekers agreed on, if any. */
-const sharedGuess = () => {
+export const sharedGuess = () => {
     const value = room.get()?.state.records["q:endgame"]?.value as
         | { id?: string; at?: number }
         | null
@@ -286,6 +307,7 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
     const answered = (questions.get() as AnyQuestion[]).filter(
         (question) => !isSkipped(question),
     );
+    const whole = game && safeUnion(game);
     // What the map leaves open; the others only rule out stations
     const drawn = game ? answered.filter(affectsArea) : [];
     const rules = new Map(
@@ -310,11 +332,7 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
                 signal.throwIfAborted();
                 start = Date.now();
             }
-            const circle = turf.circle(turf.getCoord(place), radius, {
-                steps: 32,
-                units: unit,
-                properties: place,
-            });
+            const circle = circleOf(place);
             // The answers are about the station, unless it was the endgame
             const open = !turf.booleanPointInPolygon(place, exact);
             const gone = !open && turf.booleanWithin(circle, unionized);
@@ -331,6 +349,7 @@ export async function computeZones(mapData: any, signal: AbortSignal) {
                     if (
                         !(await isPossible(circle, near, drawn, {
                             game: game!,
+                            whole: whole!,
                             gone,
                             radius,
                             unit,
@@ -389,12 +408,15 @@ const isPossible = async (
     drawn: AnyQuestion[],
     {
         game,
+        whole,
         gone,
         radius,
         unit,
         signal,
     }: {
         game: MapArea;
+        /** The same as one shape. */
+        whole: Feature<Polygon | MultiPolygon>;
         /** Nothing of the zone is left when all answers count together. */
         gone: boolean;
         radius: number;
@@ -403,11 +425,7 @@ const isPossible = async (
     },
 ) => {
     const edge = houseRules.get().edge;
-    if (
-        gone &&
-        edge !== "zone" &&
-        !turf.booleanIntersects(circle, safeUnion(game))
-    ) {
+    if (gone && edge !== "zone" && !turf.booleanIntersects(circle, whole)) {
         return false;
     }
     let zone: Area | undefined;

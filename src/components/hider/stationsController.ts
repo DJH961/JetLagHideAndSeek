@@ -53,6 +53,14 @@ import { loadStations } from "@/maps/stations";
 
 import { choosing, letteredStops, pickStop } from "./stationChoice";
 import {
+    forgetZones,
+    hasKept,
+    keepZones,
+    keptZones,
+    onMap,
+    zoneKey,
+} from "./zoneCache";
+import {
     computeZones,
     errorText,
     selectionProcess,
@@ -460,15 +468,54 @@ const drawSearched = (map: L.Map) => {
     });
 };
 
+/** The state which `trainStations` belongs to, once complete. */
+let shownKey: string | null = null;
+/** How long the list waits for answers which are still loading. */
+const ANSWERS_WAIT_MS = 8000;
+let waitingSince: number | null = null;
+let waiting: ReturnType<typeof setTimeout> | undefined;
+
 const loadZones = () => {
     zoneRequest?.abort();
+    clearTimeout(waiting);
     zoneNotices.set([]);
 
-    const mapData = questionFinishedMapData.get();
-    if (!leafletMapContext.get() || !displayHidingZones.get() || !mapData) {
+    if (!leafletMapContext.get() || !displayHidingZones.get()) {
         zoneStatus.set(IDLE);
         return;
     }
+    const key = zoneKey();
+    if (shownKey === key) {
+        waitingSince = null;
+        zoneStatus.set(IDLE);
+        return;
+    }
+    const mapData = questionFinishedMapData.get();
+    if (hasKept(key)) {
+        waitingSince = null;
+        void restoreZones(key);
+        return;
+    }
+    if (!mapData) {
+        // Not worked out yet, or nothing is left
+        const coming = mapGeoJSON.get() && onMap.get()?.key !== key;
+        zoneStatus.set(coming ? LOADING : IDLE);
+        return;
+    }
+    // Each answer which arrives would start it all over
+    if (onMap.get()?.key !== key) {
+        waitingSince ??= Date.now();
+        const left = waitingSince + ANSWERS_WAIT_MS - Date.now();
+        if (left > 0) {
+            zoneStatus.set(LOADING);
+            waiting = setTimeout(loadZones, Math.min(left, 200));
+            return;
+        }
+    }
+    waitingSince = null;
+    // Only a list with every answer is worth remembering
+    const shown = onMap.get();
+    const allOnMap = shown?.key === key && !shown.failed;
 
     const controller = new AbortController();
     const { signal } = controller;
@@ -478,6 +525,10 @@ const loadZones = () => {
     computeZones(mapData, signal)
         .then(({ circles, notices }) => {
             if (signal.aborted) return;
+            const complete =
+                !notices.length && allOnMap && zoneKey() === key;
+            shownKey = complete ? key : null;
+            if (complete) keepZones(key, circles);
             trainStations.set(circles);
             zoneNotices.set(notices);
             zoneStatus.set(IDLE);
@@ -494,6 +545,33 @@ const loadZones = () => {
             console.log("Error in hiding zone initialization:", error);
             zoneStatus.set({ state: "error", message: errorText(error) });
         });
+};
+
+/** Nothing has changed since it was worked out, such as after a reload. */
+const restoreZones = async (key: string) => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    zoneRequest = controller;
+    zoneStatus.set(LOADING);
+    let circles: StationCircle[] | null = null;
+    try {
+        const places = await loadStations(signal);
+        circles = keptZones(key, places);
+        if (circles) void loadLines(places).catch(() => {});
+    } catch (error) {
+        if (signal.aborted) return;
+        console.log(error);
+    }
+    if (signal.aborted) return;
+    if (!circles) {
+        // The stations are others by now
+        forgetZones();
+        loadZones();
+        return;
+    }
+    shownKey = key;
+    trainStations.set(circles);
+    zoneStatus.set(IDLE);
 };
 
 const drawZones = () => {
@@ -647,7 +725,9 @@ export const startStationsController = () => {
 
     [
         leafletMapContext,
+        mapGeoJSON,
         questionFinishedMapData,
+        onMap,
         displayHidingZones,
         displayHidingZonesOptions,
         zoneRadius,
@@ -657,7 +737,9 @@ export const startStationsController = () => {
         customStations,
         mergeDuplicates,
         disabledStations,
-    ].forEach((store) => store.listen(reload));
+    ].forEach((store) =>
+        (store as { listen: (run: () => void) => () => void }).listen(reload),
+    );
     let edge = houseRules.get().edge;
     houseRules.listen((rules) => {
         if (rules.edge !== edge) reload();
