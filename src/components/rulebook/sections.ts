@@ -11,8 +11,11 @@ import {
 } from "@/lib/edition";
 import {
     EXPERT_PARTS,
-    expertParts,
+    expertNames,
     type ExpertRules,
+    isSingleOn,
+    pickCodes,
+    SINGLES,
 } from "@/lib/game/expertParts";
 import { DEFAULT_RULES, type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
 import { bookPhotos, PHOTO_GENERAL } from "@/lib/game/photoRules";
@@ -95,7 +98,7 @@ const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
         parts: [
             {
                 text: [
-                    expertParts(rules).length
+                    expertNames(rules).length
                         ? "Each part is a house rule of its own. Where one is on and another section differs, this one is right."
                         : "Off in this game. The switch in the settings turns on all of it; each part is also a house rule of its own.",
                     "From what players and viewers of the expert pack wrote down; check it against the real rule book.",
@@ -103,9 +106,19 @@ const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
             },
             {
                 heading: "In this game",
-                list: EXPERT_PARTS.map(
-                    ({ id, name }) => `${name}: ${rules[id] ? "on" : "off"}`,
-                ),
+                list: [
+                    ...EXPERT_PARTS.map(
+                        ({ id, name }) =>
+                            `${name}: ${rules[id] ? "on" : "off"}`,
+                    ),
+                    // Single questions, picked or left out
+                    ...SINGLES.filter(({ subject }) =>
+                        pickCodes(rules).some((x) => x.slice(1) === subject),
+                    ).map(
+                        ({ subject, name }) =>
+                            `${name}: ${isSingleOn(subject, rules) ? "on" : "off"}`,
+                    ),
+                ],
             },
             {
                 heading: "Questions",
