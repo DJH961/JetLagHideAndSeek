@@ -56,6 +56,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "./ui/alert-dialog";
+import { UpdateNotice } from "./UpdateNotice";
 
 /** The part of the screen left by the on-screen keyboard, while it is open. */
 const useKeyboardViewport = () => {
@@ -271,6 +272,7 @@ export const AppShell = () => {
                             <SetupCard />
                         </Safe>
                     </div>
+                    <UpdateNotice />
                     <ToastContainer
                         position="top-center"
                         limit={2}
