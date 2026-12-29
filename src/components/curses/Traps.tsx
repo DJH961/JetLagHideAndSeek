@@ -65,10 +65,10 @@ const Row = ({ trap, hiding }: { trap: Trap; hiding: boolean }) => {
                         onClick={act}
                     >
                         {sure === "spring"
-                            ? `Sure? +${trapWorth(trap, now).minutes} min`
+                            ? `Yes, hiders get ${trapWorth(trap, now).minutes} min`
                             : sprung
-                              ? "Sure? Take the time back"
-                              : "Sure? Remove it"}
+                              ? "Yes, take the time back"
+                              : "Yes, remove it"}
                     </button>
                     <button
                         type="button"

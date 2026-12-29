@@ -157,7 +157,7 @@ export const TentacleQuestionComponent = ({
                             ...(lng !== null && { lng }),
                         })
                     }
-                    disabled={!data.drag}
+                    disabled={!data.drag || data.pinLocked}
                 />
             }
         >

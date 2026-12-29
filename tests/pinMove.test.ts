@@ -90,6 +90,27 @@ describe("moving a pin", () => {
         expect(data(key).lng).toBe(2);
     });
 
+    test("a finger still on the pin wins over a change from elsewhere", () => {
+        const key = add();
+        startPinMove({ key, lat: 1, lng: 2 });
+        dragPin(5, 2);
+        updateQuestionData(key, { lat: 8 });
+        expect(isPinMoving()).toBe(true);
+        dragPin(6, 2);
+        endPinMove(6, 2);
+        vi.advanceTimersByTime(SETTLE_MS);
+        expect(data(key).lat).toBe(6);
+    });
+
+    test("a lock from elsewhere ends the drag", () => {
+        const key = add();
+        startPinMove({ key, lat: 1, lng: 2 });
+        dragPin(5, 2);
+        updateQuestionData(key, { drag: false });
+        expect(isPinMoving()).toBe(false);
+        expect(data(key).lat).toBe(1);
+    });
+
     test("a newer position from elsewhere wins", () => {
         const key = add();
         drop(key, 5);

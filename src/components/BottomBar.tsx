@@ -7,11 +7,12 @@ import {
     TrainFront,
 } from "lucide-react";
 
-import { type Panel, panel } from "@/lib/appearance";
+import { hiderStationsTab, type Panel, panel } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { asks, replies } from "@/lib/game/ledger";
 import { replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
+import { curseTitle } from "@/lib/questionStyle";
 import { players } from "@/lib/share/gameRoom";
 import { room, roomStatus } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
@@ -48,14 +49,17 @@ export const BottomBar = () => {
             inRoom && enabled
                 ? $asks.filter((a) => !$replies.some((r) => r.key === a.key))
                       .length
-                : list.length +
+                : list.filter((q) => !curseTitle(q)).length +
                   $asks.filter((a) => a.type === "photo").length -
                   gone,
         share: live && state !== "gone" ? online : 0,
     };
-    // Hiders have their tab in place of the stations, which are in Settings
-    const tabs = TABS.filter(
-        ({ id }) => id !== (enabled ? "stations" : "hider"),
+    const withStations = useStore(hiderStationsTab);
+    // Hiders have their tab in place of the stations, unless they want both
+    const tabs = TABS.filter(({ id }) =>
+        id === "hider"
+            ? enabled
+            : id !== "stations" || !enabled || withStations,
     ).map((tab) =>
         tab.id === "share" && live ? { ...tab, icon: live.icon } : tab,
     );

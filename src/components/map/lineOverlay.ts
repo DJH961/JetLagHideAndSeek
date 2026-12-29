@@ -2,6 +2,7 @@ import { persistentAtom } from "@nanostores/persistent";
 import * as L from "leaflet";
 import { atom } from "nanostores";
 
+import { awayDrafts } from "@/components/cards/holding";
 import { focusedQuestion, showColourWords } from "@/lib/appearance";
 import { colourName } from "@/lib/colourName";
 import {
@@ -18,11 +19,19 @@ import {
     askedAbout,
     isLineQuestion,
     type Line,
+    type LineMode,
     lineText,
     loadLines,
     loadStopOrder,
     loadStopOrders,
+    ownLines,
 } from "@/maps/lines";
+import {
+    type LineWay,
+    loadLuxLines,
+    luxRelation,
+    luxWay,
+} from "@/maps/luxLines";
 import type { Question } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
 
@@ -73,7 +82,12 @@ const target = () => {
     const closed = closedKeys.get();
     const list = questions
         .get()
-        .filter((q) => !q.data.hidden && !closed.has(q.key));
+        .filter(
+            (q) =>
+                !q.data.hidden &&
+                !closed.has(q.key) &&
+                !awayDrafts.get().has(q.key),
+        );
     const focus = list.find((q) => q.key === focusedQuestion.get());
     const question =
         focus ?? list.findLast((q) => q.data.answered === false) ?? null;
@@ -109,11 +123,62 @@ export const linesInView = (
     });
 };
 
+/** The way of a line along rails and streets, where the app knows it. */
+const wayOf = async (line: Line): Promise<LineWay | null> => {
+    const data = await loadLuxLines();
+    // The same number abroad is another line
+    return luxRelation(data, line.route.id) ? luxWay(data, line.id) : null;
+};
+
+/** Lines switched on by the timetable which the map does not have. */
+const timetableLine = (id: string): Line => {
+    const [mode, ...ref] = id.split(" ");
+    return {
+        id,
+        mode: mode as LineMode,
+        ref: ref.join(" "),
+        stops: new Set(),
+        route: { id: 0, stops: new Map() },
+    };
+};
+
+/** White below the colour; the main way stands out from its branches. */
+const strokes = (
+    { main, branches }: LineWay,
+    color: string,
+    options: L.PolylineOptions,
+) => [
+    L.polyline(branches, { ...options, color: "#fff", weight: 5 }),
+    L.polyline(main, { ...options, color: "#fff", weight: 7 }),
+    L.polyline(branches, { ...options, color, weight: 2.5 }),
+    L.polyline(main, { ...options, color, weight: 4 }),
+];
+
+/** Only from stop to stop: dashed, as it is not where the line runs. */
+const joins = (
+    route: L.LatLngTuple[],
+    color: string,
+    options: L.PolylineOptions,
+) =>
+    L.polyline(route, {
+        ...options,
+        color,
+        weight: 3,
+        opacity: 0.8,
+        dashArray: "3 8",
+    });
+
 /** The switched on lines in their colours; only those in view are drawn. */
 const attachShownLines = (map: L.Map) => {
     const pane = map.createPane(SHOWN_PANE);
     pane.style.zIndex = "412";
     const layers = L.layerGroup().addTo(map);
+    // One picture for all: hundreds of long shapes would slow a phone down
+    const picture = L.canvas({ pane: SHOWN_PANE, padding: 0.2 });
+    picture.on("add", () => {
+        // Taps are for the lines and stations, not for the empty picture
+        (picture as any)._container.style.pointerEvents = "none";
+    });
     const drawn = new Map<
         string,
         { group: L.LayerGroup; route: L.LatLngTuple[]; label?: L.Marker }
@@ -131,7 +196,13 @@ const attachShownLines = (map: L.Map) => {
         entry.label.setLatLng(points[at]);
     };
 
-    const add = (line: Line, route: L.LatLngTuple[], ordered: boolean) => {
+    const add = (
+        line: Line,
+        way: LineWay | null,
+        stops: L.LatLngTuple[],
+        ordered: boolean,
+    ) => {
+        const route = way ? way.main.flat() : stops;
         const color = line.color ?? NO_COLOR;
         const group = L.layerGroup();
         const name = () => {
@@ -141,15 +212,22 @@ const attachShownLines = (map: L.Map) => {
                 colourNote(line);
             return node;
         };
-        const options = { pane: SHOWN_PANE, interactive: false };
-        if (ordered) {
-            group.addLayer(
-                L.polyline(route, { ...options, color: "#fff", weight: 7 }),
-            );
-            group.addLayer(L.polyline(route, { ...options, color, weight: 4 }));
+        const options = {
+            pane: SHOWN_PANE,
+            renderer: picture,
+            interactive: false,
+        };
+        if (way || ordered) {
+            (way
+                ? strokes(way, color, options)
+                : [joins(route, color, options)]
+            ).forEach((x) => group.addLayer(x));
             // Wide and unseen, so that a finger finds the line
+            const all = way ? [...way.main, ...way.branches] : [route];
             group.addLayer(
-                L.polyline(route, {
+                L.polyline(all, {
+                    // Coarser: it only has to be near
+                    smoothFactor: 4,
                     pane: SHOWN_PANE,
                     weight: 18,
                     opacity: 0,
@@ -209,12 +287,29 @@ const attachShownLines = (map: L.Map) => {
             position,
             map.getBounds().pad(0.2),
         );
+        const own = await ownLines(allStops(places));
+        if (signal.aborted) return;
+        const known = new Set(lines.map((x) => x.id));
+        wanted.push(
+            ...chosen
+                .filter((id) => !known.has(id) && own?.shapes[id])
+                .map(timetableLine),
+        );
         [...drawn.keys()].forEach(place);
         // Too many numbers would cover the map; a tap still tells the line
         pane.classList.toggle("jl-no-labels", wanted.length > MOST_LINES);
         const missing = wanted.filter((line) => !drawn.has(line.id));
         if (missing.length === 0) return;
-        const orders = await loadStopOrders(missing, signal).catch(() => {
+        const ways = new Map<string, LineWay>();
+        for (const line of missing) {
+            const way =
+                line.route.id === 0 ? luxWay(own, line.id) : await wayOf(line);
+            if (way?.main.length) ways.set(line.id, way);
+        }
+        const orders = await loadStopOrders(
+            missing.filter((line) => !ways.has(line.id)),
+            signal,
+        ).catch(() => {
             if (!signal.aborted) shownLinesFailed.set(true);
             return new Map<string, string[]>();
         });
@@ -226,8 +321,9 @@ const attachShownLines = (map: L.Map) => {
                 const point = position.get(id);
                 return point ? [point] : [];
             });
-            if (route.length === 0) continue;
-            add(line, route, order.length > 1);
+            const way = ways.get(line.id) ?? null;
+            if (!way && route.length === 0) continue;
+            add(line, way, route, order.length > 1);
             place(line.id, drawn.size - 1);
         }
     };
@@ -258,6 +354,7 @@ const attachShownLines = (map: L.Map) => {
         map.off("moveend", run);
         request?.abort();
         layers.remove();
+        picture.remove();
         pane.remove();
         delete (map as any)._panes[SHOWN_PANE];
     };
@@ -284,21 +381,19 @@ export const attachLineOverlay = (map: L.Map) => {
         map.getPane(STATION_PANE)!.style.opacity = "";
     };
 
-    const drawLine = (line: Line, route: L.LatLngTuple[]) => {
+    const drawLine = (
+        line: Line,
+        way: LineWay | null,
+        stops: L.LatLngTuple[],
+    ) => {
+        const route = way ? way.main.flat() : stops;
         if (route.length < 2) return;
         const color = line.color ?? NO_COLOR;
-        for (const style of [
-            { color: "#fff", weight: 8 },
-            { color, weight: 4 },
-        ]) {
-            layers.addLayer(
-                L.polyline(route, {
-                    ...style,
-                    pane: LINE_PANE,
-                    interactive: false,
-                }),
-            );
-        }
+        const options = { pane: LINE_PANE, interactive: false };
+        (way
+            ? strokes(way, color, options)
+            : [joins(route, color, options)]
+        ).forEach((x) => layers.addLayer(x));
         const name = document.createElement("span");
         name.textContent = line.ref + colourNote(line);
         layers.addLayer(
@@ -324,6 +419,7 @@ export const attachLineOverlay = (map: L.Map) => {
         const position = new Map(
             allStops(places).map((x) => [x.properties.id, at(x)]),
         );
+        const ways = await Promise.all(lines.map(wayOf));
         const routes = await Promise.all(
             lines.map((line) =>
                 // Without the order, only its stations are marked
@@ -345,6 +441,7 @@ export const attachLineOverlay = (map: L.Map) => {
         lines.forEach((line, i) =>
             drawLine(
                 line,
+                ways[i],
                 routes[i].flatMap((id) => {
                     const point = position.get(id);
                     return point ? [point] : [];
@@ -406,6 +503,7 @@ export const attachLineOverlay = (map: L.Map) => {
     const stops = [
         questions.listen(update),
         focusedQuestion.listen(update),
+        awayDrafts.listen(update),
         closedKeys.listen(update),
         trainStations.listen(update),
         disabledStations.listen(update),

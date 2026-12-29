@@ -24,10 +24,11 @@ import { Sheet } from "@/components/share/parts";
 import { gildedFor } from "@/lib/game/curseEffects";
 import { lift } from "@/lib/game/curses";
 import { poolFor } from "@/lib/game/draw";
-import { cardFor, deckNow, discard, usesDeck } from "@/lib/game/hiderDeck";
+import { cardFor, deckNow, spend, usesDeck } from "@/lib/game/hiderDeck";
 import { asks, gameClock, houseRules, replies, reply } from "@/lib/game/ledger";
 import type { HouseRules, Outcome, PhotoRef } from "@/lib/game/model";
 import { playWithProof, type Upload } from "@/lib/game/proof";
+import { standstill } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
 import { undoSent } from "@/lib/hiderController";
 import { room } from "@/lib/share/roomSession";
@@ -112,7 +113,16 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
     const hand = useStore(deckNow)?.hand ?? [];
     const copy = cardFor(hand, "duplicate");
     const [asCopy, setAsCopy] = useState(false);
+    const stopped = useStore(standstill);
     if (!enabled || !(inRoom || clock) || !ask || replied) return null;
+    if (stopped) {
+        return (
+            <p className="text-[15px] font-semibold">
+                {stopped.kind === "rest" ? "Rest" : "Paused"}. You can answer
+                when the game goes on, your time stands still.
+            </p>
+        );
+    }
 
     // Under the printed rule there must be another one to draw
     const kept =
@@ -144,7 +154,9 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
             card ? upload : undefined,
         );
         const spent = asCopy ? copy : cardFor(hand, action);
-        if (dealt && card && spent) discard([spent], `q:reply-${askKey}`);
+        if (dealt && card && spent) {
+            spend(`q:reply-${askKey}`, action, [spent]);
+        }
     };
 
     const gilded = gildedFor(askKey);

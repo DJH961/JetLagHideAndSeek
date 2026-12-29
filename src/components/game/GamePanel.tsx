@@ -1,7 +1,16 @@
 import { useStore } from "@nanostores/react";
-import { ClipboardCheck, Flag, Play, Trash2, Trophy } from "lucide-react";
+import {
+    CirclePause,
+    ClipboardCheck,
+    Coffee,
+    Flag,
+    Play,
+    Trash2,
+    Trophy,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { EndGameOrShow } from "@/components/flow/FinalScreen";
 import { RulesIcon } from "@/components/flow/RulesIcon";
 import {
     actionClass,
@@ -24,6 +33,7 @@ import {
     mySide,
     pauseGame,
     removePenalty,
+    restGame,
     resultTimes,
     resumeGame,
     savedResult,
@@ -63,6 +73,7 @@ import {
     type Penalty,
     type Result,
 } from "@/lib/game/model";
+import { standstill } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
@@ -230,7 +241,7 @@ const PenaltyRow = ({ penalty }: { penalty: Penalty }) => {
     );
 };
 
-/** What came off the clock in this round, and what may still. */
+/** What was added to or came off the clock in this round, and what may still. */
 const useDeductions = (
     clock: GameClock,
 ): { waiting: ReactNode; fold: Fold | null } => {
@@ -275,7 +286,7 @@ const useDeductions = (
               waiting: null,
               fold: {
                   id: "deductions",
-                  label: `Deductions (${count})`,
+                  label: `Time changes (${count})`,
                   content: list,
               },
           };
@@ -346,8 +357,11 @@ const Running = ({
     // The strip above the map has the time already
     const { phase, paused, late, Icon } = useClockText(clock);
     const { waiting, fold } = useDeductions(clock);
+    const pause = useStore(standstill);
     const state = paused
-        ? "Paused"
+        ? pause?.kind === "rest"
+            ? "Rest: nobody asks, answers or plans"
+            : "Paused: nobody asks or answers"
         : late
           ? "Clock stopped until the late answer"
           : phase === "hiding"
@@ -357,7 +371,7 @@ const Running = ({
         id: "clock",
         label: "Clock",
         content: (
-            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+            <div className="grid grid-cols-2 gap-2 [&>button]:min-w-0">
                 {phase === "hiding" && (
                     <>
                         <button
@@ -377,13 +391,28 @@ const Running = ({
                     </>
                 )}
                 {!paused && (
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={pauseGame}
-                    >
-                        Pause all
-                    </button>
+                    <>
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={pauseGame}
+                        >
+                            <CirclePause aria-hidden className="size-4" />
+                            Pause all
+                        </button>
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={restGame}
+                        >
+                            <Coffee aria-hidden className="size-4" />
+                            Rest
+                        </button>
+                        <p className="col-span-2 text-[13px] text-muted-foreground">
+                            Time stands still for everybody. In a rest nobody
+                            may plan or look things up either.
+                        </p>
+                    </>
                 )}
             </div>
         ),
@@ -514,7 +543,9 @@ const Saved = ({
             </button>
         </div>
         <Note>Plan the next hiding place for up to 10 minutes.</Note>
-        <BonusFix result={result} />
+        <BonusFix result={result}>
+            <EndGameOrShow />
+        </BonusFix>
         <Folds items={[best]} />
     </div>
 );
@@ -528,15 +559,17 @@ const DeleteButton = ({ id }: { id: string }) => {
             onClick={() => (sure ? deleteResult(id) : setSure(true))}
         >
             <Trash2 aria-hidden className="size-4" />
-            {sure ? "Tap again to delete" : "Delete"}
+            {sure ? "Yes, delete" : "Delete"}
         </button>
     );
 };
 
 const useResults = (): Fold | null => {
     const $results = useStore(results);
+    const running = !!useStore(gameClock);
     if ($results.length === 0) return null;
     const list = (
+        <div className="flex flex-col items-start gap-2 [&>ul]:self-stretch">
         <Rows>
             {bestResults($results).map((best) => (
                 <li key={best.team}>
@@ -574,6 +607,8 @@ const useResults = (): Fold | null => {
                 </li>
             ))}
         </Rows>
+        {!running && <EndGameOrShow />}
+        </div>
     );
     return { id: "results", label: "Results", content: list };
 };

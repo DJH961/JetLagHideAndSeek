@@ -55,6 +55,7 @@ const IGNORED = new Set([
     "colorB",
     "collapsed",
     "pinHidden",
+    "pinLocked",
     "drag",
     "hidden",
     "submittedAt",

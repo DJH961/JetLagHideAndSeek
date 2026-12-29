@@ -10,12 +10,12 @@ import {
     useRunningThermometers,
 } from "@/components/game/RunningThermometers";
 import { PhotoCard } from "@/components/photo/PhotoCard";
-import { showQuestion } from "@/lib/appearance";
 import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
 import { asks, gameNow, replies, second, solo } from "@/lib/game/ledger";
 import { followReplaced, replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
-import { numbers } from "@/lib/numbering";
+import { numbers, orderOf } from "@/lib/numbering";
+import { curseTitle } from "@/lib/questionStyle";
 import { arrived } from "@/lib/share/drafting";
 import { type Stage, stageOf, visibleTo } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -23,7 +23,9 @@ import { questionTitle } from "@/lib/share/send";
 import type { Question } from "@/maps/schema";
 
 import { adding, AddQuestion, AddQuestionButton } from "./AddQuestionDialog";
+import { lookAt } from "./cards/holding";
 import { BUTTON } from "./cards/shared";
+import { InfoCard } from "./curses/MapInfo";
 import {
     MatchingQuestionComponent,
     MeasuringQuestionComponent,
@@ -33,6 +35,9 @@ import {
 } from "./QuestionCards";
 
 const card = (question: Question) => {
+    if (curseTitle(question)) {
+        return <InfoCard key={question.key} question={question} />;
+    }
     switch (question.id) {
         case "radius":
             return (
@@ -97,8 +102,8 @@ interface Item {
 }
 
 /** The highest number first; 1 is the oldest. */
-const newestFirst = (numbering: Map<number, number>) => (a: Item, b: Item) =>
-    (numbering.get(b.key) ?? 0) - (numbering.get(a.key) ?? 0) || b.at - a.at;
+const newestFirst = (order: Map<number, number>) => (a: Item, b: Item) =>
+    (order.get(b.key) ?? 0) - (order.get(a.key) ?? 0) || b.at - a.at;
 
 /** By stage, with headings when there is more than one. */
 const grouped = (
@@ -145,7 +150,7 @@ arrived.listen((added) => {
     noticeToast(Plus, `${added.by} added`, {
         detail: questionTitle(question),
         toastId: `added-${added.key}`,
-        onOpen: () => showQuestion(added.key, "questions"),
+        onOpen: () => lookAt(added.key),
     });
 });
 
@@ -191,6 +196,7 @@ export const QuestionList = () => {
             node: <PhotoCard key={`photo-${a.key}`} askKey={a.key} />,
         })),
     ];
+    const order = orderOf(everything, $numbers);
     const there = new Set(everything.map((x) => x.key));
     const items = everything.filter((x) => !there.has(gone.get(x.key)!));
 
@@ -212,13 +218,13 @@ export const QuestionList = () => {
                 )}
                 <RunningThermometers className="mx-2 my-1" />
                 {inRoom
-                    ? grouped(items, hiding, $numbers)
+                    ? grouped(items, hiding, order)
                     : [...items]
                           .sort(
                               (a, b) =>
                                   Number(b.stage === "draft") -
                                       Number(a.stage === "draft") ||
-                                  newestFirst($numbers)(a, b),
+                                  newestFirst(order)(a, b),
                           )
                           .map((x) => x.node)}
                 {!$autoSave && (

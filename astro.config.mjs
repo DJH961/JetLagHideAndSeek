@@ -15,7 +15,11 @@ export default defineConfig({
             // Otherwise a new version waits until every tab is closed
             registerType: "autoUpdate",
             // Push and taps on notifications; public/push-sw.js
-            workbox: { importScripts: ["push-sw.js"] },
+            workbox: {
+                importScripts: ["push-sw.js"],
+                // The app is one file of over 2 MB, which must work offline too
+                maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+            },
             manifest: {
                 name: "Jet Lag Hide and Seek Map Generator",
                 short_name: "Map Generator",
@@ -46,6 +50,10 @@ export default defineConfig({
     ],
     devToolbar: {
         enabled: false,
+    },
+    // Shown in the settings, to tell versions apart
+    vite: {
+        define: { __BUILT_AT__: JSON.stringify(new Date().toISOString()) },
     },
     site: "https://djh961.github.io",
     base: "JetLagHideAndSeek",

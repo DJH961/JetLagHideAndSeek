@@ -1,15 +1,17 @@
-/** For hiders: play a curse or a time trap. Curses on are in the line on top. */
+/** For hiders: play a curse or a powerup. Curses on are in the line on top. */
 import { useStore } from "@nanostores/react";
-import { Sparkles, Timer } from "lucide-react";
+import { Sparkles, WandSparkles } from "lucide-react";
 import { useState } from "react";
 
 import { PlayCurse } from "@/components/curses/PlayCurse";
-import { LayTrap, TimeTraps } from "@/components/curses/Traps";
+import { Powerups } from "@/components/curses/Powerups";
+import { TimeTraps } from "@/components/curses/Traps";
 import { Hand } from "@/components/deck/Hand";
 import { actionClass } from "@/components/hider/styles";
 import { cancelNext, playNow } from "@/lib/game/curses";
 import { usesDeck } from "@/lib/game/hiderDeck";
 import { asks, curseNext, gameClock } from "@/lib/game/ledger";
+import { resting } from "@/lib/game/resting";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +53,8 @@ export const HoldControls = () => {
     const inRoom = !!useStore(room);
     const clock = useStore(gameClock);
     const dealt = useStore(usesDeck);
-    const [open, setOpen] = useState<"curse" | "trap" | null>(null);
+    const [open, setOpen] = useState<"curse" | "powerup" | null>(null);
+    const rest = useStore(resting);
     if ((!inRoom && !clock) || clock?.foundAt != null) return null;
 
     // Curses and traps come from the hand then
@@ -72,6 +75,7 @@ export const HoldControls = () => {
                 <button
                     type="button"
                     className={actionClass}
+                    disabled={rest}
                     onClick={() => setOpen("curse")}
                 >
                     <Sparkles className="size-4 shrink-0" aria-hidden />
@@ -80,15 +84,16 @@ export const HoldControls = () => {
                 <button
                     type="button"
                     className={actionClass}
-                    onClick={() => setOpen("trap")}
+                    disabled={rest}
+                    onClick={() => setOpen("powerup")}
                 >
-                    <Timer className="size-4 shrink-0" aria-hidden />
-                    Time trap
+                    <WandSparkles className="size-4 shrink-0" aria-hidden />
+                    Powerup
                 </button>
             </div>
             <TimeTraps />
             {open === "curse" && <PlayCurse onClose={() => setOpen(null)} />}
-            {open === "trap" && <LayTrap onClose={() => setOpen(null)} />}
+            {open === "powerup" && <Powerups onClose={() => setOpen(null)} />}
         </>
     );
 };

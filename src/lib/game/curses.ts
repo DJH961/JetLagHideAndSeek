@@ -190,7 +190,7 @@ export const CURSES: CurseCard[] = [
     ),
     base(
         "Bridge Troll",
-        "Seekers far enough away",
+        "Seekers at least {2/10/50 km|1/5/30 miles} from you",
         true,
         "Ask your next question from under a bridge.",
     ),
@@ -198,12 +198,12 @@ export const CURSES: CurseCard[] = [
         "Drained Brain",
         "Discard your hand",
         false,
-        "Three questions picked by the hiders are banned for the rest of the round.",
+        "Three questions of different categories, picked by the hiders, are banned for the rest of the round.",
         { ...lifted, stops: "3 questions banned" },
     ),
     base(
         "Water Weight",
-        "Seekers near water",
+        "Seekers within 300 m of water",
         true,
         "Get 2 litres of liquid for each seeker, then keep carrying it.",
         { failMinutes: [30, 30, 60], carry: true },
@@ -212,27 +212,27 @@ export const CURSES: CurseCard[] = [
         "Zoologist",
         "Photo of a wild animal",
         true,
-        "Photograph a wild animal of the same class.",
+        "Photograph a wild animal of the same class: bird, mammal, fish, reptile, amphibian or bug.",
     ),
     base(
         "Egg Partner",
         "Discard 2 cards",
         true,
-        "Get an egg, then keep it safe. Not in the endgame.",
+        "Get an egg, then keep it whole and with you until you find the hiders.",
         { failMinutes: HALF, carry: true, notInEndgame: true },
     ),
     base(
         "Jammed Door",
         "Discard 2 cards",
         false,
-        "Roll 7 or more with two dice before going through any door or boarding. Wait before trying the same door again.",
+        "Roll 7 or more with two dice before going through any door into a building or vehicle. After a miss, wait {5/10/15|5/10/15} min before trying it again.",
         { minutes: [30, 60, 180] },
     ),
     base(
         "Spotty Memory",
         "Discard a time bonus",
         false,
-        "One random question category is off. A new one is rolled after each question.",
+        "One random question category is off at all times. A new one is drawn after each question.",
         { ...lifted, stops: "One category off" },
     ),
     base(
@@ -245,38 +245,38 @@ export const CURSES: CurseCard[] = [
         "Unguided Tourist",
         "Seekers are outside",
         true,
-        "Find the street view shot of the hiders in real life. No transit until then.",
+        "Find what is in the street view picture in real life, without the internet, and send a photo. No transit until then.",
     ),
     base(
         "Ransom Note",
-        "Make a ransom note",
+        "Make the words ransom note from cut out letters",
         true,
-        "Make your next question from cut out printed words.",
+        "Make your next question from words and letters cut out of printed paper, at least 5 words.",
     ),
     base(
         "Mediocre Travel Agent",
-        "A place farther from you",
+        "A place farther from you than they are now",
         true,
-        "Visit the place the hiders name, stay there, send 3 photos and keep a souvenir.",
-        { failMinutes: HALF },
+        "Go to the place the hiders name, stay {5/5/10|5/5/10} min, send 3 photos of your holiday and bring them a souvenir.",
+        { failMinutes: HALF, carry: true },
     ),
     base(
         "Impressionable Consumer",
         "Their next question is free",
         true,
-        "Visit or buy something you saw advertised.",
+        "Enter a place or buy a product you saw advertised out in the world, at least 30 m away from it.",
     ),
     base(
         "U-Turn",
         "Their next stop is farther away",
         false,
-        "Get off at the next station, if another service comes soon enough.",
+        "Get off at the next station, if another service leaves from there within {30/30/60|30/30/60} min.",
     ),
     base(
         "Cairn",
         "Build a rock tower",
         true,
-        "Build a rock tower as high as the one of the hiders.",
+        "Build a tower of as many rocks as the hiders did.",
     ),
     base(
         "Distant Cuisine",
@@ -288,7 +288,7 @@ export const CURSES: CurseCard[] = [
         "Lemon Phylactery",
         "Discard a powerup",
         true,
-        "Each seeker gets a lemon and wears it from then on. Not in the endgame.",
+        "Each seeker gets a lemon and wears it on the clothes or skin from then on.",
         { failMinutes: HALF, carry: true, notInEndgame: true },
     ),
     base(
@@ -302,20 +302,20 @@ export const CURSES: CurseCard[] = [
         "Hidden Hangman",
         "Discard 2 cards",
         true,
-        "Beat the hiders at hangman before boarding anything new. Wait after a loss.",
+        "Beat the hiders at hangman before you ask or board anything new. Wait 10 min after a loss.",
     ),
     base(
         "Endless Tumble",
         "Roll a die, 5 or 6 does nothing",
         true,
-        "Roll a die about 30 m so that it shows 5 or 6.",
+        "Roll a die at least 30 m in one throw so that it shows 5 or 6.",
         { failMinutes: [10, 20, 30] },
     ),
     base(
         "Right Turn",
         "Discard a card",
         false,
-        "Turn only right at street crossings.",
+        "Turn only right at street crossings. Turn round only in a dead end.",
         { minutes: [20, 40, 60] },
     ),
     base(
@@ -332,13 +332,18 @@ export const CURSES: CurseCard[] = [
         "The hiders draw one card more for your next 3 questions.",
         { ...lifted, questions: 3 },
     ),
-    base("Labyrinth", "Draw a maze", true, "Solve the maze of the hiders."),
+    base(
+        "Labyrinth",
+        "Draw a maze in {10/20/30|10/20/30} min",
+        true,
+        "Solve the maze of the hiders.",
+    ),
 
     extra(
         "Anonymous Benefactor",
         "Donate money the same way",
         true,
-        "Leave money in public and wait until a stranger takes it.",
+        "Leave 1 € in public and wait until a stranger takes it.",
     ),
     extra(
         "Archaeologist",
@@ -354,7 +359,7 @@ export const CURSES: CurseCard[] = [
     ),
     extra(
         "Blind Wanderer",
-        "Seekers far enough away",
+        "Seekers at least {4/12/30 km|2/6/20 miles} from you",
         true,
         "Move {2/5/15 km|1/3/10 miles} before your next question.",
     ),
@@ -373,13 +378,13 @@ export const CURSES: CurseCard[] = [
     ),
     extra(
         "Curious Explorer",
-        "Seekers near an open museum",
+        "Seekers off transit, within 1 km of a museum open for another hour",
         true,
         "Spend {10/20/30|10/20/30} minutes in a museum.",
     ),
     extra(
         "Data Leak",
-        "Discard bonus minutes",
+        "Discard {4/6/10|4/6/10} minutes of time bonuses",
         false,
         "Report route and destination every time you board, and stick to it.",
         lifted,
@@ -395,14 +400,14 @@ export const CURSES: CurseCard[] = [
         "Empty Mind",
         "No more draws this round",
         false,
-        "The hiders pick 3 cards and play them at once.",
+        "The hiders choose any 3 cards from the deck and take them into the hand.",
         lifted,
     ),
     extra(
         "Express Route",
-        "Discard bonus minutes",
+        "Discard {10/15/20|10/15/20} minutes of time bonuses",
         false,
-        "Stay on transit until the end of the line.",
+        "Do not get off transit, except at the end of the line.",
         { minutes: [10, 20, 30] },
     ),
     extra(
@@ -420,7 +425,7 @@ export const CURSES: CurseCard[] = [
     ),
     extra(
         "Freewheeler",
-        "Seekers far enough away",
+        "Seekers at least {4/8/80 km|2/5/50 miles} from you",
         false,
         "Ask your next 3 questions on moving transit.",
         { ...lifted, questions: 3 },
@@ -440,7 +445,7 @@ export const CURSES: CurseCard[] = [
     ),
     extra(
         "Hide-and-Seek-Ception",
-        "Seekers off transit",
+        "Seekers off transit, 300 m from any station",
         true,
         "One seeker hides 300 m away and the others find them.",
     ),
@@ -453,22 +458,22 @@ export const CURSES: CurseCard[] = [
     ),
     extra(
         "Landline",
-        "Seekers far enough away",
+        "Seekers at least {4/8/80 km|2/5/50 miles} from you",
         false,
         "Use phones for the game only while they charge from a wall socket.",
         { minutes: flat(120) },
     ),
     extra(
         "Long Shot",
-        "Seekers close enough",
+        "Seekers within {3/8/80 km|2/5/50 miles} of you",
         true,
-        "Guess the station within 5 minutes. A wrong guess keeps you frozen for a while.",
+        "Guess the station of the hiders before the time is up. A wrong or missing guess freezes you where you are.",
     ),
     extra(
         "Mind Meld",
         "Discard a card",
         true,
-        "Two seekers say a word at once until it is the same one.",
+        "Two seekers say a word at once until it is the same one. After a miss, wait {1/3/5|1/3/5} min.",
     ),
     extra(
         "Non-Dominant Hand",
@@ -500,19 +505,19 @@ export const CURSES: CurseCard[] = [
         "Passenger Princess",
         "Discard 2 cards",
         false,
-        "One seeker may not carry, research, read maps or discuss.",
+        "One seeker, chosen by the hiders, may not carry things, research, read maps or discuss the game.",
         { minutes: HALF },
     ),
     extra(
         "Plagued Word",
-        "Seekers far enough away",
+        "Seekers at least {2/6/40 km|1/3/25 miles} from you",
         false,
         "Each question closes a circle around it for asking again.",
         { minutes: [60, 60, 120] },
     ),
     extra(
         "Planespotter",
-        "Seekers near an airport",
+        "Seekers within 15 km of a commercial airport",
         true,
         "Photograph an airplane and send it.",
     ),
@@ -524,13 +529,13 @@ export const CURSES: CurseCard[] = [
     ),
     extra(
         "Pong Champion",
-        "Throw a die into a cup",
+        "Throw a die into a cup, 3 tries",
         true,
-        "Throw a die into a cup from the same distance.",
+        "Throw a die into a cup from the same distance. After a miss, wait {1/3/5|1/3/5} min.",
     ),
     extra(
         "Post Office",
-        "Seekers near a post office",
+        "Seekers within 1 km of a post office open for the next hour",
         true,
         "Send your next question by post to the hiders.",
     ),
@@ -543,7 +548,7 @@ export const CURSES: CurseCard[] = [
     ),
     extra(
         "Prosperous Home",
-        "Discard bonus minutes",
+        "Discard {10/15/20|10/15/20} minutes of time bonuses",
         false,
         "The hiding zone grows by half.",
         { ...lifted, zoneFactor: 1.5 },
@@ -556,7 +561,7 @@ export const CURSES: CurseCard[] = [
     ),
     extra(
         "Quill",
-        "Seekers away from stations",
+        "Seekers at least 150 m from any station",
         true,
         "Spell your next category with photos of handwritten letters.",
     ),
@@ -568,14 +573,14 @@ export const CURSES: CurseCard[] = [
     ),
     extra(
         "Runner",
-        "Discard bonus minutes",
+        "Discard {4/6/10|4/6/10} minutes of time bonuses",
         false,
         "Only run or stand still.",
         { minutes: HALF },
     ),
     extra(
         "Seabird",
-        "Seekers near water",
+        "Seekers off transit, within 1 km of natural water",
         true,
         "Photograph a bird within 3 m of water. It also ends by itself.",
         { minutes: HALF, ends: "done" },
@@ -592,35 +597,35 @@ export const CURSES: CurseCard[] = [
     }),
     extra(
         "Shrewd Critic",
-        "Seekers near a well rated place",
+        "Seekers off transit, within 150 m of a place rated 4.3",
         true,
-        "Visit a place rated 4.3 or better, chosen without internet.",
+        "Visit a place rated 4.3 or better, chosen without internet. After a miss, wait {2/5/10|2/5/10} min.",
     ),
     extra(
         "Sniper",
         "Photo of the seekers",
         false,
-        "You have 60 seconds to photograph the hiders and end the round.",
+        "You have 60 seconds to photograph the hiders and end the round. Else they draw and keep 5 cards and have no hand limit any more.",
         { minutes: flat(1) },
     ),
     extra(
         "Soothsayer",
         "Discard a curse",
         false,
-        "The hiders guess your next question: triple reward or none.",
-        { ...lifted, questions: 1 },
+        "For the rest of the round, the hiders may guess your next question each time: triple reward or none.",
+        lifted,
     ),
     extra(
         "Strider",
         "Walk for 30 minutes",
         true,
-        "Together, cover on foot the distance the hiders walked.",
+        "All of you cover on foot the distance the hiders walked in 30 min.",
     ),
     extra(
         "Strongman",
-        "Do push-ups",
+        "Do push-ups for up to 15 min",
         true,
-        "Do as many push-ups as the hiders, all of you together.",
+        "Together, do as many push-ups as one hider did.",
     ),
     extra(
         "Tiny Home",
@@ -889,6 +894,13 @@ export interface CurseDraft {
     /** As on a numbered card. */
     number?: string;
     photo?: PhotoRef;
+    values?: Curse["values"];
+    subject?: PhotoRef;
+    passenger?: Curse["passenger"];
+    place?: Curse["place"];
+    despite?: Curse["despite"];
+    shot?: Curse["shot"];
+    info?: Curse["info"];
 }
 
 export const draftOf = (found: CurseCard, size: GameSize): CurseDraft => ({
@@ -942,7 +954,8 @@ export const unlifted = (all: Record<string, unknown>): Curse[] => {
 
 export const openCurses = computed(records, unlifted);
 
-const pauses = () => (records.get()["q:game"] as GameClock | null)?.pauses;
+/** With the planned rests, which are in no record. */
+const pauses = () => gameClock.get()?.pauses;
 
 export const activeCurses = (now = gameNow()) =>
     unlifted(records.get()).filter(
@@ -999,12 +1012,13 @@ export const openQuestion = (now = gameNow()) => {
 
 /** Plays it once the answer to question `after` is shown; one can wait. */
 export const playAfter = (draft: CurseDraft, after: number) => {
-    const curse = curseOf(draft);
+    // Where the seekers are then is not known yet
+    const curse = curseOf({ ...draft, info: undefined });
     writeRecords(
         {
             "q:cursenext": {
                 after,
-                curse,
+                curse: { ...curse, after },
                 minutes: draft.minutes,
                 by: room.get()?.name ?? "",
                 at: Math.round(gameNow()),
@@ -1030,12 +1044,62 @@ export const addProof = (id: string, photo: PhotoRef) => {
     if (curse) put({ ...curse, photo });
 };
 
+/** What the curse is about, sent after it. */
+export const addSubject = (id: string, subject: PhotoRef) => {
+    const curse = find(id);
+    if (curse) put({ ...curse, subject });
+};
+
+/** Changes where dice, clocks and lists of a curse stand, on every phone. */
+export const setTools = (
+    id: string,
+    tools: Record<string, number | string | undefined>,
+) => {
+    const curse = find(id);
+    if (!curse || curse.liftedAt !== undefined) return;
+    put({ ...curse, tools: { ...curse.tools, ...tools } as Curse["tools"] });
+};
+
+export const addShot = (id: string, photo: PhotoRef) => {
+    const curse = find(id);
+    if (!curse || curse.shots?.[photo.id]) return;
+    const { id: name, key, width, height } = photo;
+    const shot = { id: name, key, width, height, at: Math.round(gameNow()) };
+    put({ ...curse, shots: { ...curse.shots, [name]: shot } });
+};
+
+export const removeShot = (id: string, photo: string) => {
+    const curse = find(id);
+    if (!curse) return;
+    const shots = { ...curse.shots };
+    delete shots[photo];
+    put({
+        ...curse,
+        shots,
+        ...(curse.donePhoto?.id === photo && { donePhoto: undefined }),
+    });
+};
+
+/** What the seekers write down in return, such as their price. */
+export const setAnswers = (id: string, answers: Record<string, string>) => {
+    const curse = find(id);
+    if (curse) put({ ...curse, answers: { ...curse.answers, ...answers } });
+};
+
+/** For `longShot.ts`: what else becomes of a curse. */
+export const changeCurse = (id: string, change: Partial<Curse>) => {
+    const curse = find(id);
+    if (curse) put({ ...curse, ...change });
+};
+
 /** Whether the seekers can say they are done. */
 export const canBeDone = (curse: Curse) => {
     if (curse.id === HOLD_ID) return false;
     const found = curseCard(curse.card);
     // Done already, the rest is carried
     if (found?.carry && curse.freedAt !== undefined) return false;
+    // The guess decides
+    if (curse.shot) return false;
     if (found?.ends === "done") return true;
     // Of one's own, a time limit is only the latest end of a task
     if (!found && curse.blocks) return true;
@@ -1072,12 +1136,6 @@ export const curseLineOf = (list: Curse[], pauses?: GameClock["pauses"]) => {
     };
 };
 
-/** The seekers' optional proof that they are done. */
-export const addDonePhoto = (id: string, donePhoto?: PhotoRef) => {
-    const curse = find(id);
-    if (curse) put({ ...curse, donePhoto });
-};
-
 export const markDone = (id: string) => {
     const curse = find(id);
     if (!curse || curse.liftedAt !== undefined) return;
@@ -1086,7 +1144,8 @@ export const markDone = (id: string) => {
 
 export const notYet = (id: string) => {
     const curse = find(id);
-    if (curse) put({ ...curse, doneAt: undefined, donePhoto: undefined });
+    // What they sent stays, as a new photo may be all that is missing
+    if (curse) put({ ...curse, doneAt: undefined });
 };
 
 /** Whether lifting only unblocks, as something still has to be carried. */
@@ -1150,10 +1209,17 @@ export const fail = (id: string, side: "seekers" | "hiders") => {
     writeRecords(
         {
             [`q:penalty-${penalty.id}`]: penalty,
-            // What had to be carried is gone with it
-            ...(curseCard(curse.card)?.carry && {
-                [`q:curse-${id}`]: { ...curse, liftedAt: now },
-            }),
+            [`q:curse-${id}`]: {
+                ...curse,
+                failed: {
+                    at: now,
+                    side,
+                    by: room.get()?.name ?? "",
+                    minutes: curse.failMinutes,
+                },
+                // What had to be carried is gone with it
+                ...(curseCard(curse.card)?.carry && { liftedAt: now }),
+            } satisfies Curse,
         },
         { soon: true },
     );
@@ -1231,9 +1297,7 @@ export const watchCurses = () => {
                 say("freed", curse.freedAt);
             }
             // Who reported a failure knows that it is over
-            const failed = Object.keys(all).some((k) =>
-                k.startsWith(`q:penalty-curse-${curse.id}-`),
-            );
+            const failed = curse.failed?.at === curse.liftedAt;
             if (curse.liftedAt !== undefined && !failed) {
                 say("lifted", curse.liftedAt);
             }

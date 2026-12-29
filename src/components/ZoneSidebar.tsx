@@ -3,7 +3,7 @@ import { useStore } from "@nanostores/react";
 import _ from "lodash";
 import { BookOpen, ChevronDown, Flag, TriangleAlert } from "lucide-react";
 import { atom } from "nanostores";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 import { AskBar } from "@/components/game/AskBar";
@@ -12,17 +12,21 @@ import { shownLines } from "@/components/map/lineOverlay";
 import { panelSize } from "@/lib/appearance";
 import {
     customStations,
+    disabledStations,
     displayHidingZones,
     displayHidingZonesOptions,
     displayHidingZonesStyle,
     disregardedStations,
     includeDefaultStations,
     mergeDuplicates,
+    polyGeoJSON,
     trainStations,
     useCustomStations,
 } from "@/lib/context";
+import { askStationsAndFilter } from "@/lib/game/askedFilter";
 import { isLocked } from "@/lib/game/ledger";
 import { proposals, proposeStations } from "@/lib/game/proposals";
+import { stopForRest } from "@/lib/game/resting";
 import type { StationDelta } from "@/lib/game/setupChange";
 import { hider } from "@/lib/hider";
 import { stationSetupRequest } from "@/lib/prepareArea";
@@ -35,9 +39,17 @@ import {
     type StationPlace,
 } from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
+import {
+    isLakeConstance,
+    isTypeOn,
+    LAKE_TYPES,
+    switchType,
+    typeCount,
+} from "@/maps/lakeConstance";
 import { type Line, type LineMode, linesAt, loadStopOrder } from "@/maps/lines";
 import { type Badge, focusedLine, matchesSearch } from "@/maps/stopLines";
 
+import { GoogleMapsLink } from "./GoogleMapsLink";
 import {
     cancelSelection,
     cancelZones,
@@ -59,18 +71,23 @@ import {
     primaryClass,
 } from "./hider/styles";
 import { useLines } from "./hider/useLines";
-import { kindOf } from "./hider/useStationList";
+import { kindsOf } from "./hider/useStationList";
 import { LineBadge } from "./LineBadge";
 import { openRulebook } from "./rulebook/Rulebook";
 import { LineView } from "./stations/LineView";
+import { RuledOutStations } from "./stations/RuledOutStations";
 import { SearchView } from "./stations/SearchView";
 import { ShowMyZone } from "./stations/ShowMyZone";
 import { StationSetup } from "./stations/StationSetup";
 import { LineBadges, useStopLines } from "./stations/StopLines";
+import { TrainPreset } from "./stations/TrainPreset";
 
 /** In a room it starts for all seekers, so the first tap only asks. */
 const StartHere = ({ id, name }: { id: string; name?: string }) => {
-    const { sure, tap } = useSure(!!useStore(room), () => startSearch(id));
+    const { sure, tap } = useSure(
+        !!useStore(room),
+        () => stopForRest() || startSearch(id),
+    );
     return (
         <button
             type="button"
@@ -84,9 +101,7 @@ const StartHere = ({ id, name }: { id: string; name?: string }) => {
         >
             <Flag aria-hidden className="size-4" />
             {sure
-                ? name
-                    ? "Sure?"
-                    : "Start for all seekers?"
+                ? "Yes, for all"
                 : name
                   ? "Endgame"
                   : "Start endgame here"}
@@ -186,9 +201,44 @@ function useStationSettings() {
     };
 }
 
+/** Lake Constance brings its own list: a type switches its stations there. */
+function LakeTypes() {
+    const off = useStore(disabledStations);
+    return (
+        <div className="grid grid-cols-2 gap-x-3">
+            {LAKE_TYPES.map((type) => {
+                const { on, all } = typeCount(type, off);
+                return (
+                    <label key={type} className={checkClass}>
+                        <input
+                            type="checkbox"
+                            className={boxClass}
+                            checked={isTypeOn(type, off)}
+                            onChange={(e) =>
+                                askStationsAndFilter(
+                                    switchType(type, e.target.checked, off),
+                                    `${e.target.checked ? "Use" : "Leave out"} type ${type}`,
+                                    { kind: "hand" },
+                                )
+                            }
+                        />
+                        <span>
+                            {type}
+                            <span className="block text-[13px] text-muted-foreground tabular-nums">
+                                {on} of {all}
+                            </span>
+                        </span>
+                    </label>
+                );
+            })}
+        </div>
+    );
+}
+
 function TypeChoice() {
     const { chosen, custom, withDefault } = useStationSettings();
     const disabled = custom && !withDefault;
+    const lake = isLakeConstance(useStore(polyGeoJSON));
 
     const toggle = (name: string, filters: string[], on: boolean) => {
         const others = chosen.filter((x) => !filters.includes(x));
@@ -201,7 +251,7 @@ function TypeChoice() {
     };
 
     return (
-        <fieldset className="flex flex-col" disabled={disabled}>
+        <fieldset className="flex flex-col" disabled={disabled && !lake}>
             <legend className="mb-1 text-[17px] font-semibold">
                 Station types
             </legend>
@@ -222,7 +272,8 @@ function TypeChoice() {
                     </label>
                 ))}
             </div>
-            {disabled && (
+            {disabled && lake && <LakeTypes />}
+            {disabled && !lake && (
                 <p className="text-[13px] text-muted-foreground">
                     Only your imported stations are used.
                 </p>
@@ -432,7 +483,9 @@ const groupStations = (
             for (const line of own) add(line.id, "", station);
             if (own.length === 0) add("none", "Line not known", station);
         } else {
-            const kinds = new Set(allStops([station.properties]).map(kindOf));
+            const kinds = new Set(
+                allStops([station.properties]).flatMap(kindsOf),
+            );
             for (const kind of kinds) add(kind, `${kind}s`, station);
         }
     }
@@ -622,6 +675,70 @@ function StationGroup({
     );
 }
 
+/** Out by the seekers' own word: out of the way, one tap from coming back. */
+function Disregarded({
+    stations,
+    badgesOf,
+}: {
+    stations: StationCircle[];
+    badgesOf: (station: StationPlace) => Badge[];
+}) {
+    const [open, setOpen] = useState(false);
+    if (stations.length === 0) return null;
+    const sorted = _.sortBy(stations, (x) =>
+        String(extractStationLabel(x.properties)).toLowerCase(),
+    );
+    return (
+        <section className="border-t border-border pt-1">
+            <div className="flex items-center gap-2">
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpen(!open)}
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-left text-[15px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                    <span className="tabular-nums">
+                        Disregarded ({stations.length})
+                    </span>
+                    <ChevronDown
+                        aria-hidden
+                        className={cn("size-4 shrink-0", open && "rotate-180")}
+                    />
+                </button>
+                {open && (
+                    <button
+                        type="button"
+                        className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
+                        onClick={() => {
+                            const back = new Set(
+                                stations.map((x) => x.properties.properties.id),
+                            );
+                            disregardedStations.set(
+                                disregardedStations
+                                    .get()
+                                    .filter((id) => !back.has(id)),
+                            );
+                        }}
+                    >
+                        Bring all back
+                    </button>
+                )}
+            </div>
+            {open && (
+                <ul className="flex flex-col">
+                    {sorted.map((station) => (
+                        <StationRow
+                            key={station.properties.properties.id}
+                            station={station}
+                            badgesOf={badgesOf}
+                        />
+                    ))}
+                </ul>
+            )}
+        </section>
+    );
+}
+
 function StationRows() {
     const stations = useStore(trainStations);
     const disregarded = useStore(disregardedStations);
@@ -629,7 +746,11 @@ function StationRows() {
     const hiding = useStore(hider).enabled;
     const selected = useStore(selectedStation);
     const [search, setSearch] = useState("");
-    const chosenGrouping = useStore(stationGrouping);
+    // No lines are known there, so their place goes to the types
+    const lake = isLakeConstance(useStore(polyGeoJSON));
+    const groupings = GROUPINGS.filter(([x]) => !(lake && x === "line"));
+    const stored = useStore(stationGrouping);
+    const chosenGrouping = lake && stored === "line" ? "kind" : stored;
     // A station searched by name is wanted once, not under each of its lines
     const focus = useStore(focusedLine);
     const grouping = focus || search.trim() ? "none" : chosenGrouping;
@@ -645,22 +766,25 @@ function StationRows() {
             shownLines.set(shownLines.get().filter((x) => x !== focus.id));
     }, [focus?.id]);
 
-    const matches = useMemo(() => {
-        const found = focus
-            ? stations.filter((s) =>
-                  badgesOf(s.properties).some((x) => x.id === focus.id),
-              )
-            : stations;
-        return search.trim()
-            ? found.filter((s) =>
-                  matchesSearch(
-                      String(extractStationLabel(s.properties)),
-                      badgesOf(s.properties),
-                      search,
-                  ),
-              )
-            : found;
-    }, [stations, search, focus, badgesOf]);
+    const isMatch = useCallback(
+        (place: StationPlace) =>
+            (!focus || badgesOf(place).some((x) => x.id === focus.id)) &&
+            (!search.trim() ||
+                matchesSearch(
+                    String(extractStationLabel(place)),
+                    badgesOf(place),
+                    search,
+                )),
+        [search, focus, badgesOf],
+    );
+    const matches = useMemo(
+        () => stations.filter((s) => isMatch(s.properties)),
+        [stations, isMatch],
+    );
+    const [out, left] = useMemo(() => {
+        const ids = new Set(controls ? disregarded : []);
+        return _.partition(matches, (s) => ids.has(s.properties.properties.id));
+    }, [matches, disregarded, controls]);
     const groups = useMemo(
         () =>
             focus
@@ -669,11 +793,11 @@ function StationRows() {
                           id: "focus",
                           name: "",
                           line: lines?.find((x) => x.id === focus.id),
-                          stations: matches,
+                          stations: left,
                       },
                   ]
-                : groupStations(matches, grouping, lines),
-        [matches, grouping, lines, focus],
+                : groupStations(left, grouping, lines),
+        [left, grouping, lines, focus],
     );
     const folded = useStore(foldedGroups);
     const groupKey = (group: Group) => `${grouping} ${group.id}`;
@@ -700,9 +824,11 @@ function StationRows() {
             : undefined;
 
     // Nothing to count or to search yet
+    const working = useStore(zoneStatus).state === "loading";
     const loading =
-        stations.length === 0 && grouping === "line" && !lines && !failed;
-    const out = controls
+        stations.length === 0 &&
+        (working || (grouping === "line" && !lines && !failed));
+    const gone = controls
         ? stations.filter((s) =>
               disregarded.includes(s.properties.properties.id),
           ).length
@@ -710,24 +836,11 @@ function StationRows() {
 
     return (
         <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-                <h3 className="min-w-0 text-[17px] font-semibold tabular-nums">
-                    {loading
-                        ? "Still possible"
-                        : out > 0
-                          ? `${stations.length - out} still possible, ${out} disregarded`
-                          : `${count(stations.length)} still possible`}
-                </h3>
-                {controls && disregarded.length > 0 && (
-                    <button
-                        type="button"
-                        className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
-                        onClick={() => disregardedStations.set([])}
-                    >
-                        Bring all back
-                    </button>
-                )}
-            </div>
+            <h3 className="min-w-0 text-[17px] font-semibold tabular-nums">
+                {loading
+                    ? "Still possible"
+                    : `${count(stations.length - gone)} still possible`}
+            </h3>
             {current && (
                 <div className="flex items-center justify-between gap-2">
                     <p className="min-w-0 text-[15px]">
@@ -741,6 +854,29 @@ function StationRows() {
                             {extractStationLabel(current.properties)}
                         </a>
                     </p>
+                    {coordinates && (
+                        <span className="ml-auto flex shrink-0">
+                            <GoogleMapsLink
+                                at={{
+                                    lat: coordinates[1],
+                                    lng: coordinates[0],
+                                }}
+                                name={String(
+                                    extractStationLabel(current.properties),
+                                )}
+                            />
+                            <GoogleMapsLink
+                                route
+                                at={{
+                                    lat: coordinates[1],
+                                    lng: coordinates[0],
+                                }}
+                                name={String(
+                                    extractStationLabel(current.properties),
+                                )}
+                            />
+                        </span>
+                    )}
                     <button
                         type="button"
                         className={actionClass}
@@ -760,7 +896,7 @@ function StationRows() {
                     <span aria-hidden className="mr-1 text-muted-foreground">
                         Group by
                     </span>
-                    {GROUPINGS.map(([value, name]) => (
+                    {groupings.map(([value, name]) => (
                         <button
                             key={value}
                             type="button"
@@ -800,7 +936,7 @@ function StationRows() {
                 <div className="flex items-center gap-2">
                     <LineBadge line={focus} />
                     <p className="min-w-0 flex-1 text-[15px] tabular-nums">
-                        {count(matches.length)}
+                        {count(left.length)}
                     </p>
                     <button
                         type="button"
@@ -840,16 +976,20 @@ function StationRows() {
                     />
                 ))}
             </div>
-            {matches.length === 0 && !loading && (
+            {left.length === 0 && !loading && (
                 <p className="text-[13px]">
-                    No possible station with that name.
+                    {search.trim() || focus
+                        ? "No possible station with that name."
+                        : "No station is left. Check the answers, or bring one back."}
                 </p>
             )}
+            <RuledOutStations badgesOf={badgesOf} matches={isMatch} />
+            <Disregarded stations={out} badgesOf={badgesOf} />
         </div>
     );
 }
 
-type Tab = "possible" | "lines" | "setup";
+type Tab = "endgame" | "possible" | "lines" | "setup";
 
 const TABS: [Tab, string][] = [
     ["possible", "Still possible"],
@@ -869,8 +1009,11 @@ export function StationsPanel() {
     const checking = useStore(selectionStatus);
     const found = useStore(zoneNotices);
     const checked = useStore(selectionNotices);
-    const [tab, setTab] = useState<Tab>(show ? "possible" : "setup");
     const search = useStore(stationSearch);
+    /** The station seekers play the endgame at. */
+    const endgameAt = search && !search.hider ? search.stationId : null;
+    const [chosen, setTab] = useState<Tab>(show ? "possible" : "setup");
+    const tab = chosen === "endgame" && !endgameAt ? "possible" : chosen;
     const asked = useStore(stationSetupRequest);
     const locked = useStore(isLocked);
 
@@ -891,12 +1034,15 @@ export function StationsPanel() {
     useEffect(() => {
         if (roomId) setTab("possible");
     }, [roomId]);
+    useEffect(() => {
+        if (endgameAt) setTab("endgame");
+    }, [endgameAt]);
 
-    // One station's map takes the whole panel
-    if (search) {
+    // Their own zone takes the whole panel of hiders
+    if (search?.hider) {
         return (
             <div className="p-3 text-foreground">
-                {search.hider ? <ShowMyZone /> : <SearchView />}
+                <ShowMyZone />
             </div>
         );
     }
@@ -905,11 +1051,19 @@ export function StationsPanel() {
         <div className="flex flex-col gap-4 p-3 text-foreground">
             <ShowMyZone />
             <div
-                className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1"
+                className={cn(
+                    "grid gap-1",
+                    endgameAt
+                        ? "grid-cols-[1fr_1fr_1fr_1fr_auto]"
+                        : "grid-cols-[1fr_1fr_1fr_auto]",
+                )}
                 role="group"
                 aria-label="Stations"
             >
-                {TABS.map(([value, name]) => (
+                {(endgameAt
+                    ? [["endgame", "Endgame"] as [Tab, string], ...TABS]
+                    : TABS
+                ).map(([value, name]) => (
                     <button
                         key={value}
                         type="button"
@@ -968,7 +1122,9 @@ export function StationsPanel() {
                 </p>
             ))}
 
-            {tab === "lines" ? (
+            {tab === "endgame" ? (
+                <SearchView />
+            ) : tab === "lines" ? (
                 <LineView />
             ) : tab === "setup" ? (
                 <>
@@ -1016,6 +1172,8 @@ export function StationsPanel() {
                             ))}
                         </div>
                     )}
+
+                    <TrainPreset />
 
                     <details open={asked > 0}>
                         <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] font-semibold">

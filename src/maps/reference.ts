@@ -3,7 +3,6 @@ import type { Feature } from "geojson";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 
-import { trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import {
     fetchCoastline,
@@ -72,7 +71,7 @@ const fromFeature = (feature: any, fallback: string) => ({
 
 // The queries below are those of the answers, so that both use the same data.
 
-const airports = async (pin: Pin, options: RequestOptions) => {
+export const airportPlaces = async (options: RequestOptions) => {
     const data = await findPlacesInZone(
         '["aeroway"="aerodrome"]["iata"]',
         "Finding airports...",
@@ -82,13 +81,13 @@ const airports = async (pin: Pin, options: RequestOptions) => {
         0,
         options,
     );
-    return nearestPlace(
-        pin,
-        _.uniqBy(data.elements, (x: any) => x.tags?.iata).map((x) =>
-            fromElement(x, "Airport"),
-        ),
+    return _.uniqBy(data.elements, (x: any) => x.tags?.iata).map((x) =>
+        fromElement(x, "Airport"),
     );
 };
+
+const airports = async (pin: Pin, options: RequestOptions) =>
+    nearestPlace(pin, await airportPlaces(options));
 
 const cities = async (pin: Pin, options: RequestOptions) => {
     const data = await findPlacesInZone(
@@ -144,10 +143,8 @@ const brand = async (
 };
 
 const station = async (pin: Pin, options: RequestOptions) => {
-    const loaded = trainStations.get();
-    const stations = loaded.length
-        ? loaded.map((x) => x.properties)
-        : await loadStations(options.signal);
+    // Also the ones already ruled out, as for the answer
+    const stations = await loadStations(options.signal);
     return nearestPlace(
         pin,
         allStops(stations).map((x: any) => ({
@@ -590,10 +587,8 @@ const matchingPlaces = async (
 };
 
 const stationZone = async (pin: Pin, type: string, options: RequestOptions) => {
-    const loaded = trainStations.get();
-    const stations: any[] = loaded.length
-        ? loaded.map((x) => x.properties)
-        : await loadStations(options.signal);
+    // Also the ones already ruled out, as for the answer
+    const stations = await loadStations(options.signal);
     const places = allStops(stations).map((x) =>
         toPlace({
             lng: x.geometry.coordinates[0],

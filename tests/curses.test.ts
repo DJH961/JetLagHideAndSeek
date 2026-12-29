@@ -85,6 +85,17 @@ async function newPhone(disk = new Map<string, string>()) {
     const effects = await import("@/lib/game/curseEffects");
     const catalog = await import("@/lib/game/catalog");
     const model = await import("@/lib/game/model");
+    const longShot = await import("@/lib/game/longShot");
+    const mapInfo = await import("@/lib/game/mapInfo");
+    const moving = await import("@/lib/game/move");
+    const hangman = await import("@/lib/game/hangman");
+    const specs = await import("@/lib/game/curseSpecs");
+    const freeze = await import("@/lib/game/freeze");
+    const check = await import("@/lib/game/check");
+    const numbering = await import("@/lib/numbering");
+    const passenger = await import("@/lib/game/passenger");
+    const keepsakes = await import("@/lib/game/keepsakes");
+    const notify = await import("@/lib/share/notify");
     const { questionSchema } = await import("@/maps/schema");
 
     const net = { online: true };
@@ -149,6 +160,17 @@ async function newPhone(disk = new Map<string, string>()) {
         effects,
         catalog,
         model,
+        longShot,
+        mapInfo,
+        moving,
+        hangman,
+        specs,
+        freeze,
+        check,
+        numbering,
+        passenger,
+        keepsakes,
+        notify,
         asking,
         rules,
         undo,
@@ -753,9 +775,7 @@ describe("curses about questions", () => {
         for (const key of [11, 12, 13, 14, 15, 16]) {
             const [mine] = ann.ledger.curses.get();
             const off = ann.effects.offType(mine);
-            expect(hal.effects.offType(hal.ledger.curses.get()[0])).toBe(
-                off,
-            );
+            expect(hal.effects.offType(hal.ledger.curses.get()[0])).toBe(off);
             expect(ann.effects.bannedBy(`${off}:x`)).toBe("Spotty Memory");
             seen.add(off);
             await round(phones, key);
@@ -880,14 +900,14 @@ describe("curses about cards", () => {
     ])("rewards a prophecy of %s", async (foreseen, times) => {
         const phones = await pair();
         const id = await playNamed(phones, "Soothsayer");
-        phones.hal.effects.setSecret(id, foreseen);
+        phones.hal.effects.setSecret(`${id}:0`, foreseen);
         const cards = await at(phones, 11);
         expect(cards?.times ?? null).toBe(times);
         const written = phones.hal.effects.toldProphecies();
         phones.hal.ledger.writeRecords(written);
-        expect(phones.hal.ledger.curses.get()[0].prophecy).toBe(
-            times ? "right" : "wrong",
-        );
+        expect(
+            Object.values(phones.hal.ledger.curses.get()[0].prophecies ?? {}),
+        ).toEqual([times ? "right" : "wrong"]);
     });
 });
 
@@ -1047,5 +1067,627 @@ describe("saying that a curse is done", () => {
         expect(of("Tiny Home", { number: "4", blocks: true })).toBe(true);
         expect(of("Zipped Lip")).toBe(false);
         expect(of("Strongman", { number: "5" })).toBe(true);
+    });
+});
+
+const MIN = 60_000;
+const STATION = { id: "node/1", name: "Gare", lat: 49.6, lng: 6.13 };
+const OTHER = { id: "node/2", name: "Bertrange", lat: 49.62, lng: 6.1 };
+const stationAt = ({ id, name, lat, lng }: typeof STATION, stops?: object[]) =>
+    ({
+        ...turf.point([lng, lat], { id, name }),
+        ...(stops && { stops }),
+    }) as any;
+
+/** A pair with the seekers on their way. */
+async function seekingPair() {
+    const { ann, hal } = await pair();
+    hal.rules.startHiding({ minutes: 10, team: "" });
+    hal.hider.set({ ...hal.hider.get(), station: STATION as any });
+    serverTime += 11 * MIN;
+    await all(hal, ann);
+    return { ann, hal };
+}
+
+describe("what each card needs", () => {
+    it("is said for every curse, without gaps", async () => {
+        const { curses, specs } = await newPhone();
+        const known = new Set(curses.CURSES.map((c) => c.id));
+        expect(Object.keys(specs.SPECS).filter((id) => !known.has(id))).toEqual(
+            [],
+        );
+        for (const { id, name } of curses.CURSES) {
+            const spec = specs.SPECS[id];
+            expect([name, spec?.details.length > 0]).toEqual([name, true]);
+            for (const line of spec.details) {
+                expect(curses.taskText(line, "small")).not.toContain("{");
+            }
+        }
+    });
+
+    it("asks for as many photos as the card", async () => {
+        const { specs } = await newPhone();
+        const wanted = (card: string, tools = {}) =>
+            specs.shotsWanted({ card, tools });
+        expect(wanted("mediocre-travel-agent")).toBe(3);
+        expect(wanted("lux-3")).toBe(3);
+        expect(wanted("lux-6")).toBe(5);
+        expect(wanted("lux-10")).toBe(3);
+        expect(wanted("luxury-car")).toBe(1);
+        expect(wanted("quill")).toBe(5);
+        expect(wanted("quill", { word: 5 })).toBe(11);
+        const both = Object.entries(specs.SPECS)
+            .filter(([, s]) => s.needsSubject)
+            .map(([id]) => id);
+        expect(both).toEqual(
+            expect.arrayContaining([
+                "luxury-car",
+                "zoologist",
+                "unguided-tourist",
+                "archaeologist",
+                "bargain-hunter",
+                "pomologist",
+            ]),
+        );
+    });
+});
+
+describe("pictures of a curse", () => {
+    const ref = (id: string) => ({
+        id,
+        key: `k${id}`,
+        width: 4,
+        height: 3,
+    });
+
+    it("keeps those which two seekers send at once", async () => {
+        const { ann, bob, hal } = await game();
+        await all(ann, bob, hal);
+        const id = hal.curses.play(
+            draft({ card: "lux-3", subject: ref("car"), photo: ref("card") }),
+        );
+        await all(hal, ann, bob);
+        ann.curses.addShot(id, ref("a"));
+        serverTime += 10;
+        bob.curses.addShot(id, ref("b"));
+        await all(ann, bob, bob, ann, hal);
+        for (const phone of [ann, bob, hal]) {
+            const [curse] = phone.ledger.curses.get();
+            const sent = phone.specs.shotsOf(curse).map((p) => p.id);
+            expect([...sent].sort()).toEqual(["a", "b"]);
+            const { pictures, cards } = phone.specs.cursePhotos([curse]);
+            expect(pictures).toHaveLength(3);
+            expect(cards.map((c) => c.photo.id)).toEqual(["card"]);
+        }
+        ann.curses.removeShot(id, "a");
+        await all(ann, hal);
+        const [curse] = hal.ledger.curses.get();
+        expect(hal.specs.shotsOf(curse).map((p) => p.id)).toEqual(["b"]);
+    });
+
+    it("shows the one photo of an older app", async () => {
+        const { specs } = await newPhone();
+        const old = {
+            donePhoto: ref("x"),
+            shots: { y: { ...ref("y"), at: 1 } },
+        };
+        expect(specs.shotsOf(old).map((p) => p.id)).toEqual(["x", "y"]);
+        expect(specs.shotsOf({ donePhoto: ref("x") })).toEqual([ref("x")]);
+    });
+
+    it("keeps the photos when the hiders say not yet", async () => {
+        const { ann, hal } = await pair();
+        const id = hal.curses.play(draft({ card: "luxury-car" }));
+        await all(hal, ann);
+        ann.curses.addShot(id, ref("a"));
+        ann.curses.markDone(id);
+        await all(ann, hal);
+        hal.curses.notYet(id);
+        await all(hal, ann);
+        const [curse] = ann.ledger.curses.get();
+        expect(curse.doneAt).toBeUndefined();
+        expect(ann.specs.shotsOf(curse)).toHaveLength(1);
+    });
+});
+
+describe("the Long Shot", () => {
+    const SHOT = {
+        lat: 49.6,
+        lng: 6.11,
+        km: 3,
+        guessMinutes: 5,
+        freezeMinutes: 10,
+    };
+    const shoot = async () => {
+        const { ann, hal } = await seekingPair();
+        const id = hal.curses.play(
+            draft({ card: "long-shot", minutes: 15, shot: SHOT }),
+        );
+        await all(hal, ann);
+        const curse = (phone: Phone) =>
+            phone.ledger.curses.get().find((c) => c.id === id)!;
+        const state = (phone: Phone) =>
+            phone.longShot.shotState(curse(phone), serverTime);
+        return { ann, hal, id, curse, state };
+    };
+
+    it("draws a circle which costs and counts nothing", async () => {
+        const { ann, hal, curse } = await shoot();
+        ann.mapInfo.drawInfo(curse(ann));
+        ann.mapInfo.drawInfo(curse(ann));
+        await all(ann, hal);
+        for (const phone of [ann, hal]) {
+            const drawn = phone.questions
+                .get()
+                .filter((q) => (q.data as any).curse);
+            expect(drawn).toHaveLength(1);
+            expect(drawn[0].data).toMatchObject({
+                radius: 3,
+                unit: "kilometers",
+                within: true,
+                answered: true,
+            });
+            expect(phone.ledger.asks.get()).toEqual([]);
+            expect(phone.check.checkable(phone.questions.get(), [])).toEqual(
+                [],
+            );
+            expect(phone.numbering.numbers.get().has(drawn[0].key)).toBe(false);
+        }
+        expect(ann.ledger.blockedNow(serverTime)).toMatchObject({
+            why: "hold",
+        });
+    });
+
+    it("gives a U-Turn an entry without a number, until taken back", async () => {
+        const { ann, hal } = await seekingPair();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        hal.ledger.reply(1, "answered", { patch: { within: true } });
+        await all(hal, ann);
+        const info = {
+            from: { lat: 49.62, lng: 6.1 },
+            to: { lat: 49.65, lng: 6.1, name: "Walferdange" },
+        };
+        const id = hal.curses.play(draft({ card: "u-turn", name: "U-Turn", info }));
+        await all(hal, ann);
+        // Not gone, only not drawn yet
+        ann.mapInfo.dropGone();
+        const before = ann.numbering.numbers.get();
+        const [curse] = ann.ledger.curses.get();
+        expect(curse.info).toEqual(info);
+        ann.mapInfo.drawInfo(curse);
+        ann.mapInfo.dropGone();
+        await all(ann, hal);
+        const [entry] = ann.mapInfo.entriesOf(curse);
+        for (const phone of [ann, hal]) {
+            expect(phone.data(entry.key)).toMatchObject({
+                curse: id,
+                curseName: "U-Turn",
+                cursePlace: "Walferdange",
+                warmer: false,
+            });
+            expect(phone.ledger.asks.get().map((a) => a.key)).toEqual([1]);
+            expect(phone.ledger.replies.get().map((r) => r.key)).toEqual([1]);
+        }
+        expect(ann.numbering.numbers.get()).toEqual(before);
+        ann.updateQuestionData(entry.key, { hidden: true });
+        ann.mapInfo.drawInfo(curse);
+        expect(ann.data(entry.key).hidden).toBe(true);
+
+        // Done is not taken back
+        hal.curses.lift(id);
+        await all(hal, ann);
+        ann.mapInfo.dropGone();
+        expect(ann.keys()).toContain(entry.key);
+        hal.mapInfo.takeBack(id);
+        await all(hal, ann);
+        ann.mapInfo.dropGone();
+        await all(ann, hal);
+        expect(ann.keys()).toEqual([1, 2]);
+        expect(hal.keys()).toEqual([1]);
+    });
+
+    it("says nothing with a curse that waits for an answer", async () => {
+        const { ann, hal } = await seekingPair();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        const info = { km: 8, around: [{ lat: 49.6, lng: 6.1 }] };
+        hal.curses.playAfter(draft({ card: "landline", info }), 1);
+        expect(hal.ledger.curseNext.get()!.curse).not.toHaveProperty("info");
+    });
+
+    it("ends with a right guess, on any stop of the station", async () => {
+        const { ann, hal, id, state } = await shoot();
+        expect(state(ann)).toBe("guessing");
+        const hub = { ...STATION, id: "hub", name: "Gare Centrale" };
+        expect(ann.longShot.sendGuess(id, hub)).toBe(true);
+        expect(ann.longShot.sendGuess(id, OTHER)).toBe(false);
+        await all(ann, hal);
+        expect(state(hal)).toBe("checking");
+        await hal.longShot.judgeGuesses(async () => [
+            stationAt(hub, [stationAt(STATION)]),
+        ]);
+        await all(hal, ann);
+        expect(state(ann)).toBe("right");
+        expect(ann.curses.activeCurses(serverTime)).toEqual([]);
+        expect(ann.ledger.blockedNow(serverTime)).toBeNull();
+    });
+
+    it("freezes after a wrong guess, from when it was made", async () => {
+        const { ann, hal, id, curse, state } = await shoot();
+        serverTime = curse(ann).at + 2 * MIN;
+        ann.longShot.sendGuess(id, OTHER);
+        await all(ann, hal);
+        await hal.longShot.judgeGuesses(async () => [stationAt(OTHER)]);
+        await all(hal, ann);
+        expect(state(ann)).toBe("frozen");
+        // The station is out for all seekers, until they bring it back
+        const { disregardedStations } = ann;
+        ann.longShot.ruleOutGuess(curse(ann), serverTime + 1);
+        expect(disregardedStations.get()).toEqual([]);
+        ann.longShot.ruleOutGuess(curse(ann));
+        ann.longShot.ruleOutGuess(curse(ann));
+        expect(disregardedStations.get()).toEqual([OTHER.id]);
+        // Nothing about where they are
+        expect(JSON.stringify(ann.ledger.records.get())).not.toContain("Gare");
+        expect(ann.freeze.freezeNow(serverTime)?.until).toBe(
+            curse(ann).at + 12 * MIN,
+        );
+        serverTime = curse(ann).at + 12 * MIN + 1;
+        expect(state(ann)).toBe("over");
+        expect(ann.freeze.freezeNow(serverTime)).toBeNull();
+    });
+
+    it("freezes without a guess, by itself", async () => {
+        const { ann, id, curse, state } = await shoot();
+        serverTime = curse(ann).at + 5 * MIN + 1;
+        expect(state(ann)).toBe("frozen");
+        expect(ann.longShot.sendGuess(id, STATION)).toBe(false);
+        serverTime = curse(ann).at + 15 * MIN + 1;
+        expect(state(ann)).toBe("over");
+        expect(ann.ledger.blockedNow(serverTime)).toBeNull();
+    });
+
+    it("does not judge without stations unless it is surely right", async () => {
+        const { ann, hal, id, state } = await shoot();
+        ann.longShot.sendGuess(id, OTHER);
+        await all(ann, hal);
+        await hal.longShot.judgeGuesses(async () => {
+            throw new Error("offline");
+        });
+        expect(state(hal)).toBe("checking");
+        hal.longShot.giveVerdict(id, "wrong");
+        expect(state(hal)).toBe("frozen");
+    });
+});
+
+describe("the Travel Agent", () => {
+    it("counts what a place gives away", async () => {
+        const { ruledOutBy, stationsLeft } = await import(
+            "@/lib/game/travelAgent"
+        );
+        const turf = await import("@turf/turf");
+        const seekers = { lat: 49.6, lng: 6.1 };
+        const place = { lat: 49.604, lng: 6.1 };
+        const south = { lat: 49.4, lng: 6.1 };
+        const north = { lat: 49.9, lng: 6.1 };
+        // Its zone still reaches the other side
+        const edge = { lat: 49.605, lng: 6.1 };
+        expect(stationsLeft([south, north, edge], seekers, place, 500)).toBe(2);
+        const out = ruledOutBy(seekers, place);
+        // As the map draws it, where long lines do not stay straight
+        const drawn = turf.toMercator(out);
+        const isOut = (p: typeof south) =>
+            turf.booleanPointInPolygon(
+                turf.toMercator([p.lng, p.lat]),
+                drawn,
+            );
+        expect([north, place, seekers, south].map(isOut)).toEqual([
+            true,
+            true,
+            false,
+            false,
+        ]);
+    });
+
+    it("is not done before the task is", async () => {
+        const { tooEarly } = await import("@/lib/game/tooEarly");
+        const early = (card: string, tools = {}, more = {}) =>
+            tooEarly({ card, tools, ...more } as never, "medium", 600_000);
+        const place = { name: "Park", lat: 49.6, lng: 6.1 };
+        const trip = "mediocre-travel-agent";
+        expect(early(trip, {}, { place })?.text).toContain("5 min");
+        expect(early(trip, { spent: 300_000 }, { place })).toBeNull();
+        expect(early("mind-meld")).not.toBeNull();
+        expect(early("hidden-hangman", { mask: "R__ER" })).not.toBeNull();
+        expect(early("hidden-hangman", { mask: "RIVER" })).toBeNull();
+        expect(early("shrewd-critic", { missedAt: 500_000 })?.text).toContain(
+            "Wait",
+        );
+        expect(early("shrewd-critic", { missedAt: 100_000 })).toBeNull();
+        expect(early("queue", { spent: 1000 })?.soft).toBe(true);
+        expect(early("egg-partner")).toBeNull();
+    });
+
+    it("stays with one phone while two seekers are apart", async () => {
+        const { seekerGroups, seekersAt } = await import(
+            "@/lib/game/travelAgent"
+        );
+        const seeker = (clientId: string, lat: number, at: number) =>
+            ({
+                clientId,
+                name: clientId,
+                role: "seeker",
+                location: { lat, lng: 6.1, at },
+            }) as never;
+        const now = 1_000_000;
+        const first = [seeker("a", 49.6, now - 5), seeker("b", 49.8, now)];
+        const next = [seeker("a", 49.6, now), seeker("b", 49.8, now - 5)];
+        expect(seekersAt(first, now)?.name).toBe("a");
+        expect(seekersAt(next, now)?.name).toBe("a");
+        expect(seekersAt(first, now, "b")?.name).toBe("b");
+        expect(seekerGroups(first, now)).toHaveLength(2);
+        // Together there is nothing to choose
+        expect(
+            seekerGroups([first[0], seeker("b", 49.6005, now)], now),
+        ).toEqual([]);
+    });
+
+    it("allows only near the seekers and farther from the hiders", async () => {
+        const { judgeTrip, rankTrips, travelRange } = await import(
+            "@/lib/game/travelAgent"
+        );
+        expect(travelRange("medium")).toBe(500);
+        expect(travelRange("large")).toBe(1000);
+        const me = { lat: 49.6, lng: 6.1 };
+        const seekers = { lat: 49.65, lng: 6.1 };
+        const at = (name: string, lat: number, lng = 6.1) =>
+            judgeTrip(
+                { name, lat, lng },
+                { me, seekers, range: 500, stations: [seekers] },
+            );
+        const far = at("Far", 49.66);
+        const closer = at("Closer", 49.648);
+        const good = at("Good", 49.653);
+        const near = at("Near", 49.6505);
+        expect(far.problem).toBe("Too far from the seekers");
+        expect(closer.problem).toBe("Not farther from you than they are");
+        expect([good.problem, near.problem]).toEqual([null, null]);
+        expect(
+            rankTrips([far, near, closer, good])
+                .slice(0, 2)
+                .map((t) => t.name),
+        ).toEqual(["Good", "Near"]);
+    });
+
+    it("sends the place and one clock for all, which can be stopped", async () => {
+        const { ann, hal } = await seekingPair();
+        const place = { name: "Park", lat: 49.65, lng: 6.1 };
+        const id = hal.curses.play(
+            draft({ card: "mediocre-travel-agent", place }),
+        );
+        await all(hal, ann);
+        expect(ann.ledger.curses.get()[0].place).toEqual(place);
+        const from = serverTime;
+        ann.curses.setTools(id, { arrived: "gps", since: from, spent: 0 });
+        await all(ann, hal);
+        const { watchTime } = await import("@/lib/game/travelAgent");
+        const time = () =>
+            watchTime(hal.ledger.curses.get()[0].tools, from + 3 * MIN);
+        expect(time()).toEqual({ running: true, ms: 3 * MIN });
+        ann.curses.setTools(id, { since: 0, spent: 2 * MIN });
+        await all(ann, hal);
+        expect(time()).toEqual({ running: false, ms: 2 * MIN });
+    });
+
+    it("leaves the souvenir to be kept once the holiday is over", async () => {
+        const { ann, hal } = await seekingPair();
+        const found = hal.curses.curseNamed("Mediocre Travel Agent")!;
+        const id = hal.curses.play(hal.curses.draftOf(found, "small"));
+        await all(hal, ann);
+        ann.curses.markDone(id);
+        await all(ann, hal);
+        hal.curses.lift(id);
+        await all(hal, ann);
+        const [curse] = ann.curses.activeCurses(serverTime);
+        expect(curse).toMatchObject({ id, blocks: false });
+        expect(curse.failMinutes).toBe(30);
+        expect(ann.ledger.blockedNow(serverTime)).toBeNull();
+    });
+});
+
+describe("the Move card", () => {
+    it("stops the clock, tells the old station and drops old answers", async () => {
+        const { ann, hal } = await seekingPair();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        expect(hal.moving.moveProblem(false, serverTime)).toMatch(/Answer/);
+        hal.ledger.reply(1, "answered", { patch: { within: true } });
+        await all(hal, ann);
+        expect(hal.moving.moveProblem(true, serverTime)).toMatch(/endgame/);
+        expect(hal.moving.moveProblem(false, serverTime)).toBeNull();
+
+        expect(hal.moving.playMove(20)).toBe(true);
+        await all(hal, ann);
+        const clock = ann.ledger.gameClock.get()!;
+        expect(ann.model.isPaused(clock, serverTime)).toBe(true);
+        const move = ann.moving.lastMove()!;
+        expect(move.from).toEqual({ name: "Gare", lat: 49.6, lng: 6.13 });
+        expect(ann.freeze.freezeNow(serverTime)?.id).toContain("move-");
+
+        ann.moving.forgetAnswers(ann.moving.oldAnswers(move, true));
+        expect(ann.data(1).hidden).toBe(true);
+        expect(ann.moving.oldAnswers(move, false)).toEqual([]);
+        expect(ann.check.checkable(ann.questions.get(), [])).toEqual([]);
+
+        hal.moving.leaveZone(move);
+        expect(hal.hider.get().station).toBeNull();
+        // One chosen meanwhile stays
+        hal.hider.set({ ...hal.hider.get(), station: OTHER as any });
+        hal.moving.leaveZone(move);
+        expect(hal.hider.get().station).toEqual(OTHER);
+        expect(JSON.stringify(ann.ledger.records.get())).not.toContain(
+            "Bertrange",
+        );
+
+        // Hidden early: the clock goes on
+        expect(hal.rules.resumeGame()).toBe(true);
+        await all(hal, ann);
+        expect(ann.model.isPaused(ann.ledger.gameClock.get(), serverTime)).toBe(
+            false,
+        );
+        expect(ann.freeze.freezeNow(serverTime)).toBeNull();
+    });
+
+    it("lets the clock go on by itself", async () => {
+        const { ann, hal } = await seekingPair();
+        hal.moving.playMove(10);
+        await all(hal, ann);
+        serverTime += 10 * MIN;
+        expect(ann.model.isPaused(ann.ledger.gameClock.get(), serverTime)).toBe(
+            false,
+        );
+    });
+});
+
+describe("the Hidden Hangman", () => {
+    const play = async () => {
+        const { ann, hal } = await seekingPair();
+        const id = hal.curses.play(draft({ card: "hidden-hangman" }));
+        expect(hal.hangman.setWord(id, "Tröt")).toBe(false);
+        expect(hal.hangman.setWord(id, "müsli")).toBe(true);
+        await all(hal, ann);
+        const guess = async (tools: Record<string, string>) => {
+            ann.curses.setTools(id, tools);
+            await all(ann, hal);
+            hal.hangman.replyHangman();
+            await all(hal, ann);
+            return ann.ledger.curses.get().find((c) => c.id === id)!;
+        };
+        return { ann, hal, guess };
+    };
+
+    it("replies to letters and ends with the word", async () => {
+        const { ann, guess } = await play();
+        expect(JSON.stringify(ann.ledger.records.get())).not.toContain("MUSLI");
+        let curse = await guess({ letters: "UX" });
+        expect(curse.tools).toMatchObject({ mask: "_U___", wrong: 1 });
+        curse = await guess({ guess: "MUSLI" });
+        expect(curse.liftedAt).toBeDefined();
+    });
+
+    it("makes them wait after a loss, and ends by itself", async () => {
+        const { ann, guess } = await play();
+        const curse = await guess({ letters: "ABCDEFG" });
+        expect(curse.tools).toMatchObject({ losses: 1, last: "MUSLI" });
+        expect(curse.liftedAt).toBeUndefined();
+        const wait = ann.hangman.hangmanWait(curse);
+        expect(wait).toBeGreaterThan(serverTime);
+        if (curse.until !== null) {
+            serverTime = curse.until + 1;
+            expect(ann.curses.activeCurses(serverTime)).toEqual([]);
+        }
+    });
+});
+
+describe("an answer with a curse after it", () => {
+    it("is found for the same sheet", async () => {
+        const { answerWith } = await import("@/components/curses/AnswerFirst");
+        const reply = (key: number, revealAt: number) =>
+            ({ key, outcome: "answered", at: revealAt, revealAt }) as any;
+        const list = [reply(1, 100_000), reply(2, 500_000), reply(3, 900_000)];
+        const with_ = (at: number, after?: number, now = 600_000) =>
+            answerWith({ at, after }, list, now)?.key;
+        expect(with_(500_000, 2)).toBe(2);
+        expect(with_(540_000)).toBe(2);
+        expect(with_(700_000)).toBeUndefined();
+        // Held back: not a word before its time
+        expect(with_(600_000, 3)).toBeUndefined();
+    });
+});
+
+describe("the revised cards", () => {
+    const named = async ({ ann, hal }: Pair, name: string, more = {}) => {
+        const id = hal.curses.play({
+            ...hal.curses.draftOf(hal.curses.curseNamed(name)!, "medium"),
+            ...more,
+        });
+        await all(hal, ann);
+        return id;
+    };
+
+    it("compares the prices of the two cars", async () => {
+        const phones = await pair();
+        const { ann, hal } = phones;
+        const id = await named(phones, "Luxury Car", {
+            values: { price: "35000" },
+        });
+        const { answerProblem, answered } = ann.specs;
+        const [curse] = ann.ledger.curses.get();
+        expect(answerProblem(curse, {})).toBeTruthy();
+        expect(answerProblem(curse, { price: "35000" })).toBeTruthy();
+        expect(answerProblem(curse, { price: "35001" })).toBeNull();
+        ann.curses.setAnswers(id, { price: "35001" });
+        ann.curses.markDone(id);
+        await all(ann, hal);
+        expect(answered(hal.ledger.curses.get()[0])[0].value).toMatch(
+            /^35\s001 €$/,
+        );
+    });
+
+    it("tells the other phone who failed and for how many minutes", async () => {
+        const phones = await pair();
+        const { ann, hal } = phones;
+        const id = await named(phones, "Water Weight");
+        ann.curses.fail(id, "seekers");
+        await all(ann, hal);
+        const [curse] = hal.ledger.curses.get();
+        expect(curse.failed).toMatchObject({ side: "seekers", minutes: 30 });
+        const [notice] = hal.notify.curseNews(curse, true, serverTime);
+        expect(notice.title).toBe("Failed: Water Weight");
+        expect(notice.body).toContain("30 min");
+    });
+
+    it("asks at the catch, and a loss counts for the hiders", async () => {
+        const phones = await pair();
+        const { ann, hal } = phones;
+        const id = await named(phones, "Egg Partner");
+        const clock = { hidingFrom: 0, foundAt: serverTime } as any;
+        // Still to be fetched
+        expect(ann.keepsakes.keepsakesOf(clock)).toEqual([]);
+        hal.curses.lift(id);
+        await all(hal, ann);
+        expect(ann.keepsakes.isKeptOpen(clock)).toBe(true);
+        ann.keepsakes.answerKept(ann.ledger.curses.get()[0], false);
+        await all(ann, hal);
+        expect(hal.keepsakes.isKeptOpen(clock)).toBe(false);
+        expect(hal.keepsakes.lostGains(clock)).toMatchObject([{ minutes: 45 }]);
+        hal.keepsakes.answerKept(hal.ledger.curses.get()[0], true);
+        expect(hal.keepsakes.lostGains(clock)).toEqual([]);
+    });
+
+    it("blocks the passenger until it is over or an emergency", async () => {
+        const phones = await pair();
+        const { ann, hal } = phones;
+        const clientId = ann.room.get()!.clientId;
+        await named(phones, "Passenger Princess", {
+            passenger: { clientId, name: "Ann" },
+        });
+        const list = (...roles: string[]) =>
+            roles.map((role, i) => ({ clientId: `${i}`, role })) as any;
+        const { blockedBy } = ann.passenger;
+        blockedBy.listen(() => {});
+        // Never a seeker alone
+        ann.players.set(list("hider", "seeker"));
+        expect(blockedBy.get()).toBeNull();
+        ann.players.set(list("hider", "seeker", "seeker"));
+        expect(blockedBy.get()?.name).toBe("Passenger Princess");
+        hal.passenger.blockedBy.listen(() => {});
+        expect(hal.passenger.blockedBy.get()).toBeNull();
+        ann.passenger.leavePassenger(blockedBy.get()!);
+        expect(blockedBy.get()).toBeNull();
+        await all(ann, hal);
+        const [curse] = hal.ledger.curses.get();
+        expect(hal.notify.curseNews(curse, true, serverTime)).toHaveLength(1);
     });
 });

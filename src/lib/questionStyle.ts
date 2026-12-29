@@ -93,6 +93,17 @@ export const QUESTION_LABELS: Record<Question["id"], string> = {
     measuring: "Measuring",
 };
 
+/** What drew an entry nobody asked, which has no number; null for a question. */
+export const curseTitle = (question: Question): string | null => {
+    const { curse, curseName } = question.data as {
+        curse?: string;
+        curseName?: string;
+    };
+    if (!curse) return null;
+    if (!curseName) return "Curse of the Long Shot";
+    return /curse/i.test(curseName) ? curseName : `Curse of the ${curseName}`;
+};
+
 const usedColors = (question: Question): PinColor[] =>
     question.id === "thermometer"
         ? [question.data.colorA, question.data.colorB]

@@ -3,13 +3,16 @@ import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 
 import {
+    additionalMapGeoLocations,
     customStations,
     disabledStations,
     displayHidingZonesOptions,
     hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations,
+    mapGeoLocation,
     mergeDuplicates,
+    polyGeoJSON,
     useCustomStations,
 } from "@/lib/context";
 import {
@@ -18,10 +21,10 @@ import {
     type RequestOptions,
     type StationPlace,
 } from "@/maps/api";
-import {
-    extractStationName,
-    mergeDuplicateStation,
-} from "@/maps/geo-utils";
+import { extractStationName, mergeDuplicateStation } from "@/maps/geo-utils";
+import { listedTags } from "@/maps/lakeConstance";
+import { LUXEMBOURG_ID } from "@/maps/luxembourg";
+import { TRAIN_FILTERS } from "@/maps/luxembourgTrains";
 import type { Units } from "@/maps/schema";
 
 /** Converts a distance (e.g. the hiding radius) between the user's units. */
@@ -96,6 +99,7 @@ const customStationPlaces = (): StationPlace[] =>
                 f.properties?.id ||
                 `${f.geometry.coordinates[1]},${f.geometry.coordinates[0]}`,
             name: f.properties?.name,
+            ...listedTags(String(f.properties?.id)),
         },
     }));
 
@@ -112,7 +116,19 @@ export const tidyStations = (places: StationPlace[]): StationPlace[] => {
     const named = places.filter(
         (x) => (extractStationName(x)?.length ?? 0) > 2 && !isTrack(x),
     );
+    /** Mapped twice, as an outline and as a point: the point stays. */
+    const isOutline = ({ properties: p, geometry }: StationPlace) =>
+        /^(way|relation)\//.test(String(p.id)) &&
+        ["station", "halt"].includes(p.railway ?? "") &&
+        places.some(
+            (x) =>
+                String(x.properties.id).startsWith("node/") &&
+                x.properties.railway === p.railway &&
+                x.properties.name === p.name &&
+                turf.distance(x, geometry, { units: "meters" }) <= 150,
+        );
     return places.flatMap((place): StationPlace[] => {
+        if (isOutline(place)) return [];
         const track = isTrack(place);
         if (!String(place.properties.id).includes("/")) return [place];
         if (!track && !isShort(place)) return [place];
@@ -140,6 +156,12 @@ export const tidyStations = (places: StationPlace[]): StationPlace[] => {
             : [place];
     });
 };
+
+/** Museum and miniature railways, which take nobody anywhere. */
+export const isForFun = (tags: Record<string, string> = {}) =>
+    tags.usage === "tourism" ||
+    tags.station === "miniature" ||
+    tags["railway:preserved"] === "yes";
 
 /** Every type the Stations panel offers, without refinements of another one. */
 const SUPERSET_FILTERS = [
@@ -207,6 +229,18 @@ export const loadStationSuperset = async (
     await findSuperset({ signal, onData });
 };
 
+/**
+ * The train stations of a game in all of Luxembourg come with the app: map
+ * servers may be down when somebody joins. Null for any other game.
+ */
+const ownStations = async (options: string[]) =>
+    !polyGeoJSON.get() &&
+    additionalMapGeoLocations.get().length === 0 &&
+    mapGeoLocation.get().properties.osm_id === LUXEMBOURG_ID &&
+    options.every((filter) => TRAIN_FILTERS.includes(filter))
+        ? (await import("./luxembourgStations.json")).default
+        : null;
+
 /** The stations of all types, only if downloaded before. */
 const cachedSuperset = async (options: RequestOptions) => {
     try {
@@ -262,7 +296,10 @@ export const loadAllStations = async (
         }
 
         // Never downloads all types here: for a whole country that is too much
-        const superset = options.every(isCovered)
+        const own = await ownStations(options);
+        const superset = own
+            ? own
+            : options.every(isCovered)
             ? await cachedSuperset({ signal, onData })
             : null;
         const data = superset
@@ -285,7 +322,10 @@ export const loadAllStations = async (
               );
         signal?.throwIfAborted();
         places = tidyStations(
-            osmtogeojson(data).features as unknown as StationPlace[],
+            osmtogeojson({
+                ...data,
+                elements: data.elements.filter((x: any) => !isForFun(x.tags)),
+            }).features as unknown as StationPlace[],
         );
 
         if (custom.length > 0) {

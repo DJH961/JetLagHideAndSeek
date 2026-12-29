@@ -1,32 +1,44 @@
 /** The hider's hand, when the app deals the cards. */
 import { useStore } from "@nanostores/react";
 import { Undo2 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { Compose } from "@/components/curses/PlayCurse";
+import { Move } from "@/components/curses/Powerups";
 import { LayTrap } from "@/components/curses/Traps";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
+import { panelSize, showQuestion } from "@/lib/appearance";
 import { curseCard, draftOf } from "@/lib/game/curses";
 import {
-    canTakeBack,
     type CardKind,
+    DECK_CURSES,
     deckNow,
+    deckTask,
     discard,
     handLimit,
     kindOf,
+    lostPlay,
+    mayDraw,
     playSwap,
     priceOf,
+    settleCurse,
+    spend,
     takeBack,
+    takeBackPlay,
 } from "@/lib/game/hiderDeck";
-import { sizeNow } from "@/lib/game/ledger";
-import { playMove } from "@/lib/game/requests";
-import { hider, runningEndgame } from "@/lib/hider";
-import { zoneState } from "@/lib/hiderController";
+import { asks, replies, sizeNow } from "@/lib/game/ledger";
+import { resting } from "@/lib/game/resting";
+import { mapPick } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 
-import { cardGrid, CardPick, CardTile, useCardName } from "./CardTile";
+import { cardGrid, CardPick, CardTile } from "./CardTile";
 import { putOff } from "./DeckDraw";
+import { DeckTask } from "./DeckTask";
+import { held } from "./held";
+import { casting, HeldCard } from "./Stage";
+
+const pair = "flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2";
 
 /** Cards a Duplicate can be played as; a Veto is played on its question. */
 const canCopy = (kind: CardKind) =>
@@ -35,154 +47,261 @@ const canCopy = (kind: CardKind) =>
     !!kind.swap ||
     kind.id === "move";
 
-const Play = ({
+/** Main's own sheet for a curse, which asks the hand for the price. */
+const PlayCard = ({
     card,
     kind,
-    hand,
-    onCopy,
+    others,
+    onBack,
     onClose,
 }: {
     /** The card which leaves the hand. */
     card: string;
     /** What it is played as. */
     kind: CardKind;
-    hand: string[];
-    onCopy: (kind: CardKind) => void;
+    others: string[];
+    onBack: () => void;
     onClose: () => void;
 }) => {
     const size = useStore(sizeNow);
-    const me = useStore(hider);
-    const zone = useStore(zoneState);
-    const nameOf = useCardName();
+    const [away, setAway] = useState(false);
+    const picking = !!useStore(mapPick).pick;
+    // Also when the tap on the map is cancelled there
+    useEffect(() => {
+        if (!picking) setAway(false);
+    }, [picking]);
     const [paid, setPaid] = useState<string[]>([]);
-    const [sure, setSure] = useState(false);
-    const others = hand.filter((c) => c !== card);
     const curse = curseCard(kind.id.replace(/^curse-/, ""));
 
     if (kind.type === "trap") {
         return (
             <LayTrap
                 onClose={onClose}
-                onLaid={(id) => discard([card], `q:trap-${id}`)}
+                onLaid={(id) => spend(`q:trap-${id}`, kind.id, [card])}
             />
         );
     }
-
-    const discardButton = (
-        <button
-            type="button"
-            className={actionClass}
-            onClick={() => {
-                discard([card]);
-                onClose();
-            }}
-        >
-            Discard
-        </button>
-    );
-
-    if (kind.type === "curse" && curse) {
+    if (kind.id === "move") {
         return (
-            <Sheet label={kind.name} onDismiss={onClose}>
+            <Move
+                onBack={onBack}
+                onClose={onClose}
+                // For good: the seekers have been told
+                onPlayed={() => spend("q:game", kind.id, [card, ...others])}
+            />
+        );
+    }
+    if (curse) {
+        return (
+            <Sheet label={kind.name} onDismiss={onClose} away={away}>
                 <Compose
                     draft={draftOf(curse, size)}
-                    pay={{ price: priceOf(curse), others }}
-                    onBack={onClose}
-                    onSent={(gone, id) => {
-                        discard([card, ...gone], `q:curse-${id}`);
+                    pay={{
+                        price: priceOf(curse),
+                        others,
+                        onDud: () => {
+                            discard([card]);
+                            onClose();
+                        },
+                    }}
+                    onBack={onBack}
+                    onSent={(gone, id, waits) => {
+                        spend(`q:curse-${id}`, kind.id, [card, ...gone]);
+                        casting.set({ kind, waits });
                         onClose();
                     }}
+                    hide={setAway}
                 />
             </Sheet>
         );
     }
-
-    const endgame = !!runningEndgame(me);
-    const move = kind.id === "move";
-    const copies = others.filter((c) => canCopy(kindOf(c)));
+    const { discard: count, draw } = kind.swap!;
     return (
-        <Sheet label={nameOf(card)} onDismiss={onClose}>
+        <Sheet label={kind.name} onDismiss={onClose}>
             <h2 className="text-[17px] font-semibold">
-                {kind.type === "bonus"
-                    ? `${kind.name} ${nameOf(card)}`
-                    : kind.name}
+                Discard {count}, then draw {draw}
             </h2>
-            <p className="text-[15px]">{kind.text}</p>
-            {(kind.id === "veto" || kind.id === "randomize") && (
-                <Note>Play it below the question it is for.</Note>
-            )}
-            {kind.id === "duplicate" && (
-                <>
-                    {copies.length > 0 && <Note>Play it as a copy of:</Note>}
-                    <div className={cardGrid}>
-                        {copies.map((c) => (
+            <CardPick
+                cards={others}
+                chosen={paid}
+                empty="You have no other cards."
+                onChange={setPaid}
+            />
+            <button type="button" className={actionClass} onClick={onBack}>
+                Back
+            </button>
+            <button
+                type="button"
+                className={primaryClass}
+                disabled={paid.length !== count}
+                onClick={() => {
+                    playSwap(card, kind, paid);
+                    onClose();
+                }}
+            >
+                Discard and draw
+            </button>
+        </Sheet>
+    );
+};
+
+/** What to do with a card which is not played by itself. */
+const useHint = (kind: CardKind, others: string[]) => {
+    const list = useStore(asks);
+    const answered = useStore(replies);
+    const open = list.find((a) => !answered.some((r) => r.key === a.key));
+    const rest = useStore(resting);
+    const draws = useStore(mayDraw);
+    if (rest) return { text: "Rest. Cards are played when it is over." };
+    switch (kind.id) {
+        case "veto":
+        case "randomize":
+            return open
+                ? { text: "It is played on the open question.", open }
+                : { text: "Keep it for a question you do not like." };
+        case "discard-me":
+            return { text: "Choose it when a curse asks for discarded cards." };
+        case "duplicate":
+            return others.some((c) => canCopy(kindOf(c)))
+                ? null
+                : { text: "At the end it copies your best time bonus." };
+    }
+    if (kind.type === "bonus") {
+        return { text: "Hold on to it until they find you." };
+    }
+    if (kind.type === "nothing") return { text: "It only takes up room." };
+    if (kind.swap && !draws) return { text: "Empty Mind: no more draws." };
+    if (kind.swap && others.length < kind.swap.discard) {
+        return { text: "You have too few other cards for it." };
+    }
+    return null;
+};
+
+const Held = ({
+    card,
+    kind,
+    from,
+    hand,
+}: {
+    card: string;
+    kind: CardKind;
+    from?: DOMRect;
+    hand: string[];
+}) => {
+    const [step, setStep] = useState<"look" | "play" | "copy">("look");
+    const others = hand.filter((c) => c !== card);
+    const hint = useHint(kind, others);
+    const close = () => held.set(null);
+
+    if (step === "play") {
+        return (
+            <PlayCard
+                card={card}
+                kind={kind}
+                others={others}
+                onBack={() => setStep("look")}
+                onClose={close}
+            />
+        );
+    }
+    if (step === "copy") {
+        return (
+            <Sheet label="Duplicate" onDismiss={close}>
+                <h2 className="text-[17px] font-semibold">
+                    Play it as a copy of
+                </h2>
+                <div className={cardGrid}>
+                    {others
+                        .filter((c) => canCopy(kindOf(c)))
+                        .map((c) => (
                             <CardTile
                                 key={c}
                                 card={c}
-                                onTap={() => onCopy(kindOf(c))}
+                                onTap={(e) =>
+                                    held.set({
+                                        card,
+                                        as: kindOf(c),
+                                        from: e.currentTarget.getBoundingClientRect(),
+                                    })
+                                }
                             />
                         ))}
-                    </div>
-                </>
-            )}
-            {!!kind.swap?.discard && (
-                <CardPick
-                    cards={others}
-                    chosen={paid}
-                    empty="You have no other cards."
-                    onChange={setPaid}
-                />
-            )}
-            {move && (endgame || zone === "free") && (
-                <Note>
-                    {endgame
-                        ? "Not allowed in the endgame."
-                        : "You can still move without it."}
-                </Note>
-            )}
-            {discardButton}
-            {kind.swap && (
+                </div>
                 <button
                     type="button"
-                    className={primaryClass}
-                    disabled={paid.length !== kind.swap.discard}
-                    onClick={() => {
-                        playSwap(card, kind, paid);
-                        onClose();
-                    }}
+                    className={actionClass}
+                    onClick={() => setStep("look")}
                 >
-                    Play
+                    Back
                 </button>
-            )}
-            {move && (
+            </Sheet>
+        );
+    }
+
+    const play = () => {
+        if (kind.id === "duplicate") return setStep("copy");
+        // Nothing to choose, so it draws at once
+        if (kind.swap && !kind.swap.discard) {
+            playSwap(card, kind, []);
+            return close();
+        }
+        setStep("play");
+    };
+    let main: ReactNode = null;
+    if (hint?.open) {
+        main = (
+            <button
+                type="button"
+                className={primaryClass}
+                onClick={() => {
+                    panelSize.set("half");
+                    showQuestion(hint.open!.key, "questions");
+                    close();
+                }}
+            >
+                To the question
+            </button>
+        );
+    } else if (!hint) {
+        main = (
+            <button type="button" className={primaryClass} onClick={play}>
+                {kind.id === "duplicate" ? "Play as a copy" : "Play"}
+            </button>
+        );
+    }
+    return (
+        <HeldCard kind={kind} from={from} onClose={close}>
+            {hint && <p>{hint.text}</p>}
+            {/* The app's own buttons, readable over the dark in both themes */}
+            <div className={pair}>
+                <button type="button" className={actionClass} onClick={close}>
+                    Back
+                </button>
                 <button
                     type="button"
-                    className={primaryClass}
-                    disabled={endgame || zone === "free"}
+                    className={actionClass}
                     onClick={() => {
-                        if (!sure) return setSure(true);
-                        playMove();
-                        // For good: the clock and the seekers wait for it
-                        discard(hand, "q:game");
-                        onClose();
+                        discard([card]);
+                        close();
                     }}
                 >
-                    {sure ? "Sure? Your hand goes" : "Play"}
+                    Discard
                 </button>
-            )}
-        </Sheet>
+                {main}
+            </div>
+        </HeldCard>
     );
 };
 
 export const Hand = () => {
     const deck = useStore(deckNow);
     const limit = useStore(handLimit);
-    const back = useStore(canTakeBack);
-    const [open, setOpen] = useState<{ card: string; as: CardKind } | null>(
-        null,
-    );
+    const open = useStore(held);
+    const task = useStore(deckTask);
+    const lost = useStore(lostPlay);
+    const [settling, setSettling] = useState(false);
     if (!deck) return null;
-    const { hand, pile, offer } = deck;
+    const { hand, pile, offer, slip } = deck;
     const waiting = !!offer || hand.length > limit;
 
     return (
@@ -199,17 +318,54 @@ export const Hand = () => {
                         </p>
                     )}
                 </div>
-                {back && (
+                {!lost && !!slip?.length && (
                     <button
                         type="button"
                         className={cn(actionClass, "shrink-0 text-[13px]")}
                         onClick={takeBack}
                     >
                         <Undo2 aria-hidden className="size-4" />
-                        Take back
+                        Undo discard
                     </button>
                 )}
             </div>
+            {lost && (
+                <div className="flex items-center gap-2 rounded-md border border-primary p-2">
+                    <p className="min-w-0 flex-1 text-[13px]">
+                        <b className="block text-[15px]">
+                            {kindOf(lost.kind).name}
+                        </b>
+                        It was not played after all.
+                    </p>
+                    <button
+                        type="button"
+                        className={cn(actionClass, "shrink-0 text-[13px]")}
+                        onClick={() => takeBackPlay(lost.by)}
+                    >
+                        <Undo2 aria-hidden className="size-4" />
+                        Take back
+                    </button>
+                </div>
+            )}
+            {task && !offer && (
+                <div className="flex items-center gap-2 rounded-md border border-primary p-2">
+                    <b className="min-w-0 flex-1 text-[15px]">
+                        {kindOf(`curse-${task.card}`).name}
+                    </b>
+                    <button
+                        type="button"
+                        className={cn(primaryClass, "shrink-0 text-[13px]")}
+                        onClick={() =>
+                            task.card === "empty-mind" ||
+                            task.card === "prophet"
+                                ? setSettling(true)
+                                : settleCurse(task)
+                        }
+                    >
+                        {DECK_CURSES[task.card].button}
+                    </button>
+                </div>
+            )}
             {waiting && (
                 <button
                     type="button"
@@ -227,19 +383,31 @@ export const Hand = () => {
                         <CardTile
                             key={card}
                             card={card}
-                            onTap={() => setOpen({ card, as: kindOf(card) })}
+                            onTap={(e) =>
+                                held.set({
+                                    card,
+                                    as: kindOf(card),
+                                    from: e.currentTarget.getBoundingClientRect(),
+                                })
+                            }
                         />
                     ))}
                 </div>
             )}
             {open && hand.includes(open.card) && (
-                <Play
+                <Held
                     key={`${open.card} ${open.as.id}`}
                     card={open.card}
                     kind={open.as}
+                    from={open.from}
                     hand={hand}
-                    onCopy={(as) => setOpen({ card: open.card, as })}
-                    onClose={() => setOpen(null)}
+                />
+            )}
+            {settling && task && pile && (
+                <DeckTask
+                    task={task}
+                    pile={pile}
+                    onClose={() => setSettling(false)}
                 />
             )}
         </section>

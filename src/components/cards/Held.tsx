@@ -5,7 +5,7 @@ import { useState } from "react";
 import { touch, touches } from "@/lib/share/drafting";
 import { cn } from "@/lib/utils";
 
-import { holderOf, playerColor } from "./holding";
+import { holderOf, looking, playerColor } from "./holding";
 
 /** Who holds one control of a question, if not me. */
 export const useHolder = (questionKey: number, control: string) => {
@@ -29,12 +29,14 @@ export const Held = ({
     const [taken, setTaken] = useState(0);
     const [asking, setAsking] = useState(false);
     const by = holder && holder.at > taken ? holder : null;
+    const onlyLooking = useStore(looking) === questionKey;
     const use = () => {
         if (!by) touch(questionKey, control);
     };
     return (
         <div
-            className={cn("relative", className)}
+            className={cn("relative", className, onlyLooking && "opacity-80")}
+            inert={onlyLooking}
             onPointerDownCapture={use}
             onKeyDownCapture={use}
         >

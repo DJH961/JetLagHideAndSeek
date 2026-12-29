@@ -1,24 +1,30 @@
 /** Drawing from the deck in the app, choosing, and keeping to the hand limit. */
 import { useStore } from "@nanostores/react";
 import { atom } from "nanostores";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { PlayingCards } from "@/components/game/CardCount";
 import { drawText } from "@/components/game/CardReminder";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
+import { panel } from "@/lib/appearance";
 import { curseCard, taskText } from "@/lib/game/curses";
 import {
     deckNow,
     discard,
     drawForQuestion,
+    drawId,
     handLimit,
     keepCards,
+    kindId,
     kindOf,
+    textOf,
 } from "@/lib/game/hiderDeck";
-import { sizeNow } from "@/lib/game/ledger";
+import { confirmDrawn, sizeNow } from "@/lib/game/ledger";
 
 import { CardPick, useCardName } from "./CardTile";
+import { CardBack } from "./GameCard";
+import { held } from "./held";
+import { CurseCast, isCalm } from "./Stage";
 
 interface Due {
     key: number;
@@ -32,20 +38,24 @@ export const putOff = atom("");
 const costOf = (card: string) =>
     curseCard(kindOf(card).id.replace(/^curse-/, ""))?.cost;
 
+/** All there is to know, for those which are chosen. */
 const Texts = ({ cards }: { cards: string[] }) => {
     const nameOf = useCardName();
     const size = useStore(sizeNow);
     return (
-        <ul className="flex flex-col gap-1 text-[13px]">
+        <ul className="flex flex-col gap-1 text-[13px] empty:hidden">
             {cards.map((card) => (
                 <li key={card}>
-                    <b>{nameOf(card)}:</b> {taskText(kindOf(card).text, size)}
-                    {costOf(card) && ` You pay: ${costOf(card)}.`}
+                    <b>{nameOf(card)}:</b> {textOf(card)}
+                    {costOf(card) &&
+                        ` You pay: ${taskText(costOf(card)!, size)}.`}
                 </li>
             ))}
         </ul>
     );
 };
+
+const LEAVE_MS = 280;
 
 const Choose = ({
     title,
@@ -53,6 +63,7 @@ const Choose = ({
     cards,
     count,
     action,
+    dealt = false,
     onDone,
 }: {
     title: string;
@@ -60,43 +71,83 @@ const Choose = ({
     cards: string[];
     count: number;
     action: string;
+    /** They come from the deck just now. */
+    dealt?: boolean;
     onDone: (chosen: string[]) => void;
 }) => {
     const all = count === cards.length;
     const [chosen, setChosen] = useState<string[]>(all ? cards : []);
+    const [leaving, setLeaving] = useState(false);
     const later = () => putOff.set(cards.join());
     return (
-        <Sheet label={title} onDismiss={later}>
+        <Sheet label={title} onDismiss={leaving ? () => {} : later}>
             <p className="text-[13px] text-muted-foreground">{label}</p>
             <h2 className="text-2xl font-bold">{title}</h2>
             <CardPick
                 cards={cards}
                 chosen={chosen}
+                className={
+                    leaving && dealt
+                        ? "jl-leave"
+                        : dealt && !leaving
+                          ? "jl-deal"
+                          : undefined
+                }
                 empty="No cards are left in the deck."
                 onChange={(next) => {
-                    if (all) return;
+                    if (all || leaving) return;
                     // With one to choose, a tap on another one moves it
                     setChosen(count === 1 ? next.slice(-1) : next);
                 }}
             />
-            {/* All there is to know, for those which are chosen */}
             <Texts cards={chosen.filter((c) => kindOf(c).type !== "bonus")} />
             <button
                 type="button"
                 className={primaryClass}
-                disabled={chosen.length !== count}
-                onClick={() => onDone(chosen)}
+                disabled={leaving || chosen.length !== count}
+                onClick={() => {
+                    setLeaving(true);
+                    setTimeout(
+                        () => onDone(chosen),
+                        dealt && !all && !isCalm() ? LEAVE_MS : 0,
+                    );
+                }}
             >
                 {count === 0 ? "OK" : action}
             </button>
-            <button type="button" className={actionClass} onClick={later}>
+            <button
+                type="button"
+                className={actionClass}
+                disabled={leaving}
+                onClick={later}
+            >
                 Later
             </button>
         </Sheet>
     );
 };
 
-export const DeckDraw = ({
+/** The deck itself, a little thinner as it runs out. */
+const Pile = ({ left, onTap }: { left: number; onTap: () => void }) => (
+    <button
+        type="button"
+        aria-label="Draw from the deck"
+        onClick={onTap}
+        className="relative mx-auto my-2 block !w-28 !flex-none !basis-auto rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring"
+    >
+        {[3, 2, 1, 0]
+            .filter((i) => left > i * 20)
+            .map((i) => (
+                <CardBack
+                    key={i}
+                    className={i ? "!absolute inset-0" : undefined}
+                    style={{ translate: `${i * 3}px ${i * 3}px` }}
+                />
+            ))}
+    </button>
+);
+
+const Draw = ({
     due,
     next,
     onLater,
@@ -108,6 +159,13 @@ export const DeckDraw = ({
     const deck = useStore(deckNow);
     const limit = useStore(handLimit);
     const later = useStore(putOff);
+    // Answered again after an undo, when its cards were drawn already
+    const again = due.find(
+        (d) => (deck?.draws[drawId(d.key)] ?? 0) >= d.cards.times,
+    )?.key;
+    useEffect(() => {
+        if (again !== undefined) confirmDrawn(again);
+    }, [again]);
     if (!deck) return null;
     const { offer, hand } = deck;
 
@@ -117,12 +175,27 @@ export const DeckDraw = ({
         return (
             <Choose
                 key={offer.cards.join()}
-                title={`Keep ${offer.keep} of ${offer.cards.length}`}
+                title={
+                    offer.keep === offer.cards.length
+                        ? `You keep ${offer.keep === 1 ? "this one" : "them all"}`
+                        : `Keep ${offer.keep} of ${offer.cards.length}`
+                }
                 label={offer.label}
                 cards={offer.cards}
                 count={offer.keep}
                 action="Keep"
-                onDone={(chosen) => keepCards(chosen, times)}
+                dealt
+                onDone={(chosen) => {
+                    keepCards(chosen, times);
+                    // It may not stay in the hand
+                    const now = chosen.find(
+                        (c) => kindId(c) === "curse-empty-mind",
+                    );
+                    if (now) {
+                        panel.set("hider");
+                        held.set({ card: now, as: kindOf(now) });
+                    }
+                }}
             />
         );
     }
@@ -138,31 +211,28 @@ export const DeckDraw = ({
                 cards={hand}
                 count={over}
                 action="Discard"
-                onDone={(chosen) => discard(chosen)}
+                onDone={discard}
             />
         );
     }
 
-    if (!next) return null;
+    if (!next || next.key === again) return null;
     const { key, label, cards } = next;
-    const turn = (deck.draws[key] ?? 0) + 1;
+    const turn = (deck.draws[drawId(key)] ?? 0) + 1;
+    const draw = () => drawForQuestion(key, label, cards);
     return (
         <Sheet key={key} label="Draw your cards" onDismiss={onLater}>
             <p className="text-[13px] text-muted-foreground">{label}</p>
             <h2 className="text-2xl font-bold">{drawText(cards)}</h2>
             <div className="flex justify-center">
-                <PlayingCards cards={cards} large />
+                <Pile left={deck.pile?.length ?? 100} onTap={draw} />
             </div>
             {cards.times > 1 && (
                 <Note>
                     Draw {turn} of {cards.times}
                 </Note>
             )}
-            <button
-                type="button"
-                className={primaryClass}
-                onClick={() => drawForQuestion(key, label, cards)}
-            >
+            <button type="button" className={primaryClass} onClick={draw}>
                 Draw
             </button>
             <button type="button" className={actionClass} onClick={onLater}>
@@ -171,3 +241,10 @@ export const DeckDraw = ({
         </Sheet>
     );
 };
+
+export const DeckDraw = (props: Parameters<typeof Draw>[0]) => (
+    <>
+        <Draw {...props} />
+        <CurseCast />
+    </>
+);

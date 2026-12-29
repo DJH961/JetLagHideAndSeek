@@ -267,7 +267,13 @@ const computeMatchingBoundary = async (
                 const own = await luxembourgZonesByLetter(level, letter);
                 // A game may reach communes across the border
                 const abroad =
-                    level === 8 && !gameInLuxembourg() ? await search() : [];
+                    level === 8 && !gameInLuxembourg()
+                        ? await search().catch(() => {
+                              // Without a connection the own ones still count
+                              options.signal?.throwIfAborted();
+                              return [];
+                          })
+                        : [];
                 boundary = safeUnion(
                     turf.featureCollection(
                         _.uniqBy([...own, ...abroad], "id"),

@@ -5,7 +5,8 @@ import { computed } from "nanostores";
 import { mapGeoJSON, mapGeoLocation, polyGeoJSON } from "@/lib/context";
 import { inLuxembourg } from "@/maps/luxembourg";
 
-import { CURSES } from "./curses";
+import { type CurseCard, CURSES } from "./curses";
+import { houseRules } from "./ledger";
 
 /** Luxembourg City with its quarters: west, south, east, north. */
 const CITY: [number, number, number, number] = [6.069, 49.56, 6.205, 49.656];
@@ -46,11 +47,21 @@ export const playedIn = computed(
     },
 );
 
+const belongs = (c: CurseCard, where: "city" | "country" | null) =>
+    c.city ? where === "city" : where !== null;
+
 /** The curses to choose from. One which was played is known everywhere. */
-export const curseChoice = computed(playedIn, (where) =>
-    CURSES.filter(
-        (c) =>
-            c.set !== "luxembourg" ||
-            (c.city ? where === "city" : where !== null),
-    ),
+export const curseChoice = computed(
+    [playedIn, houseRules],
+    (where, { cardsOff = [] }) =>
+        CURSES.filter(
+            (c) =>
+                c.set !== "luxembourg" ||
+                (belongs(c, where) && !cardsOff.includes(c.id)),
+        ),
+);
+
+/** The printed cards of the place played in, also those switched off. */
+export const localCards = computed(playedIn, (where) =>
+    CURSES.filter((c) => c.set === "luxembourg" && belongs(c, where)),
 );

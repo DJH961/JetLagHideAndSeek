@@ -14,6 +14,13 @@ import {
 } from "@/components/hider/styles";
 import { useSure } from "@/components/hider/useSure";
 import { openRulebook } from "@/components/rulebook/Rulebook";
+import {
+    allowWalk,
+    clearWalk,
+    endgameWalk,
+    showWalk,
+    walkState,
+} from "@/lib/endgameWalk";
 import type { HiderBasis } from "@/lib/hider";
 import {
     againstText,
@@ -83,6 +90,57 @@ function Choice<T>({
     );
 }
 
+/** Where this phone has been in the zone; nobody else sees it. */
+function Walk() {
+    const shown = useStore(showWalk);
+    const state = useStore(walkState);
+    const { steps } = useStore(endgameWalk);
+    const clear = useSure(true, clearWalk);
+    return (
+        <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+                <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 text-[15px]">
+                    <input
+                        type="checkbox"
+                        className="size-5 shrink-0 accent-primary"
+                        checked={shown}
+                        onChange={(e) => showWalk.set(e.target.checked)}
+                    />
+                    <span className="leading-tight">
+                        Show where I walked
+                        <span className="block text-[13px] text-muted-foreground">
+                            Only on this phone, while the app is open.
+                        </span>
+                    </span>
+                </label>
+                {steps.length > 0 && (
+                    <button
+                        type="button"
+                        className={smallClass}
+                        onClick={clear.tap}
+                    >
+                        {clear.sure ? "Yes, clear" : "Clear"}
+                    </button>
+                )}
+            </div>
+            {shown && state === "ask" && (
+                <button
+                    type="button"
+                    className={smallClass}
+                    onClick={allowWalk}
+                >
+                    Turn on GPS for it
+                </button>
+            )}
+            {shown && state === "blocked" && (
+                <Warning>
+                    Location is blocked. Allow it in your browser settings.
+                </Warning>
+            )}
+        </div>
+    );
+}
+
 const place = (stop: ZoneStop | null) =>
     stop ? stop.detail || "one stop" : "all locations";
 
@@ -145,7 +203,7 @@ export function SearchView() {
                         className={actionClass}
                         onClick={stop.tap}
                     >
-                        {stop.sure ? "Stop for all?" : "Stop endgame"}
+                        {stop.sure ? "Yes, for all" : "Stop endgame"}
                     </button>
                 </div>
             )}
@@ -206,6 +264,7 @@ export function SearchView() {
                     </p>
                 )
             )}
+            {!search.hider && <Walk />}
             {shown?.state === "loading" && (
                 <p role="status" className="text-[13px]">
                     Working out the zone…
@@ -234,8 +293,10 @@ export function SearchView() {
                                 >
                                     <span className="min-w-0 break-words text-[13px] leading-tight">
                                         <b className="tabular-nums">
-                                            {row.number}.
-                                        </b>{" "}
+                                            {row.number
+                                                ? `${row.number}. `
+                                                : ""}
+                                        </b>
                                         {row.text}
                                         {row.problem && " (does not fit)"}
                                     </span>
@@ -245,7 +306,7 @@ export function SearchView() {
                                         </span>
                                     ) : (
                                         <Choice
-                                            label={`Question ${row.number} counted from`}
+                                            label={`${row.number ? `Question ${row.number}` : row.text} counted from`}
                                             options={BASES}
                                             value={basis}
                                             onChange={(value) =>

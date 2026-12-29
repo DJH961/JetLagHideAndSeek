@@ -14,7 +14,7 @@ import {
 } from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
 import { questions } from "@/lib/context";
-import { queuedText, reasonText } from "@/lib/game/catalog";
+import { reasonText } from "@/lib/game/catalog";
 import { closedAsk, inClosedCircle } from "@/lib/game/cursePlace";
 import {
     ask,
@@ -30,10 +30,12 @@ import {
 } from "@/lib/game/ledger";
 import { type Blocked, formatClock, type Queue } from "@/lib/game/model";
 import { previewBlock, reportBlock } from "@/lib/game/requests";
+import { stopForRest } from "@/lib/game/resting";
 import { answerMinutes, MINUTE } from "@/lib/game/rules";
 import { numbers } from "@/lib/numbering";
 import { room } from "@/lib/share/roomSession";
 import { questionTitle } from "@/lib/share/send";
+import { cn } from "@/lib/utils";
 
 import { Minutes } from "./ProposePenalty";
 
@@ -51,6 +53,7 @@ const put = (question: Queue) =>
 
 /** Asks at once, or says why not and what can be done about it. */
 export const askOrExplain = (question: Queue, anyway = false) => {
+    if (stopForRest()) return;
     // A curse closes circles for asking; the seekers know if they are out
     if (!anyway && inClosedCircle(question)) return closedAsk.set(question);
     const blocked = blockedNow(undefined, question.key);
@@ -205,9 +208,10 @@ export const AskSheet = () => {
     // The minute after a queued question: this one would wait in its place
     const held = blocked ? null : queueWaitsUntil(now);
     const later = !!blocked || held !== null;
+    // The line above says until when it is not possible
     const when =
         held === null
-            ? queuedText(blocked, now, number).toLowerCase()
+            ? "asked automatically then"
             : `goes out in ${formatClock(held - now)}`;
 
     return (
@@ -239,27 +243,29 @@ export const AskSheet = () => {
                             It joins the line behind {labelOf(waiting[0])}.
                         </Note>
                     )}
-                    <button
-                        type="button"
-                        className={primaryClass}
-                        onClick={() => {
-                            put(question);
-                            close();
-                        }}
-                    >
-                        {later ? "Queue it" : "Ask now"}
-                    </button>
-                    {blocked && (
+                    <div className="flex gap-2">
+                        {blocked && (
+                            <button
+                                type="button"
+                                className={cn(actionClass, "flex-1")}
+                                onClick={() =>
+                                    wanted.set({ question, report: true })
+                                }
+                            >
+                                Problem?
+                            </button>
+                        )}
                         <button
                             type="button"
-                            className={actionClass}
-                            onClick={() =>
-                                wanted.set({ question, report: true })
-                            }
+                            className={cn(primaryClass, "flex-1")}
+                            onClick={() => {
+                                put(question);
+                                close();
+                            }}
                         >
-                            Report a problem
+                            {later ? "Queue it" : "Ask now"}
                         </button>
-                    )}
+                    </div>
                 </>
             )}
         </Sheet>

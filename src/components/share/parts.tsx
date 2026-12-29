@@ -69,26 +69,32 @@ export const QrCode = ({ text }: { text: string }) => {
 export const Sheet = ({
     label,
     onDismiss,
+    away = false,
     children,
 }: {
     label: string;
     onDismiss: () => void;
+    /** Put aside for a tap on the map; what was entered stays. */
+    away?: boolean;
     children: ReactNode;
 }) => {
     const ref = useRef<HTMLDialogElement>(null);
     useEffect(() => {
         const dialog = ref.current!;
+        if (away) return;
         dialog.showModal();
         // Else the first button gets the focus, and a ring nobody asked for
         dialog.focus();
         return () => dialog.close();
-    }, []);
+    }, [away]);
     return (
         <dialog
             ref={ref}
             tabIndex={-1}
             aria-label={label}
             onCancel={(event) => {
+                // Not from a sheet above this one, nor from a file picker
+                if (event.target !== ref.current) return;
                 event.preventDefault();
                 onDismiss();
             }}

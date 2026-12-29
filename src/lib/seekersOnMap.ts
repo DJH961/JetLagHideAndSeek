@@ -47,6 +47,8 @@ export interface SeekerDistance {
     name: string;
     /** Null when they share no location. */
     metres: number | null;
+    /** What they share, as on the map. */
+    place: { lat: number; lng: number } | null;
     /** Milliseconds since it was measured. */
     age: number;
     /** Too old to say where they are now. */
@@ -74,6 +76,9 @@ export const seekerDistances = (
                           [location.lng, location.lat],
                           { units: "meters" },
                       )
+                    : null,
+                place: location
+                    ? { lat: location.lat, lng: location.lng }
                     : null,
                 age,
                 stale: age >= LOCATION_FRESH_MS,

@@ -17,6 +17,7 @@ import { curseDeck, houseRules, isLocked, roundPlan, sizeNow } from "./ledger";
 import { type HouseRules, type SetupChange, UNDO_SECONDS } from "./model";
 import { MAX_CUSTOM_PHOTOS } from "./photoRules";
 import { requestSetup } from "./requests";
+import { isRest, MAX_RESTS } from "./rests";
 import { byNumber, deckDelta, photoDelta } from "./setupChange";
 
 const units = z.enum(["meters", "kilometers", "miles"]);
@@ -59,6 +60,20 @@ const rulesSchema = z.object({
     longRadars: flag,
     freeThermometer: flag,
     smallTentacles: flag,
+    freeRadar: flag,
+    rests: z
+        .array(
+            z
+                .object({
+                    from: z.string(),
+                    to: z.string(),
+                    zone: z.string().max(60).optional(),
+                })
+                .refine(isRest),
+        )
+        .max(MAX_RESTS)
+        .optional(),
+    cardsOff: z.array(z.string().max(80)).max(100).optional(),
 });
 
 const contentSchema = z.object({
@@ -120,8 +135,9 @@ export const rulesNow = computed(
     ],
     (size, chosen, value, unit, plan, rules, deck): RuleContent => {
         // What held for the questions of this game is not a rule
-        const { minutesBefore, ...own } = rules;
+        const { minutesBefore, restsBefore, ...own } = rules;
         void minutesBefore;
+        void restsBefore;
         return structuredClone({
             size,
             edition: chosen ?? "metric",
@@ -266,6 +282,9 @@ const USUAL = {
     longRadars: false,
     freeThermometer: false,
     smallTentacles: false,
+    freeRadar: true,
+    rests: undefined,
+    cardsOff: undefined,
 } satisfies Omit<HouseRules, "photos" | "distances">;
 
 const changeTo = (set: RuleContent): SetupChange => {
@@ -279,7 +298,10 @@ const changeTo = (set: RuleContent): SetupChange => {
         (Object.keys(USUAL) as (keyof typeof USUAL)[])
             .filter(
                 (k) =>
-                    (set.rules[k] ?? USUAL[k]) !== (now.rules[k] ?? USUAL[k]),
+                    !same(
+                        set.rules[k] ?? USUAL[k],
+                        now.rules[k] ?? USUAL[k],
+                    ),
             )
             // Travels as JSON, where null stands for "as in the rulebook"
             .map((k) => [k, set.rules[k] ?? null]),

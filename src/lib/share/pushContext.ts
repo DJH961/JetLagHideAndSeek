@@ -33,6 +33,8 @@ export interface PushContext {
     /** What the app has said already. */
     told: string[];
     vibrate: boolean;
+    /** The planned rests of the round, which are in no record. */
+    rests: { from: number; to: number; id: number }[];
 }
 
 const at = async () => {

@@ -59,6 +59,7 @@ import {
     UNDO_SECONDS,
 } from "./model";
 import { ownPhotos, photosInPlay } from "./photoRules";
+import { restText } from "./rests";
 import { answerMinutes, HIDING_MINUTES, thermometerDistances } from "./rules";
 
 const soon = { soon: true };
@@ -171,6 +172,8 @@ export const SETUP_PARTS = {
     undo: "Undo",
     edge: "Edge of the map",
     distances: "Distances",
+    rests: "Rest times",
+    cards: "Luxembourg cards",
     photos: "Photo questions",
     deck: "Curse cards",
 } as const;
@@ -205,7 +208,10 @@ const ruleParts = (rules: HouseRules, size: GameSize) => ({
         rules.freeThermometer === true,
         // Only when on, so that phones without this entry read the same text
         ...(size === "small" && rules.smallTentacles === true ? [true] : []),
+        ...(rules.freeRadar === false ? ["no free radar"] : []),
     ],
+    rests: (rules.rests ?? []).map(restText).sort(),
+    cards: [...(rules.cardsOff ?? [])].sort(),
     photos: print([
         photosInPlay(size, rules.photos)
             .map((p) => p.id)
@@ -323,12 +329,17 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
             edge === "zone" ? "in the full zone" : "only inside the map",
         ],
     ],
-    distances: ([radar, thermometer, long, free, tentacles]) => [
+    rests: (rests) => [["Rest", rests?.join(" and ") || "none"]],
+    cards: (off) => [
+        ["Luxembourg cards", off?.length ? `without ${off.length}` : "all"],
+    ],
+    distances: ([radar, thermometer, long, free, tentacles, any]) => [
         ["Radar list", lengths(radar)],
         ["Thermometer list", lengths(thermometer)],
         ["Wide radars", onOff(long)],
         ["Any thermometer distance", onOff(free)],
         ["Tentacles", onOff(tentacles)],
+        ["Any radar distance", onOff(any !== false)],
     ],
 };
 
@@ -633,6 +644,8 @@ export interface Seen {
     kickoff?: number;
     /** Of the end screen closed: when found, and whether saved. */
     end?: string;
+    /** When the game ended whose final screen was closed. */
+    over?: number;
 }
 
 export const seenFlow = persistentAtom<Seen>(
@@ -647,6 +660,8 @@ export const see = (change: Seen) =>
 export const setupScreen = atom<"off" | "open" | "closed">("off");
 /** The end screen opened by hand; "next" goes to picking the next hider. */
 export const endScreen = atom<"off" | "open" | "next">("off");
+/** The final screen of the whole game, opened by hand. */
+export const finalScreen = atom(false);
 
 export const openSetup = () => {
     // One without hiders only keeps the hiding time
@@ -738,7 +753,13 @@ export const resetGames = () => {
         soon,
     );
     startNewRound();
-    see({ setup: undefined, kickoff: undefined, end: undefined });
+    see({
+        setup: undefined,
+        kickoff: undefined,
+        end: undefined,
+        over: undefined,
+    });
+    finalScreen.set(false);
     setupScreen.set("off");
     endScreen.set("off");
 };
@@ -759,9 +780,12 @@ export const STORED_KEYS = [
     "autoZoom",
     "checkSeen",
     "colorblindMode",
+    "curseCasting",
+    "curseRolls",
     "curseSecrets",
     "curseStarts",
     "curseTold",
+    "curseSeen",
     "curseWatches",
     "customInitPreference",
     "customPresets",
@@ -773,14 +797,19 @@ export const STORED_KEYS = [
     "displayHidingZonesOptions",
     "displayHidingZonesStyle",
     "disregardedStations",
+    "stationsLeft",
     "drawsSeen",
     "edition",
     "endgameGuess",
+    "endgameWalk",
+    "endgameWalkShown",
     "enteredSeen",
     "flowSeen",
     "followMe",
+    "freezeSpots",
     "gameRecords",
     "gameSize",
+    "handExtra",
     "heldSendKnown",
     "hider",
     "hiderDeck",
@@ -808,18 +837,25 @@ export const STORED_KEYS = [
     "preparedArea",
     "pushMember",
     "questions",
+    "readyAreaStations",
     "recentCategories",
     "room",
     "roomMembership",
     "roomName",
     "roomSeenCheck",
     "ruleSets",
+    "draftMakers",
+    "hiddenDrafts",
+    "restPushes",
+    "seekerTrail",
     "serviceFilter",
     "serviceFilterAsked",
     "setupCardClosed",
     "shareLocation",
     "shownLines",
     "showOtherStations",
+    "hiderStationsTab",
+    "askedNear",
     "showTutorials",
     "stationGrouping",
     "stationsChosen",

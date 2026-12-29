@@ -21,15 +21,17 @@ import {
 } from "@/maps/api";
 import {
     arcBufferToPoint,
+    arcDistance,
     connectToSeparateLines,
     groupObjects,
     modifyMapData,
+    splitAtBorders,
 } from "@/maps/geo-utils";
 import { inLuxembourg, noZoneReason } from "@/maps/luxembourg";
-import { luxembourgBorders } from "@/maps/luxembourgZones";
+import { luxembourgBorders, luxembourgDivision } from "@/maps/luxembourgZones";
 import type { APILocations, MeasuringQuestion } from "@/maps/schema";
 
-import { createMemo } from "./memo";
+import { createMemo, createSharedMemo } from "./memo";
 
 export interface AdminZoneInfo {
     name: string;
@@ -126,6 +128,12 @@ const bboxExtension = (
     ];
 };
 
+/** Whether the app knows the borders of all zones, not only of the pin's. */
+const hasAllBorders = (
+    { lat, lng }: { lat: number; lng: number },
+    adminLevel: number,
+) => [6, 8, 9].includes(adminLevel) && inLuxembourg(lat, lng);
+
 export const determineMeasuringBoundary = async (
     question: MeasuringQuestion,
     options: RequestOptions = {},
@@ -172,10 +180,7 @@ export const determineMeasuringBoundary = async (
             (question as any).cat.zoneName = zoneInfo.name;
 
             // The nearest border may be far from the seekers' own zone
-            if (
-                inLuxembourg(question.lat, question.lng) &&
-                (adminLevel === 6 || adminLevel === 8 || adminLevel === 9)
-            ) {
+            if (hasAllBorders(question, adminLevel)) {
                 return [await luxembourgBorders(adminLevel)];
             }
 
@@ -318,8 +323,8 @@ export const determineMeasuringBoundary = async (
 const BORDER_MARGIN_KM = 5;
 
 /**
- * Leaves out borders too far from the play area to matter. Without this, every
- * border of the country is worked out, which froze phones for many seconds.
+ * Leaves out borders too far from the play area to matter, for areas too large
+ * for `splitAtBorders`.
  */
 export const bordersNearArea = (
     borders: Feature<MultiLineString>,
@@ -397,12 +402,64 @@ const bufferedDeterminer = async (
     });
 };
 
+const splits = createSharedMemo<Awaited<ReturnType<typeof splitAtBorders>>>();
+
+/** Both answers at once; null where the general way has to do. */
+const splitByBorder = async (
+    question: MeasuringQuestion,
+    options: RequestOptions,
+    mapData: any,
+) => {
+    const lines: any[] = await determineMeasuringBoundary(
+        question,
+        options,
+        mapData,
+    );
+    const { lat, lng } = question;
+    const { adminLevel } = (question as any).cat;
+    return splits(
+        mapData,
+        [lat, lng, adminLevel].join(),
+        async (signal) => {
+            let division;
+            if (hasAllBorders(question, adminLevel)) {
+                division = await luxembourgDivision(adminLevel);
+            } else {
+                const { boundary } = (await findAdminZoneInfo(
+                    lat,
+                    lng,
+                    adminLevel,
+                    { ...options, signal },
+                ))!;
+                division = { zones: [boundary], outline: boundary };
+            }
+            const distances = await Promise.all(
+                lines.map((line) =>
+                    arcDistance(turf.point([lng, lat]), line, "meters"),
+                ),
+            );
+            return splitAtBorders(
+                division,
+                Math.min(...distances),
+                mapData,
+                signal,
+            );
+        },
+        options.signal,
+    );
+};
+
 export const adjustPerMeasuring = async (
     question: MeasuringQuestion,
     mapData: any,
     options: RequestOptions = {},
 ) => {
     if (mapData === null) return;
+
+    if (question.type === "admin-measure") {
+        const split = await splitByBorder(question, options, mapData);
+        if (split) return question.hiderCloser ? split.closer : split.farther;
+    }
 
     const buffer = await bufferedDeterminer(question, options, mapData);
     throwIfAborted(options.signal);

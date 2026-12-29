@@ -43,13 +43,18 @@ import {
     type HouseRules,
     isActive,
     isBeforeRound,
+    isPaused,
     isVetoed,
+    type Kept,
     minutesAt,
+    type Moved,
     type Outcome,
+    pauseAt,
     type Penalty,
     type Queue,
     type Reply,
     type Request,
+    type RestCut,
     type Result,
     type Reveal,
     type RoundPlan,
@@ -59,12 +64,13 @@ import {
     type Unasked,
     type Undone,
 } from "./model";
+import { withRests } from "./rests";
 import { answerMinutes, MINUTE, subjectOf } from "./rules";
 
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored)/;
+    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -130,7 +136,19 @@ const list = <T extends { at: number }>(prefix: string) =>
             .sort((a, b) => a.at - b.at),
     );
 
-export const gameClock = single<GameClock | null>("q:game", null);
+export const houseRules = single<HouseRules>("q:rules", DEFAULT_RULES);
+/** Planned rests which were left out or ended early. */
+const restCuts = list<RestCut>("q:cut-");
+/** Somebody ended the whole game, after its last round. */
+export const gameOver = single<{ by: string; at: number } | null>(
+    "q:over",
+    null,
+);
+/** The planned rests are among its pauses; write `clockToKeep` of it. */
+export const gameClock = computed(
+    [single<GameClock | null>("q:game", null), houseRules, restCuts],
+    (clock, rules, cuts) => withRests(clock, rules, cuts),
+);
 /** Every curse of the round, oldest first; also those which are over. */
 export const curses = list<Curse>("q:curse-");
 const oldHold = single<Hold | null>("q:hold", null);
@@ -186,7 +204,6 @@ export const agreements = list<Agreement>("q:agree-");
 /** Thermometers under way, by the key of their question. */
 export const travels = list<Travel>("q:travel-");
 export const reveals = list<Reveal>("q:reveal-");
-export const houseRules = single<HouseRules>("q:rules", DEFAULT_RULES);
 export const penalties = list<Penalty>("q:penalty-");
 /** The side without a working phone; the other one plays for it. */
 export const solo = single<Solo | null>("q:solo", null);
@@ -221,6 +238,13 @@ const roomValues = (session: NonNullable<ReturnType<typeof room.get>>) =>
     Object.fromEntries(
         Object.entries(session.state.records).map(([k, r]) => [k, r.value]),
     );
+/** What was asked at the catch, see `keepsakes.ts`. */
+export const keeps = list<Kept>("q:kept-");
+/** Times the hiders moved to another zone, see `move.ts`. */
+export const moves = list<Moved>("q:moved-");
+/** What a curse gives away: on the map like an answer, but never asked. */
+const isOfCurse = (q: { data: unknown }) =>
+    (q.data as { curse?: string }).curse !== undefined;
 const allPhotoAsks = list<Ask>("q:ask-");
 let shownPhotos: Ask[] = [];
 /** A hider is not told of one which must wait for another, see `crossing.ts`. */
@@ -303,7 +327,12 @@ export const sizeNow = computed(
 export const replies = computed([questions, sentReplies], (all, sent) => {
     const known = new Set(sent.map((r) => r.key));
     const entered = all
-        .filter((q) => stageOf(q) === "answered" && !known.has(q.key))
+        .filter(
+            (q) =>
+                stageOf(q) === "answered" &&
+                !known.has(q.key) &&
+                !isOfCurse(q),
+        )
         .map((q): Reply => {
             const at = (q.data as { submittedAt?: number }).submittedAt ?? 0;
             return { key: q.key, outcome: "answered", at, revealAt: at };
@@ -333,7 +362,7 @@ export const asks = computed(
     (all, photos, answers, size, less, rules, rests): Ask[] => {
         const found = [
             ...all
-                .filter((q) => stageOf(q) !== "draft")
+                .filter((q) => stageOf(q) !== "draft" && !isOfCurse(q))
                 .map((q) => ({
                     key: q.key,
                     type: q.id,
@@ -499,6 +528,8 @@ export const unqueue = (key?: unknown) => {
 
 /** Moves a question one place up (-1) or down (1). */
 export const moveWaiting = (key: number, by: -1 | 1) => {
+    // Nobody plans in a rest
+    if (pauseAt(gameClock.get(), gameNow())?.kind === "rest") return;
     const list = waiting.get();
     const from = list.findIndex((w) => w.key === key);
     const to = from + by;
@@ -692,6 +723,12 @@ export const isSentReply = (key: number) => replyOf(key) !== undefined;
 /** Cards already drawn for a reply that was taken back to change it. */
 const drawnBefore = new Map<number, { asked?: number; at: number }>();
 
+/** A pause or rest of the running round: no question is answered in it. */
+const standsStill = (now: number) => {
+    const clock = gameClock.get();
+    return clock?.foundAt === null && isPaused(clock, now);
+};
+
 /**
  * Tells the room how a question ended. With `hold` the seekers see it only at
  * the deadline: it is sent at once, so a lost connection can't make it late.
@@ -708,9 +745,9 @@ export const reply = (
     > = {},
 ) => {
     const at = Math.round(gameNow());
+    if (standsStill(at)) return;
     const asked = askOf(key);
     const deadline = asked ? deadlineOf(asked, gameClock.get()) : at;
-    // While paused there is no deadline to wait for
     const wait = atDeadline && Number.isFinite(deadline) && deadline > at;
     const before = drawnBefore.get(key);
     const drawnAt =
@@ -744,6 +781,7 @@ export const enterReply = (
     label: string,
 ) => {
     const now = Math.round(gameNow());
+    if (standsStill(now)) return;
     const asked = askOf(key);
     // It is not the hiders' fault if it is typed in late
     const deadline = asked ? deadlineOf(asked, gameClock.get()) : now;
@@ -1077,7 +1115,7 @@ const plan = () => {
         ...Object.entries(records.get())
             .filter(([key]) => key.startsWith("q:draw-"))
             .map(([, draw]) => (draw as { at: number }).at + DRAW_MS),
-        ...(blocked && "until" in blocked && blocked.until !== null
+        ...(blocked && "until" in blocked && blocked.until
             ? [blocked.until]
             : []),
     ].filter((at) => at > now && Number.isFinite(at));

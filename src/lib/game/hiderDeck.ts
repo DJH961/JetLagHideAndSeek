@@ -13,16 +13,21 @@ import { computed } from "nanostores";
 import type { GameSize } from "@/lib/edition";
 import { hider } from "@/lib/hider";
 
-import { activeCurses, type CurseCard, curseCard } from "./curses";
+import { type CurseCard, curseCard, taskText } from "./curses";
+import { HAND_LIMIT } from "./hand";
 import {
+    asks,
     confirmDrawn,
     curseNext,
     curses,
     gameClock,
+    gameNow,
     records,
     second,
+    sizeNow,
 } from "./ledger";
 import { curseChoice } from "./localCurses";
+import { endOf } from "./model";
 import { MINUTE } from "./rules";
 
 export type DeckSet = CurseCard["set"];
@@ -162,11 +167,14 @@ export const KINDS: CardKind[] = [
     },
 ];
 
-/**
- * shortcut: these act on the deck itself in ways it cannot do yet (choose from
- * it, sort it, take cards out, draw at the end), so they are not dealt.
- */
-export const NOT_DEALT = ["empty-mind", "prophet", "5-minute-king", "sniper"];
+/** Curses which do something to the deck or the hand once they are played. */
+export const DECK_CURSES = {
+    "empty-mind": { button: "Choose 3 cards", cards: 3 },
+    prophet: { button: "Sort the top cards", cards: 10 },
+    "5-minute-king": { button: "Take them out", cards: 0 },
+    sniper: { button: "They failed: draw 5", cards: 5 },
+} as const;
+export type DeckCurse = keyof typeof DECK_CURSES;
 
 const curseKind = (card: CurseCard): CardKind => ({
     id: `curse-${card.id}`,
@@ -195,10 +203,7 @@ export const kindOf = (card: string): CardKind => {
 
 /** All cards of these sets; `curses` are those which fit the place. */
 export const cardsOf = (sets: DeckSet[], curses: CurseCard[]) =>
-    [
-        ...KINDS,
-        ...curses.filter((c) => !NOT_DEALT.includes(c.id)).map(curseKind),
-    ]
+    [...KINDS, ...curses.map(curseKind)]
         .filter((kind) => sets.includes(kind.set))
         .flatMap(({ id, copies }) =>
             Array.from({ length: copies }, (_, i) => `${id}#${i + 1}`),
@@ -228,6 +233,8 @@ interface Offer {
     label: string;
     /** The question it is for; absent for a powerup. */
     key?: number;
+    /** See `drawId`. */
+    id?: string;
 }
 
 export interface Round {
@@ -243,14 +250,23 @@ export interface Round {
     offer: Offer | null;
     /** How often was drawn for each question. */
     draws: Record<string, number>;
-    /** Hand and discards before the last card left; gone with the next draw. */
-    before?: Pick<Round, "hand" | "gone" | "extra"> & {
-        /** The record it was played as: no way back while that is there. */
-        by?: string;
-    };
+    /** Discarded last, for a slip; gone with the next draw. */
+    slip?: string[];
+    /** Cards which became something in the game, with what was paid. */
+    played: Played[];
+    /** No limit any more, by a Sniper. */
+    boundless?: boolean;
 }
 
-export const HAND_LIMIT = 6;
+/** A card and its price; `by` is the record it became. */
+export interface Played {
+    by: string;
+    /** Kind of the card, as a Duplicate can be played as another one. */
+    kind: string;
+    cards: string[];
+    /** What it does to the deck was done. */
+    done?: boolean;
+}
 
 export const deal = (cards: string[], round: number): Round => ({
     round,
@@ -260,6 +276,7 @@ export const deal = (cards: string[], round: number): Round => ({
     extra: 0,
     offer: null,
     draws: {},
+    played: [],
 });
 
 export const isUntouched = (r: Round) =>
@@ -275,7 +292,7 @@ export const drawFrom = (
     const cards = r.pile.slice(0, draw);
     return {
         ...r,
-        before: undefined,
+        slip: undefined,
         pile: r.pile.slice(draw),
         offer: { ...what, cards, keep: Math.min(keep, cards.length) },
     };
@@ -291,17 +308,64 @@ export const keepFrom = (r: Round, kept: string[]): Round => {
         hand: [...r.hand, ...chosen],
         gone: [...r.gone, ...offer.cards.filter((c) => !chosen.includes(c))],
         draws:
-            offer.key === undefined
+            offer.id === undefined
                 ? r.draws
-                : { ...r.draws, [offer.key]: (r.draws[offer.key] ?? 0) + 1 },
+                : { ...r.draws, [offer.id]: (r.draws[offer.id] ?? 0) + 1 },
     };
 };
 
-export const discardFrom = (r: Round, cards: string[], by?: string): Round => ({
+export const discardFrom = (r: Round, cards: string[]): Round => {
+    const slip = r.hand.filter((c) => cards.includes(c));
+    return {
+        ...r,
+        slip,
+        hand: r.hand.filter((c) => !cards.includes(c)),
+        gone: [...r.gone, ...slip],
+    };
+};
+
+export const playFrom = (
+    r: Round,
+    by: string,
+    kind: string,
+    cards: string[],
+): Round => ({
+    ...discardFrom(r, cards),
+    slip: undefined,
+    played: [...r.played, { by, kind, cards }],
+});
+
+/** From the discards back into the hand. */
+const returned = (r: Round, cards: string[]): Round => ({
     ...r,
-    before: { hand: r.hand, gone: r.gone, extra: r.extra, by },
-    hand: r.hand.filter((c) => !cards.includes(c)),
-    gone: [...r.gone, ...r.hand.filter((c) => cards.includes(c))],
+    hand: [...r.hand, ...cards.filter((c) => r.gone.includes(c))],
+    gone: r.gone.filter((c) => !cards.includes(c)),
+});
+
+/** Empty Mind: any cards of the deck, which is then no longer drawn from. */
+export const takeFrom = (r: Round, cards: string[]): Round => ({
+    ...r,
+    pile: r.pile.filter((c) => !cards.includes(c)),
+    hand: [...r.hand, ...r.pile.filter((c) => cards.includes(c))],
+});
+
+/** Prophet: the top cards in a new order, first one on top. */
+export const sortTop = (r: Round, top: string[]): Round => {
+    const old = r.pile.slice(0, top.length);
+    return [...old].sort().join() === [...top].sort().join()
+        ? { ...r, pile: [...top, ...r.pile.slice(top.length)] }
+        : r;
+};
+
+/**
+ * 5-Minute King. "5 minutes" is the red card at the values of a large game, so
+ * at every size the red ones are meant.
+ */
+export const FIVE = "time-red";
+export const withoutFives = (r: Round): Round => ({
+    ...r,
+    pile: shuffled(r.pile.filter((c) => kindId(c) !== FIVE)),
+    gone: [...r.gone, ...r.pile.filter((c) => kindId(c) === FIVE)],
 });
 
 /* What curses cost */
@@ -311,8 +375,8 @@ export interface Price {
     of?: "bonus" | "power" | "curse" | "veto" | "randomize";
     /** Together at least so many minutes. */
     minutes?: BySize;
-    /** Each worth at least so many. */
-    each?: number;
+    /** Only the red ones, see `FIVE`. */
+    fives?: boolean;
 }
 
 const BONUS_MINUTES: Record<string, BySize> = {
@@ -329,11 +393,12 @@ export const priceOf = (card: CurseCard): Price | null => {
     const minutes = BONUS_MINUTES[card.id];
     if (minutes) return { count: 0, of: "bonus", minutes };
     if (/hand/i.test(card.cost)) return { count: "hand" };
-    const [, amount, what] = /^discard (\S+) (.*)$/i.exec(card.cost)!;
+    const [, amount, what] = /^discard (\S+) (.*)$/i.exec(card.cost) ?? [];
+    if (!what) return null;
     return {
         count: NUMBERS[amount] ?? Number(amount),
         ...(/bonus/i.test(what)
-            ? { of: "bonus", ...(/5.minute/i.test(what) && { each: 5 }) }
+            ? { of: "bonus", ...(/5.minute/i.test(what) && { fives: true }) }
             : /power-?up/i.test(what)
               ? { of: "power" }
               : /curse/i.test(what)
@@ -351,14 +416,15 @@ export const minutesOf = (card: string, size: GameSize) =>
 export const canPay = (card: string, price: Price, size: GameSize) => {
     const kind = kindOf(card);
     if (kind.id === "discard-me") return true;
-    if (kind.type === "nothing") return false;
+    // All of the hand goes by itself; there is nothing to choose
+    if (kind.type === "nothing" || price.count === "hand") return false;
     if (price.of === "veto" || price.of === "randomize") {
         return kind.id === price.of;
     }
     return (
         (!price.of || kind.type === price.of) &&
         (!price.minutes || minutesOf(card, size) > 0) &&
-        minutesOf(card, size) >= (price.each ?? 0)
+        (!price.fives || kind.id === FIVE)
     );
 };
 
@@ -370,8 +436,14 @@ export const isPaid = (
     size: GameSize,
 ) => {
     if (!price) return chosen.length === 0;
-    if (price.count === "hand") return true;
-    if (chosen.length === 1 && kindId(chosen[0]) === "discard-me") return true;
+    if (
+        chosen.length === 1 &&
+        others.includes(chosen[0]) &&
+        kindId(chosen[0]) === "discard-me"
+    ) {
+        return true;
+    }
+    if (price.count === "hand") return chosen.length === others.length;
     if (!chosen.every((c) => others.includes(c) && canPay(c, price, size))) {
         return false;
     }
@@ -415,8 +487,12 @@ const EMPTY: Round = {
     extra: 0,
     offer: null,
     draws: {},
+    played: [],
 };
-const stored = persistentAtom<Round>("hiderDeck", EMPTY, json);
+const stored = persistentAtom<Round>("hiderDeck", EMPTY, {
+    encode: JSON.stringify,
+    decode: (text) => ({ ...EMPTY, ...JSON.parse(text) }),
+});
 
 const freshFor = (round: number) =>
     deal(cardsOf(deckSets.get() ?? [], curseChoice.get()), round);
@@ -454,48 +530,61 @@ export const chooseSets = (sets: DeckSet[] | null) => {
     }
 };
 
-export const handLimit = computed([deckNow, curses, second], (r) =>
-    activeCurses().some((c) => c.card === "open-mind")
+/** Curses of this round which are still a record, by card. */
+const cursesOn = (card: string) => curses.get().filter((c) => c.card === card);
+
+export const handLimit = computed([deckNow, curses], (r) =>
+    r?.boundless || cursesOn("open-mind").length
         ? Infinity
         : HAND_LIMIT + (r?.extra ?? 0),
 );
+
+/** After an Empty Mind nobody draws any more, also not by a powerup. */
+export const mayDraw = computed(curses, () => !cursesOn("empty-mind").length);
+
+/** One entry for one question, also if the app sees it again after an undo. */
+export const drawId = (key: number) =>
+    `${key}@${asks.get().find((a) => a.key === key)?.at ?? 0}`;
 
 export const drawForQuestion = (
     key: number,
     label: string,
     cards: { draw: number; keep: number },
-) => change((r) => drawFrom(r, cards.draw, { key, label, keep: cards.keep }));
+) =>
+    change((r) =>
+        drawFrom(r, cards.draw, {
+            key,
+            id: drawId(key),
+            label,
+            keep: cards.keep,
+        }),
+    );
 
 /** `times`: how often the question of the offer gives cards. */
 export const keepCards = (kept: string[], times = 1) => {
-    const key = stored.get().offer?.key;
+    const { offer } = stored.get();
     change((r) => keepFrom(r, kept));
     const after = stored.get();
-    if (key !== undefined && !after.offer && after.draws[key] >= times) {
-        confirmDrawn(key);
+    if (
+        offer?.key !== undefined &&
+        !after.offer &&
+        after.draws[offer.id!] >= times
+    ) {
+        confirmDrawn(offer.key);
     }
 };
 
-/** `by`: the record of the curse, reply or trap it was played as. */
-export const discard = (cards: string[], by?: string) =>
-    change((r) => discardFrom(r, cards, by));
+export const discard = (cards: string[]) =>
+    change((r) => discardFrom(r, cards));
 
-/** Not for a card which did something, unless that was undone. */
-export const canTakeBack = computed(
-    [deckNow, records, curseNext],
-    (r, all, next) =>
-        !!r?.before &&
-        !(
-            r.before.by &&
-            (all[r.before.by] !== undefined ||
-                r.before.by === `q:curse-${next?.curse.id}`)
-        ),
-);
+/** `by`: the record of the curse, reply or trap it became. */
+export const spend = (by: string, kind: string, cards: string[]) =>
+    change((r) => playFrom(r, by, kind, cards));
 
 /** A powerup which draws: `card` is what leaves, a Duplicate perhaps. */
 export const playSwap = (card: string, kind: CardKind, paid: string[]) => {
     const { discard, draw, grow } = kind.swap!;
-    if (current().offer || paid.length !== discard) return;
+    if (current().offer || paid.length !== discard || !mayDraw.get()) return;
     change((r) => {
         const less = discardFrom(r, [card, ...paid]);
         return drawFrom({ ...less, extra: r.extra + grow }, draw, {
@@ -509,9 +598,85 @@ export const playSwap = (card: string, kind: CardKind, paid: string[]) => {
 export const cardFor = (hand: string[], id: string) =>
     hand.find((c) => kindId(c) === id);
 
-export const takeBack = () =>
+/* What was played and is not there: withdrawn, replaced or undone */
+
+const isThere = (by: string) =>
+    records.get()[by] !== undefined ||
+    by === `q:curse-${curseNext.get()?.curse.id}`;
+
+export const lostPlay = computed(
+    [deckNow, records, curseNext],
+    (r) => r?.played.find((p) => !p.done && !isThere(p.by)) ?? null,
+);
+
+/** The card and its price come back into the hand. */
+export const takeBackPlay = (by: string) =>
     change((r) => {
-        if (!canTakeBack.get()) return r;
-        const { hand, gone, extra } = r.before!;
-        return { ...r, hand, gone, extra, before: undefined };
+        const play = r.played.find((p) => p.by === by);
+        if (!play || play.done || isThere(by)) return r;
+        return {
+            ...returned(r, play.cards),
+            played: r.played.filter((p) => p !== play),
+        };
     });
+
+export const takeBack = () =>
+    change((r) => ({ ...returned(r, r.slip ?? []), slip: undefined }));
+
+/* Curses which change the deck */
+
+/** The next one to be settled; a Sniper only once the minute is over. */
+export const deckTask = computed(
+    [deckNow, records, second],
+    (r): { by: string; card: DeckCurse } | null => {
+        for (const { by, kind, done } of r?.played ?? []) {
+            const card = kind.replace(/^curse-/, "") as DeckCurse;
+            if (done || !(card in DECK_CURSES)) continue;
+            const curse = curses.get().find((c) => `q:curse-${c.id}` === by);
+            if (!curse) continue;
+            const over =
+                curse.liftedAt !== undefined ||
+                gameNow() >= endOf(curse, gameClock.get()?.pauses);
+            if (card !== "sniper" || over) return { by, card };
+        }
+        return null;
+    },
+);
+
+const settle = (by: string, step: (r: Round) => Round) =>
+    change((r) => {
+        const play = r.played.find((p) => p.by === by);
+        // Sniper draws, which has to wait for an open choice
+        if (!play || play.done || r.offer) return r;
+        return {
+            ...step(r),
+            played: r.played.map((p) =>
+                p === play ? { ...p, done: true } : p,
+            ),
+        };
+    });
+
+/** `cards`: those chosen, or the new order. */
+export const settleCurse = (
+    { by, card }: { by: string; card: DeckCurse },
+    cards: string[] = [],
+) =>
+    settle(by, (r) => {
+        switch (card) {
+            case "empty-mind":
+                return takeFrom(r, cards);
+            case "prophet":
+                return sortTop(r, cards);
+            case "5-minute-king":
+                return withoutFives(r);
+            case "sniper":
+                return drawFrom({ ...r, boundless: true }, 5, {
+                    keep: 5,
+                    label: "Sniper",
+                });
+        }
+    });
+
+/** What a card says, at the size of the game. */
+export const textOf = (card: string) =>
+    taskText(kindOf(card).text, sizeNow.get());

@@ -15,6 +15,7 @@ import {
 import { questions, triggerLocalRefresh } from "@/lib/context";
 import { travels } from "@/lib/game/ledger";
 import { replaced } from "@/lib/game/replaced";
+import { resting } from "@/lib/game/resting";
 import { mapPick } from "@/lib/mapOverlays";
 import { numbers } from "@/lib/numbering";
 import {
@@ -27,11 +28,17 @@ import {
     releasePinMove,
     startPinMove,
 } from "@/lib/pinMove";
-import { type PinColor, pinStyle, QUESTION_LABELS } from "@/lib/questionStyle";
+import {
+    curseTitle,
+    type PinColor,
+    pinStyle,
+    QUESTION_LABELS,
+} from "@/lib/questionStyle";
 import { offZoneMap } from "@/lib/searchStation";
-import { locationState } from "@/lib/share/gameRoom";
+import { locationState, stageOf } from "@/lib/share/gameRoom";
 import type { Question } from "@/maps/schema";
 
+import { awayDrafts, lookAt, looking, makers, openCard } from "./cards/holding";
 import { endOfTravel } from "./cards/travel";
 import { DARK_INK, pinIcon } from "./map/pinIcon";
 import { wayArrow } from "./map/splitLayers";
@@ -56,9 +63,24 @@ const QuestionPin = ({
 }) => {
     const $colorblind = useStore(colorblindMode);
     const focused = useStore(focusedQuestion) === question.key;
-    const locked = fixed || !question.data.drag;
+    const rest = useStore(resting);
+    const onlyLooking = useStore(looking) === question.key;
+    // Once the start is sent, the end has to be free
+    const underWay = useStore(travels).some((x) => x.key === question.key);
+    const locked =
+        fixed ||
+        rest ||
+        onlyLooking ||
+        !question.data.drag ||
+        (!!question.data.pinLocked && !underWay);
+    // Moving the map must not take along the draft of somebody else
+    const isOpen = useStore(openCard) === question.key;
+    const theirs =
+        !!useStore(makers)[question.key] && stageOf(question) === "draft";
+    const movable = !locked && (!theirs || isOpen);
     const style = pinStyle(color, $colorblind);
-    const label = `${number}${pin ?? ""}`;
+    const curse = curseTitle(question);
+    const label = `${curse ? "C" : number}${pin ?? ""}`;
     // Stable identities, so an unrelated render never interrupts a drag.
     const position = useMemo<[number, number]>(
         () => [latitude, longitude],
@@ -103,18 +125,18 @@ const QuestionPin = ({
         };
         element.addEventListener("pointerdown", hold);
         return () => element.removeEventListener("pointerdown", hold);
-    }, [locked, question.key, pin]);
+    }, [locked, movable, question.key, pin]);
     const spot = (target: L.Marker) => target.getLatLng().wrap();
-    const name = `Question ${label}, ${QUESTION_LABELS[question.id]}${locked ? ", locked" : ""}`;
+    const name = `${curse ?? `Question ${label}, ${QUESTION_LABELS[question.id]}`}${locked ? ", locked" : ""}`;
 
     return (
         <Marker
             // Leaflet reads `draggable` reliably only when the marker is made
-            key={String(locked)}
+            key={`${locked}${movable}`}
             ref={marker}
             position={position}
             icon={icon}
-            draggable={!locked}
+            draggable={movable}
             title={name}
             alt={name}
             zIndexOffset={focused ? 2000 : 1000}
@@ -133,13 +155,16 @@ const QuestionPin = ({
                 },
                 dragend: (e) => {
                     const { lat, lng } = spot(e.target);
+                    // Dropped meanwhile, such as by a lock: back to its place
+                    if (!movingPin.get()) e.target.setLatLng(position);
                     endPinMove(lat, lng);
                     setTimeout(() => (dragging.current = false), 100);
                 },
                 click: () => {
-                    if (!dragging.current && !mapPick.get().pick) {
-                        showQuestion(question.key, "questions");
-                    }
+                    if (dragging.current || mapPick.get().pick) return;
+                    // Of another seeker's draft only a look, not a change
+                    if (theirs && !isOpen) lookAt(question.key);
+                    else showQuestion(question.key, "questions");
                 },
             }}
         />
@@ -235,6 +260,7 @@ export const DraggableMarkers = () => {
     const gone = useStore(replaced);
     /** On the map of the hider's own zone only the endgame counts. */
     const off = useStore(offZoneMap);
+    const away = useStore(awayDrafts);
     /** The circle stays until the real areas take its place. */
     const isComing = ({ key, data }: Question) => {
         const preview = previews[key];
@@ -263,6 +289,7 @@ export const DraggableMarkers = () => {
                     question.data.hidden ||
                     question.data.pinHidden ||
                     gone.has(question.key) ||
+                    away.has(question.key) ||
                     off.has(question.key)
                 )
                     return null;

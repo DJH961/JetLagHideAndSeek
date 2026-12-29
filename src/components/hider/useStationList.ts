@@ -22,16 +22,26 @@ import type { StationPlace } from "@/maps/api";
 import { extractStationName } from "@/maps/geo-utils";
 import { loadAllStations, loadStations } from "@/maps/stations";
 
-export const kindOf = ({ properties: p }: StationPlace) =>
-    p.railway === "tram_stop" || p.tram === "yes"
-        ? "Tram stop"
-        : p.railway
-          ? "Train station"
-          : p.amenity === "bus_station"
-            ? "Bus station"
-            : p.highway === "bus_stop" || p.bus === "yes"
-              ? "Bus stop"
-              : "Stop";
+/** What stops here, such as trains and a ferry; the main one first. */
+export const kindsOf = ({ properties: p }: StationPlace): string[] => {
+    const main =
+        p.railway === "tram_stop" || p.tram === "yes"
+            ? "Tram stop"
+            : p.railway === "funicular"
+              ? "Funicular stop"
+              : p.railway && p.light_rail === "yes"
+                ? "Light rail stop"
+                : p.railway
+                  ? "Train station"
+                  : p.amenity === "bus_station"
+                    ? "Bus station"
+                    : p.highway === "bus_stop" || p.bus === "yes"
+                      ? "Bus stop"
+                      : null;
+    const ferry = p.amenity === "ferry_terminal" || p.platform === "ferry";
+    const kinds = [main, ferry && "Ferry stop"].filter((x) => !!x) as string[];
+    return kinds.length ? kinds : ["Stop"];
+};
 
 const DIRECTIONS = [
     "north",
@@ -46,7 +56,7 @@ const DIRECTIONS = [
 
 /** Tells the locations of one station apart. */
 const detailOf = (stop: StationPlace, hub: StationPlace) => {
-    const kind = kindOf(stop);
+    const [kind] = kindsOf(stop);
     if (stop.properties.platform) return `${kind} ${stop.properties.platform}`;
     const away = Math.round(turf.distance(hub, stop, { units: "meters" }));
     if (away < 5) return kind;

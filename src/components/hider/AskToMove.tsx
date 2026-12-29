@@ -1,7 +1,9 @@
 /** Asking the seekers for another hiding place, or playing the Move card. */
 import { useStore } from "@nanostores/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
+import { Move } from "@/components/curses/Powerups";
+import { held } from "@/components/deck/held";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -13,7 +15,11 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { panel } from "@/lib/appearance";
+import { cardFor, deckNow, kindOf, usesDeck } from "@/lib/game/hiderDeck";
+import { gameClock } from "@/lib/game/ledger";
 import { playMove, requestZone, withdrawRequest } from "@/lib/game/requests";
+import { hider, runningEndgame } from "@/lib/hider";
 import {
     openZoneRequest,
     setZoneAgreed,
@@ -110,7 +116,28 @@ export function AskToMove({
     );
 }
 
-export const PlayMove = () => (
+/** With the deck in the app, the card has to be in the hand. */
+const FromHand = () => {
+    const card = cardFor(useStore(deckNow)?.hand ?? [], "move");
+    if (!card) return null;
+    return (
+        <button
+            type="button"
+            className={cn(actionClass, "shrink-0")}
+            onClick={() => {
+                panel.set("hider");
+                held.set({ card, as: kindOf(card) });
+            }}
+        >
+            Play Move card
+        </button>
+    );
+};
+
+export const PlayMove = () =>
+    useStore(usesDeck) ? <FromHand /> : <AskedMove />;
+
+const AskedMove = () => (
     <Confirm
         trigger="Play Move card"
         title="Play your Move card?"
@@ -123,6 +150,28 @@ export const PlayMove = () => (
         endgame.
     </Confirm>
 );
+
+/** With a clock the app stops it and tells the station; see `move.ts`. */
+export const MoveCard = () => {
+    const clock = useStore(gameClock);
+    const endgame = !!runningEndgame(useStore(hider));
+    const [open, setOpen] = useState(false);
+    const dealt = useStore(usesDeck);
+    if (dealt || !clock || endgame) return <PlayMove />;
+    const close = () => setOpen(false);
+    return (
+        <>
+            <button
+                type="button"
+                className={cn(actionClass, "shrink-0")}
+                onClick={() => setOpen(true)}
+            >
+                Play Move card
+            </button>
+            {open && <Move onBack={close} onClose={close} />}
+        </>
+    );
+};
 
 const STATES: Record<Exclude<ZoneState, "free" | "locked">, string> = {
     agreed: "You may move once: to another zone or another spot.",

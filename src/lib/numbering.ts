@@ -9,7 +9,7 @@ import { computed } from "nanostores";
 import { questions } from "@/lib/context";
 import { asks, records, sentReplies } from "@/lib/game/ledger";
 import type { Ask } from "@/lib/game/model";
-import { numberWith } from "@/lib/questionStyle";
+import { curseTitle, numberWith } from "@/lib/questionStyle";
 import { room } from "@/lib/share/roomSession";
 import type { Questions } from "@/maps/schema";
 
@@ -93,11 +93,13 @@ export const numbersOf = (list: Questions) => {
     ) {
         // In a room all that was asked has a time. An answer without one was
         // never sent, so it must not count as the first question.
+        const real = inRoom
+            ? asked.filter((a) => a.type === "photo" || a.at > 0)
+            : asked;
         const next = numberQuestions(
-            list,
-            inRoom
-                ? asked.filter((a) => a.type === "photo" || a.at > 0)
-                : asked,
+            // What a curse put there was never asked, so it has no number
+            list.filter((q) => !curseTitle(q)),
+            real,
             drawn,
         );
         const old = memo?.found;
@@ -109,7 +111,29 @@ export const numbersOf = (list: Questions) => {
     return memo.found;
 };
 
-/** 0 for a question which is nowhere, such as the one of the tutorial. */
+/**
+ * Where things belong in the list: by number, and those without one, from a
+ * curse, after what was asked before them.
+ */
+export const orderOf = (
+    list: { key: number; at: number }[],
+    numbering: ReadonlyMap<number, number>,
+) =>
+    new Map(
+        list.map(({ key, at }) => [
+            key,
+            numbering.get(key) ??
+                0.5 +
+                    Math.max(
+                        0,
+                        ...list
+                            .filter((x) => x.at <= at)
+                            .map((x) => numbering.get(x.key) ?? 0),
+                    ),
+        ]),
+    );
+
+/** 0 for one which is nowhere, such as in the tutorial, or of a curse. */
 export const questionNumber = (list: Questions, key: number) =>
     numbersOf(list).get(key) ?? 0;
 numberWith(questionNumber);

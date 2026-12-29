@@ -30,7 +30,8 @@ import { dropProposal, proposals, propose } from "@/lib/game/proposals";
 import { clearQuestions } from "@/lib/game/requests";
 import { areaText } from "@/lib/game/setupChange";
 import { drawArea } from "@/lib/mapOverlays";
-import { readGameArea } from "@/lib/share/mapState";
+import { stationsForArea } from "@/lib/readyArea";
+import { applyStations, readGameArea } from "@/lib/share/mapState";
 import { CacheType, clearCache } from "@/maps/api";
 import { lngLatToText } from "@/maps/geo-utils";
 import type {
@@ -363,14 +364,17 @@ export const PolygonDraw = () => {
                 if (!geoJSONs.length) return dropProposal("area");
                 const now = readGameArea();
                 const next = { ...now, location: null, polygon: geoJSON };
+                const stations = stationsForArea(now.polygon, geoJSON);
                 propose("area", areaText(now, next), {
-                    area: { area: next },
+                    area: { area: next, ...(stations && { stations }) },
                 });
                 return;
             }
 
+            const stations = stationsForArea(polyGeoJSON.get(), geoJSON);
             mapGeoJSON.set(geoJSON);
             polyGeoJSON.set(geoJSON);
+            if (stations) applyStations(stations);
             clearQuestions();
             clearCache(CacheType.ZONE_CACHE);
         } else if (

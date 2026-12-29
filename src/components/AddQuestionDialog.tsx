@@ -57,6 +57,7 @@ import {
     sizeNow,
     solo,
 } from "@/lib/game/ledger";
+import { stopForRest } from "@/lib/game/resting";
 import { CARDS, freeDistance, hasTentacles, measure } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
@@ -305,8 +306,11 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
     }, [view]);
 
     // A hider asks for absent seekers; a photo they can just send
-    const forHider = !!useStore(room) && useStore(hider).enabled;
+    const inRoom = !!useStore(room);
+    const hiding = useStore(hider).enabled;
+    const forHider = inRoom && hiding;
     const start = (entry: Entry) => {
+        if (stopForRest()) return;
         if (entry.type === "photo") {
             if (!forHider) setView("photo");
         } else if (startEntry(entry)) onClose();
@@ -457,7 +461,9 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                                 className={BUTTON}
                                 onClick={() => setOwn(!own)}
                             >
-                                Own distance
+                                {view === "radius"
+                                    ? "Own radar"
+                                    : "Own distance"}
                             </button>
                         )}
                     </div>
@@ -561,6 +567,7 @@ export const AddQuestionButton = () => {
     const forSeekers = useStore(solo)?.absent === "seekers";
     if (open || (inRoom && isHider && !forSeekers)) return null;
     const show = (view: View) => {
+        if (stopForRest()) return;
         startView.set(view);
         adding.set(true);
     };
@@ -618,7 +625,9 @@ export const AddQuestion = () => {
                                 data-tutorial-id="add-question"
                                 type="button"
                                 aria-label="Add question"
-                                onClick={() => adding.set(true)}
+                                onClick={() =>
+                                    stopForRest() || adding.set(true)
+                                }
                                 className={`${BUTTON} min-h-11 text-[15px]`}
                             >
                                 <Plus aria-hidden className="size-4" />

@@ -24,15 +24,17 @@ import {
     type StationSettings,
 } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
+import { areaLabel, DRAWN_AREA } from "@/maps/lakeConstance";
 
 import { changeHouseRules, setAnswerTimes } from "./clock";
 import type { DeckCard } from "./curses";
 import { gameClock, houseRules, records, writeRecords } from "./ledger";
-import type {
-    CurseDeck,
-    CustomPhoto,
-    PhotoSettings,
-    SetupChange,
+import {
+    clockToKeep,
+    type CurseDeck,
+    type CustomPhoto,
+    type PhotoSettings,
+    type SetupChange,
 } from "./model";
 import { MAX_CUSTOM_PHOTOS, ownPhotos, PHOTO_RULES } from "./photoRules";
 
@@ -221,7 +223,10 @@ export const deckText = (before: DeckCard[], { upsert, remove }: DeckDelta) => {
 /* Game area, radius, size */
 
 const areaName = ({ location, additionalLocations, polygon }: GameArea) => {
-    if (polygon) return "drawn area";
+    if (polygon) {
+        const label = areaLabel(polygon);
+        return label === DRAWN_AREA ? "drawn area" : label;
+    }
     const names = (added: boolean) =>
         additionalLocations
             .filter((x) => x.added === added)
@@ -277,7 +282,7 @@ const applySize = (size: unknown, chosen: unknown) => {
             // A running round keeps its own
             ...(clock &&
                 clock.foundAt === null && {
-                    "q:game": { ...clock, size: nextSize },
+                    "q:game": clockToKeep({ ...clock, size: nextSize }),
                 }),
         },
         { soon: true },

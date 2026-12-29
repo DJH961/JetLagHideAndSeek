@@ -26,6 +26,7 @@ import {
     updateQuestionData,
     useCustomStations,
 } from "@/lib/context";
+import { startDivisions } from "@/lib/divisions";
 import { edition, formatDistance } from "@/lib/edition";
 import {
     amendReply,
@@ -51,6 +52,8 @@ import {
     isActive,
     phaseOf,
 } from "@/lib/game/model";
+import { movingNow } from "@/lib/game/move";
+import { stopForPause } from "@/lib/game/resting";
 import { undoReply } from "@/lib/game/undo";
 import {
     hider,
@@ -62,7 +65,7 @@ import {
 } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { questionNumber } from "@/lib/numbering";
-import { QUESTION_LABELS } from "@/lib/questionStyle";
+import { curseTitle, QUESTION_LABELS } from "@/lib/questionStyle";
 import { alertVibrate } from "@/lib/share/alerts";
 import { clockTick, seekersInZone, serverNow } from "@/lib/share/endgame";
 import { LOCATION_FRESH_MS, players, stageOf } from "@/lib/share/gameRoom";
@@ -71,12 +74,11 @@ import { room } from "@/lib/share/roomSession";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { answerChoices, currentAnswerId } from "@/maps/answers";
 import { leavesMap, type MapArea, withinEdge } from "@/maps/engine";
-import { holedMask } from "@/maps/geo-utils";
+import { zoneOutside } from "@/maps/geo-utils";
 import {
     determineBasis,
     determineHiderAnswer,
     type HiderAnswer,
-    isStationRuledOut,
     questionHash,
 } from "@/maps/hiderAnswer";
 import type { Question, Questions, Units } from "@/maps/schema";
@@ -143,6 +145,8 @@ const spotLock = (): Lock => {
     if (!state.enabled || !state.spotFixed || !runningEndgame(state)) {
         return "free";
     }
+    // The Move card: a new hiding time, for the zone alone
+    if (movingNow()) return "free";
     const pauses = gameClock.get()?.pauses;
     const untethered = curses
         .get()
@@ -633,7 +637,9 @@ const withdrawStale = (question: Question, state: HiderState) => {
 export const recompute = () => {
     if (hider.get().enabled) stampSeen();
     const state = hider.get();
-    const list: Questions = state.enabled ? questions.get() : [];
+    const list: Questions = state.enabled
+        ? questions.get().filter((q) => !curseTitle(q))
+        : [];
     const wanted = new Set<number>();
 
     for (const question of list) {
@@ -736,6 +742,7 @@ export const sendAnswer = (
     key: number,
     { atDeadline = false }: { atDeadline?: boolean } = {},
 ) => {
+    if (stopForPause()) return true;
     const state = hider.get();
     const question = questions.get().find((q) => q.key === key);
     const entry = hiderAnswers.get()[key];
@@ -838,7 +845,7 @@ export const sendChosen = (
 ) => {
     const state = hider.get();
     const question = questions.get().find((q) => q.key === key);
-    if (!question || isOtherwiseReplied(key)) return;
+    if (!question || isOtherwiseReplied(key) || stopForPause()) return;
     const sent = {
         answerId,
         label,
@@ -964,6 +971,7 @@ export const spotQuestions = (
     list
         .filter(
             (q) =>
+                !curseTitle(q) &&
                 !isSentCurrent(q, state) &&
                 determineBasis(q, state, radius, unit) === "spot",
         )
@@ -1029,7 +1037,13 @@ export const isZoneEliminated = (
         ) {
             return false;
         }
-        return isStationRuledOut(station, holedMask(mask), radius, unit);
+        return !zoneOutside(
+            turf.circle([station.lng, station.lat], radius, {
+                units: unit,
+                steps: 64,
+            }),
+            mask.features,
+        );
     } catch {
         return false;
     }
@@ -1065,6 +1079,8 @@ export const rulingOutQuestions = (
         }
         if (!out) return [];
         const number = questionNumber(list, q.key);
+        const curse = curseTitle(q);
+        if (curse) return [curse];
         return [`question ${number} (${QUESTION_LABELS[q.id]})`];
     });
 };
@@ -1279,6 +1295,7 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
     let stopGps: (() => void) | undefined;
 
     const stops = [
+        startDivisions(),
         hider.listen(() => {
             draw();
             schedule();

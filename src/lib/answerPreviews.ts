@@ -3,7 +3,7 @@ import { UserX } from "lucide-react";
 import { map } from "nanostores";
 import { toast } from "react-toastify";
 
-import { makers } from "@/components/cards/holding";
+import { awayDrafts, makers } from "@/components/cards/holding";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { isParked } from "@/lib/aim";
 import { colorblindMode, focusedQuestion } from "@/lib/appearance";
@@ -24,7 +24,6 @@ import {
     type Overlay,
     type OverlaySplit,
 } from "@/lib/mapOverlays";
-import { nextTask } from "@/lib/nextTask";
 import { questionNumber } from "@/lib/numbering";
 import { isPinMoving, movingPin } from "@/lib/pinMove";
 import { questionCommand } from "@/lib/questionStatus";
@@ -33,18 +32,34 @@ import {
     areaText,
     offZoneMap,
     previewBasis,
+    type SearchResult,
     searchState,
     shareText,
     stationSearch,
     zoneAnswers,
     zoneBasisOf,
 } from "@/lib/searchStation";
+import { busyFor } from "@/lib/share/drafting";
 import { stageOf } from "@/lib/share/gameRoom";
 import {
     answerUse,
+    assumedBefore,
+    type Assumption,
+    chain,
     offerAnswer,
+    planned,
     triedAnswers,
 } from "@/lib/share/manualAnswers";
+import {
+    assumeAll,
+    fittingStations,
+    leftOut,
+    scenario,
+    scenarioOverlays,
+    slicer,
+    stationsIn,
+    stationsLeft,
+} from "@/lib/whatIf";
 import { zoneRadius } from "@/lib/zoneRadius";
 import {
     affectsArea,
@@ -56,7 +71,7 @@ import {
 import type { StationPlace } from "@/maps/api";
 import {
     type Area,
-    combineAreas,
+    combineSoftly,
     computeQuestionArea,
     type MapArea,
 } from "@/maps/engine";
@@ -137,8 +152,6 @@ export const pickAnswer = (
 };
 
 const DEBOUNCE = 150;
-/** Longest stretch of work before letting the page react again. */
-const SLICE = 30;
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const PATTERNS: Pattern[] = [
@@ -158,6 +171,7 @@ const COSMETIC = [
     "colorB",
     "collapsed",
     "pinHidden",
+    "pinLocked",
     "drag",
     "zoneName",
 ];
@@ -172,28 +186,37 @@ const ANSWER = [
     "hiderCloser",
 ];
 
-const signature = (question: Question, ignored: string[]) =>
+const signatureOf = (question: Question, ignored: string[]) =>
     question.id +
     JSON.stringify(question.data, (field, value) =>
         ignored.includes(field) ? undefined : value,
     );
+
+const assumptionText = ({ question, answerId }: Assumption) =>
+    `${answerId}:${signatureOf(question, [...COSMETIC, ...ANSWER])}`;
+
+/** What the real answers leave. One which fails to load restricts nothing. */
+const answeredArea = async (
+    answered: Question[],
+    mapData: MapArea,
+    signal: AbortSignal,
+) => {
+    const results = await Promise.allSettled(
+        answered.map((q) => computeQuestionArea(q, mapData, signal)),
+    );
+    signal.throwIfAborted();
+    return combineSoftly(
+        mapData,
+        results.flatMap((x) => (x.status === "fulfilled" ? [x.value] : [])),
+        signal,
+    );
+};
 
 const ids = new WeakMap<object, number>();
 let nextId = 0;
 const idOf = (value: object) => {
     if (!ids.has(value)) ids.set(value, ++nextId);
     return ids.get(value)!;
-};
-
-const slicer = (signal: AbortSignal) => {
-    let start = Date.now();
-    return async () => {
-        if (Date.now() - start >= SLICE) {
-            await nextTask();
-            start = Date.now();
-        }
-        signal.throwIfAborted();
-    };
 };
 
 type Computed = Omit<AnswerPreview, "stations">;
@@ -277,6 +300,8 @@ const DIMMED = "#6B7280";
 
 interface Entry {
     question: Question;
+    /** Of other drafts, on which this one builds; as if answered. */
+    before: { question: Question }[];
     signature: string;
     controller: AbortController;
     answers?: Computed[];
@@ -287,36 +312,53 @@ interface Entry {
     counted?: { key: string; values: (number | null)[] };
 }
 
-/** Stations which don't count: not in the game, or ruled out by the seekers. */
-const leftOut = () => [...disabledStations.get(), ...disregardedStations.get()];
+/** Cheap to tell from the stations alone, so each answer can be counted. */
+const COUNTED_BY_NAME = new Set([
+    "same-line",
+    "same-line-group",
+    "same-mode",
+    "same-first-letter-station",
+    "same-length-station",
+]);
 
-const countStations = async (answers: Computed[], signal: AbortSignal) => {
-    const out = new Set(leftOut());
-    const zones = trainStations
-        .get()
-        .filter((zone) => !out.has(zone.properties?.properties?.id));
+/** How many stations each answer leaves; null where that takes too long. */
+const countStations = async (
+    {
+        answers,
+        question,
+        before,
+    }: Pick<Entry, "question" | "before"> & {
+        answers: Computed[];
+    },
+    signal: AbortSignal,
+): Promise<(number | null)[]> => {
     if (trainStations.get().length === 0) return answers.map(() => null);
-
-    const pause = slicer(signal);
-    const boxes = zones.map((zone) => turf.bbox(zone));
+    const asked = planned(question);
+    const byArea = affectsArea(question);
+    if (!byArea && !COUNTED_BY_NAME.has((question.data as any).type)) {
+        return answers.map(() => null);
+    }
+    const zones = await fittingStations(
+        stationsLeft(),
+        before.map((x) => x.question),
+        signal,
+    );
     const counts: number[] = [];
-    for (const { area } of answers) {
-        let count = 0;
-        if (area) {
-            const [w, s, e, n] = turf.bbox(area);
-            for (let i = 0; i < zones.length; i++) {
-                await pause();
-                const [zw, zs, ze, zn] = boxes[i];
-                if (zw > e || ze < w || zs > n || zn < s) continue;
-                const center = zones[i].properties?.geometry;
-                if (
-                    (center && turf.booleanPointInPolygon(center, area)) ||
-                    turf.booleanIntersects(zones[i], area)
-                )
-                    count++;
-            }
-        }
-        counts.push(count);
+    for (const { area, patch } of answers) {
+        const near = await stationsIn(
+            zones,
+            area,
+            [...(byArea ? [asked] : []), ...before.map((x) => x.question)],
+            signal,
+        );
+        const left = byArea
+            ? near
+            : await fittingStations(
+                  near,
+                  [{ ...asked, data: { ...asked.data, ...patch } } as Question],
+                  signal,
+              );
+        counts.push(left.length);
     }
     return counts;
 };
@@ -338,11 +380,18 @@ export const startAnswerPreviews = (): (() => void) => {
         }
     >();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /** For a draft another seeker is changing. */
+    let waiting: ReturnType<typeof setTimeout> | undefined;
 
     const visible = () =>
         questions
             .get()
-            .filter((q) => !q.data.hidden && !closedKeys.get().has(q.key));
+            .filter(
+                (q) =>
+                    !q.data.hidden &&
+                    !closedKeys.get().has(q.key) &&
+                    !awayDrafts.get().has(q.key),
+            );
 
     const drawAnswers = () => {
         const list = visible();
@@ -366,6 +415,8 @@ export const startAnswerPreviews = (): (() => void) => {
                 .pop();
         const colorblind = colorblindMode.get();
         const overlays: Overlay[] = [];
+        /** The tried draft whose own answers show what it takes away. */
+        let ownTry: number | undefined;
 
         for (const question of list) {
             const answers = entries.get(question.key)?.shown?.answers;
@@ -388,6 +439,7 @@ export const startAnswerPreviews = (): (() => void) => {
             const wish = focused ? triedAnswers.get()[question.key] : undefined;
             const tried = answers.find((x) => x.id === wish)?.id;
             const meant = truth?.answerId ?? tried;
+            if (tried) ownTry = question.key;
 
             const largest = Math.max(...answers.map((x) => x.share));
             // No side of a thermometer stands out; they are much alike in size
@@ -445,8 +497,8 @@ export const startAnswerPreviews = (): (() => void) => {
                                 answerUse(question) !== "try"
                                     ? "Pick this answer"
                                     : tried === answer.id
-                                      ? "Stop trying it"
-                                      : "Try this answer",
+                                      ? "Stop what if"
+                                      : "What if this?",
                             run: () => {
                                 const { key } = question;
                                 const { id, label } = answer;
@@ -470,6 +522,11 @@ export const startAnswerPreviews = (): (() => void) => {
             }
         }
         mapOverlays.setKey("answers", overlays);
+        const assumed = chain.get().length ? scenario.get() : null;
+        const drawn = scenarioOverlays(assumed, ownTry);
+        if (drawn.length || mapOverlays.get().whatif) {
+            mapOverlays.setKey("whatif", drawn.length ? drawn : undefined);
+        }
     };
 
     const drawReferences = () => {
@@ -523,9 +580,7 @@ export const startAnswerPreviews = (): (() => void) => {
                 // Loaded stations already obey a saved answer, so the
                 // counts of the other answers would be wrong
                 stations:
-                    question &&
-                    affectsArea(question) &&
-                    (current === null || current === answer.id)
+                    question && (current === null || current === answer.id)
                         ? (counts[i] ?? null)
                         : null,
             })),
@@ -553,7 +608,7 @@ export const startAnswerPreviews = (): (() => void) => {
         entry.counted = { key: stationKey, values: [] };
         try {
             const values = await countStations(
-                entry.answers,
+                { ...entry, answers: entry.answers },
                 controller.signal,
             );
             if (controller.signal.aborted || entries.get(key) !== entry) return;
@@ -566,7 +621,12 @@ export const startAnswerPreviews = (): (() => void) => {
         }
     };
 
-    const computeZone = async (key: number, entry: Entry, mapData: MapArea) => {
+    const computeZone = async (
+        key: number,
+        entry: Entry,
+        assumed: Assumption[],
+        mapData: MapArea,
+    ) => {
         const { signal } = entry.controller;
         const outdated = () => signal.aborted || entries.get(key) !== entry;
         const found = searchState.get();
@@ -574,11 +634,21 @@ export const startAnswerPreviews = (): (() => void) => {
         const radius = zoneRadius.get();
         const unit = hidingRadiusUnits.get();
         try {
-            const answers = await zoneAnswers(
-                entry.question,
+            const asked = planned(entry.question);
+            const steps = await assumeAll(
+                assumed,
+                found.remaining,
+                mapData,
                 found,
+                signal,
+            );
+            const left = steps.length ? steps.at(-1)!.left : found.remaining;
+            const answers = await zoneAnswers(
+                asked,
+                // With nothing left there is nothing to split either
+                { ...found, remaining: left ?? found.remaining },
                 {
-                    basis: basisInZone(entry.question, found.place),
+                    basis: basisInZone(asked, found.place),
                     radius,
                     unit,
                     mapData,
@@ -586,11 +656,25 @@ export const startAnswerPreviews = (): (() => void) => {
                 signal,
             );
             if (outdated()) return;
-            const total = turf.area(found.remaining);
-            entry.answers = answers.map((answer) => ({
-                ...answer,
-                share: answer.area ? turf.area(answer.area) / total : 0,
-            }));
+            const total = turf.area(left ?? found.remaining);
+            entry.before = steps;
+            entry.answers = answers.map((answer) =>
+                left
+                    ? {
+                          ...answer,
+                          share: answer.area
+                              ? turf.area(answer.area) / total
+                              : 0,
+                      }
+                    : {
+                          ...answer,
+                          area: null,
+                          share: 0,
+                          ...(answer.squareMetres !== undefined && {
+                              squareMetres: 0,
+                          }),
+                      },
+            );
             reveal(key, entry);
         } catch (error) {
             fail(key, error, outdated);
@@ -613,27 +697,28 @@ export const startAnswerPreviews = (): (() => void) => {
         key: number,
         entry: Entry,
         others: Question[],
+        assumed: Assumption[],
         mapData: MapArea,
     ) => {
         const { signal } = entry.controller;
         const outdated = () => signal.aborted || entries.get(key) !== entry;
         try {
             const possible = await possibleAnswers(
-                entry.question,
+                planned(entry.question),
                 mapData,
                 signal,
             );
-            // A question which fails to load restricts nothing
-            const results = await Promise.allSettled(
-                others.map((q) => computeQuestionArea(q, mapData, signal)),
+            const known = await answeredArea(others, mapData, signal);
+            const steps = await assumeAll(
+                assumed,
+                known,
+                mapData,
+                null,
+                signal,
             );
             if (outdated()) return;
-            const base = combineAreas(
-                mapData,
-                results.flatMap((x) =>
-                    x.status === "fulfilled" ? [x.value] : [],
-                ),
-            );
+            entry.before = steps;
+            const base = steps.length ? steps.at(-1)!.left : known;
             const total = base ? turf.area(base) : 0;
 
             const pause = slicer(signal);
@@ -642,8 +727,10 @@ export const startAnswerPreviews = (): (() => void) => {
                 await pause();
                 const area: Area | null =
                     base && answer.area
-                        ? turf.intersect(
-                              turf.featureCollection([base, answer.area]),
+                        ? await combineSoftly(
+                              mapData,
+                              [base, answer.area],
+                              signal,
                           )
                         : null;
                 answers.push({
@@ -658,6 +745,64 @@ export const startAnswerPreviews = (): (() => void) => {
             else count(key, entry);
         } catch (error) {
             fail(key, error, outdated);
+        }
+    };
+
+    /* What all assumptions leave together */
+
+    let assuming: { signature: string; controller: AbortController } | null =
+        null;
+    const syncScenario = async (
+        mapData: MapArea | null,
+        others: Question[],
+        zone: SearchResult | null,
+    ) => {
+        const list = chain.get();
+        const signature = [
+            mapData && idOf(mapData),
+            zone && idOf(zone.remaining),
+            idOf(trainStations.get()),
+            leftOut().join(),
+            ...others.map((q) => signatureOf(q, COSMETIC)),
+            "what if",
+            ...list.map(assumptionText),
+        ].join("|");
+        if (assuming?.signature === signature) return;
+        assuming?.controller.abort();
+        const controller = new AbortController();
+        assuming = { signature, controller };
+        if (!mapData || !list.length || (inEndgame() && !zone)) {
+            scenario.set(null);
+            return;
+        }
+        const { signal } = controller;
+        try {
+            const start = zone
+                ? zone.remaining
+                : await answeredArea(others, mapData, signal);
+            const steps = await assumeAll(list, start, mapData, zone, signal);
+            if (signal.aborted) return;
+            const left = steps.length ? steps.at(-1)!.left : start;
+            const found = {
+                steps,
+                left,
+                share: start && left ? turf.area(left) / turf.area(start) : 0,
+                stations: null as number | null,
+            };
+            scenario.set(found);
+            if (zone || !trainStations.get().length) return;
+            const asked = steps.map((x) => x.question);
+            const fitting = await fittingStations(
+                stationsLeft(),
+                asked,
+                signal,
+            );
+            const { length } = await stationsIn(fitting, left, asked, signal);
+            if (!signal.aborted) scenario.set({ ...found, stations: length });
+        } catch (error) {
+            if (signal.aborted) return;
+            console.log(error);
+            assuming = null;
         }
     };
 
@@ -679,7 +824,7 @@ export const startAnswerPreviews = (): (() => void) => {
             }
         }
         for (const question of wanted) {
-            const next = `${signature(question, [...COSMETIC, ...ANSWER])}:${idOf(mapData!)}`;
+            const next = `${signatureOf(question, [...COSMETIC, ...ANSWER])}:${idOf(mapData!)}`;
             const old = references.get(question.key);
             if (old?.signature === next) continue;
             old?.controller.abort();
@@ -737,13 +882,15 @@ export const startAnswerPreviews = (): (() => void) => {
             const others = list.filter(
                 (q) => q.key !== question.key && q.data.answered !== false,
             );
+            const assumed = assumedBefore(question.key);
             const next = [
                 idOf(mapData!),
-                signature(question, [...COSMETIC, ...ANSWER]),
+                signatureOf(question, [...COSMETIC, ...ANSWER]),
                 // In the endgame the zone holds what the others left
                 ...(zone
                     ? [idOf(zone.remaining), basisInZone(question, zone.place)]
-                    : others.map((q) => signature(q, COSMETIC))),
+                    : others.map((q) => signatureOf(q, COSMETIC))),
+                ...assumed.map(assumptionText),
             ].join("|");
 
             const old = entries.get(question.key);
@@ -758,18 +905,33 @@ export const startAnswerPreviews = (): (() => void) => {
             drop(question.key);
             const entry: Entry = {
                 question,
+                before: [],
                 signature: next,
                 controller: new AbortController(),
                 shown: old?.shown,
                 updating: !!old?.shown,
             };
             entries.set(question.key, entry);
+            // Another seeker is still at it: every step on the way would cost
+            // this phone as much as the one that counts
+            const busy = old ? busyFor(question.key) : 0;
+            if (busy) {
+                entry.signature = "";
+                clearTimeout(waiting);
+                waiting = setTimeout(schedule, busy);
+            }
             if (entry.shown) publish(question.key);
             else answerPreviews.setKey(question.key, { state: "loading" });
-            if (zone) computeZone(question.key, entry, mapData!);
-            else compute(question.key, entry, others, mapData!);
+            if (busy) continue;
+            if (zone) computeZone(question.key, entry, assumed, mapData!);
+            else compute(question.key, entry, others, assumed, mapData!);
         }
 
+        void syncScenario(
+            mapData,
+            list.filter((q) => q.data.answered !== false),
+            zone,
+        );
         syncReferences(targets, mapData);
         drawAnswers();
         drawReferences();
@@ -798,11 +960,14 @@ export const startAnswerPreviews = (): (() => void) => {
             schedule();
         }),
         closedKeys.listen(schedule),
+        awayDrafts.listen(schedule),
         stationSearch.listen(schedule),
         searchState.listen(schedule),
         hiderAnswers.listen(drawAnswers),
         offZoneMap.listen(schedule),
         triedAnswers.listen(drawAnswers),
+        chain.listen(schedule),
+        scenario.listen(drawAnswers),
         makers.listen(drawAnswers),
         hider.listen(drawAnswers),
         hidesLocation.listen(drawAnswers),
@@ -820,12 +985,16 @@ export const startAnswerPreviews = (): (() => void) => {
 
     return () => {
         clearTimeout(timer);
+        clearTimeout(waiting);
         stops.forEach((stop) => stop());
         for (const key of [...entries.keys()]) drop(key);
         for (const reference of references.values()) {
             reference.controller.abort();
         }
         references.clear();
+        assuming?.controller.abort();
+        scenario.set(null);
+        mapOverlays.setKey("whatif", undefined);
         answerPreviews.set({});
         mapOverlays.setKey("answers", undefined);
         mapOverlays.setKey("references", undefined);

@@ -71,6 +71,7 @@ import { Input, RawInput } from "./ui/input";
 import { Segmented } from "./ui/segmented";
 import { Select } from "./ui/select";
 import { UnitSelect } from "./UnitSelect";
+import { AppVersion } from "./UpdateNotice";
 
 const RadiusInput = () => {
     const $radius = useStore(hidingRadius);
@@ -424,13 +425,13 @@ export const SettingsPanel = () => {
                     />
                 </Row>
                 <Switch
-                    label="Colourblind mode"
-                    hint="Colours and patterns, this phone only"
+                    label="Colorblind mode"
+                    hint="Colors and patterns, this phone only"
                     checked={$colorblind}
                     onChange={colorblindMode.set}
                 />
                 <Switch
-                    label="Write line colours as words"
+                    label="Write line colors as words"
                     hint="Like T1 (dark blue)"
                     checked={$colourWords}
                     onChange={lineColourWords.set}
@@ -692,6 +693,7 @@ export const SettingsPanel = () => {
                     />
                 </div>
             </details>
+            <AppVersion />
             <AskBar className="sticky bottom-0 z-10 mx-2" />
         </div>
     );

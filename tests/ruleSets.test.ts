@@ -40,6 +40,9 @@ const own: HouseRules = {
     longRadars: true,
     freeThermometer: true,
     smallTentacles: true,
+    freeRadar: false,
+    rests: [{ from: "12:30", to: "13:15", zone: "Europe/Luxembourg" }],
+    cardsOff: ["lux-2"],
     photos: {
         picked: { tree: false },
         custom: [{ id: "own-1", name: "A bench", must: "Whole bench" }],

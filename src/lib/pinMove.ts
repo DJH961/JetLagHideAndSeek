@@ -127,6 +127,10 @@ const clear = () => {
 const dropOutdated = () => {
     const current = movingPin.get();
     if (!current) return;
+    // With the finger still on it, mine is the later edit; unless it is locked
+    // or gone. Else the pin would stay on the map where nobody has it
+    const now = stored(current.key, current.pin);
+    if (dragging && now !== null) origins.set(idOf(current), now);
     const valid = (move: PinMove) =>
         stored(move.key, move.pin) === origins.get(idOf(move));
     const held = heldPins.get().filter(valid);

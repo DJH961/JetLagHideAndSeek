@@ -30,6 +30,14 @@ import { Held } from "./Held";
 import { LineChoice, LineWord } from "./LineChoice";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import { ReferenceLine } from "./ReferenceLine";
+import { StationChoice } from "./StationChoice";
+
+/** Compared with the station nearest to the pin. */
+const FROM_STATION = new Set<string>([
+    "same-first-letter-station",
+    "same-length-station",
+    "same-train-line",
+]);
 
 const referenceLabel = (data: MatchingQuestion) => {
     switch (data.type) {
@@ -40,7 +48,7 @@ const referenceLabel = (data: MatchingQuestion) => {
         case "same-first-letter-station":
         case "same-length-station":
         case "same-train-line":
-            return "Seekers' nearest station";
+            return "Seekers' station";
         case "custom-points":
             return "Seekers' nearest point";
         default:
@@ -207,7 +215,7 @@ export const MatchingQuestionComponent = ({
                                 ...(lng !== null && { lng }),
                             })
                         }
-                        disabled={!data.drag}
+                        disabled={!data.drag || data.pinLocked}
                     />
                 )
             }
@@ -242,10 +250,23 @@ export const MatchingQuestionComponent = ({
                 </Held>
             )}
             {!isLineQuestion(question) ? (
-                <ReferenceLine
-                    question={question}
-                    label={referenceLabel(data)}
-                />
+                <>
+                    <ReferenceLine
+                        question={question}
+                        label={referenceLabel(data)}
+                    />
+                    {data.drag &&
+                        !data.pinLocked &&
+                        FROM_STATION.has(data.type) && (
+                            <Held questionKey={questionKey} control="pin">
+                                <StationChoice
+                                    type={data.type}
+                                    at={data}
+                                    onPick={update}
+                                />
+                            </Held>
+                        )}
+                </>
             ) : line ? (
                 <p className="text-[13px]">
                     {reach?.key === questionKey &&
@@ -258,7 +279,7 @@ export const MatchingQuestionComponent = ({
                 <div className="flex flex-col gap-2">
                     <h3 className="text-[17px] font-semibold">
                         {data.type === "same-mode"
-                            ? "What are you travelling with?"
+                            ? "What are you traveling with?"
                             : "Which line are you on?"}
                     </h3>
                     <Held questionKey={questionKey} control="line">

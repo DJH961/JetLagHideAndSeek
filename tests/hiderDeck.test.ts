@@ -7,15 +7,17 @@ vi.mock("@nanostores/persistent", async () => {
 
 import { curseCard, CURSES } from "@/lib/game/curses";
 import {
-    canTakeBack,
     cardsOf,
     chooseSets,
     deal,
+    DECK_CURSES,
     deckNow,
+    deckTask,
     discard,
     discardFrom,
     drawForQuestion,
     drawFrom,
+    drawId,
     handLimit,
     handWorth,
     isPaid,
@@ -24,14 +26,19 @@ import {
     kindId,
     kindOf,
     KINDS,
-    NOT_DEALT,
+    lostPlay,
+    mayDraw,
     playSwap,
     priceOf,
     type Round,
+    settleCurse,
     shuffled,
+    sortTop,
+    spend,
     takeBack,
+    takeBackPlay,
 } from "@/lib/game/hiderDeck";
-import { gameClock, writeRecords } from "@/lib/game/ledger";
+import { gameClock, records, writeRecords } from "@/lib/game/ledger";
 
 const BASE = cardsOf(["base"], CURSES);
 const all = (r: Round) =>
@@ -49,8 +56,10 @@ describe("the printed sets", () => {
     });
     it("has the 80 of the expansion, but for those it cannot deal", () => {
         const extra = cardsOf(["expansion"], CURSES);
-        expect(extra).toHaveLength(80 - NOT_DEALT.length);
-        for (const id of NOT_DEALT) expect(curseCard(id)).toBeDefined();
+        expect(extra).toHaveLength(80);
+        for (const id of Object.keys(DECK_CURSES)) {
+            expect(curseCard(id)).toBeDefined();
+        }
         expect(KINDS.every((k) => kindOf(`${k.id}#1`) === k)).toBe(true);
     });
 });
@@ -113,6 +122,18 @@ describe("what curses cost", () => {
         expect(paid("runner", "time-red#1")).toBe(false);
         expect(paid("runner", "time-blue#1")).toBe(true);
         expect(paid("cairn")).toBe(true);
+        expect(paid("5-minute-king", "time-red#1", "time-blue#1")).toBe(false);
+        // All of the hand, or one Discard me in place of it
+        expect(paid("drained-brain", "veto#1")).toBe(false);
+        expect(paid("drained-brain", ...hand)).toBe(true);
+        expect(
+            isPaid(
+                priceOf(curseCard("open-mind")!),
+                ["discard-me#1"],
+                ["discard-me#1", "time-blue#1"],
+                "small",
+            ),
+        ).toBe(true);
         expect(
             isPaid(
                 priceOf(curseCard("egg-partner")!),
@@ -143,6 +164,25 @@ describe("the end", () => {
     });
 });
 
+/** Puts cards on top by way of a Prophet, which is what it is for. */
+const sortTopFor = (top: string[], pile: string[]) => {
+    const order = [...top, ...pile.filter((c) => !top.includes(c))];
+    writeRecords({
+        "q:curse-sort": {
+            id: "sort",
+            card: "prophet",
+            name: "",
+            task: "",
+            at: 1,
+            until: null,
+            blocks: false,
+        },
+    });
+    spend("q:curse-sort", "curse-prophet", []);
+    settleCurse({ by: "q:curse-sort", card: "prophet" }, order);
+    writeRecords({ "q:curse-sort": null });
+};
+
 describe("on the phone", () => {
     const start = (hidingFrom: number) =>
         writeRecords({
@@ -159,7 +199,11 @@ describe("on the phone", () => {
         });
     const now = () => deckNow.get()!;
     beforeEach(() => {
-        writeRecords({ "q:game": null });
+        writeRecords(
+            Object.fromEntries(
+                Object.keys(records.get()).map((key) => [key, null]),
+            ),
+        );
         chooseSets(["base"]);
     });
 
@@ -187,10 +231,10 @@ describe("on the phone", () => {
         start(3000);
         drawForQuestion(7, "Radar", { draw: 2, keep: 1 });
         keepCards([now().offer!.cards[0]], 2);
-        expect(now()).toMatchObject({ offer: null, draws: { 7: 1 } });
+        expect(now()).toMatchObject({ offer: null, draws: { "7@0": 1 } });
         drawForQuestion(7, "Radar", { draw: 2, keep: 1 });
         keepCards([now().offer!.cards[1]], 2);
-        expect(now().draws).toEqual({ 7: 2 });
+        expect(now().draws).toEqual({ "7@0": 2 });
     });
 
     it("takes a discard back until the next draw", () => {
@@ -200,7 +244,8 @@ describe("on the phone", () => {
         keepCards(hand);
         discard([hand[0]]);
         takeBack();
-        expect(now()).toMatchObject({ hand, gone: [] });
+        expect([...now().hand].sort()).toEqual([...hand].sort());
+        expect(now().gone).toEqual([]);
         discard([hand[0]]);
         drawForQuestion(8, "Radar", { draw: 2, keep: 1 });
         const before = now();
@@ -208,20 +253,138 @@ describe("on the phone", () => {
         expect(now().hand).toEqual(before.hand);
     });
 
-    it("gives a played card back only once what it did was undone", () => {
-        start(4500);
-        drawForQuestion(7, "Radar", { draw: 2, keep: 2 });
-        const hand = now().offer!.cards;
-        keepCards(hand);
-        writeRecords({ "q:reply-9": { key: 9, at: 1, outcome: "veto" } });
-        discard([hand[0]], "q:reply-9");
-        expect(canTakeBack.get()).toBe(false);
-        takeBack();
-        expect(now().hand).toEqual([hand[1]]);
-        writeRecords({ "q:reply-9": null });
-        expect(canTakeBack.get()).toBe(true);
-        takeBack();
+    const handOf = (at: number, ...hand: string[]) => {
+        start(at);
+        chooseSets(["base", "expansion"]);
+        const pile = now().pile!;
+        // Whatever the shuffle was, these are the ones on top
+        drawForQuestion(1, "", { draw: 0, keep: 0 });
+        keepCards([]);
+        sortTopFor(hand, pile);
+        drawForQuestion(2, "", { draw: hand.length, keep: hand.length });
+        keepCards(now().offer!.cards);
         expect(now().hand).toEqual(hand);
+    };
+    const curse = (id: string, card: string, more: object = {}) =>
+        writeRecords({
+            [`q:curse-${id}`]: {
+                id,
+                card,
+                name: card,
+                task: "",
+                at: 1,
+                until: null,
+                blocks: false,
+                ...more,
+            },
+        });
+
+    it("gives a played card back only once what it did was undone", () => {
+        handOf(4500, "veto#1", "time-red#1");
+        writeRecords({ "q:reply-9": { key: 9, at: 1, outcome: "veto" } });
+        spend("q:reply-9", "veto", ["veto#1"]);
+        expect(lostPlay.get()).toBeNull();
+        takeBackPlay("q:reply-9");
+        expect(now().hand).toEqual(["time-red#1"]);
+        // Also after more was drawn
+        drawForQuestion(3, "", { draw: 1, keep: 1 });
+        keepCards(now().offer!.cards);
+        writeRecords({ "q:reply-9": null });
+        expect(lostPlay.get()?.by).toBe("q:reply-9");
+        takeBackPlay("q:reply-9");
+        expect(now().hand).toContain("veto#1");
+        expect(lostPlay.get()).toBeNull();
+    });
+
+    it("gives back a waiting curse, with its price, when another takes its place", () => {
+        handOf(4600, "curse-egg-partner#1", "veto#1", "time-red#1");
+        const wait = (id: string) =>
+            writeRecords({
+                "q:cursenext": { after: 1, curse: { id }, minutes: null },
+            });
+        wait("a");
+        spend("q:curse-a", "curse-egg-partner", now().hand);
+        expect(lostPlay.get()).toBeNull();
+        wait("b");
+        expect(lostPlay.get()?.by).toBe("q:curse-a");
+        takeBackPlay("q:curse-a");
+        expect(now().hand).toHaveLength(3);
+        expect(now().gone).toEqual([]);
+        // One which was played is not given back
+        spend("q:curse-b", "curse-egg-partner", now().hand);
+        curse("b", "egg-partner");
+        writeRecords({ "q:cursenext": null });
+        expect(lostPlay.get()).toBeNull();
+    });
+
+    it("draws for a question once, also when it is answered again", () => {
+        handOf(4700, "veto#1");
+        const { draws } = now();
+        expect(draws[drawId(2)]).toBe(1);
+    });
+
+    it("lets Empty Mind take 3 cards, and nobody draws after it", () => {
+        handOf(4800, "curse-empty-mind#1", "discard-1#1", "time-red#1");
+        curse("e", "empty-mind");
+        spend("q:curse-e", "curse-empty-mind", ["curse-empty-mind#1"]);
+        expect(deckTask.get()).toEqual({ by: "q:curse-e", card: "empty-mind" });
+        const wanted = ["time-blue#1", "time-black#1", "move#1"];
+        settleCurse(deckTask.get()!, wanted);
+        expect(now().hand).toEqual(expect.arrayContaining(wanted));
+        expect(now().hand).toHaveLength(5);
+        expect(now().pile).not.toContain("move#1");
+        expect(deckTask.get()).toBeNull();
+        expect(mayDraw.get()).toBe(false);
+        playSwap("discard-1#1", kindOf("discard-1#1"), ["time-red#1"]);
+        expect(now().offer).toBeNull();
+    });
+
+    it("lets the Prophet sort the top, and nothing else", () => {
+        handOf(4900, "curse-prophet#1");
+        curse("p", "prophet");
+        spend("q:curse-p", "curse-prophet", ["curse-prophet#1"]);
+        const before = now().pile!;
+        const top = before.slice(0, 10).reverse();
+        settleCurse(deckTask.get()!, top);
+        expect(now().pile).toEqual([...top, ...before.slice(10)]);
+        const same = { ...now(), pile: now().pile! };
+        expect(sortTop(same, ["veto#1"])).toEqual(same);
+    });
+
+    it("takes the red cards out for the 5-Minute King", () => {
+        handOf(5100, "curse-5-minute-king#1", "time-red#1", "time-red#2");
+        const all = now().pile!.length;
+        curse("k", "5-minute-king");
+        spend("q:curse-k", "curse-5-minute-king", now().hand);
+        settleCurse(deckTask.get()!);
+        expect(now().pile).toHaveLength(all - 23);
+        expect(now().pile!.some((c) => kindId(c) === "time-red")).toBe(false);
+    });
+
+    it("gives 5 cards and no limit once the Sniper's minute is over", () => {
+        handOf(5200, "curse-sniper#1", "veto#1");
+        curse("s", "sniper", { at: Date.now(), until: Date.now() + 60_000 });
+        spend("q:curse-s", "curse-sniper", ["curse-sniper#1"]);
+        expect(deckTask.get()).toBeNull();
+        curse("s", "sniper", { at: 1, until: 2 });
+        const task = deckTask.get()!;
+        // An open choice comes first, and nothing is lost by it
+        drawForQuestion(3, "", { draw: 2, keep: 1 });
+        settleCurse(task);
+        expect(deckTask.get()).toEqual(task);
+        keepCards([now().offer!.cards[0]]);
+        settleCurse(task);
+        expect(now().offer).toMatchObject({ keep: 5 });
+        keepCards(now().offer!.cards);
+        expect(now().hand).toHaveLength(7);
+        expect(handLimit.get()).toBe(Infinity);
+    });
+
+    it("has no limit under an Open Mind, also once it is lifted", () => {
+        handOf(5300, "veto#1");
+        expect(handLimit.get()).toBe(6);
+        curse("o", "open-mind", { liftedAt: 5 });
+        expect(handLimit.get()).toBe(Infinity);
     });
 
     it("plays powerups which draw", () => {

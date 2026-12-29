@@ -9,7 +9,7 @@ import { type Picture, preparePhoto, uploadPhoto } from "@/lib/game/photos";
 import type { Upload } from "@/lib/game/proof";
 import { cn } from "@/lib/utils";
 
-const FileButton = ({
+export const FileButton = ({
     label,
     icon: Icon,
     camera,

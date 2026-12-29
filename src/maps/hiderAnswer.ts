@@ -151,6 +151,7 @@ const IGNORED_FIELDS = new Set([
     "colorB",
     "collapsed",
     "pinHidden",
+    "pinLocked",
     "drag",
     "hidden",
     "zoneName",
@@ -193,7 +194,12 @@ const requireZone = async (
     const zone = await findAdminBoundary(point.lat, point.lng, level, {
         signal,
     });
-    if (!zone) throw new Unanswerable(reason);
+    // The level was the seekers' choice
+    if (!zone) {
+        throw new Unanswerable(
+            reason.replace(" Choose another zone level.", ""),
+        );
+    }
 };
 
 interface Result {

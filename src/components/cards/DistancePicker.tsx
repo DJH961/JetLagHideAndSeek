@@ -102,7 +102,7 @@ export const DistancePicker = ({
                             other && BUTTON_SELECTED,
                         )}
                     >
-                        {other ? formatDistance(current) : "Other"}
+                        {other ? formatDistance(current) : "Own"}
                     </button>
                 )}
             </div>

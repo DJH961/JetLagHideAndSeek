@@ -15,7 +15,7 @@ const MORE: { set: DeckSet; label: string; hint: string }[] = [
     {
         set: "expansion",
         label: "Expansion pack",
-        hint: "Without Empty Mind, Prophet, 5-Minute King and Sniper",
+        hint: "80 more cards, 50 of them curses",
     },
     { set: "luxembourg", label: "Luxembourg curses", hint: "One of each" },
 ];

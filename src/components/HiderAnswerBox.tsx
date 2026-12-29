@@ -18,6 +18,7 @@ import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel } from "@/lib/appearance";
 import { hidingRadiusUnits, questions } from "@/lib/context";
+import { divisions, isDivisionQuestion } from "@/lib/divisions";
 import { formatDistance } from "@/lib/edition";
 import { cardEffect } from "@/lib/game/curseEffects";
 import {
@@ -40,6 +41,7 @@ import {
     type Reply,
 } from "@/lib/game/model";
 import { originals } from "@/lib/game/replaced";
+import { standstill } from "@/lib/game/resting";
 import {
     hider,
     hidesLocation,
@@ -524,6 +526,31 @@ function TooShort({ question }: { question: Question }) {
     );
 }
 
+/** Which zones are meant, by name; the map shows their outlines. */
+function DivisionNames({ question }: { question: Question }) {
+    const found = useStore(divisions)[question.key];
+    if (!isDivisionQuestion(question) || !found) return null;
+    if (found === "failed") {
+        return (
+            <p className="text-[13px] text-destructive">
+                Could not load the zones. Check your connection.
+            </p>
+        );
+    }
+    const { theirs, own, placed } = found;
+    return (
+        <p className="break-words text-[13px] leading-snug">
+            Seekers: <b>{theirs?.name ?? "in no zone"}</b>
+            {placed && (
+                <>
+                    . You: <b>{own?.name ?? "in no zone"}</b>
+                </>
+            )}
+            .
+        </p>
+    );
+}
+
 export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const state = useStore(hider);
     const hidden = useStore(hidesLocation);
@@ -538,6 +565,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         (r) => r.key === questionKey && isSentReply(r.key),
     );
     const now = useStore(second) || gameNow();
+    const stopped = !!useStore(standstill);
     const holdTaps = !!useStore(holdPicks)[questionKey];
     useStore(changing);
     const correcting = !!told && isChanging(questionKey);
@@ -659,6 +687,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                         )}
                     </div>
                 </div>
+                <DivisionNames question={question} />
                 <NotSent keys={records} />
                 <Mismatch
                     question={question}
@@ -756,6 +785,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             ? ""
             : `From your ${basis}.`;
     // Small, as the place the app picks is nearly always the right one
+    const names = <DivisionNames question={question} />;
     const basisNote = (
         <p className="break-words text-[13px] tabular-nums leading-snug">
             {[when, from, reason].filter(Boolean).join(" ")}{" "}
@@ -799,6 +829,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                 </p>
             )}
 
+            {names}
             {!answer ? (
                 <>
                     <p role="status">Working out your answer…</p>
@@ -897,7 +928,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                                     : actionClass,
                                 "min-h-12 min-w-0 flex-1 px-2 py-1",
                             )}
-                            disabled={loading}
+                            disabled={loading || stopped}
                             onClick={() =>
                                 attempt(() => sendAnswer(questionKey))
                             }
@@ -926,7 +957,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                                     actionClass,
                                     "min-h-12 min-w-0 flex-[1.3] px-2 py-1",
                                 )}
-                                disabled={loading}
+                                disabled={loading || stopped}
                                 onClick={() =>
                                     attempt(() =>
                                         sendAnswer(questionKey, {
