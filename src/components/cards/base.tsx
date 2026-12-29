@@ -657,7 +657,7 @@ export const QuestionCard = ({
                                             : CLOSED_TEXT[closed]
                                         : stage === "draft"
                                           ? running
-                                              ? "Travelling, send the end"
+                                              ? "Traveling, send the end"
                                               : "Draft"
                                           : stage === "submitted"
                                             ? delivery === "unsent"
@@ -728,7 +728,7 @@ export const QuestionCard = ({
                                 colorblind && style && `${style.name} pin`,
                                 ...flags,
                                 stage === "draft" &&
-                                    (running ? "Travelling" : "Draft"),
+                                    (running ? "Traveling" : "Draft"),
                                 !inRoom && answer === null && "Not answered",
                             ]
                                 .filter(Boolean)
