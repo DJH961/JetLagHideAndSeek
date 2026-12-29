@@ -12,6 +12,7 @@ import { gameClock, results, roundPlan } from "@/lib/game/ledger";
 import { replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
+import { curseTitle } from "@/lib/questionStyle";
 import { roundNews } from "@/lib/share/gameEvents";
 import { type Role, shareLocation } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -61,7 +62,9 @@ const RoleForRound = ({
 
 const ConfirmSheet = ({ onClose }: { onClose: () => void }) => {
     const gone = useStore(replaced);
-    const count = useStore(questions).filter((q) => !gone.has(q.key)).length;
+    const count = useStore(questions).filter(
+        (q) => !gone.has(q.key) && !curseTitle(q),
+    ).length;
     const inRoom = !!useStore(room);
     const [role, setRole] = useState(currentRole);
     const clock = useStore(gameClock);

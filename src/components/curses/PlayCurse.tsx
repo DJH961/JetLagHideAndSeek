@@ -38,9 +38,11 @@ import {
     sizeNow,
 } from "@/lib/game/ledger";
 import { curseChoice } from "@/lib/game/localCurses";
+import { infoToSend } from "@/lib/game/mapInfo";
 import {
     formatClock,
     type LongShot,
+    type MapInfo,
     type PhotoRef,
     type Place,
 } from "@/lib/game/model";
@@ -54,6 +56,7 @@ import { cn } from "@/lib/utils";
 import { CastConfirm, CostBox, greyClass, useCastFacts } from "./CastConfirm";
 import { Die } from "./Die";
 import { LongShotCast } from "./LongShot";
+import { FarPreview, NextStation } from "./MapInfo";
 import {
     type CustomShown,
     FinePrint,
@@ -284,6 +287,9 @@ export const Compose = ({
     const [passenger, setPassenger] = useState<Player>();
     const [place, setPlace] = useState<Place | null>(null);
     const [shot, setShot] = useState<LongShot | null>(null);
+    // What it gives away on the seekers' map
+    const [info, setInfo] = useState<MapInfo | null>(null);
+    const turn = draft.card === "u-turn";
     const [works, setWorks] = useState<boolean | null>(spec.cast ? null : true);
     useStore(second);
     const blocking = activeCurses().find((c) => c.blocks);
@@ -334,6 +340,7 @@ export const Compose = ({
                 },
             }),
             ...(place && { place }),
+            info: infoToSend(info, me.spot ?? me.station),
             ...(shot && {
                 shot,
                 minutes: shot.guessMinutes + shot.freezeMinutes,
@@ -366,7 +373,7 @@ export const Compose = ({
         (travel && !place) ||
         (long && !shot);
     // Where the seekers are matters at the moment it is played
-    const atOnce = travel || long;
+    const atOnce = travel || long || turn || !!spec.far;
 
     return (
         <>
@@ -390,6 +397,10 @@ export const Compose = ({
             </div>
             {cost && <CostBox cost={cost} />}
             {spec.far && <SeekersFar far={spec.far} />}
+            {spec.far && (
+                <FarPreview far={spec.far} onChange={setInfo} hide={hide} />
+            )}
+            {turn && <NextStation onChange={setInfo} hide={hide} />}
             {blocks && blocking && (
                 <Note>
                     {blocking.name} blocks questions already. The rulebook
@@ -411,7 +422,15 @@ export const Compose = ({
                     }}
                 />
             )}
-            {travel && <VacationPicker onChange={setPlace} hide={hide} />}
+            {travel && (
+                <VacationPicker
+                    onChange={(to, gives) => {
+                        setPlace(to);
+                        setInfo(gives);
+                    }}
+                    hide={hide}
+                />
+            )}
             {long && <LongShotCast onChange={setShot} hide={hide} />}
             {draft.card === PASSENGER && (
                 <PassengerCast

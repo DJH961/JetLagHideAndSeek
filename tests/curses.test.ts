@@ -86,6 +86,7 @@ async function newPhone(disk = new Map<string, string>()) {
     const catalog = await import("@/lib/game/catalog");
     const model = await import("@/lib/game/model");
     const longShot = await import("@/lib/game/longShot");
+    const mapInfo = await import("@/lib/game/mapInfo");
     const moving = await import("@/lib/game/move");
     const hangman = await import("@/lib/game/hangman");
     const specs = await import("@/lib/game/curseSpecs");
@@ -160,6 +161,7 @@ async function newPhone(disk = new Map<string, string>()) {
         catalog,
         model,
         longShot,
+        mapInfo,
         moving,
         hangman,
         specs,
@@ -1211,8 +1213,8 @@ describe("the Long Shot", () => {
 
     it("draws a circle which costs and counts nothing", async () => {
         const { ann, hal, curse } = await shoot();
-        ann.longShot.drawCircle(curse(ann));
-        ann.longShot.drawCircle(curse(ann));
+        ann.mapInfo.drawInfo(curse(ann));
+        ann.mapInfo.drawInfo(curse(ann));
         await all(ann, hal);
         for (const phone of [ann, hal]) {
             const drawn = phone.questions
@@ -1229,11 +1231,69 @@ describe("the Long Shot", () => {
             expect(phone.check.checkable(phone.questions.get(), [])).toEqual(
                 [],
             );
-            expect(phone.numbering.numbers.get().get(drawn[0].key)).toBe(1);
+            expect(phone.numbering.numbers.get().has(drawn[0].key)).toBe(false);
         }
         expect(ann.ledger.blockedNow(serverTime)).toMatchObject({
             why: "hold",
         });
+    });
+
+    it("gives a U-Turn an entry without a number, until taken back", async () => {
+        const { ann, hal } = await seekingPair();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        hal.ledger.reply(1, "answered", { patch: { within: true } });
+        await all(hal, ann);
+        const info = {
+            from: { lat: 49.62, lng: 6.1 },
+            to: { lat: 49.65, lng: 6.1, name: "Walferdange" },
+        };
+        const id = hal.curses.play(draft({ card: "u-turn", name: "U-Turn", info }));
+        await all(hal, ann);
+        // Not gone, only not drawn yet
+        ann.mapInfo.dropGone();
+        const before = ann.numbering.numbers.get();
+        const [curse] = ann.ledger.curses.get();
+        expect(curse.info).toEqual(info);
+        ann.mapInfo.drawInfo(curse);
+        ann.mapInfo.dropGone();
+        await all(ann, hal);
+        const [entry] = ann.mapInfo.entriesOf(curse);
+        for (const phone of [ann, hal]) {
+            expect(phone.data(entry.key)).toMatchObject({
+                curse: id,
+                curseName: "U-Turn",
+                cursePlace: "Walferdange",
+                warmer: false,
+            });
+            expect(phone.ledger.asks.get().map((a) => a.key)).toEqual([1]);
+            expect(phone.ledger.replies.get().map((r) => r.key)).toEqual([1]);
+        }
+        expect(ann.numbering.numbers.get()).toEqual(before);
+        ann.updateQuestionData(entry.key, { hidden: true });
+        ann.mapInfo.drawInfo(curse);
+        expect(ann.data(entry.key).hidden).toBe(true);
+
+        // Done is not taken back
+        hal.curses.lift(id);
+        await all(hal, ann);
+        ann.mapInfo.dropGone();
+        expect(ann.keys()).toContain(entry.key);
+        hal.mapInfo.takeBack(id);
+        await all(hal, ann);
+        ann.mapInfo.dropGone();
+        await all(ann, hal);
+        expect(ann.keys()).toEqual([1, 2]);
+        expect(hal.keys()).toEqual([1]);
+    });
+
+    it("says nothing with a curse that waits for an answer", async () => {
+        const { ann, hal } = await seekingPair();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        const info = { km: 8, around: [{ lat: 49.6, lng: 6.1 }] };
+        hal.curses.playAfter(draft({ card: "landline", info }), 1);
+        expect(hal.ledger.curseNext.get()!.curse).not.toHaveProperty("info");
     });
 
     it("ends with a right guess, on any stop of the station", async () => {

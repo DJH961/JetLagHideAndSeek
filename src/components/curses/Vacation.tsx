@@ -10,24 +10,19 @@ import { actionClass, inputClass } from "@/components/hider/styles";
 import {
     currentPosition,
     pickOnMap,
-    useStationList,
 } from "@/components/hider/useStationList";
 import { Note } from "@/components/share/parts";
 import { colorblindMode } from "@/lib/appearance";
-import {
-    hidingRadiusUnits,
-    leafletMapContext,
-    trainStations,
-} from "@/lib/context";
+import { leafletMapContext } from "@/lib/context";
 import { here } from "@/lib/game/cursePlace";
 import { setTools } from "@/lib/game/curses";
 import { gameNow, second, sizeNow } from "@/lib/game/ledger";
-import type { Curse, Place } from "@/lib/game/model";
+import { sideInfo } from "@/lib/game/mapInfo";
+import type { Curse, MapInfo, Place } from "@/lib/game/model";
 import {
     findPublicPlaces,
     judgeTrip,
     rankTrips,
-    ruledOutBy,
     seekersAt,
     spotsOf,
     stayMs,
@@ -42,11 +37,12 @@ import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { parseCoordinates } from "@/lib/parseCoordinates";
 import { players } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
-import { zoneRadius } from "@/lib/zoneRadius";
 
+import { infoOverlays } from "./infoOverlays";
 import { type CustomShown, PlaceHidden, WhichSeeker } from "./parts";
 import { PreviewMap } from "./PreviewMap";
 import { Clock } from "./Tools";
+import { usePossible } from "./usePossible";
 
 type Spot = { lat: number; lng: number };
 
@@ -60,35 +56,6 @@ const reasons = ({ away, toStation, problem }: Trip) =>
     ]
         .filter(Boolean)
         .join(", ");
-
-/** As planning draws an answer: what stays is blue, the rest grey. */
-const sidesOf = (
-    seekers: Spot,
-    place: Spot,
-    colorblind: boolean,
-): Overlay[] => [
-    {
-        type: "area",
-        id: "vacation-out",
-        area: ruledOutBy(seekers, place),
-        fill: "#6B7280",
-        fillOpacity: 0.45,
-        stroke: "#6B7280",
-        dashed: true,
-        label: "Ruled out",
-    },
-    {
-        type: "area",
-        id: "vacation-in",
-        area: ruledOutBy(place, seekers),
-        fill: "#0072B2",
-        fillOpacity: 0.3,
-        stroke: "#0072B2",
-        strong: true,
-        label: "Still possible",
-        pattern: colorblind ? "diagonal" : undefined,
-    },
-];
 
 const reachOf = (seekers: Spot, range: number): Overlay => ({
     type: "area",
@@ -108,7 +75,7 @@ export const VacationPicker = ({
     onChange,
     hide,
 }: {
-    onChange: (place: Place | null) => void;
+    onChange: (place: Place | null, info: MapInfo | null) => void;
     hide: CustomShown;
 }) => {
     const { station, spot } = useStore(hider);
@@ -142,7 +109,7 @@ export const VacationPicker = ({
             name: live.name,
         });
     }, [base, live?.old, live?.clientId]);
-    const { stations } = useStationList();
+    const { stations, possible, radius } = usePossible();
     const [places, setPlaces] = useState<(Place & { kind?: string })[] | null>(
         null,
     );
@@ -169,21 +136,6 @@ export const VacationPicker = ({
         );
         return () => controller.abort();
     }, [base, range, attempt]);
-
-    // Those left by the answers so far, if this phone has worked them out
-    const open = useStore(trainStations);
-    const radius = turf.convertLength(
-        useStore(zoneRadius),
-        useStore(hidingRadiusUnits),
-        "meters",
-    );
-    const possible = useMemo(() => {
-        const ids = new Set(open.map((s) => s.properties.properties.id));
-        const fitting = (stations ?? []).filter((s) =>
-            ids.has(s.properties.id),
-        );
-        return spotsOf(fitting.length ? fitting : stations);
-    }, [open, stations]);
 
     const trips = useMemo(() => {
         if (!base || !me) return [];
@@ -219,6 +171,7 @@ export const VacationPicker = ({
                 lat: +place.lat.toFixed(5),
                 lng: +place.lng.toFixed(5),
             },
+            place && base && sideInfo(base, place),
         );
     };
     const useOwn = (at: Spot, called = name.trim() || "The marked place") => {
@@ -242,7 +195,7 @@ export const VacationPicker = ({
         // The places would point away from the hider
         if (!base || secret) return;
         const shown: Overlay[] = [
-            ...(chosen ? sidesOf(base, chosen, colorblind) : []),
+            ...(chosen ? infoOverlays(sideInfo(base, chosen), colorblind) : []),
             reachOf(base, range),
             ...trips.map(
                 (t): Overlay => ({
@@ -404,7 +357,7 @@ export const VacationPicker = ({
                         label="Show it on the big map"
                         around={{ ...base, metres: range }}
                         overlays={[
-                            ...sidesOf(base, chosen, colorblind),
+                            ...infoOverlays(sideInfo(base, chosen), colorblind),
                             reachOf(base, range),
                             {
                                 type: "point",
@@ -428,7 +381,8 @@ export const VacationPicker = ({
                         onOpen={showOnMap}
                     />
                     <figcaption className="text-[13px] text-muted-foreground">
-                        What the seekers know then. Tap the map to see it large.
+                        What the seekers know then. It goes on their map by
+                        itself. Tap the map to see it large.
                     </figcaption>
                 </figure>
             )}

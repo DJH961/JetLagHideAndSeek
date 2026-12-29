@@ -33,6 +33,7 @@ import { hider, hidesLocation } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
 
+import { InfoPreview } from "./MapInfo";
 import { type CustomShown, PlaceHidden, WhichSeeker } from "./parts";
 
 /* For the hiders, before playing it */
@@ -112,10 +113,16 @@ export const LongShotCast = ({
                 <MapPin aria-hidden className="size-4" />
                 {tapped ? "Tap again" : "Tap where they are"}
             </button>
-            <Note>
-                They get this circle on their map as if they had asked, so they
-                learn that you are inside.
-            </Note>
+            {ready && (
+                <InfoPreview
+                    info={{
+                        km,
+                        around: [{ lat: at.lat, lng: at.lng }],
+                        within: true,
+                    }}
+                    hide={hide}
+                />
+            )}
         </>
     );
 };

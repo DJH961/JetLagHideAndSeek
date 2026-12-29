@@ -32,7 +32,7 @@ export const THERE_M = 100;
 /* For the hiders */
 
 /** Closer together than this they count as one group. */
-const TOGETHER_M = 200;
+export const TOGETHER_M = 200;
 
 /**
  * Where the seekers are: always the same phone while its location is fresh, or
