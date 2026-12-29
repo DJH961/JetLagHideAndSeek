@@ -22,6 +22,7 @@ import {
     type StationPlace,
 } from "@/maps/api";
 import { extractStationName, mergeDuplicateStation } from "@/maps/geo-utils";
+import { listedTags } from "@/maps/lakeConstance";
 import { LUXEMBOURG_ID } from "@/maps/luxembourg";
 import { TRAIN_FILTERS } from "@/maps/luxembourgTrains";
 import type { Units } from "@/maps/schema";
@@ -98,6 +99,7 @@ const customStationPlaces = (): StationPlace[] =>
                 f.properties?.id ||
                 `${f.geometry.coordinates[1]},${f.geometry.coordinates[0]}`,
             name: f.properties?.name,
+            ...listedTags(String(f.properties?.id)),
         },
     }));
 

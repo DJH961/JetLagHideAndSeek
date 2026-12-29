@@ -12,15 +12,18 @@ import { shownLines } from "@/components/map/lineOverlay";
 import { panelSize } from "@/lib/appearance";
 import {
     customStations,
+    disabledStations,
     displayHidingZones,
     displayHidingZonesOptions,
     displayHidingZonesStyle,
     disregardedStations,
     includeDefaultStations,
     mergeDuplicates,
+    polyGeoJSON,
     trainStations,
     useCustomStations,
 } from "@/lib/context";
+import { askStationsAndFilter } from "@/lib/game/askedFilter";
 import { isLocked } from "@/lib/game/ledger";
 import { proposals, proposeStations } from "@/lib/game/proposals";
 import { stopForRest } from "@/lib/game/resting";
@@ -36,6 +39,13 @@ import {
     type StationPlace,
 } from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
+import {
+    isLakeConstance,
+    isTypeOn,
+    LAKE_TYPES,
+    switchType,
+    typeCount,
+} from "@/maps/lakeConstance";
 import { type Line, type LineMode, linesAt, loadStopOrder } from "@/maps/lines";
 import { type Badge, focusedLine, matchesSearch } from "@/maps/stopLines";
 
@@ -61,7 +71,7 @@ import {
     primaryClass,
 } from "./hider/styles";
 import { useLines } from "./hider/useLines";
-import { kindOf } from "./hider/useStationList";
+import { kindsOf } from "./hider/useStationList";
 import { LineBadge } from "./LineBadge";
 import { openRulebook } from "./rulebook/Rulebook";
 import { LineView } from "./stations/LineView";
@@ -193,9 +203,44 @@ function useStationSettings() {
     };
 }
 
+/** Lake Constance brings its own list: a type switches its stations there. */
+function LakeTypes() {
+    const off = useStore(disabledStations);
+    return (
+        <div className="grid grid-cols-2 gap-x-3">
+            {LAKE_TYPES.map((type) => {
+                const { on, all } = typeCount(type, off);
+                return (
+                    <label key={type} className={checkClass}>
+                        <input
+                            type="checkbox"
+                            className={boxClass}
+                            checked={isTypeOn(type, off)}
+                            onChange={(e) =>
+                                askStationsAndFilter(
+                                    switchType(type, e.target.checked, off),
+                                    `${e.target.checked ? "Use" : "Leave out"} type ${type}`,
+                                    { kind: "hand" },
+                                )
+                            }
+                        />
+                        <span>
+                            {type}
+                            <span className="block text-[13px] text-muted-foreground tabular-nums">
+                                {on} of {all}
+                            </span>
+                        </span>
+                    </label>
+                );
+            })}
+        </div>
+    );
+}
+
 function TypeChoice() {
     const { chosen, custom, withDefault } = useStationSettings();
     const disabled = custom && !withDefault;
+    const lake = isLakeConstance(useStore(polyGeoJSON));
 
     const toggle = (name: string, filters: string[], on: boolean) => {
         const others = chosen.filter((x) => !filters.includes(x));
@@ -208,7 +253,7 @@ function TypeChoice() {
     };
 
     return (
-        <fieldset className="flex flex-col" disabled={disabled}>
+        <fieldset className="flex flex-col" disabled={disabled && !lake}>
             <legend className="mb-1 text-[17px] font-semibold">
                 Station types
             </legend>
@@ -229,7 +274,8 @@ function TypeChoice() {
                     </label>
                 ))}
             </div>
-            {disabled && (
+            {disabled && lake && <LakeTypes />}
+            {disabled && !lake && (
                 <p className="text-[13px] text-muted-foreground">
                     Only your imported stations are used.
                 </p>
@@ -439,7 +485,9 @@ const groupStations = (
             for (const line of own) add(line.id, "", station);
             if (own.length === 0) add("none", "Line not known", station);
         } else {
-            const kinds = new Set(allStops([station.properties]).map(kindOf));
+            const kinds = new Set(
+                allStops([station.properties]).flatMap(kindsOf),
+            );
             for (const kind of kinds) add(kind, `${kind}s`, station);
         }
     }
@@ -700,7 +748,11 @@ function StationRows() {
     const hiding = useStore(hider).enabled;
     const selected = useStore(selectedStation);
     const [search, setSearch] = useState("");
-    const chosenGrouping = useStore(stationGrouping);
+    // No lines are known there, so their place goes to the types
+    const lake = isLakeConstance(useStore(polyGeoJSON));
+    const groupings = GROUPINGS.filter(([x]) => !(lake && x === "line"));
+    const stored = useStore(stationGrouping);
+    const chosenGrouping = lake && stored === "line" ? "kind" : stored;
     // A station searched by name is wanted once, not under each of its lines
     const focus = useStore(focusedLine);
     const grouping = focus || search.trim() ? "none" : chosenGrouping;
@@ -844,7 +896,7 @@ function StationRows() {
                     <span aria-hidden className="mr-1 text-muted-foreground">
                         Group by
                     </span>
-                    {GROUPINGS.map(([value, name]) => (
+                    {groupings.map(([value, name]) => (
                         <button
                             key={value}
                             type="button"
