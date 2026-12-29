@@ -73,6 +73,7 @@ import { attachRoundOver } from "./map/roundOver";
 import { RoundOver } from "./map/RoundOverFrame";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
+import { attachWalk } from "./map/walkLayer";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
 import { SearchBar } from "./stations/SearchBar";
@@ -568,6 +569,7 @@ export const Map = ({ className }: { className?: string }) => {
         const detachOverlays = attachOverlays(map);
         const detachLines = attachLineOverlay(map);
         const detachMeasure = attachMeasure(map);
+        const detachWalk = attachWalk(map);
         const detachRoundOver = attachRoundOver();
         const stopPreviews = startAnswerPreviews();
         const stopTravel = startTravelPreview();
@@ -610,6 +612,7 @@ export const Map = ({ className }: { className?: string }) => {
             detachOverlays();
             detachLines();
             detachMeasure();
+            detachWalk();
             detachRoundOver();
             stopDark();
             stopTiles();
