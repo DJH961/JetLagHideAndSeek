@@ -28,7 +28,7 @@ import {
     shotState,
 } from "@/lib/game/longShot";
 import { type Curse, formatClock, type LongShot } from "@/lib/game/model";
-import { seekersAt } from "@/lib/game/travelAgent";
+import { seekerGroups, seekersAt } from "@/lib/game/travelAgent";
 import { hider, hidesLocation } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
@@ -52,9 +52,15 @@ export const LongShotCast = ({
     const size = useStore(sizeNow);
     useStore(second);
     const [wanted, setWanted] = useState<string>();
-    const live = seekersAt(list, gameNow(), wanted);
-    const [tapped, setTapped] = useState<{ lat: number; lng: number }>();
     const km = SHOT_KM[size];
+    // Apart: until one is chosen, somebody for whom it is allowed
+    const allowed = station
+        ? seekerGroups(list, gameNow()).find(
+              (p) => metres(p.location!, station) <= km * 1000,
+          )
+        : undefined;
+    const live = seekersAt(list, gameNow(), wanted ?? allowed?.clientId);
+    const [tapped, setTapped] = useState<{ lat: number; lng: number }>();
     const guess = GUESS_MINUTES;
     const freeze = FREEZE_MINUTES[size];
     const at = tapped ?? (live && !live.old ? live : null);
