@@ -241,7 +241,7 @@ const PenaltyRow = ({ penalty }: { penalty: Penalty }) => {
     );
 };
 
-/** What came off the clock in this round, and what may still. */
+/** What was added to or came off the clock in this round, and what may still. */
 const useDeductions = (
     clock: GameClock,
 ): { waiting: ReactNode; fold: Fold | null } => {
@@ -286,7 +286,7 @@ const useDeductions = (
               waiting: null,
               fold: {
                   id: "deductions",
-                  label: `Deductions (${count})`,
+                  label: `Time changes (${count})`,
                   content: list,
               },
           };
@@ -559,7 +559,7 @@ const DeleteButton = ({ id }: { id: string }) => {
             onClick={() => (sure ? deleteResult(id) : setSure(true))}
         >
             <Trash2 aria-hidden className="size-4" />
-            {sure ? "Tap again to delete" : "Delete"}
+            {sure ? "Yes, delete" : "Delete"}
         </button>
     );
 };

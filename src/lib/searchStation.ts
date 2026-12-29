@@ -28,6 +28,7 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { gameClock, houseRules } from "@/lib/game/ledger";
+import { infoText } from "@/lib/game/mapInfo";
 import type { HouseRules } from "@/lib/game/model";
 import {
     hider,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/hider";
 import { answerText, isSentCurrent } from "@/lib/hiderController";
 import { questionNumber } from "@/lib/numbering";
+import { curseTitle } from "@/lib/questionStyle";
 import { roundCount } from "@/lib/share/gameEvents";
 import { publishRecords, room } from "@/lib/share/roomSession";
 import { zoneRadius } from "@/lib/zoneRadius";
@@ -56,7 +58,12 @@ import {
     type MapArea,
     withinEdge,
 } from "@/maps/engine";
-import { allStops, extractStationLabel, safeUnion } from "@/maps/geo-utils";
+import {
+    allStops,
+    extractStationLabel,
+    safeUnion,
+    zoneWithin,
+} from "@/maps/geo-utils";
 import {
     automaticBasis,
     determineBasis,
@@ -444,6 +451,9 @@ const NOTHING = 50;
 const errorText = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
 
+const calledOf = (list: Questions, question: Question) =>
+    curseTitle(question) ?? `Question ${questionNumber(list, question.key)}`;
+
 /** `area` minus what one question rules out; null when nothing is left. */
 export const cutZone = async (
     question: Question,
@@ -462,9 +472,7 @@ export const cutZone = async (
     if (affectsArea(question)) {
         if (!mapData) throw new Error("The game area is not loaded yet.");
         const possible = await computeQuestionArea(question, mapData, signal);
-        next =
-            possible &&
-            turf.intersect(turf.featureCollection([area, possible]));
+        next = possible && zoneWithin(area, possible);
     } else {
         const station = turf.circle(place.geometry.coordinates, radius, {
             units: unit,
@@ -487,6 +495,8 @@ export const cutZone = async (
 
 const describe = async (question: Question, signal: AbortSignal) => {
     const data = question.data as any;
+    const curse = curseTitle(question);
+    if (curse) return `${curse}: ${infoText(question, hider.get().enabled)}`;
     let label = "";
     try {
         const id = currentAnswerId(question);
@@ -618,7 +628,7 @@ export const computeSearch = async (
 
     /** Which locations the answer is true at, taken as the station. */
     const locationFits = async (question: Question) => {
-        const number = questionNumber(list, question.key);
+        const called = calledOf(list, question);
         const fits: boolean[] = [];
         for (const location of searched) {
             const at = stationOf(location);
@@ -638,13 +648,9 @@ export const computeSearch = async (
                 result.status === "ok" &&
                 result.answerId === currentAnswerId(question);
             if (result.status !== "ok") {
-                notices.push(
-                    `Question ${number} can't be checked: ${result.message}`,
-                );
+                notices.push(`${called} can't be checked: ${result.message}`);
             } else if (!truth && result.closeCall) {
-                notices.push(
-                    `Question ${number} is a close call at this station.`,
-                );
+                notices.push(`${called} is a close call at this station.`);
             }
             // Only a clear contradiction rules a location out
             fits.push(result.status !== "ok" || truth || result.closeCall);
@@ -668,6 +674,7 @@ export const computeSearch = async (
                         unit,
                     )));
         const number = questionNumber(list, question.key);
+        const called = calledOf(list, question);
         const row: SearchRow = {
             key: question.key,
             number,
@@ -709,15 +716,13 @@ export const computeSearch = async (
                     remaining = next;
                 } else if (stationFits) {
                     notices.push(
-                        `Question ${number} fits the station, not what is left.`,
+                        `${called} fits the station, not what is left.`,
                     );
                 } else {
                     emptied = true;
                     remaining = zone;
                     row.problem = true;
-                    problems.push(
-                        `Question ${number} leaves nothing of this zone.`,
-                    );
+                    problems.push(`${called} leaves nothing of this zone.`);
                 }
             } else if (input.check && fitting.length > 0) {
                 const fits = await locationFits(question);
@@ -728,17 +733,15 @@ export const computeSearch = async (
                     row.problem = true;
                     problems.push(
                         passing.length === 0
-                            ? `Question ${number} rules this ${what} out.`
-                            : `Question ${number} rules out every location which fits the earlier answers.`,
+                            ? `${called} rules this ${what} out.`
+                            : `${called} rules out every location which fits the earlier answers.`,
                     );
                 }
                 if (next.length) fitting = next;
             }
         } catch (error) {
             signal.throwIfAborted();
-            notices.push(
-                `Question ${number} could not be applied: ${errorText(error)}`,
-            );
+            notices.push(`${called} could not be applied: ${errorText(error)}`);
         }
         signal.throwIfAborted();
     }
@@ -767,10 +770,18 @@ export const checkStation = (found: Pick<SearchResult, "rows">) => {
     return { fits: against.length === 0, against };
 };
 
-export const againstText = (against: number[]) =>
-    against.length === 1
-        ? `Question ${against[0]} speaks against it`
-        : `Questions ${against.join(", ")} speak against it`;
+/** 0 stands for a curse, which has no number. */
+export const againstText = (against: number[]) => {
+    const asked = against.filter(Boolean);
+    const curse = asked.length < against.length;
+    const list = `${asked.length === 1 ? "uestion" : "uestions"} ${asked.join(", ")}`;
+    if (curse) {
+        return asked.length
+            ? `A curse and q${list} speak against it`
+            : "A curse speaks against it";
+    }
+    return `Q${list} ${asked.length === 1 ? "speaks" : "speak"} against it`;
+};
 
 let watched = { station: "", against: [] as number[] };
 
@@ -840,9 +851,7 @@ const splitZone = async (
     if (affectsArea(question)) {
         const possible = await possibleAnswers(question, mapData, signal);
         return possible.map(({ area, ...choice }) => {
-            const inside =
-                area &&
-                turf.intersect(turf.featureCollection([remaining, area]));
+            const inside = area && zoneWithin(remaining, area);
             return {
                 ...choice,
                 area: inside && turf.area(inside) > NOTHING ? inside : null,

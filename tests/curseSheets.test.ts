@@ -98,7 +98,7 @@ describe("the sheet of a curse", () => {
             );
             const spec = SPECS[card.id];
             expect(html).toContain("Photo of card");
-            expect(html).toContain("You pay");
+            expect(html).toContain("Casting cost");
             if (spec.subject) expect(html).toContain(spec.subject);
             for (const { label } of spec.give ?? []) {
                 expect(html).toContain(label);

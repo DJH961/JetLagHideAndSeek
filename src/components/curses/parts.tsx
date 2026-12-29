@@ -9,10 +9,47 @@ import { edition } from "@/lib/edition";
 import { taskText } from "@/lib/game/curses";
 import { forSize, type HandOver, specOf } from "@/lib/game/curseSpecs";
 import { gameNow, second, sizeNow } from "@/lib/game/ledger";
+import { seekerGroups } from "@/lib/game/travelAgent";
 import { hider, hidesLocation } from "@/lib/hider";
 import { seekerDistances } from "@/lib/seekersOnMap";
-import { players } from "@/lib/share/gameRoom";
+import { type Player, players } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
+
+/** Only when the seekers are apart: whom the curse is for. */
+export const WhichSeeker = ({
+    value,
+    onChange,
+}: {
+    value?: string;
+    onChange: (seeker: Player) => void;
+}) => {
+    useStore(second);
+    const groups = seekerGroups(useStore(players), gameNow());
+    if (!groups.length) return null;
+    return (
+        <div className="flex flex-col gap-1">
+            <p className="text-[15px]">
+                The seekers are apart. Where do you play it?
+            </p>
+            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+                {groups.map((p) => (
+                    <button
+                        key={p.clientId}
+                        type="button"
+                        aria-pressed={p.clientId === value}
+                        className={cn(
+                            actionClass,
+                            "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground",
+                        )}
+                        onClick={() => onChange(p)}
+                    >
+                        <span className="truncate">{p.name || "Seeker"}</span>
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+};
 
 /** Puts a sheet away while something is tapped on the map. */
 export type CustomShown = (hidden: boolean) => void;
@@ -146,7 +183,9 @@ export const SeekersFar = ({ far }: { far: [number, number, number] }) => {
             </p>
         );
     }
-    const near = known[0].metres!;
+    // An old location proves nothing, neither near nor far
+    const close = known.find((s) => !s.stale && s.metres! < need);
+    const old = known.some((s) => s.stale);
     return (
         <p role="status" className="text-[15px]">
             {known
@@ -157,9 +196,11 @@ export const SeekersFar = ({ far }: { far: [number, number, number] }) => {
                 .join(", ")}{" "}
             from your {found!.from}.{" "}
             <b>
-                {near >= need
-                    ? "Far enough."
-                    : `Not far enough, it takes ${distanceText(need)}.`}
+                {close
+                    ? `Not far enough, it takes ${distanceText(need)}.`
+                    : old
+                      ? `Old location. Check that it is ${distanceText(need)}.`
+                      : "Far enough."}
             </b>
         </p>
     );

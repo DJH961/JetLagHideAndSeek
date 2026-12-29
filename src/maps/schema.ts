@@ -111,6 +111,12 @@ const fillTentacleRadius = (data: unknown) => {
     };
 };
 
+const curseFields = {
+    /** Id of the curse which drew it; nobody asked it. */
+    curse: z.string().optional(),
+    curseName: z.string().optional(),
+};
+
 const thermometerQuestionSchema = z
     .object({
         latA: z
@@ -145,6 +151,9 @@ const thermometerQuestionSchema = z
         answered: z.boolean().default(true),
         /** When it was submitted to the hiders of a room; absent for drafts. */
         submittedAt: z.number().optional(),
+        ...curseFields,
+        /** The place the seekers were sent to by it. */
+        cursePlace: z.string().optional(),
     })
     .transform((question) => {
         if (question.colorA === question.colorB) {
@@ -180,8 +189,7 @@ const radiusQuestionSchema = ordinaryBaseQuestionSchema.extend({
     radius: radiusNumber(() => 50),
     unit: unitsSchema.default(defaultDistanceUnit),
     within: z.boolean().default(true),
-    /** Id of the curse which drew it; nobody asked it. */
-    curse: z.string().optional(),
+    ...curseFields,
 });
 
 const tentacleLocationsFifteen = z.union([

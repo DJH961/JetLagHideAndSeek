@@ -173,7 +173,7 @@ export interface RestNews {
     what: "start" | "end";
     /** When it starts or ends. */
     at: number;
-    /** The last warning of these which applies, in minutes before. */
+    /** Until then, rounded up: a phone may come back between two warnings. */
     minutes: number;
     /** When the rest is over. */
     until: number;
@@ -187,11 +187,19 @@ export const restNews = (clock: GameClock | null, now: number): RestNews[] => {
         const what = p.from > now ? "start" : "end";
         const at = what === "start" ? p.from : p.to;
         const left = at - now;
-        const minutes = (what === "start" ? BEFORE : BEFORE_END).findLast(
+        const warning = (what === "start" ? BEFORE : BEFORE_END).findLast(
             (m) => left <= m * 60_000,
         );
-        return left > 0 && minutes
-            ? [{ id: `rest-${what}-${at}-${minutes}`, what, at, minutes, until: p.to }]
+        return left > 0 && warning
+            ? [
+                  {
+                      id: `rest-${what}-${at}-${warning}`,
+                      what,
+                      at,
+                      minutes: Math.ceil(left / 60_000),
+                      until: p.to,
+                  },
+              ]
             : [];
     });
 };

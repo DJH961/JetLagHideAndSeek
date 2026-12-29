@@ -431,6 +431,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     list: [
                         "Long Shot: the seekers get a circle on their map, guess a station in the app, and the phone of the hiders says right or wrong. A wrong or missing guess freezes them where they are.",
                         "Travel Agent: the hiders pick a place which is allowed. The seekers see it on their map, and the clock starts once they are there.",
+                        "A curse may give away where the hiders are not, such as a U-Turn or a Landline. That goes on the seekers' map by itself. It is no question and has no number, but can be hidden like one.",
                         "Hangman: the word stays on the phone of the hider who chose it, which replies to each letter.",
                         "Prosperous Home: the hiding zone grows by half.",
                         "Tiny Home: the zone is halved and time bonus cards count one and a half times. Not in the endgame.",

@@ -10,6 +10,13 @@ Everything else on this page is research and ideas for later.
   Data: `src/maps/lakeConstance.json`. No map server is needed for them.
 - Stations, tab Setup: switch any station off or on, add a missing one by tapping the map, remove added ones.
   Stations in the list itself can be switched off, not moved or renamed; for that, change the data file.
+- Every station has a type: Train (125), Train halt (95), Light rail (14), Ferry (4), Funicular (2).
+  Romanshorn and Friedrichshafen Hafen count as Train and Ferry. Under "Station types and sources" a type can be
+  switched off or on as a whole. "Still possible" is grouped by type here, as no lines are known.
+  - Light rail is the line Appenzell/Teufen, St. Gallen, Trogen (S20, S21, S22). The map only marks Marktplatz and
+    Spisertor as light rail; the other 12 stops got it from the line.
+  - S15 (Frauenfeld to Wil), S25 (Rorschach to Heiden) and S26 (Rheineck to Walzenhausen) stay trains, as on the map.
+  - Ferry means the two ferries of the ticket. Piers of excursion ships are not marked.
 - Six stations start switched off, as they only have trains on some days in season: Bad Wurzach, Göggingen,
   Krauchenwies, Menningen-Leitishofen, Mühlingen-Zoznegg, Zizenhausen.
 - Leaving the area brings back the stations you had before. Your edits here are kept for the next time.
@@ -69,8 +76,8 @@ April to early May looks best so far, if the Radolfzell to Friedrichshafen dates
    Until then `withoutLines` in `src/maps/lines.ts` loads no lines for this area; remove it with the fix.
 2. **Ferries are not lines.** The line search only asks for bus, tram, train, light rail and subway.
    Add ferry as its own transport type, limited to the two ferries of the ticket. Add funicular for Mühlegg.
-3. **Own stations lose their type.** `customStationPlaces` in `src/maps/stations.ts` keeps only id, name and place,
-   so trains are not found there and "transit type" says bus. Keep the type.
+3. **Types and the questions.** Listed stations have a type since 29 December 2026. Not checked yet: whether
+   "transit type" uses it. Stations added by hand still have none.
 4. **Useless questions are still offered.** See the table below.
 
 ### 2. Needed to set it up

@@ -1,12 +1,12 @@
 /** What a curse shows on every phone: a pop-up once, then a line on top. */
 import { useStore } from "@nanostores/react";
 import { Ban, Check, ChevronRight, Skull, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode,  useEffect, useState } from "react";
 
 import { CardFace } from "@/components/game/CardCount";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
-import { Sheet } from "@/components/share/parts";
+import { Note,  Sheet } from "@/components/share/parts";
 import { hidingRadiusUnits } from "@/lib/context";
 import { type Distance, formatDistance } from "@/lib/edition";
 import {
@@ -44,7 +44,7 @@ import {
     shotsWanted,
     specOf,
 } from "@/lib/game/curseSpecs";
-import { asks, gameClock, gameNow, replies, second } from "@/lib/game/ledger";
+import { asks, gameClock, gameNow, replies, second,sizeNow } from "@/lib/game/ledger";
 import { guessUntil, shotState } from "@/lib/game/longShot";
 import {
     type Curse,
@@ -55,6 +55,7 @@ import {
     timeLeft,
 } from "@/lib/game/model";
 import { blockedBy } from "@/lib/game/passenger";
+import { provesItself, tooEarly } from "@/lib/game/tooEarly";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { room, roomStatus } from "@/lib/share/roomSession";
@@ -64,6 +65,7 @@ import { zoneRadius } from "@/lib/zoneRadius";
 import { AnswerFirst } from "./AnswerFirst";
 import { FreezeLine } from "./Freeze";
 import { LongShotStatus } from "./LongShot";
+import { OnMap } from "./MapInfo";
 import { FinePrint, HandOverFields } from "./parts";
 import { PassengerStatus } from "./Passenger";
 import { PlaceStatus, PlaceWatch } from "./Place";
@@ -364,6 +366,51 @@ const Values = ({ rows }: { rows: ReturnType<typeof handedOver> }) => (
     </dl>
 );
 
+/** What the seekers can say, or the question whether they mean it. */
+const SeekerButtons = ({
+    ask,
+    yes,
+    onBack,
+    onYes,
+    children,
+}: {
+    ask: string | null;
+    yes: string;
+    onBack: () => void;
+    onYes: () => void;
+    children: ReactNode;
+}) => (
+    <>
+        {ask && (
+            <p role="alert" className="text-[17px] font-semibold">
+                {ask}
+            </p>
+        )}
+        <div className="flex gap-2 empty:hidden [&>button]:min-w-0 [&>button]:flex-1">
+            {ask ? (
+                <>
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={onBack}
+                    >
+                        Back
+                    </button>
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        onClick={onYes}
+                    >
+                        {yes}
+                    </button>
+                </>
+            ) : (
+                children
+            )}
+        </div>
+    </>
+);
+
 const Details = ({
     curse,
     now,
@@ -378,7 +425,7 @@ const Details = ({
     fresh: boolean;
     onClose: () => void;
 }) => {
-    const [sure, setSure] = useState(false);
+    const [asking, setAsking] = useState<"fail" | "early" | null>(null);
     const [sent, setSent] = useState(false);
     const offline = useStore(roomStatus).state === "offline";
     const inRoom = !!useStore(room);
@@ -395,7 +442,6 @@ const Details = ({
     const wanted = shotsWanted(curse);
     const missing =
         wanted > 1 || spec.answer ? wanted - shotsOf(curse).length : 0;
-    const [early, setEarly] = useState(false);
     const stops =
         curseCard(curse.card)?.stops ??
         (spec.noTransit ? "No new transit" : undefined);
@@ -407,7 +453,17 @@ const Details = ({
         curse.answers ?? {},
     );
     const theirs = answered(curse);
-    const problem = done && !curse.doneAt ? answerProblem(curse, mine) : null;
+    const size = useStore(sizeNow);
+    const open = done && !curse.doneAt;
+    const problem = open ? answerProblem(curse, mine) : null;
+    const tooSoon = open
+        ? tooEarly(curse, size, now, gameClock.get()?.pauses)
+        : null;
+    const finish = () => {
+        if (spec.answer) setAnswers(curse.id, mine);
+        markDone(curse.id);
+        setSent(true);
+    };
     return (
         <Sheet label={`Curse: ${curse.name}`} onDismiss={onClose}>
             {fresh && <AnswerFirst curse={curse} />}
@@ -486,10 +542,13 @@ const Details = ({
                           : "Waiting for the hiders to confirm"}
                 </p>
             )}
+            <OnMap curse={curse} hiding={hiding} />
             <VacationStatus curse={curse} hiding={hiding} />
             {curse.shot && <LongShotStatus curse={curse} hiding={hiding} />}
             <CurseTools curse={curse} hiding={hiding} />
-            {(hiding || done || !!spec.shots) && !curse.shot && (
+            {(hiding || done || !!spec.shots) &&
+                !curse.shot &&
+                !provesItself(curse) && (
                 <Shots curse={curse} hiding={hiding} />
             )}
             {(hiding || !!curse.doneAt) && theirs.length > 0 && (
@@ -516,6 +575,7 @@ const Details = ({
                     )}
                 </>
             )}
+            {!hiding && tooSoon && !tooSoon.soft && <Note>{tooSoon.text}</Note>}
             {!hiding && <PlaceStatus curse={curse} />}
             <FinePrint card={curse.card} />
             {hiding ? (
@@ -553,51 +613,52 @@ const Details = ({
                     )}
                 </div>
             ) : (
-                ((done && !curse.doneAt) || !!curse.failMinutes) && (
-                    <div className="flex gap-2 [&>button]:flex-1">
-                        {done && !curse.doneAt && (
-                            <button
-                                type="button"
-                                className={primaryClass}
-                                disabled={problem !== null}
-                                onClick={() => {
-                                    if (missing > 0 && !early) {
-                                        return setEarly(true);
-                                    }
-                                    if (spec.answer) setAnswers(curse.id, mine);
-                                    markDone(curse.id);
-                                    setSent(true);
-                                }}
-                            >
-                                {early && missing > 0
-                                    ? `${missing} missing. Done?`
-                                    : "We are done"}
-                            </button>
-                        )}
-                        {!!curse.failMinutes && (
-                            <button
-                                type="button"
-                                className={actionClass}
-                                onClick={() => {
-                                    if (!sure) return setSure(true);
-                                    fail(curse.id, "seekers");
-                                    setSure(false);
-                                    noticeToast(
-                                        Skull,
-                                        `Failed: ${curse.name}`,
-                                        {
-                                            detail: `The hiders get ${curse.failMinutes} min. Everybody is told.`,
-                                        },
-                                    );
-                                }}
-                            >
-                                {sure
-                                    ? `Sure? +${curse.failMinutes} min`
-                                    : "We failed"}
-                            </button>
-                        )}
-                    </div>
-                )
+                <SeekerButtons
+                    ask={
+                        asking === "fail"
+                            ? `Failed? The hiders get ${curse.failMinutes} min.`
+                            : asking === "early"
+                              ? `${tooSoon?.text ?? `${missing} ${missing === 1 ? "photo is" : "photos are"} missing.`} Done anyway?`
+                              : null
+                    }
+                    yes={asking === "fail" ? "Yes, we failed" : "Yes, done"}
+                    onBack={() => setAsking(null)}
+                    onYes={() => {
+                        setAsking(null);
+                        if (asking === "early") return finish();
+                        fail(curse.id, "seekers");
+                        noticeToast(Skull, `Failed: ${curse.name}`, {
+                            detail: `The hiders get ${curse.failMinutes} min. Everybody is told.`,
+                        });
+                    }}
+                >
+                    {done && !curse.doneAt && (
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            disabled={
+                                problem !== null ||
+                                (!!tooSoon && !tooSoon.soft)
+                            }
+                            onClick={() =>
+                                missing > 0 || tooSoon
+                                    ? setAsking("early")
+                                    : finish()
+                            }
+                        >
+                            We are done
+                        </button>
+                    )}
+                    {!!curse.failMinutes && (
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={() => setAsking("fail")}
+                        >
+                            We failed
+                        </button>
+                    )}
+                </SeekerButtons>
             )}
         </Sheet>
     );

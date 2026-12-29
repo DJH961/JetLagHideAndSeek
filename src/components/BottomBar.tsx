@@ -12,6 +12,7 @@ import { questions } from "@/lib/context";
 import { asks, replies } from "@/lib/game/ledger";
 import { replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
+import { curseTitle } from "@/lib/questionStyle";
 import { players } from "@/lib/share/gameRoom";
 import { room, roomStatus } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,7 @@ export const BottomBar = () => {
             inRoom && enabled
                 ? $asks.filter((a) => !$replies.some((r) => r.key === a.key))
                       .length
-                : list.length +
+                : list.filter((q) => !curseTitle(q)).length +
                   $asks.filter((a) => a.type === "photo").length -
                   gone,
         share: live && state !== "gone" ? online : 0,

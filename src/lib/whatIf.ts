@@ -26,7 +26,12 @@ import { type Assumption, planned } from "@/lib/share/manualAnswers";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { affectsArea, answerChoices } from "@/maps/answers";
 import type { StationCircle, StationPlace } from "@/maps/api";
-import { type Area, computeQuestionArea, type MapArea } from "@/maps/engine";
+import {
+    type Area,
+    combineAreas,
+    computeQuestionArea,
+    type MapArea,
+} from "@/maps/engine";
 import { allStops } from "@/maps/geo-utils";
 import type { Question } from "@/maps/schema";
 
@@ -111,9 +116,7 @@ export const assumeAll = async (
                     mapData,
                     signal,
                 );
-                next =
-                    area &&
-                    turf.intersect(turf.featureCollection([left, area]));
+                next = area && combineAreas(mapData, [left, area]);
             }
         } catch (error) {
             // What fails to load restricts nothing

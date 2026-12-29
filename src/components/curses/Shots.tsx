@@ -122,7 +122,7 @@ export const Shots = ({ curse, hiding }: { curse: Curse; hiding: boolean }) => {
                                 onBlur={() => setAsked(null)}
                             >
                                 {asked === photo.id ? (
-                                    <b className="text-[13px]">Sure?</b>
+                                    <b className="text-[13px]">Delete</b>
                                 ) : (
                                     <X aria-hidden className="size-4" />
                                 )}

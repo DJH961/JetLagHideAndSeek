@@ -6,13 +6,10 @@
  */
 import * as turf from "@turf/turf";
 
-import { questions } from "@/lib/context";
 import { hider, type HiderState } from "@/lib/hider";
 import type { StationPlace } from "@/maps/api";
 import { extractStationName } from "@/maps/geo-utils";
-import { questionSchema } from "@/maps/schema";
 
-import { hashOf } from "./curseEffects";
 import { changeCurse } from "./curses";
 import { curses, gameClock, gameNow } from "./ledger";
 import {
@@ -133,34 +130,4 @@ export const judgeGuesses = async (load: () => Promise<StationPlace[]>) => {
             judging.delete(id);
         }
     }
-};
-
-/** The same on every phone, so that the circle is there once. */
-export const circleKey = (id: string) => 1 + hashOf(`circle-${id}`) / 2 ** 32;
-
-/** For seekers: the circle, on the map like the answer to a radar. */
-export const drawCircle = (curse: Curse) => {
-    if (!curse.shot) return;
-    const key = circleKey(curse.id);
-    if (questions.get().some((q) => q.key === key)) return;
-    const { lat, lng, km } = curse.shot;
-    questions.set([
-        ...questions.get(),
-        questionSchema.parse({
-            id: "radius",
-            key,
-            data: {
-                lat,
-                lng,
-                radius: km,
-                unit: "kilometers",
-                within: true,
-                answered: true,
-                submittedAt: curse.at,
-                curse: curse.id,
-                drag: false,
-                collapsed: true,
-            },
-        }),
-    ]);
 };

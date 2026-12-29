@@ -16,6 +16,8 @@ import type {
 
 import { BLANK_GEOJSON } from "@/maps/api";
 
+import { cutHoles } from "./borders";
+
 export { geoSpatialVoronoi } from "@/maps/geo-utils/voronoi";
 
 export const safeUnion = (input: FeatureCollection<Polygon | MultiPolygon>) => {
@@ -35,6 +37,28 @@ export const holedMask = (
             BLANK_GEOJSON.features[0] as Feature<Polygon>,
             "features" in input ? safeUnion(input) : input,
         ]),
+    );
+};
+
+/**
+ * The same for an area which is already free of overlaps, by turning its rings
+ * around. With thousands of corners the general way takes seconds on a phone.
+ */
+export const quickMask = ({
+    geometry,
+}: Feature<Polygon | MultiPolygon>): Feature<MultiPolygon> => {
+    const polygons =
+        geometry.type === "Polygon"
+            ? [geometry.coordinates]
+            : geometry.coordinates;
+    return turf.multiPolygon(
+        cutHoles(
+            [
+                BLANK_GEOJSON.features[0].geometry.coordinates[0],
+                ...polygons.flatMap((rings) => rings.slice(1)),
+            ],
+            polygons.map((rings) => rings[0]),
+        ),
     );
 };
 
@@ -69,6 +93,61 @@ const toArcGISGeometry = (geometry: Feature | Geometry) =>
         geojsonToArcGIS("geometry" in geometry ? geometry.geometry : geometry),
     ) as unionTypes.GeometryUnion;
 
+/**
+ * Only the lines which may be the nearest ones to a point. The exact distance
+ * to thousands of lines takes a while, and most are clearly too far away.
+ */
+const nearLines = (from: Feature | Geometry, to: Feature | Geometry) => {
+    const point = "geometry" in from ? from.geometry : from;
+    const target = "geometry" in to ? to.geometry : to;
+    if (
+        point.type !== "Point" ||
+        (target.type !== "LineString" && target.type !== "MultiLineString")
+    ) {
+        return to;
+    }
+    const lines =
+        target.type === "LineString"
+            ? [target.coordinates]
+            : target.coordinates;
+    if (lines.reduce((sum, line) => sum + line.length, 0) < 100) return to;
+
+    const [lng, lat] = point.coordinates;
+    /** In metres, right to well under a percent. */
+    const away = ([ax, ay]: number[], [bx, by]: number[]) => {
+        const middle =
+            (lat +
+                Math.max(Math.min(lat, Math.max(ay, by)), Math.min(ay, by))) /
+            2;
+        const scale = Math.cos((middle * Math.PI) / 180);
+        const x = (ax - lng) * scale;
+        const y = ay - lat;
+        const dx = (bx - ax) * scale;
+        const dy = by - ay;
+        const length2 = dx * dx + dy * dy;
+        const t = length2
+            ? Math.max(0, Math.min(1, -(x * dx + y * dy) / length2))
+            : 0;
+        return Math.hypot(x + t * dx, y + t * dy) * 111_200;
+    };
+    let nearest = Infinity;
+    const all: { a: number[]; b: number[]; metres: number }[] = [];
+    for (const line of lines) {
+        for (let i = 1; i < line.length; i++) {
+            const metres = away(line[i - 1], line[i]);
+            if (metres < nearest) nearest = metres;
+            if (metres <= nearest * 1.02 + 10) {
+                all.push({ a: line[i - 1], b: line[i], metres });
+            }
+        }
+    }
+    return turf.multiLineString(
+        all
+            .filter((x) => x.metres <= nearest * 1.02 + 10)
+            .map(({ a, b }) => [a, b]),
+    );
+};
+
 export const arcDistance = (
     first: Feature | Geometry,
     second: Feature | Geometry,
@@ -79,7 +158,7 @@ export const arcDistance = (
         .then(() =>
             geodeticDistanceOperator.execute(
                 toArcGISGeometry(first),
-                toArcGISGeometry(second),
+                toArcGISGeometry(nearLines(first, second)),
                 { unit },
             ),
         );

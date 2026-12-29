@@ -145,7 +145,7 @@ export function SearchView() {
                         className={actionClass}
                         onClick={stop.tap}
                     >
-                        {stop.sure ? "Stop for all?" : "Stop endgame"}
+                        {stop.sure ? "Yes, for all" : "Stop endgame"}
                     </button>
                 </div>
             )}
@@ -234,8 +234,10 @@ export function SearchView() {
                                 >
                                     <span className="min-w-0 break-words text-[13px] leading-tight">
                                         <b className="tabular-nums">
-                                            {row.number}.
-                                        </b>{" "}
+                                            {row.number
+                                                ? `${row.number}. `
+                                                : ""}
+                                        </b>
                                         {row.text}
                                         {row.problem && " (does not fit)"}
                                     </span>
@@ -245,7 +247,7 @@ export function SearchView() {
                                         </span>
                                     ) : (
                                         <Choice
-                                            label={`Question ${row.number} counted from`}
+                                            label={`${row.number ? `Question ${row.number}` : row.text} counted from`}
                                             options={BASES}
                                             value={basis}
                                             onChange={(value) =>

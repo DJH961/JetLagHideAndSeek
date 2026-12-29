@@ -121,8 +121,15 @@ interface Drawn {
     label?: L.Marker;
 }
 
-/** Draws `mapOverlays` on the map and keeps it current. */
-export const attachOverlays = (map: L.Map) => {
+/**
+ * Draws `mapOverlays` on the map and keeps it current. A small map in a sheet
+ * hands in its own, and nothing lies over it.
+ */
+export const attachOverlays = (
+    map: L.Map,
+    source: typeof mapOverlays = mapOverlays,
+) => {
+    const small = source !== mapOverlays;
     if (!map.getPane("jl-areas")) {
         map.createPane("jl-areas").style.zIndex = "420";
         map.createPane("jl-points").style.zIndex = "590";
@@ -325,8 +332,8 @@ export const attachOverlays = (map: L.Map) => {
     const placeLabels = () => {
         const size = map.getSize();
         const view = L.bounds(
-            [4, TOP_INSET],
-            [size.x - 4, size.y - coveredHeight(map) - 4],
+            [4, small ? 4 : TOP_INSET],
+            [size.x - 4, size.y - (small ? 0 : coveredHeight(map)) - 4],
         );
         const taken = obstacles();
         const areas = [...drawn.values()].flatMap((record) => {
@@ -389,7 +396,7 @@ export const attachOverlays = (map: L.Map) => {
 
     const draw = () => {
         const wanted = new Map<string, Overlay>();
-        const all = mapOverlays.get();
+        const all = source.get();
         for (const [feature, overlays] of Object.entries(all)) {
             // Possible answers would cover the areas being compared
             if (
@@ -496,7 +503,7 @@ export const attachOverlays = (map: L.Map) => {
         labelTimer = setTimeout(placeLabels, 80);
     };
     const stops = [
-        mapOverlays.listen(draw),
+        source.listen(draw),
         isDark.listen(draw),
         panel.listen(relabel),
         panelSize.listen(relabel),

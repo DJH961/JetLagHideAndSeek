@@ -15,7 +15,7 @@ import { breathe, isPinMoving } from "@/lib/pinMove";
 import type { Question } from "@/maps/schema";
 
 import { type RequestOptions, throwIfAborted } from "./api";
-import { safeUnion } from "./geo-utils";
+import { holedMask, overlapOf, quickMask, safeUnion } from "./geo-utils";
 import { adjustPerMatching } from "./questions/matching";
 import { adjustPerMeasuring } from "./questions/measuring";
 import { adjustPerRadius } from "./questions/radius";
@@ -71,6 +71,10 @@ const unionOf = (mapData: MapArea) => {
     }
     return union;
 };
+
+/** Areas which came out of a play area, so that they need no cutting again. */
+const cutFrom = new WeakMap<Area, Area>();
+const isCutFrom = (area: Area, base: Area) => cutFrom.get(area) === base;
 
 const objectIds = new WeakMap<object, number>();
 let nextObjectId = 0;
@@ -220,6 +224,8 @@ export const computeQuestionArea = async (
         data.cat.zoneName = zoneName;
     }
 
+    const base = unionOf(mapData);
+    if (area && base && area !== base) cutFrom.set(area, base);
     cache.set(key, area);
     if (cache.size > MAX_CACHED_AREAS) {
         cache.delete(cache.keys().next().value!);
@@ -237,5 +243,17 @@ export const combineAreas = (
 
     const restricting = (areas as Area[]).filter((area) => area !== base);
     if (restricting.length === 0) return base;
-    return turf.intersect(turf.featureCollection([base, ...restricting]));
+    const known = restricting.every((area) => isCutFrom(area, base));
+    if (known && restricting.length === 1) return restricting[0];
+    const [first, ...others] = known ? restricting : [base, ...restricting];
+    const left = others.reduce<Area | null>(
+        (sum, area) => sum && overlapOf(sum, area),
+        first,
+    );
+    if (left) cutFrom.set(left, base);
+    return left;
 };
+
+/** Everything but this area. */
+export const maskOf = (area: Area) =>
+    cutFrom.has(area) ? quickMask(area) : holedMask(area);

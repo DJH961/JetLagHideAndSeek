@@ -93,6 +93,8 @@ export const Sheet = ({
             tabIndex={-1}
             aria-label={label}
             onCancel={(event) => {
+                // Not from a sheet above this one, nor from a file picker
+                if (event.target !== ref.current) return;
                 event.preventDefault();
                 onDismiss();
             }}
