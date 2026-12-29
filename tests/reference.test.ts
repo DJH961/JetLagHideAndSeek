@@ -1,3 +1,4 @@
+import * as turf from "@turf/turf";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -13,6 +14,12 @@ vi.mock("@/maps/api", async (importOriginal) => ({
 
 import { CATEGORIES } from "@/components/cards/categories";
 import {
+    customStations,
+    includeDefaultStations,
+    trainStations,
+    useCustomStations,
+} from "@/lib/context";
+import {
     checkedFor,
     checkZones,
     compareQuestions,
@@ -24,6 +31,7 @@ import {
     measuringQuestionSchema,
     questionSchema,
 } from "@/maps/schema";
+import { loadStations } from "@/maps/stations";
 
 const pin = { lat: 49.6, lng: 6.13 };
 
@@ -86,6 +94,33 @@ describe("findReference", () => {
             distance: null,
             point: null,
         });
+    });
+
+    it("takes a station which is already ruled out", async () => {
+        useCustomStations.set(true);
+        includeDefaultStations.set(false);
+        customStations.set([
+            { id: "node/1", name: "Here", lat: 49.6, lng: 6.131 },
+            { id: "node/2", name: "Farther", lat: 49.6, lng: 6.3 },
+        ]);
+        const [, left] = await loadStations();
+        // Only the other one is still possible
+        trainStations.set([
+            turf.circle(left, 0.5, { properties: left as any }) as any,
+        ]);
+        try {
+            for (const type of [
+                "same-length-station",
+                "same-first-letter-station",
+            ]) {
+                const asked = question("matching", { type });
+                expect((await findReference(asked))?.name).toBe("Here");
+                expect((await findPinZone(asked))?.name).toBe("Here");
+            }
+        } finally {
+            trainStations.set([]);
+            useCustomStations.set(false);
+        }
     });
 
     it("uses the nearest place of station-only types", async () => {

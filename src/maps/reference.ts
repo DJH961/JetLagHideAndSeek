@@ -3,7 +3,6 @@ import type { Feature } from "geojson";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 
-import { trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import {
     fetchCoastline,
@@ -144,10 +143,8 @@ const brand = async (
 };
 
 const station = async (pin: Pin, options: RequestOptions) => {
-    const loaded = trainStations.get();
-    const stations = loaded.length
-        ? loaded.map((x) => x.properties)
-        : await loadStations(options.signal);
+    // Also the ones already ruled out, as for the answer
+    const stations = await loadStations(options.signal);
     return nearestPlace(
         pin,
         allStops(stations).map((x: any) => ({
@@ -590,10 +587,8 @@ const matchingPlaces = async (
 };
 
 const stationZone = async (pin: Pin, type: string, options: RequestOptions) => {
-    const loaded = trainStations.get();
-    const stations: any[] = loaded.length
-        ? loaded.map((x) => x.properties)
-        : await loadStations(options.signal);
+    // Also the ones already ruled out, as for the answer
+    const stations = await loadStations(options.signal);
     const places = allStops(stations).map((x) =>
         toPlace({
             lng: x.geometry.coordinates[0],
