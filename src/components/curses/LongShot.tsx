@@ -38,12 +38,12 @@ import { type CustomShown, PlaceHidden, WhichSeeker } from "./parts";
 
 /* For the hiders, before playing it */
 
-/** What is sent along; null while it cannot be played. */
+/** What is sent along: the circle only if the hiders are surely inside. */
 export const LongShotCast = ({
     onChange,
     hide,
 }: {
-    onChange: (shot: LongShot | null) => void;
+    onChange: (shot: LongShot) => void;
     hide: CustomShown;
 }) => {
     const { station } = useStore(hider);
@@ -66,20 +66,18 @@ export const LongShotCast = ({
     const at = tapped ?? (live && !live.old ? live : null);
     const away = at && station ? metres(at, station) : null;
     const inside = away !== null && away <= km * 1000;
-    const ready = !secret && !!at && inside && guess > 0 && freeze > 0;
+    const ready = !secret && !!at && inside;
     const place = at && `${at.lat.toFixed(5)},${at.lng.toFixed(5)}`;
     useEffect(() => {
-        onChange(
-            ready
-                ? {
-                      lat: +at.lat.toFixed(5),
-                      lng: +at.lng.toFixed(5),
-                      km,
-                      guessMinutes: guess,
-                      freezeMinutes: freeze,
-                  }
-                : null,
-        );
+        onChange({
+            ...(ready && {
+                lat: +at.lat.toFixed(5),
+                lng: +at.lng.toFixed(5),
+            }),
+            km,
+            guessMinutes: guess,
+            freezeMinutes: freeze,
+        });
     }, [ready, place, km, guess, freeze]);
     if (secret) return <PlaceHidden />;
     return (
@@ -103,8 +101,13 @@ export const LongShotCast = ({
                           : "The seekers share no location. Ask them, then tap it."
                       : inside
                         ? `Allowed: your station is ${distanceText(away)} from ${tapped ? "that point" : live!.name}.`
-                        : `Not allowed: your station is ${distanceText(away)} from ${tapped ? "that point" : live!.name}.`}
+                        : `Too far: your station is ${distanceText(away)} from ${tapped ? "that point" : live!.name}.`}
             </p>
+            {!ready && (
+                <Note>
+                    You can still send it, without the circle on their map.
+                </Note>
+            )}
             <button
                 type="button"
                 className={cn(actionClass, "self-start")}
@@ -145,7 +148,11 @@ const Guess = ({ curse }: { curse: Curse }) => {
     const shot = curse.shot!;
     const possible = new Set(left.map((s) => s.properties.properties.id));
     const known = (stations ?? []).map(stationOf);
-    const inCircle = known.filter((s) => metres(shot, s) <= shot.km * 1000);
+    const { lat, lng, km } = shot;
+    const circle = lat !== undefined && lng !== undefined ? { lat, lng } : null;
+    const inCircle = circle
+        ? known.filter((s) => metres(circle, s) <= km * 1000)
+        : known;
     const fitting = inCircle.filter((s) => possible.has(s.id));
     const narrowed = fitting.length > 0 && fitting.length < inCircle.length;
     const wanted = query.trim().toLowerCase();
@@ -204,7 +211,7 @@ const Guess = ({ curse }: { curse: Curse }) => {
                 >
                     {all
                         ? `Only the ${fitting.length} still possible`
-                        : `${fitting.length} still possible. Show all ${inCircle.length} in the circle`}
+                        : `${fitting.length} still possible. Show all ${inCircle.length}${circle ? " in the circle" : ""}`}
                 </button>
             )}
             <ul className="flex max-h-[32dvh] flex-col divide-y divide-border overflow-y-auto">

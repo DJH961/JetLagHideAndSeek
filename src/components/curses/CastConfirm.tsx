@@ -137,22 +137,27 @@ const TOO_SOON_MS = 400;
 
 export const CastConfirm = ({
     cost,
+    warning,
     disabled,
     onBack,
     onSend,
 }: {
-    cost: CastCost;
+    cost?: CastCost | null;
+    /** What else is against it. */
+    warning?: string;
     disabled: boolean;
     onBack: () => void;
     onSend: () => void;
 }) => {
-    const unmet = cost.status === "unmet";
-    const discard = !unmet && isDiscard(cost);
-    const title = unmet
-        ? "Cost not met"
-        : discard
-          ? "Have you discarded?"
-          : "Did you pay?";
+    const unmet = cost?.status === "unmet";
+    const discard = !unmet && !!cost && isDiscard(cost);
+    const title = warning
+        ? "Send it like this?"
+        : unmet
+          ? "Cost not met"
+          : discard
+            ? "Have you discarded?"
+            : "Did you pay?";
     const [opened] = useState(() => performance.now());
     const [before] = useState(() => document.activeElement);
     const unlessTooSoon = (act: () => void) => () => {
@@ -168,7 +173,8 @@ export const CastConfirm = ({
     return (
         <Sheet label={title} onDismiss={unlessTooSoon(onBack)}>
             <h2 className="text-[17px] font-semibold">{title}</h2>
-            <CostBox cost={cost} />
+            {warning && <p className="text-[15px]">{warning}</p>}
+            {cost && <CostBox cost={cost} />}
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:select-none [&>button]:px-2">
                 <button
                     type="button"
@@ -183,7 +189,7 @@ export const CastConfirm = ({
                     disabled={disabled}
                     onClick={unlessTooSoon(onSend)}
                 >
-                    {unmet
+                    {unmet || warning
                         ? "Send anyway"
                         : discard
                           ? "Yes, discarded"

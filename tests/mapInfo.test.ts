@@ -133,6 +133,9 @@ describe("what a curse gives away", () => {
         }
         const shot = { ...east(0), km: 8, guessMinutes: 5, freezeMinutes: 9 };
         expect(infoOf(curse({ shot }))).toMatchObject({ km: 8, within: true });
+        // Sent although it may not hold: nothing goes on the map
+        const unsure = { km: 8, guessMinutes: 5, freezeMinutes: 9 };
+        expect(entriesOf(curse({ shot: unsure }))).toEqual([]);
     });
 
     it("makes the same entries on every phone, one for each group", () => {

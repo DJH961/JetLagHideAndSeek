@@ -230,9 +230,12 @@ export interface Kept {
 }
 
 export interface LongShot {
-    /** Around where the seekers were: the hiders are inside. */
-    lat: number;
-    lng: number;
+    /**
+     * Around where the seekers were: the hiders are inside. Absent when that is
+     * not sure, as the circle would then mislead.
+     */
+    lat?: number;
+    lng?: number;
     km: number;
     /** Time to guess, and how long a wrong or missing guess freezes. */
     guessMinutes: number;

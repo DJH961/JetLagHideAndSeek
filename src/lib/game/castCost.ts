@@ -41,8 +41,10 @@ export interface CastFacts {
     watch?: { seconds: number; running: boolean };
     /** What the hiders wrote down. */
     values?: Record<string, string>;
-    /** The place or the circle is chosen, which only works if allowed. */
+    /** The place is chosen, or the circle holds; false while it is not so. */
     chosen?: boolean;
+    /** What is against the chosen place. */
+    problem?: string | null;
 }
 
 type Verdict = Omit<CastCost, "text">;
@@ -73,8 +75,7 @@ const seekersFrom = (
     const fresh = all
         .filter((p) => p.location && now - p.location.at < LOCATION_FRESH_MS)
         .map((p) => ({
-            is:
-                all.length > 1 ? `${p.name || "One seeker"} is` : "Seekers are",
+            is: all.length > 1 ? `${p.name || "One seeker"} is` : "Seekers are",
             away: distance(p.location!),
         }))
         .sort((a, b) => a.away - b.away);
@@ -99,6 +100,16 @@ const seekersFar = (facts: CastFacts, need: number): Verdict => {
 /** Where they are apart, the hiders choose whom it is for: one will do. */
 const longShot = (facts: CastFacts): Verdict => {
     if (facts.chosen) return MET;
+    const found = inShot(facts);
+    // On the open curse: for the ones chosen it is not so, or not known
+    return facts.chosen === false && found.status !== "unmet"
+        ? unmet(
+              `Not sure that they are within ${far(SHOT_KM[facts.size] * 1000)}`,
+          )
+        : found;
+};
+
+const inShot = (facts: CastFacts): Verdict => {
     const { station } = facts.me;
     if (!station || facts.hidden) return UNKNOWN;
     const need = SHOT_KM[facts.size] * 1000;
@@ -153,10 +164,7 @@ const halvedZone = ({ me, hidden, radius }: CastFacts, factor: number) => {
 };
 
 /** Before the curse is opened nobody knows whether they have begun. */
-const watched = (
-    card: string,
-    { watch, values, size }: CastFacts,
-): Verdict => {
+const watched = (card: string, { watch, values, size }: CastFacts): Verdict => {
     if (!watch) return UNKNOWN;
     const minutes = forSize(specOf(card).castWatch!.minutes, size);
     if (card === "strider") {
@@ -173,7 +181,9 @@ const watched = (
     if (watch.running && watch.seconds < minutes * 60) {
         return unmet("The clock is still running");
     }
-    return result ? unmet(`Not entered: ${result.label.toLowerCase()}`) : UNKNOWN;
+    return result
+        ? unmet(`Not entered: ${result.label.toLowerCase()}`)
+        : UNKNOWN;
 };
 
 const verdictOf = (card: string, facts: CastFacts): Verdict => {
@@ -193,6 +203,7 @@ const verdictOf = (card: string, facts: CastFacts): Verdict => {
         case "long-shot":
             return longShot(facts);
         case "mediocre-travel-agent":
+            if (facts.problem) return unmet(facts.problem);
             return facts.chosen ? MET : UNKNOWN;
         case AIRPORT_CARD:
             return nearAirport(facts);

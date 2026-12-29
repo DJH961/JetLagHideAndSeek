@@ -7,17 +7,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { distanceText } from "@/components/EndgameBanner";
 import { GoogleMapsLink } from "@/components/GoogleMapsLink";
 import { actionClass, inputClass } from "@/components/hider/styles";
-import {
-    currentPosition,
-    pickOnMap,
-} from "@/components/hider/useStationList";
+import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
 import { Note } from "@/components/share/parts";
 import { colorblindMode } from "@/lib/appearance";
 import { leafletMapContext } from "@/lib/context";
 import { here } from "@/lib/game/cursePlace";
 import { setTools } from "@/lib/game/curses";
 import { gameNow, second, sizeNow } from "@/lib/game/ledger";
-import { sideInfo } from "@/lib/game/mapInfo";
+import { holdsFor, sideInfo } from "@/lib/game/mapInfo";
 import type { Curse, MapInfo, Place } from "@/lib/game/model";
 import {
     findPublicPlaces,
@@ -70,12 +67,16 @@ const reachOf = (seekers: Spot, range: number): Overlay => ({
     dashed: true,
 });
 
-/** Which place to send; null while none is chosen or none is allowed. */
+/** Which place to send, null while none is chosen, and what is against it. */
 export const VacationPicker = ({
     onChange,
     hide,
 }: {
-    onChange: (place: Place | null, info: MapInfo | null) => void;
+    onChange: (
+        place: Place | null,
+        info: MapInfo | null,
+        problem: string | null,
+    ) => void;
     hide: CustomShown;
 }) => {
     const { station, spot } = useStore(hider);
@@ -172,16 +173,18 @@ export const VacationPicker = ({
                 lng: +place.lng.toFixed(5),
             },
             place && base && sideInfo(base, place),
+            (place &&
+                base &&
+                me &&
+                judgeTrip(place, { me, seekers: base, range }).problem) ||
+                null,
         );
     };
     const useOwn = (at: Spot, called = name.trim() || "The marked place") => {
         const place = { ...at, name: called };
         setOwn(place);
-        const fine =
-            base &&
-            me &&
-            !judgeTrip(place, { me, seekers: base, range }).problem;
-        choose(fine ? place : null);
+        // Also one which seems not allowed: locations can be off
+        choose(base && me ? place : null);
     };
 
     // The look of it is what decides, so it comes into view
@@ -216,13 +219,10 @@ export const VacationPicker = ({
     const showOnMap = () => {
         if (!base) return;
         hide(true);
-        pickOnMap(
-            "Tap another place, or cancel.",
-            (lat, lng) => {
-                useOwn({ lat, lng });
-                hide(false);
-            },
-        );
+        pickOnMap("Tap another place, or cancel.", (lat, lng) => {
+            useOwn({ lat, lng });
+            hide(false);
+        });
         const [west, south, east, north] = turf.bbox(
             turf.circle([base.lng, base.lat], range * 1.3, { units: "meters" }),
         );
@@ -285,7 +285,6 @@ export const VacationPicker = ({
                 type="radio"
                 name="vacation"
                 className="size-5 shrink-0 accent-primary"
-                disabled={!!trip.problem}
                 checked={chosen?.lat === trip.lat && chosen.lng === trip.lng}
                 onChange={() => choose(trip)}
             />
@@ -381,8 +380,10 @@ export const VacationPicker = ({
                         onOpen={showOnMap}
                     />
                     <figcaption className="text-[13px] text-muted-foreground">
-                        What the seekers know then. It goes on their map by
-                        itself. Tap the map to see it large.
+                        {me && !holdsFor(sideInfo(base, chosen), me)
+                            ? "This would be wrong, so nothing goes on their map."
+                            : "What the seekers know then. It goes on their map by itself."}{" "}
+                        Tap the map to see it large.
                     </figcaption>
                 </figure>
             )}
@@ -503,7 +504,6 @@ export const VacationStatus = ({
                                 : "There"
                         }
                         hiding={hiding}
-                        mayStart={there || curse.tools?.arrived === "hand"}
                     />
                     {!there && away !== null && ms < stayMs(size) && (
                         <p role="alert" className="text-[15px] font-semibold">

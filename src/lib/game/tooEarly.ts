@@ -1,4 +1,4 @@
-/** Why the seekers cannot say yet that they are done with a curse. */
+/** Why the seekers should not say yet that they are done with a curse. */
 import type { GameSize } from "@/lib/edition";
 
 import { forSize, specOf } from "./curseSpecs";
@@ -9,7 +9,7 @@ const MINUTE = 60_000;
 
 export interface Early {
     text: string;
-    /** The app cannot know for sure, so a second tap is enough. */
+    /** Only said after the tap; the others are shown all the time. */
     soft?: true;
 }
 
