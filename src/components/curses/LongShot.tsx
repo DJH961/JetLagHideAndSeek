@@ -300,6 +300,9 @@ export const LongShotStatus = ({
                 ? `${guess!.name} is wrong. `
                 : "No guess in time. "}
             {hiding ? "They are" : "You are"} frozen for {freezeMinutes} min.
+            {!hiding &&
+                verdict === "wrong" &&
+                " The station is out on your map."}
         </p>
     ) : null;
 };

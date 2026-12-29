@@ -1,6 +1,6 @@
 /** What a curse shows on every phone: a pop-up once, then a line on top. */
 import { useStore } from "@nanostores/react";
-import { Ban, Check, ChevronRight, Skull, X } from "lucide-react";
+import { Ban, Check, ChevronRight, Skull, TriangleAlert, X } from "lucide-react";
 import { type ReactNode,  useEffect, useState } from "react";
 
 import { CardFace } from "@/components/game/CardCount";
@@ -469,6 +469,17 @@ const Details = ({
             {fresh && <AnswerFirst curse={curse} />}
             <Head curse={curse} title={curse.name} onClose={onClose} />
             {curse.task && <p className="text-[17px]">{curse.task}</p>}
+            {curse.despite && (
+                <p className="flex items-start gap-1.5 text-[15px] font-semibold">
+                    <TriangleAlert
+                        aria-hidden
+                        className="mt-0.5 size-4 shrink-0"
+                    />
+                    {hiding
+                        ? "You sent this despite a warning. The seekers see that, but not why."
+                        : "The hiders sent this despite a warning."}
+                </p>
+            )}
             {!hiding && <ZoneChange curse={curse} />}
             <PassengerStatus curse={curse} />
             {hiding && SECRET[curse.card ?? ""] && (

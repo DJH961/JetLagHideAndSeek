@@ -175,6 +175,11 @@ export const CastConfirm = ({
             <h2 className="text-[17px] font-semibold">{title}</h2>
             {warning && <p className="text-[15px]">{warning}</p>}
             {cost && <CostBox cost={cost} />}
+            {(unmet || warning) && (
+                <p className="text-[15px]">
+                    The seekers see that you were warned, but not why.
+                </p>
+            )}
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:select-none [&>button]:px-2">
                 <button
                     type="button"
