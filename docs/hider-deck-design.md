@@ -71,11 +71,24 @@ While a curse runs, a small torn purple label with its name and a skull stays at
 
 - **Printed cards:** the faces, with italic titles, purple curses, wedges and size chips.
 - **Show:** the two trays, slots, pop, glow, falling away, and all of the curse star.
+- **Card games on phones:** cards are turned over one by one. The show has nothing like it.
 - **App:** the sheets, buttons, wording and system font. The emblem on the back is the app's own pin, not the plane of the show.
 - Colour never stands alone: a tick marks what is chosen, and words say whether it is a draw or the hand.
 - With reduced motion in the phone's settings, everything appears without moving.
 
-Code: `src/components/deck/`: `GameCard.tsx` (faces), `CurseStar.tsx` (star, ribbons, torn edges), `Stage.tsx` (a card held up, a curse being sent), `deck.css` (trays and motion).
+## The three moments
+
+One language: flat hexagons, torn paper, hard edges, navy, white and curse purple. No blur, no glow, no sparks.
+
+| Moment      | Feels like             | What moves                                                                                                                        |
+| ----------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Pulling     | A pack opening         | The back flies in, trembles, turns over. Common: a few hexagons. Good: navy rays and many hexagons. Curse: longest wait, the star |
+| In the hand | Leafing through a hand | Almost nothing: it grows from the tray in 0.2 s, then a swipe, the arrows or the neighbour's edge lead on. Buttons never move     |
+| Playing     | It leaves you          | A curse: the full animation of the show. Others: held up for a second, then off to the top                                        |
+
+Every step of the opening can be skipped with a tap, and "Show all" ends it: the game goes on meanwhile. Good means a time bonus with few copies, a powerup or a trap (`rankOf`).
+
+Code: `src/components/deck/`: `GameCard.tsx` (faces), `CurseStar.tsx` (star, ribbons, torn edges), `Opening.tsx` (pulling), `Stage.tsx` (the hand held up, a curse being sent), `SendOff.tsx` (other cards being played), `deck.css` (trays and motion).
 
 ## Not seen
 
