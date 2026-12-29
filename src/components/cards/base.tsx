@@ -13,6 +13,7 @@ import {
     MoreHorizontal,
     Trash2,
 } from "lucide-react";
+import { computed } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { TrickMark } from "@/components/curses/TrickMark";
