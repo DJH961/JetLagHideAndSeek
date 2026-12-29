@@ -27,17 +27,22 @@ import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
-const away = (metres: number) =>
-    metres <= NEAR_M
+const away = (metres: number, there: boolean) =>
+    there
         ? "there"
-        : `${formatDistance({ value: Math.round(metres / 10) * 10, unit: "meters" })} away`;
+        : metres <= NEAR_M
+          ? "close, GPS not exact enough"
+          : `${formatDistance({ value: Math.round(metres / 10) * 10, unit: "meters" })} away`;
 
 const usePlaces = () => {
     useStore(second);
     const moment = useStore(currentMoment);
     const saved = useStore(savedPlaces);
     const list = useStore(players);
-    return { moment, places: moment ? placesNow(moment, saved, list, gameNow()) : [] };
+    return {
+        moment,
+        places: moment ? placesNow(moment, saved, list, gameNow()) : [],
+    };
 };
 
 const Places = ({
@@ -81,7 +86,7 @@ const Places = ({
                     ? "The seekers have to be back here before they start."
                     : "Everybody goes on from where they were when the game stopped."}
             </Note>
-            {places.map(({ place, metres }) => (
+            {places.map(({ place, metres, there }) => (
                 <div
                     key={place.clientId}
                     className="flex min-h-12 items-center gap-2"
@@ -92,7 +97,7 @@ const Places = ({
                         </span>
                         <span className="block text-[13px] text-muted-foreground">
                             {timeText(place.at)}
-                            {metres !== null && `, now ${away(metres)}`}
+                            {metres !== null && `, now ${away(metres, there)}`}
                         </span>
                     </p>
                     <GoogleMapsLink
@@ -103,9 +108,7 @@ const Places = ({
                 </div>
             ))}
             {!places.length && (
-                <Note>
-                    Nothing saved, as no seeker shared a location then.
-                </Note>
+                <Note>Nothing saved, as no seeker shared a location then.</Note>
             )}
             <div className={sideBySide}>
                 {seeking && (
@@ -147,9 +150,8 @@ export const SpotBar = () => {
     const done = useStore(settled);
     const [open, setOpen] = useState(false);
     const mine = places.find((p) => p.place.clientId === me) ?? places[0];
-    const metres =
-        mine?.place.clientId === me ? (mine?.metres ?? null) : null;
-    const there = metres !== null && metres <= NEAR_M;
+    const metres = mine?.place.clientId === me ? (mine?.metres ?? null) : null;
+    const there = metres !== null && mine.there;
     // During the hiding time or a rest they may still walk off
     const going =
         !!moment &&
@@ -176,7 +178,7 @@ export const SpotBar = () => {
             ? `${name} is saved`
             : there
               ? `You are at ${start ? "the start place" : "your place"}`
-              : `${name}: ${away(metres)}`;
+              : `${name}: ${away(metres, there)}`;
     const Icon = there ? Check : MapPin;
     return (
         <>

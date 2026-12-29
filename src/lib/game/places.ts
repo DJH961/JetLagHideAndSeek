@@ -43,9 +43,15 @@ export interface SavedPlace {
 
 type Seen = Pick<SavedPlace, "clientId" | "name" | "lat" | "lng" | "at">;
 
-/** Within this of a saved place counts as being there; phones are not exact. */
-export const NEAR_M = 150;
+/** Within this of a saved place counts as being there: not down the street. */
+export const NEAR_M = 40;
+/** With a location less exact than this nobody can tell. */
+const EXACT_M = 50;
+/** One less exact than this is no place to come back to. */
+const ROUGH_M = 100;
 const MINUTE = 60_000;
+/** Phones measure at least once a minute; older ones may have walked on. */
+const CURRENT_MS = 2 * MINUTE;
 /** Measured this long after the moment it still counts as then. */
 const GRACE_MS = MINUTE;
 /** At the start, one from longer ago is from somewhere else. */
@@ -68,6 +74,7 @@ export const follow = (seen: Seen[], list: Player[]): Seen[] => {
     let next = seen;
     for (const { clientId, name, role, location } of list) {
         if (role !== "seeker" || !location) continue;
+        if (location.accuracy > ROUGH_M) continue;
         const own = next.filter((s) => s.clientId === clientId);
         const last = own[own.length - 1];
         if (last && location.at <= last.at) continue;
@@ -88,7 +95,10 @@ export const follow = (seen: Seen[], list: Player[]): Seen[] => {
     return next;
 };
 
-/** The last place of a seeker which counts for the moment. */
+/** How long before or after the moment it was measured. */
+const off = ({ at }: { at: number }, moment: number) => Math.abs(at - moment);
+
+/** Where a seeker was nearest to the moment, before they walked on. */
 export const placeAt = (
     seen: Seen[],
     clientId: string,
@@ -102,7 +112,7 @@ export const placeAt = (
                 s.at <= moment + GRACE_MS &&
                 (!start || s.at >= moment - START_MS),
         )
-        .sort((a, b) => b.at - a.at)[0];
+        .sort((a, b) => off(a, moment) - off(b, moment))[0];
 
 export interface Moment {
     at: number;
@@ -123,7 +133,8 @@ export const momentsOf = (clock: GameClock | null, now: number): Moment[] => {
                   {
                       at: Math.round(last.id ?? last.from),
                       what: "rest" as const,
-                      until: last.to !== null && last.to <= now ? last.to : null,
+                      until:
+                          last.to !== null && last.to <= now ? last.to : null,
                   },
               ]
             : []),
@@ -162,7 +173,12 @@ const save = () => {
             const place = placeAt(seen, clientId, moment, what === "start");
             if (!place || saved?.byHand) continue;
             // Better only by a good deal: phones must not take turns
-            if (saved && (!isMe || place.at <= saved.at + 5_000)) continue;
+            if (
+                saved &&
+                (!isMe || off(place, moment) >= off(saved, moment) - 5_000)
+            ) {
+                continue;
+            }
             changes[key] = { ...place, moment: Math.round(moment) };
         }
     }
@@ -224,7 +240,10 @@ export const currentMoment = computed(
     },
 );
 
-/** How far each seeker is from their place; null while it is not known. */
+/**
+ * How far each seeker is from their place, null while it is not known, and
+ * whether they are surely there.
+ */
 export const placesNow = (
     moment: Moment,
     saved: SavedPlace[],
@@ -237,12 +256,19 @@ export const placesNow = (
             const location = list.find(
                 (p) => p.clientId === place.clientId,
             )?.location;
+            const age = location ? now - location.at : Infinity;
+            const metres =
+                location && age < LOCATION_FRESH_MS
+                    ? metresTo(place, location)
+                    : null;
             return {
                 place,
-                metres:
-                    location && now - location.at < LOCATION_FRESH_MS
-                        ? metresTo(place, location)
-                        : null,
+                metres,
+                there:
+                    metres !== null &&
+                    metres <= NEAR_M &&
+                    age < CURRENT_MS &&
+                    location!.accuracy <= EXACT_M,
             };
         });
 
