@@ -495,7 +495,8 @@ const Finish = ({
         <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
                 <p className="min-w-0 flex-1 text-[15px] font-semibold tabular-nums">
-                    {clock.team} found after{" "}
+                    {clock.team}{" "}
+                    {clock.stoppedBy === undefined ? "found" : "stopped"} after{" "}
                     {formatClock(resultTimes(clock, bonus).hidden)}
                 </p>
             </div>
@@ -515,12 +516,17 @@ const Finish = ({
                         if (!undoFound()) return;
                         writeRecords({ "q:bonus": null });
                         raiseFlag("unfound", {
-                            title: "Not found after all",
+                            title:
+                                clock.stoppedBy === undefined
+                                    ? "Not found after all"
+                                    : "The round goes on",
                             detail: "The clock runs again",
                         });
                     }}
                 >
-                    Not found after all
+                    {clock.stoppedBy === undefined
+                        ? "Not found after all"
+                        : "Go on playing"}
                 </button>
             </div>
             <Folds items={[flagged, best]} />

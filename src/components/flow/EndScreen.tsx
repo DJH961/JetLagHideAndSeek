@@ -105,7 +105,12 @@ const useRound = (clock: GameClock) => {
         enabled,
         iHid,
         questions: `${count} ${count === 1 ? "question" : "questions"}`,
-        headline: iHid ? "They found you" : "Found",
+        headline:
+            clock.stoppedBy !== undefined
+                ? "Round ended"
+                : iHid
+                  ? "They found you"
+                  : "Found",
         hid: iHid ? "You hid for" : `${clock.team} hid for`,
     };
 };
@@ -178,7 +183,9 @@ const Count = ({ clock }: { clock: GameClock }) => {
                             if (undoFound()) writeRecords({ "q:bonus": null });
                         }}
                     >
-                        Not found after all
+                        {clock.stoppedBy === undefined
+                            ? "Not found after all"
+                            : "Go on playing"}
                     </button>
                     <button
                         type="button"

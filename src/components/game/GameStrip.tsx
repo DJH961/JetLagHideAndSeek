@@ -77,7 +77,7 @@ export const useClockText = (clock: GameClock) => {
         );
     const text =
         phase === "found"
-            ? `Found after ${formatClock(hidden)}`
+            ? `${clock.stoppedBy === undefined ? "Found" : "Stopped"} after ${formatClock(hidden)}`
             : paused
               ? phase === "seeking"
                   ? `Hidden ${formatClock(hidden)}, stopped`

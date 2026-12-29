@@ -5,12 +5,15 @@ import {
     continueGame,
     cutRest,
     endGame,
+    endWithoutRound,
     extendRest,
     pauseGame,
     restGame,
     resumeGame,
     setHouseRules,
     startHiding,
+    stopRound,
+    undoFound,
 } from "@/lib/game/clock";
 import {
     enterReply,
@@ -19,6 +22,7 @@ import {
     records,
     reply,
     replyOf,
+    results,
     writeRecords,
 } from "@/lib/game/ledger";
 import { curseChoice } from "@/lib/game/localCurses";
@@ -122,6 +126,24 @@ describe("the end of the game", () => {
         writeRecords({ "q:game": null });
         startHiding({ minutes: 30, team: "A" });
         expect(gameOver.get()).toBeNull();
+    });
+
+    it("counts a round which is stopped, and lets it go on", () => {
+        at("11:00");
+        expect(stopRound()).toBe(true);
+        expect(kept().foundAt).toBe(Date.now());
+        expect(kept().stoppedBy).toBe("");
+        expect(undoFound()).toBe(true);
+        expect(kept().foundAt).toBeNull();
+        expect(kept().stoppedBy).toBeUndefined();
+    });
+
+    it("can come in the middle of a round, which is lost", () => {
+        at("11:00");
+        endWithoutRound();
+        expect(gameClock.get()).toBeNull();
+        expect(gameOver.get()).not.toBeNull();
+        expect(results.get()).toEqual([]);
     });
 });
 

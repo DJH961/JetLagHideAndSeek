@@ -5,12 +5,12 @@ import {
     Map as MapIcon,
     Minus,
     Pencil,
+    TriangleAlert,
     Undo2,
     Waves,
     X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "react-toastify";
 
 import {
     AlertDialog,
@@ -88,6 +88,8 @@ export const PlacePicker = ({
         | undefined;
     /** What is being put together; it counts once the picker is closed. */
     const [edited, setEdited] = useState<GameArea | null>(null);
+    /** They tried to go on with no place at all. */
+    const [missing, setMissing] = useState(false);
     /** A new area which costs questions, until that is confirmed. */
     const [asking, setAsking] = useState<
         { area: GameArea } | { draw: true } | null
@@ -159,8 +161,10 @@ export const PlacePicker = ({
                 .join("; ")
           : "Game area";
 
-    const change = (more: Partial<GameArea>) =>
+    const change = (more: Partial<GameArea>) => {
         setEdited({ ...shown, ...more });
+        setMissing(false);
+    };
 
     const apply = (next: GameArea) => {
         const stations = stationsForArea(polyGeoJSON.get(), next.polygon);
@@ -180,7 +184,7 @@ export const PlacePicker = ({
     const finish = (next: GameArea | null): boolean => {
         if (!next) return true;
         if (!next.location && !next.polygon) {
-            toast.error("Choose a place first.", { toastId: "no-place" });
+            setMissing(true);
             return false;
         }
         const now: GameArea = {
@@ -189,6 +193,7 @@ export const PlacePicker = ({
             polygon: polyGeoJSON.get(),
         };
         setEdited(null);
+        setMissing(false);
         if (isLocked.get()) {
             if (sameJson(now, next)) {
                 dropProposal("area");
@@ -282,6 +287,7 @@ export const PlacePicker = ({
                         className="h-11 font-normal"
                         onClick={() => {
                             setEdited(null);
+                            setMissing(false);
                             setOpen(false);
                             if (lostByMove && !gameLocked) {
                                 setAsking({ draw: true });
@@ -425,8 +431,23 @@ export const PlacePicker = ({
                     ))}
                 </ul>
                 {!shown.location && !shown.polygon && (
-                    <p className="px-3 py-2 text-[13px]" role="status">
-                        No place chosen yet. Search for one below.
+                    <p
+                        className={cn(
+                            "flex items-center gap-2 px-3 py-2 text-[13px]",
+                            missing &&
+                                "bg-destructive text-[15px] font-semibold text-destructive-foreground",
+                        )}
+                        role="status"
+                    >
+                        {missing && (
+                            <TriangleAlert
+                                aria-hidden
+                                className="size-4 shrink-0"
+                            />
+                        )}
+                        {missing
+                            ? "Choose a place first. Search for one below."
+                            : "No place chosen yet. Search for one below."}
                     </p>
                 )}
                 <Command shouldFilter={false}>
@@ -532,6 +553,7 @@ export const PlacePicker = ({
                             variant="outline"
                             onClick={() => {
                                 setEdited(null);
+                                setMissing(false);
                                 setOpen(false);
                             }}
                         >

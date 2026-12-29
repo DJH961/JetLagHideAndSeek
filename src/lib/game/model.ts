@@ -54,6 +54,8 @@ export interface GameClock {
     /** Set when the seekers start before or after the planned time. */
     seekFrom: number | null;
     foundAt: number | null;
+    /** Who ended the round at `foundAt` without the hiders being found. */
+    stoppedBy?: string;
     pauses: Span[];
     /** Who hides in this round, and what the result is saved under. */
     team: string;

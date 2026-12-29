@@ -134,6 +134,11 @@ export const FinalScreen = () => {
                     <Trophy aria-hidden className="size-7 shrink-0" />
                     Final result
                 </h2>
+                {!top && (
+                    <p className="text-center text-[15px]">
+                        No round was counted.
+                    </p>
+                )}
                 {top && (
                     <div className="flow-pop rounded-xl bg-primary p-4 text-center text-primary-foreground">
                         <Crown aria-hidden className="mx-auto size-9" />
@@ -148,7 +153,7 @@ export const FinalScreen = () => {
                         </p>
                     </div>
                 )}
-                <div>
+                <div className={cn(!top && "hidden")}>
                     <h3 className="pb-1 text-[15px] font-semibold">
                         Ranking by longest round
                     </h3>
@@ -173,7 +178,7 @@ export const FinalScreen = () => {
                         ))}
                     </ol>
                 </div>
-                <div>
+                <div className={cn(!top && "hidden")}>
                     <h3 className="pb-1 text-[15px] font-semibold">
                         All rounds
                     </h3>

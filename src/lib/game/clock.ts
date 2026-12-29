@@ -5,7 +5,7 @@
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
-import { room } from "@/lib/share/roomSession";
+import { room, startNewRound } from "@/lib/share/roomSession";
 
 import { isKeptOpen, lostGains } from "./keepsakes";
 import {
@@ -242,6 +242,27 @@ export const found = (at = stamp()) => {
     return true;
 };
 
+/** The round counts until now, though nobody was found. */
+export const stopRound = () => {
+    const clock = gameClock.get();
+    const at = stamp();
+    if (!clock || phaseOf(clock, at) !== "seeking") return false;
+    writeClock({
+        ...clock,
+        foundAt: at,
+        stoppedBy: room.get()?.name ?? "",
+        pauses: closed(clock.pauses, at),
+    });
+    return true;
+};
+
+/** Out of a running round and of the whole game; the round is lost. */
+export const endWithoutRound = () => {
+    startNewRound();
+    writeRecords({ "q:game": null });
+    endGame();
+};
+
 /* Results */
 
 /** One result per started clock, however many phones save it. */
@@ -254,7 +275,7 @@ export const undoFound = () => {
     const clock = gameClock.get();
     if (!clock || clock.foundAt === null) return false;
     if (savedResult(clock, results.get())) return false;
-    writeClock({ ...clock, foundAt: null });
+    writeClock({ ...clock, foundAt: null, stoppedBy: undefined });
     return true;
 };
 

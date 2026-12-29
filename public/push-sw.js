@@ -523,7 +523,12 @@ const newsFrom = (records, ctx, now) => {
                 const body = `Hiding time: ${it.hidingMinutes} min`;
                 say(at, `round-${at}`, "Round started", body);
             } else {
-                say(at, `found-${at}`, "Hiders found", "The round is over");
+                say(
+                    at,
+                    `found-${at}`,
+                    it.stoppedBy === undefined ? "Hiders found" : "Round ended",
+                    "The round is over",
+                );
             }
         }
     }

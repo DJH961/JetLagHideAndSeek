@@ -1,6 +1,6 @@
 import { useStore } from "@nanostores/react";
 import { Flag } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -8,7 +8,7 @@ import { panel, panelSize } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { savedResult } from "@/lib/game/clock";
 import { newRound, planRole } from "@/lib/game/flow";
-import { gameClock, results, roundPlan } from "@/lib/game/ledger";
+import { gameClock, gameOver, results, roundPlan } from "@/lib/game/ledger";
 import { replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
@@ -160,5 +160,10 @@ const NewsSheet = ({ by }: { by: string }) => {
 /** Tells about a round another player started, and asks for the role. */
 export const NewRoundNews = () => {
     const news = useStore(roundNews);
-    return news && <NewsSheet by={news.by} />;
+    // With the whole game over, there is no next round to choose a role for
+    const over = !!useStore(gameOver);
+    useEffect(() => {
+        if (over && news) roundNews.set(null);
+    }, [over, news]);
+    return news && !over ? <NewsSheet by={news.by} /> : null;
 };

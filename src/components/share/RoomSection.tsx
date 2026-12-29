@@ -3,6 +3,7 @@ import { LogOut, RefreshCw, Users } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { CheckAnswers } from "@/components/game/CheckAnswers";
+import { EndRoundButton } from "@/components/game/EndRound";
 import { GamePanel } from "@/components/game/GamePanel";
 import { GameSetup } from "@/components/game/GameSetup";
 import { NewRoundButton } from "@/components/NewRound";
@@ -441,7 +442,12 @@ const Playing = ({
                             onClick={() => onCheck(!checking)}
                         />
                     )}
-                    {newRound && <NewRoundButton className={small} />}
+                    {newRound &&
+                        (clock.foundAt === null ? (
+                            <EndRoundButton clock={clock} className={small} />
+                        ) : (
+                            <NewRoundButton className={small} />
+                        ))}
                 </div>
             )}
             {/* Stays mounted, so that a check is not lost */}

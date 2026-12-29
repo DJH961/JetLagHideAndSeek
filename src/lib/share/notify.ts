@@ -315,7 +315,7 @@ export const roundNotice = (clock: GameClock): Notice =>
               false,
           )
         : makeNotice(
-              "Hiders found",
+              clock.stoppedBy === undefined ? "Hiders found" : "Round ended",
               "The round is over",
               `found-${clock.foundAt}`,
               "info",
