@@ -51,7 +51,7 @@ import { mapPick } from "@/lib/mapOverlays";
 import type { Player } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
 
-import { CastConfirm, CostLine, greyClass, useCastFacts } from "./CastConfirm";
+import { CastConfirm, CostBox, greyClass, useCastFacts } from "./CastConfirm";
 import { Die } from "./Die";
 import { LongShotCast } from "./LongShot";
 import {
@@ -388,7 +388,7 @@ export const Compose = ({
                 )}
                 <RulesIcon section="curses" />
             </div>
-            {cost && <CostLine cost={cost} />}
+            {cost && <CostBox cost={cost} />}
             {spec.far && <SeekersFar far={spec.far} />}
             {blocks && blocking && (
                 <Note>

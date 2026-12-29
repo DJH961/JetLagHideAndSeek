@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CastConfirm } from "@/components/curses/CastConfirm";
 import { Compose, PlayCurse } from "@/components/curses/PlayCurse";
-import { castCost,type CastFacts } from "@/lib/game/castCost";
+import { castCost, type CastFacts, isDiscard } from "@/lib/game/castCost";
 import { CURSES, draftOf } from "@/lib/game/curses";
 import { SPECS } from "@/lib/game/curseSpecs";
 import { records as stored, second } from "@/lib/game/ledger";
@@ -50,6 +50,14 @@ const facts = (more: Partial<CastFacts> = {}): CastFacts => ({
 });
 const of = (card: string, more: Partial<CastFacts> = {}) =>
     castCost(card, facts(more))!;
+
+it("knows every cost which is paid from the hand", () => {
+    const paid = CURSES.filter((c) =>
+        /card|bonus|power-?up|hand\b|Veto/i.test(c.cost),
+    );
+    expect(paid.length).toBeGreaterThan(20);
+    for (const { id } of paid) expect(isDiscard(of(id))).toBe(true);
+});
 
 describe("a cost by distance", () => {
     it("is met or not by where the seekers are", () => {
@@ -212,7 +220,7 @@ describe("on the screen", () => {
 
     it("greys out what is not met, but it can be sent", () => {
         const html = compose("bridge-troll");
-        expect(html).toContain("not met: Seekers are 6 km away, must be 10 km");
+        expect(html).toContain("Not met: Seekers are 6 km away, must be 10 km");
         expect(sendButton(html)).toContain("border-dashed");
         expect(sendButton(html)).not.toContain("disabled=");
         expect(sendButton(compose("oracle"))).not.toContain("border-dashed");
@@ -234,10 +242,10 @@ describe("on the screen", () => {
 
     it("asks before sending", () => {
         vi.stubGlobal("document", { activeElement: null });
-        const ask = (status: "met" | "unmet") =>
+        const ask = (status: "met" | "unmet", text = "Pay it") =>
             renderToStaticMarkup(
                 createElement(CastConfirm, {
-                    cost: { text: "Pay it", status, reason: "Too near" },
+                    cost: { text, status, reason: "Too near" },
                     disabled: false,
                     onBack: () => {},
                     onSend: () => {},
@@ -245,6 +253,9 @@ describe("on the screen", () => {
             );
         expect(ask("met")).toMatch(/Did you pay\?.*Pay it.*Back.*Yes, send/);
         expect(ask("met")).not.toContain("Too near");
+        expect(ask("met", "Discard a time bonus")).toMatch(
+            /Have you discarded\?.*Casting cost.*Discard a time bonus.*Yes, discarded/,
+        );
         expect(ask("unmet")).toMatch(/Cost not met.*Too near.*Send anyway/);
         vi.unstubAllGlobals();
     });

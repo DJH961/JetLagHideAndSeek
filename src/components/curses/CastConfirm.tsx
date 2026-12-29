@@ -1,6 +1,7 @@
 /** What a curse costs the hiders, and the question whether they have paid. */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
+import { Coins } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect, useMemo, useState } from "react";
 
@@ -11,6 +12,7 @@ import {
     AIRPORT_CARD,
     type CastCost,
     type CastFacts,
+    isDiscard,
     OFF_STATION,
 } from "@/lib/game/castCost";
 import type { Spot } from "@/lib/game/cursePlace";
@@ -104,20 +106,31 @@ export const useCastFacts = (cards: (string | undefined)[]): CastFacts => {
     ]);
 };
 
-export const CostLine = ({ cost }: { cost: CastCost }) => (
-    <p
-        className={cn(
-            "break-words text-[15px]",
-            cost.status === "unmet" && "text-muted-foreground",
-        )}
-    >
-        You pay: <b>{cost.text}</b>
-        {/* Always there, so that it is read out when it changes */}
-        <span role="status">
-            {cost.status === "unmet" && ` (not met: ${cost.reason})`}
-        </span>
-    </p>
-);
+/** In a box of its own, so that nobody takes it for a task of the seekers. */
+export const CostBox = ({ cost }: { cost: CastCost }) => {
+    const unmet = cost.status === "unmet";
+    return (
+        <section
+            aria-label="Casting cost"
+            className={cn(
+                "flex flex-col gap-0.5 break-words rounded-md border-2 px-3 py-2",
+                unmet
+                    ? "border-dashed border-muted-foreground bg-muted text-muted-foreground"
+                    : "border-foreground",
+            )}
+        >
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
+                <Coins aria-hidden className="size-4 shrink-0" />
+                Casting cost, you pay
+            </h3>
+            <p className="text-[17px] font-bold leading-snug">{cost.text}</p>
+            {/* Always there, so that it is read out when it changes */}
+            <p role="status" className="text-[15px] empty:hidden">
+                {unmet && `Not met: ${cost.reason}`}
+            </p>
+        </section>
+    );
+};
 
 /** The second tap of a double tap on Send is no answer. */
 const TOO_SOON_MS = 400;
@@ -134,6 +147,12 @@ export const CastConfirm = ({
     onSend: () => void;
 }) => {
     const unmet = cost.status === "unmet";
+    const discard = !unmet && isDiscard(cost);
+    const title = unmet
+        ? "Cost not met"
+        : discard
+          ? "Have you discarded?"
+          : "Did you pay?";
     const [opened] = useState(() => performance.now());
     const [before] = useState(() => document.activeElement);
     const unlessTooSoon = (act: () => void) => () => {
@@ -147,19 +166,9 @@ export const CastConfirm = ({
         [before],
     );
     return (
-        <Sheet
-            label={unmet ? "Cost not met" : "Did you pay?"}
-            onDismiss={unlessTooSoon(onBack)}
-        >
-            <h2 className="text-[17px] font-semibold">
-                {unmet ? "Cost not met" : "Did you pay?"}
-            </h2>
-            <p className="break-words text-[15px]">{cost.text}</p>
-            {unmet && (
-                <p className="break-words text-[15px] font-semibold">
-                    {cost.reason}.
-                </p>
-            )}
+        <Sheet label={title} onDismiss={unlessTooSoon(onBack)}>
+            <h2 className="text-[17px] font-semibold">{title}</h2>
+            <CostBox cost={cost} />
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:select-none [&>button]:px-2">
                 <button
                     type="button"
@@ -174,7 +183,11 @@ export const CastConfirm = ({
                     disabled={disabled}
                     onClick={unlessTooSoon(onSend)}
                 >
-                    {unmet ? "Send anyway" : "Yes, send"}
+                    {unmet
+                        ? "Send anyway"
+                        : discard
+                          ? "Yes, discarded"
+                          : "Yes, send"}
                 </button>
             </div>
         </Sheet>

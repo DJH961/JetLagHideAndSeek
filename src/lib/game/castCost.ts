@@ -212,3 +212,6 @@ export const castCost = (
     if (!card || !cost) return null;
     return { text: taskText(cost, facts.size), ...verdictOf(card, facts) };
 };
+
+/** Paid from the hand: cards, power-ups, time bonuses or curses. */
+export const isDiscard = ({ text }: CastCost) => text.startsWith("Discard ");
