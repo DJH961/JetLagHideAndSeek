@@ -559,7 +559,7 @@ const DeleteButton = ({ id }: { id: string }) => {
             onClick={() => (sure ? deleteResult(id) : setSure(true))}
         >
             <Trash2 aria-hidden className="size-4" />
-            {sure ? "Tap again to delete" : "Delete"}
+            {sure ? "Yes, delete" : "Delete"}
         </button>
     );
 };

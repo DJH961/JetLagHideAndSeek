@@ -101,9 +101,7 @@ const StartHere = ({ id, name }: { id: string; name?: string }) => {
         >
             <Flag aria-hidden className="size-4" />
             {sure
-                ? name
-                    ? "Sure?"
-                    : "Start for all seekers?"
+                ? "Yes, for all"
                 : name
                   ? "Endgame"
                   : "Start endgame here"}

@@ -22,7 +22,7 @@ import {
     hidingRadiusUnits,
     trainStations,
 } from "@/lib/context";
-import { stopForRest } from "@/lib/game/resting";
+import { resting, stopForRest } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
 import { drawArea, mapPick } from "@/lib/mapOverlays";
 import {
@@ -97,6 +97,7 @@ const useSuggestion = () => {
     const closed = useStore(dismissed);
     const hiding = useStore(hider).enabled;
     const open = useStore(panel) !== "map";
+    const rest = useStore(resting);
 
     const out = new Set([...disregarded, ...disabled]);
     const stations = zones
@@ -111,7 +112,7 @@ const useSuggestion = () => {
     const own = list.find((x) => x.isMe)?.location;
 
     // Hiders are never told what the seekers chose
-    const offer = hiding
+    const offer = hiding || rest
         ? null
         : suggestEndgame({
               current: search?.stationId ?? null,
@@ -156,7 +157,7 @@ function Offer({ offer, name }: { offer: Suggestion; name: string }) {
                 onClick={tap}
             >
                 <Flag aria-hidden />
-                {kind === "join" ? "Join" : sure ? "For all?" : "Start endgame"}
+                {kind === "join" ? "Join" : sure ? "Yes, for all" : "Start endgame"}
             </Button>
             <HideButton
                 onClick={() =>

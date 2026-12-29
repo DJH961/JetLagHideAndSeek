@@ -31,7 +31,7 @@ const Sure = ({ label, onSure }: { label: string; onSure: () => void }) => {
             }}
             onBlur={() => setSure(false)}
         >
-            {sure ? "For everybody?" : label}
+            {sure ? "Yes, for all" : label}
         </button>
     );
 };

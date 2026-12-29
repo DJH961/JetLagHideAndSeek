@@ -109,7 +109,7 @@ export const QueueNotice = () => {
                         className={BUTTON}
                         onClick={() => objectToBlock(head)}
                     >
-                        Wrong?
+                        Problem?
                     </button>
                 )}
                 {many ? (

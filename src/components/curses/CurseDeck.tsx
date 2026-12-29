@@ -434,7 +434,7 @@ const Numbered = () => {
                             setSure(false);
                         }}
                     >
-                        {sure ? "Sure?" : "Clear"}
+                        {sure ? "Yes, clear" : "Clear"}
                     </button>
                 )}
             </div>

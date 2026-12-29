@@ -253,7 +253,7 @@ const DraftActions = ({
                         className={cn(actionClass, "shrink-0 font-normal")}
                         onClick={() => objectToBlock({ key: question.key })}
                     >
-                        Wrong?
+                        Problem?
                     </button>
                 )}
                 <button

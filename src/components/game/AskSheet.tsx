@@ -35,6 +35,7 @@ import { answerMinutes, MINUTE } from "@/lib/game/rules";
 import { numbers } from "@/lib/numbering";
 import { room } from "@/lib/share/roomSession";
 import { questionTitle } from "@/lib/share/send";
+import { cn } from "@/lib/utils";
 
 import { Minutes } from "./ProposePenalty";
 
@@ -241,27 +242,29 @@ export const AskSheet = () => {
                             It joins the line behind {labelOf(waiting[0])}.
                         </Note>
                     )}
-                    <button
-                        type="button"
-                        className={primaryClass}
-                        onClick={() => {
-                            put(question);
-                            close();
-                        }}
-                    >
-                        {later ? "Queue it" : "Ask now"}
-                    </button>
-                    {blocked && (
+                    <div className="flex gap-2">
+                        {blocked && (
+                            <button
+                                type="button"
+                                className={cn(actionClass, "flex-1")}
+                                onClick={() =>
+                                    wanted.set({ question, report: true })
+                                }
+                            >
+                                Problem?
+                            </button>
+                        )}
                         <button
                             type="button"
-                            className={actionClass}
-                            onClick={() =>
-                                wanted.set({ question, report: true })
-                            }
+                            className={cn(primaryClass, "flex-1")}
+                            onClick={() => {
+                                put(question);
+                                close();
+                            }}
                         >
-                            Report a problem
+                            {later ? "Queue it" : "Ask now"}
                         </button>
-                    )}
+                    </div>
                 </>
             )}
         </Sheet>

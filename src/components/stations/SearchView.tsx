@@ -145,7 +145,7 @@ export function SearchView() {
                         className={actionClass}
                         onClick={stop.tap}
                     >
-                        {stop.sure ? "Stop for all?" : "Stop endgame"}
+                        {stop.sure ? "Yes, for all" : "Stop endgame"}
                     </button>
                 </div>
             )}

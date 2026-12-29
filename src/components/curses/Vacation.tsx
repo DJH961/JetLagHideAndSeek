@@ -589,7 +589,7 @@ export const VacationStatus = ({
                                 }
                                 onBlur={() => setSure(false)}
                             >
-                                {sure ? "Really there?" : "We are here"}
+                                {sure ? "Yes, we are here" : "We are here"}
                             </button>
                         </>
                     )}
