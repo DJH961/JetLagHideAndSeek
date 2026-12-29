@@ -22,6 +22,7 @@ import { houseRules } from "@/lib/game/ledger";
 import { INITIAL_HIDER } from "@/lib/hider";
 import { nextTask } from "@/lib/nextTask";
 import { questionNumber } from "@/lib/numbering";
+import { curseTitle } from "@/lib/questionStyle";
 import { room } from "@/lib/share/roomSession";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { affectsArea, currentAnswerId } from "@/maps/answers";
@@ -73,6 +74,7 @@ export const errorText = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
 
 const questionLabel = (question: any) =>
+    curseTitle(question) ??
     `question ${questionNumber(questions.get(), question.key)} (${question.id}${question.data.type ? `, ${question.data.type}` : ""})`;
 
 /** Unanswered questions don't filter. */
@@ -182,6 +184,8 @@ export const spotRule = (
     unit: Units,
 ) => {
     if (hasFixedBasis(question)) return () => false;
+    // How far the hiders are, wherever in their zone they are
+    if (curseTitle(question)) return () => true;
     const { data } = question;
     const seekers = [
         question.id === "thermometer"

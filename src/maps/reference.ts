@@ -72,7 +72,7 @@ const fromFeature = (feature: any, fallback: string) => ({
 
 // The queries below are those of the answers, so that both use the same data.
 
-const airports = async (pin: Pin, options: RequestOptions) => {
+export const airportPlaces = async (options: RequestOptions) => {
     const data = await findPlacesInZone(
         '["aeroway"="aerodrome"]["iata"]',
         "Finding airports...",
@@ -82,13 +82,13 @@ const airports = async (pin: Pin, options: RequestOptions) => {
         0,
         options,
     );
-    return nearestPlace(
-        pin,
-        _.uniqBy(data.elements, (x: any) => x.tags?.iata).map((x) =>
-            fromElement(x, "Airport"),
-        ),
+    return _.uniqBy(data.elements, (x: any) => x.tags?.iata).map((x) =>
+        fromElement(x, "Airport"),
     );
 };
+
+const airports = async (pin: Pin, options: RequestOptions) =>
+    nearestPlace(pin, await airportPlaces(options));
 
 const cities = async (pin: Pin, options: RequestOptions) => {
     const data = await findPlacesInZone(

@@ -190,7 +190,18 @@ export interface Curse {
     place?: Place;
     /** For a Long Shot, see `longShot.ts`. */
     shot?: LongShot;
+    /** What it gives away, if the seekers can rely on it; see `mapInfo.ts`. */
+    info?: MapInfo;
 }
+
+/**
+ * What a curse tells the seekers about where the hiders are: not within `km` of
+ * any place in `around`, or nearer to `from` than to `to`. Only ever where the
+ * seekers were and where they are sent, never a word on the hiders.
+ */
+export type MapInfo =
+    | { km: number; around: { lat: number; lng: number }[] }
+    | { from: { lat: number; lng: number }; to: Place };
 
 export interface Place {
     lat: number;

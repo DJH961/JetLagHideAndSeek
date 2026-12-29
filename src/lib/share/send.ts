@@ -3,7 +3,7 @@ import { lineQuestionText } from "@/components/cards/answerLabels";
 import { askedLine, findCategory } from "@/components/cards/categories";
 import { formatDistance } from "@/lib/edition";
 import { hider, type HiderState } from "@/lib/hider";
-import { QUESTION_LABELS } from "@/lib/questionStyle";
+import { curseTitle, QUESTION_LABELS } from "@/lib/questionStyle";
 import { questionHash } from "@/maps/hiderAnswer";
 import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
@@ -15,12 +15,13 @@ const words = (type: string) =>
 
 /** As on the cards: "Radar 2 km", "Museums within 2 km". */
 export function questionTitle(question: Question): string {
+    const curse = curseTitle(question);
+    if (curse) return curse;
     const name = QUESTION_LABELS[question.id];
     const data = question.data as any;
     switch (question.id) {
         case "radius":
-            // The circle of a curse, which nobody asked for
-            return `${data.curse ? "Long Shot" : name} ${formatDistance({ value: data.radius, unit: data.unit })}`;
+            return `${name} ${formatDistance({ value: data.radius, unit: data.unit })}`;
         case "thermometer":
             return name;
         case "tentacles": {
@@ -46,6 +47,7 @@ export function answerText(question: Question): string {
         case "radius":
             return data.within ? "Inside" : "Outside";
         case "thermometer":
+            if (data.curse) return "Nearer to the start";
             return data.warmer ? "Warmer" : "Colder";
         case "tentacles":
             return data.location

@@ -183,7 +183,9 @@ export const SeekersFar = ({ far }: { far: [number, number, number] }) => {
             </p>
         );
     }
-    const near = known[0].metres!;
+    // An old location proves nothing, neither near nor far
+    const close = known.find((s) => !s.stale && s.metres! < need);
+    const old = known.some((s) => s.stale);
     return (
         <p role="status" className="text-[15px]">
             {known
@@ -194,9 +196,11 @@ export const SeekersFar = ({ far }: { far: [number, number, number] }) => {
                 .join(", ")}{" "}
             from your {found!.from}.{" "}
             <b>
-                {near >= need
-                    ? "Far enough."
-                    : `Not far enough, it takes ${distanceText(need)}.`}
+                {close
+                    ? `Not far enough, it takes ${distanceText(need)}.`
+                    : old
+                      ? `Old location. Check that it is ${distanceText(need)}.`
+                      : "Far enough."}
             </b>
         </p>
     );

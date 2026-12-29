@@ -2,7 +2,7 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
 import { Ban, Dices, Plus, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
     actionClass,
@@ -12,7 +12,7 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
-import { hidingRadiusUnits } from "@/lib/context";
+import { type CastCost, castCost } from "@/lib/game/castCost";
 import { setSecret } from "@/lib/game/curseEffects";
 import {
     activeCurses,
@@ -22,13 +22,11 @@ import {
     deckDraft,
     draftOf,
     openQuestion,
-    outsideZone,
     ownCurses,
     play,
     playAfter,
     removeOwnCurse,
     saveOwnCurse,
-    taskText,
 } from "@/lib/game/curses";
 import { forSize, specOf } from "@/lib/game/curseSpecs";
 import {
@@ -40,22 +38,25 @@ import {
     sizeNow,
 } from "@/lib/game/ledger";
 import { curseChoice } from "@/lib/game/localCurses";
+import { infoToSend } from "@/lib/game/mapInfo";
 import {
     formatClock,
     type LongShot,
+    type MapInfo,
     type PhotoRef,
     type Place,
 } from "@/lib/game/model";
 import { PASSENGER } from "@/lib/game/passenger";
 import { MINUTE } from "@/lib/game/rules";
-import { hider, hidesLocation, runningEndgame } from "@/lib/hider";
+import { hider, runningEndgame } from "@/lib/hider";
 import { mapPick } from "@/lib/mapOverlays";
 import type { Player } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
-import { zoneRadius } from "@/lib/zoneRadius";
 
+import { CastConfirm, CostBox, greyClass, useCastFacts } from "./CastConfirm";
 import { Die } from "./Die";
 import { LongShotCast } from "./LongShot";
+import { FarPreview, NextStation } from "./MapInfo";
 import {
     type CustomShown,
     FinePrint,
@@ -86,11 +87,13 @@ const Row = ({
     name,
     number,
     blocks,
+    cost,
     onPick,
 }: {
     name: string;
     number?: string;
     blocks: boolean;
+    cost?: CastCost | null;
     onPick: () => void;
 }) => (
     <button
@@ -99,7 +102,16 @@ const Row = ({
         onClick={onPick}
     >
         {number && <b className="shrink-0 tabular-nums">No. {number}</b>}
-        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {cost?.status === "unmet" ? (
+            <span className="min-w-0 flex-1 py-1.5 leading-tight text-muted-foreground">
+                <span className="block truncate">{name}</span>
+                <span className="block break-words text-[13px]">
+                    {cost.reason}
+                </span>
+            </span>
+        ) : (
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+        )}
         {blocks && (
             <>
                 <Ban aria-hidden className="size-4 shrink-0" />
@@ -275,21 +287,30 @@ export const Compose = ({
     const [passenger, setPassenger] = useState<Player>();
     const [place, setPlace] = useState<Place | null>(null);
     const [shot, setShot] = useState<LongShot | null>(null);
+    // What it gives away on the seekers' map
+    const [info, setInfo] = useState<MapInfo | null>(null);
+    const turn = draft.card === "u-turn";
     const [works, setWorks] = useState<boolean | null>(spec.cast ? null : true);
     useStore(second);
     const blocking = activeCurses().find((c) => c.blocks);
     const me = useStore(hider);
-    const noPlace = useStore(hidesLocation);
-    const radius = useStore(zoneRadius);
-    const unit = useStore(hidingRadiusUnits);
     const tooLate = !!found?.notInEndgame && !!runningEndgame(me);
-    const outside =
-        !noPlace &&
-        !!found?.zoneFactor &&
-        found.zoneFactor < 1 &&
-        !!me.station &&
-        !!me.spot &&
-        outsideZone(me.station, me.spot, radius * found.zoneFactor, unit);
+    const [ran, setRan] = useState(0);
+    const since = useStore(casting)[draft.card ?? ""] ?? 0;
+    const facts = useCastFacts([draft.card]);
+    const cost = castCost(draft.card, {
+        ...facts,
+        works,
+        watch: {
+            seconds: since ? (Date.now() - since) / 1000 : ran,
+            running: !!since,
+        },
+        values,
+        chosen: !!place || !!shot,
+    });
+    const unmet = cost?.status === "unmet";
+    const [confirm, setConfirm] = useState<{ after?: number } | null>(null);
+    const sent = useRef(false);
 
     // Most curses cannot be played while a question is on its way
     useStore(asks);
@@ -298,6 +319,9 @@ export const Compose = ({
     const openAsk = openQuestion();
 
     const send = (after?: number) => {
+        // A double tap plays it only once
+        if (sent.current) return;
+        sent.current = true;
         const made: CurseDraft = {
             card: draft.card,
             number: draft.number,
@@ -316,6 +340,7 @@ export const Compose = ({
                 },
             }),
             ...(place && { place }),
+            info: infoToSend(info, me.spot ?? me.station),
             ...(shot && {
                 shot,
                 minutes: shot.guessMinutes + shot.freezeMinutes,
@@ -331,21 +356,24 @@ export const Compose = ({
             const first = draft.card === "soothsayer" ? `${id}:0` : id;
             setSecret(first, hidden);
         }
+        if (since) casting.set({ ...casting.get(), [draft.card!]: 0 });
         onSent();
     };
+    /** What costs something asks first whether it was paid. */
+    const trySend = (after?: number) =>
+        cost ? setConfirm({ after }) : send(after);
 
     const off =
         busy ||
         sending ||
         tooLate ||
-        works !== true ||
         (drained && !banned.every(Boolean)) ||
         (!!spec.needsGive &&
             !spec.give?.every((f) => Number(values[f.id]) > 0)) ||
         (travel && !place) ||
         (long && !shot);
     // Where the seekers are matters at the moment it is played
-    const atOnce = travel || long;
+    const atOnce = travel || long || turn || !!spec.far;
 
     return (
         <>
@@ -367,12 +395,12 @@ export const Compose = ({
                 )}
                 <RulesIcon section="curses" />
             </div>
-            {found && (
-                <p className="text-[15px]">
-                    You pay: <b>{taskText(found.cost, size)}</b>
-                </p>
-            )}
+            {cost && <CostBox cost={cost} />}
             {spec.far && <SeekersFar far={spec.far} />}
+            {spec.far && (
+                <FarPreview far={spec.far} onChange={setInfo} hide={hide} />
+            )}
+            {turn && <NextStation onChange={setInfo} hide={hide} />}
             {blocks && blocking && (
                 <Note>
                     {blocking.name} blocks questions already. The rulebook
@@ -386,6 +414,7 @@ export const Compose = ({
                     minutes={forSize(spec.castWatch.minutes, size)}
                     label={spec.castWatch.label}
                     onStop={(seconds) => {
+                        setRan(seconds);
                         const { value } = spec.castWatch!;
                         if (value) {
                             setValues({ ...values, [value]: String(seconds) });
@@ -393,7 +422,15 @@ export const Compose = ({
                     }}
                 />
             )}
-            {travel && <VacationPicker onChange={setPlace} hide={hide} />}
+            {travel && (
+                <VacationPicker
+                    onChange={(to, gives) => {
+                        setPlace(to);
+                        setInfo(gives);
+                    }}
+                    hide={hide}
+                />
+            )}
             {long && <LongShotCast onChange={setShot} hide={hide} />}
             {draft.card === PASSENGER && (
                 <PassengerCast
@@ -409,11 +446,6 @@ export const Compose = ({
                 />
             )}
             {tooLate && <Note>Not allowed in the endgame.</Note>}
-            {outside && (
-                <p role="alert" className="text-[15px] font-semibold">
-                    Your spot is outside the halved zone.
-                </p>
-            )}
             {fixed ? (
                 <>
                     <p className="break-words text-[15px]">{task}</p>
@@ -552,9 +584,12 @@ export const Compose = ({
                 </button>
                 <button
                     type="button"
-                    className={openAsk && !atOnce ? actionClass : primaryClass}
+                    className={cn(
+                        openAsk && !atOnce ? actionClass : primaryClass,
+                        unmet && greyClass,
+                    )}
                     disabled={off}
-                    onClick={() => send()}
+                    onClick={() => trySend()}
                 >
                     {openAsk
                         ? "Play now"
@@ -565,14 +600,22 @@ export const Compose = ({
                 {openAsk && !atOnce && (
                     <button
                         type="button"
-                        className={primaryClass}
+                        className={cn(primaryClass, unmet && greyClass)}
                         disabled={off}
-                        onClick={() => send(openAsk.key)}
+                        onClick={() => trySend(openAsk.key)}
                     >
                         After the answer
                     </button>
                 )}
             </div>
+            {confirm && cost && (
+                <CastConfirm
+                    cost={cost}
+                    disabled={off}
+                    onBack={() => setConfirm(null)}
+                    onSend={() => send(confirm.after)}
+                />
+            )}
         </>
     );
 };
@@ -606,6 +649,13 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
     const choice = useStore(curseChoice);
     const found = choice.filter(
         (c) => c.number === asNumber || matches(c.name),
+    );
+    // Only of the cards which can be on the list, not again for each letter
+    const ids = [...deck.map((c) => c.card), ...choice.map((c) => c.id)];
+    const facts = useCastFacts(ids);
+    const costs = useMemo(
+        () => new Map(ids.map((id) => [id, castCost(id, facts)])),
+        [facts, ids.join()],
     );
     const sets = [
         {
@@ -690,6 +740,7 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
                                     number={c.number}
                                     name={c.name}
                                     blocks={deckDraft(c, size).blocks}
+                                    cost={costs.get(c.card)}
                                     onPick={() => setDraft(deckDraft(c, size))}
                                 />
                             </li>
@@ -723,6 +774,7 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
                                                   number={c.number}
                                                   name={c.name}
                                                   blocks={c.blocks}
+                                                  cost={costs.get(c.id)}
                                                   onPick={() =>
                                                       setDraft(draftOf(c, size))
                                                   }

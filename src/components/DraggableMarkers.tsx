@@ -28,7 +28,12 @@ import {
     releasePinMove,
     startPinMove,
 } from "@/lib/pinMove";
-import { type PinColor, pinStyle, QUESTION_LABELS } from "@/lib/questionStyle";
+import {
+    curseTitle,
+    type PinColor,
+    pinStyle,
+    QUESTION_LABELS,
+} from "@/lib/questionStyle";
 import { offZoneMap } from "@/lib/searchStation";
 import { locationState } from "@/lib/share/gameRoom";
 import type { Question } from "@/maps/schema";
@@ -62,7 +67,8 @@ const QuestionPin = ({
     const onlyLooking = useStore(looking) === question.key;
     const locked = fixed || rest || onlyLooking || !question.data.drag;
     const style = pinStyle(color, $colorblind);
-    const label = `${number}${pin ?? ""}`;
+    const curse = curseTitle(question);
+    const label = `${curse ? "C" : number}${pin ?? ""}`;
     // Stable identities, so an unrelated render never interrupts a drag.
     const position = useMemo<[number, number]>(
         () => [latitude, longitude],
@@ -109,7 +115,7 @@ const QuestionPin = ({
         return () => element.removeEventListener("pointerdown", hold);
     }, [locked, question.key, pin]);
     const spot = (target: L.Marker) => target.getLatLng().wrap();
-    const name = `Question ${label}, ${QUESTION_LABELS[question.id]}${locked ? ", locked" : ""}`;
+    const name = `${curse ?? `Question ${label}, ${QUESTION_LABELS[question.id]}`}${locked ? ", locked" : ""}`;
 
     return (
         <Marker

@@ -899,6 +899,7 @@ export interface CurseDraft {
     passenger?: Curse["passenger"];
     place?: Curse["place"];
     shot?: Curse["shot"];
+    info?: Curse["info"];
 }
 
 export const draftOf = (found: CurseCard, size: GameSize): CurseDraft => ({
@@ -1010,7 +1011,8 @@ export const openQuestion = (now = gameNow()) => {
 
 /** Plays it once the answer to question `after` is shown; one can wait. */
 export const playAfter = (draft: CurseDraft, after: number) => {
-    const curse = curseOf(draft);
+    // Where the seekers are then is not known yet
+    const curse = curseOf({ ...draft, info: undefined });
     writeRecords(
         {
             "q:cursenext": {

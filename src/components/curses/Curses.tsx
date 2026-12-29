@@ -65,6 +65,7 @@ import { zoneRadius } from "@/lib/zoneRadius";
 import { AnswerFirst } from "./AnswerFirst";
 import { FreezeLine } from "./Freeze";
 import { LongShotStatus } from "./LongShot";
+import { OnMap } from "./MapInfo";
 import { FinePrint, HandOverFields } from "./parts";
 import { PassengerStatus } from "./Passenger";
 import { PlaceStatus, PlaceWatch } from "./Place";
@@ -541,6 +542,7 @@ const Details = ({
                           : "Waiting for the hiders to confirm"}
                 </p>
             )}
+            <OnMap curse={curse} hiding={hiding} />
             <VacationStatus curse={curse} hiding={hiding} />
             {curse.shot && <LongShotStatus curse={curse} hiding={hiding} />}
             <CurseTools curse={curse} hiding={hiding} />
