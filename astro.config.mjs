@@ -51,6 +51,10 @@ export default defineConfig({
     devToolbar: {
         enabled: false,
     },
+    // Shown in the settings, to tell versions apart
+    vite: {
+        define: { __BUILT_AT__: JSON.stringify(new Date().toISOString()) },
+    },
     site: "https://djh961.github.io",
     base: "JetLagHideAndSeek",
 });
