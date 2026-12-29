@@ -36,6 +36,9 @@ room.listen((session) => {
     if (Object.keys(fresh).length) makers.set({ ...known, ...fresh });
 });
 
+/** The one expanded card; undefined until chosen, which means the newest. */
+export const openCard = atom<number | null | undefined>(undefined);
+
 /** The draft of another seeker which is only looked at, not changed. */
 export const looking = atom<number | null>(null);
 
