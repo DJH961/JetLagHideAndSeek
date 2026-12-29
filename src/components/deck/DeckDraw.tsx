@@ -1,12 +1,10 @@
 /** Drawing from the deck in the app, choosing, and keeping to the hand limit. */
 import { useStore } from "@nanostores/react";
-import { atom } from "nanostores";
 import { useEffect, useState } from "react";
 
 import { drawText } from "@/components/game/CardReminder";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
-import { panel } from "@/lib/appearance";
 import { curseCard, taskText } from "@/lib/game/curses";
 import {
     deckNow,
@@ -25,7 +23,10 @@ import { cn } from "@/lib/utils";
 import { CardPick, Tray, useCardName } from "./CardTile";
 import { isCalm } from "./CurseStar";
 import { CardBack } from "./GameCard";
-import { held } from "./held";
+import { HeldNow } from "./Hand";
+import { held, opened, putOff } from "./held";
+import { Opening } from "./Opening";
+import { SendOff } from "./SendOff";
 import { CurseCast } from "./Stage";
 
 interface Due {
@@ -33,9 +34,6 @@ interface Due {
     label: string;
     cards: { draw: number; keep: number; times: number };
 }
-
-/** Put off by hand, for exactly these cards; the hand offers it again. */
-export const putOff = atom("");
 
 const costOf = (card: string) =>
     curseCard(kindOf(card).id.replace(/^curse-/, ""))?.cost;
@@ -57,7 +55,7 @@ const Texts = ({ cards }: { cards: string[] }) => {
     );
 };
 
-const LEAVE_MS = 540;
+const LEAVE_MS = 300;
 
 const Choose = ({
     title,
@@ -160,6 +158,7 @@ const Draw = ({
     const deck = useStore(deckNow);
     const limit = useStore(handLimit);
     const later = useStore(putOff);
+    const turned = useStore(opened);
     // Answered again after an undo, when its cards were drawn already
     const again = due.find(
         (d) => (deck?.draws[drawId(d.key)] ?? 0) >= d.cards.times,
@@ -173,9 +172,30 @@ const Draw = ({
     if (offer) {
         if (later === offer.cards.join() && later) return null;
         const times = due.find((d) => d.key === offer.key)?.cards.times;
+        const keep = (chosen: string[]) => {
+            keepCards(chosen, times);
+            // It may not stay in the hand
+            const now = chosen.find((c) => kindId(c) === "curse-empty-mind");
+            if (now) held.set({ card: now, as: kindOf(now) });
+        };
+        const id = offer.cards.join();
+        if (id && turned !== id && !isCalm()) {
+            const all = offer.keep === offer.cards.length;
+            const some = `Choose ${offer.keep}`;
+            return (
+                <Opening
+                    key={id}
+                    label={offer.label}
+                    cards={offer.cards}
+                    done={!all ? some : offer.keep === 1 ? "Keep" : "Keep all"}
+                    onDone={() => (all ? keep(offer.cards) : opened.set(id))}
+                    onSkip={() => opened.set(id)}
+                />
+            );
+        }
         return (
             <Choose
-                key={offer.cards.join()}
+                key={id}
                 title={
                     offer.keep === offer.cards.length
                         ? `You keep ${offer.keep === 1 ? "this one" : "them all"}`
@@ -186,17 +206,7 @@ const Draw = ({
                 count={offer.keep}
                 action="Keep"
                 dealt
-                onDone={(chosen) => {
-                    keepCards(chosen, times);
-                    // It may not stay in the hand
-                    const now = chosen.find(
-                        (c) => kindId(c) === "curse-empty-mind",
-                    );
-                    if (now) {
-                        panel.set("hider");
-                        held.set({ card: now, as: kindOf(now) });
-                    }
-                }}
+                onDone={keep}
             />
         );
     }
@@ -246,6 +256,8 @@ const Draw = ({
 export const DeckDraw = (props: Parameters<typeof Draw>[0]) => (
     <>
         <Draw {...props} />
+        <HeldNow />
         <CurseCast />
+        <SendOff />
     </>
 );

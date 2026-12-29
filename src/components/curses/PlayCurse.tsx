@@ -259,6 +259,8 @@ export interface Pay {
     /** The hand without the curse itself. */
     others: string[];
     /** The die said that it has no effect: the card is spent all the same. */
+    /** The die decided; without effect the card is lost, however they leave. */
+    onRoll: (works: boolean) => void;
     onDud: () => void;
 }
 
@@ -452,7 +454,15 @@ export const Compose = ({
                     allows only one such curse at a time.
                 </Note>
             )}
-            {spec.cast && <CastDie works={spec.cast} onDone={setWorks} />}
+            {spec.cast && (
+                <CastDie
+                    works={spec.cast}
+                    onDone={(done) => {
+                        setWorks(done);
+                        pay?.onRoll(done);
+                    }}
+                />
+            )}
             {spec.castWatch && (
                 <CastWatch
                     card={draft.card!}
@@ -625,9 +635,15 @@ export const Compose = ({
                 <Note>It takes the place of {waits.curse.name}.</Note>
             )}
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2">
-                <button type="button" className={actionClass} onClick={onBack}>
-                    Back
-                </button>
+                {!dud && (
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={onBack}
+                    >
+                        Back
+                    </button>
+                )}
                 {dud && (
                     <button
                         type="button"

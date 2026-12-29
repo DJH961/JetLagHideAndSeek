@@ -9,3 +9,9 @@ export const held = atom<{
     /** Where it lay on the screen. */
     from?: DOMRect;
 } | null>(null);
+
+/** Put off by hand, for exactly these cards; the hand offers it again. */
+export const putOff = atom("");
+
+/** The drawn cards which were turned over already, joined. */
+export const opened = atom("");

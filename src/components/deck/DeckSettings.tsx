@@ -4,6 +4,7 @@ import { useStore } from "@nanostores/react";
 import { Section, Switch } from "@/components/settingsParts";
 import {
     chooseSets,
+    dealtBy,
     deckNow,
     type DeckSet,
     deckSets,
@@ -22,6 +23,7 @@ const MORE: { set: DeckSet; label: string; hint: string }[] = [
 
 export const DeckSettings = () => {
     const sets = useStore(deckSets);
+    const other = useStore(dealtBy);
     const deck = useStore(deckNow);
     const place = useStore(playedIn);
     const running = !!deck && deck.pile !== null && !isUntouched(deck);
@@ -30,14 +32,17 @@ export const DeckSettings = () => {
             <Switch
                 label="Cards in the app"
                 hint={
-                    sets
-                        ? "This phone deals them. With several hiders, turn it on for one of you."
-                        : "Off: you draw real cards"
+                    other !== null
+                        ? `${other || "Another hider"} deals. Turn on to deal here instead, from a new deck.`
+                        : sets
+                          ? "This phone deals them, for all hiders"
+                          : "Off: you draw real cards"
                 }
-                checked={!!sets}
-                onChange={(on) => chooseSets(on ? ["base"] : null)}
+                checked={!!sets && other === null}
+                onChange={(on) => chooseSets(on ? (sets ?? ["base"]) : null)}
             />
             {sets &&
+                other === null &&
                 MORE.filter(
                     ({ set }) => set !== "luxembourg" || place !== null,
                 ).map(({ set, label, hint }) => (

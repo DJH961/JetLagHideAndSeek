@@ -12,10 +12,12 @@ import { Sheet } from "@/components/share/parts";
 import { cardEffect } from "@/lib/game/curseEffects";
 import { extraCards, HAND_LIMIT } from "@/lib/game/hand";
 import {
+    dealtBy,
     deckNow,
     drawForQuestion,
     handLimit,
     usesDeck,
+    watchDealing,
 } from "@/lib/game/hiderDeck";
 import {
     asks,
@@ -91,15 +93,17 @@ export const repeatText = ({ times }: Cards) =>
         ? ""
         : `Do that ${times === 2 ? "twice" : `${times} times`}, one after the other.`;
 
-/** Empty unless this phone is a hider's in a room. */
+/** Empty unless this phone is a hider's in a room, or deals the cards. */
 const useHiderReplies = () => {
     const hiding = useStore(hider).enabled;
     const inRoom = !!useStore(room);
+    const clock = useStore(gameClock);
+    const dealt = useStore(usesDeck);
+    // Another hider's phone deals, and reminds its owner
+    const elsewhere = useStore(dealtBy) !== null;
     const sent = useStore(sentReplies);
-    return useMemo(
-        () => (hiding && inRoom ? sent : []),
-        [hiding, inRoom, sent],
-    );
+    const mine = hiding && !elsewhere && (inRoom || (dealt && !!clock));
+    return useMemo(() => (mine ? sent : []), [mine, sent]);
 };
 
 const useCardsDue = () => {
@@ -186,6 +190,7 @@ function DrawSheet() {
     const list = useStore(asks);
     const answered = useStore(replies);
     const dealt = useStore(usesDeck);
+    useEffect(watchDealing, []);
     // Not over an answer being picked or a photo being chosen; the line on
     // the card says it meanwhile
     const answering = list.some((a) => !answered.some((r) => r.key === a.key));

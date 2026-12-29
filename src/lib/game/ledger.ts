@@ -70,7 +70,7 @@ import { answerMinutes, MINUTE, subjectOf } from "./rules";
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-)/;
+    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",

@@ -8,8 +8,9 @@ import { Powerups } from "@/components/curses/Powerups";
 import { TimeTraps } from "@/components/curses/Traps";
 import { Hand } from "@/components/deck/Hand";
 import { actionClass } from "@/components/hider/styles";
+import { Note } from "@/components/share/parts";
 import { cancelNext, playNow } from "@/lib/game/curses";
-import { usesDeck } from "@/lib/game/hiderDeck";
+import { dealtBy, usesDeck } from "@/lib/game/hiderDeck";
 import { asks, curseNext, gameClock } from "@/lib/game/ledger";
 import { resting } from "@/lib/game/resting";
 import { room } from "@/lib/share/roomSession";
@@ -53,9 +54,23 @@ export const HoldControls = () => {
     const inRoom = !!useStore(room);
     const clock = useStore(gameClock);
     const dealt = useStore(usesDeck);
+    const other = useStore(dealtBy);
     const [open, setOpen] = useState<"curse" | "powerup" | null>(null);
     const rest = useStore(resting);
     if ((!inRoom && !clock) || clock?.foundAt != null) return null;
+
+    if (other !== null) {
+        return (
+            <>
+                <Waiting />
+                <Note>
+                    {other || "Another hider"} has your cards in the app and
+                    plays them there.
+                </Note>
+                <TimeTraps />
+            </>
+        );
+    }
 
     // Curses and traps come from the hand then
     if (dealt) {

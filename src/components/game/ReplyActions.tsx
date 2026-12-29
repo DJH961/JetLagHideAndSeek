@@ -24,7 +24,13 @@ import { Sheet } from "@/components/share/parts";
 import { gildedFor } from "@/lib/game/curseEffects";
 import { lift } from "@/lib/game/curses";
 import { poolFor } from "@/lib/game/draw";
-import { cardFor, deckNow, spend, usesDeck } from "@/lib/game/hiderDeck";
+import {
+    cardFor,
+    dealtBy,
+    deckNow,
+    spend,
+    usesDeck,
+} from "@/lib/game/hiderDeck";
 import { asks, gameClock, houseRules, replies, reply } from "@/lib/game/ledger";
 import type { HouseRules, Outcome, PhotoRef } from "@/lib/game/model";
 import { playWithProof, type Upload } from "@/lib/game/proof";
@@ -110,6 +116,7 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
     const [upload, setUpload] = useState<Upload>();
     const edition = useEdition();
     const dealt = useStore(usesDeck);
+    const elsewhere = useStore(dealtBy) !== null;
     const hand = useStore(deckNow)?.hand ?? [];
     const copy = cardFor(hand, "duplicate");
     const [asCopy, setAsCopy] = useState(false);
@@ -191,7 +198,8 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
                         "min-h-10 min-w-0 flex-auto border-border px-2 py-1 text-[13px] font-medium leading-tight",
                     )}
                     disabled={
-                        dealt && action !== "cannot" && !cardFor(hand, action)
+                        action !== "cannot" &&
+                        (elsewhere || (dealt && !cardFor(hand, action)))
                     }
                     onClick={() => open(action)}
                 >

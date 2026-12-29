@@ -24,7 +24,7 @@ const SIZES: GameSize[] = ["small", "medium", "large"];
 const CHIPS = ["#f7c04a", "#f59a4b", "#f27a6b"];
 
 /** The wedge of a time bonus; the minutes on the card say the same. */
-const WEDGES: Record<string, string> = {
+export const WEDGES: Record<string, string> = {
     "time-red": "#d93a32",
     "time-orange": "#ee7a2f",
     "time-yellow": "#f3bd3a",

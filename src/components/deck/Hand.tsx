@@ -38,10 +38,9 @@ import { mapPick } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 
 import { cardGrid, CardPick, CardTile, Tray } from "./CardTile";
-import { putOff } from "./DeckDraw";
 import { DeckTask } from "./DeckTask";
-import { held } from "./held";
-import { casting, HeldCard } from "./Stage";
+import { held, putOff } from "./held";
+import { casting, HeldCards } from "./Stage";
 
 const pair = "flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2";
 
@@ -76,6 +75,11 @@ const PlayCard = ({
         if (!picking) setAway(false);
     }, [picking]);
     const [paid, setPaid] = useState<string[]>([]);
+    const [dud, setDud] = useState(false);
+    const lose = () => {
+        discard([card]);
+        onClose();
+    };
     const curse = curseCard(kind.id.replace(/^curse-/, ""));
 
     if (kind.type === "trap") {
@@ -98,16 +102,18 @@ const PlayCard = ({
     }
     if (curse) {
         return (
-            <Sheet label={kind.name} onDismiss={onClose} away={away}>
+            <Sheet
+                label={kind.name}
+                onDismiss={dud ? lose : onClose}
+                away={away}
+            >
                 <Compose
                     draft={draftOf(curse, size)}
                     pay={{
                         price: priceOf(curse),
                         others,
-                        onDud: () => {
-                            discard([card]);
-                            onClose();
-                        },
+                        onRoll: (works) => setDud(!works),
+                        onDud: lose,
                     }}
                     onBack={onBack}
                     onSent={(gone, id, waits) => {
@@ -275,7 +281,14 @@ const Held = ({
         );
     }
     return (
-        <HeldCard kind={kind} from={from} onClose={close}>
+        <HeldCards
+            // A Duplicate as a copy stands alone
+            kinds={kindOf(card) === kind ? hand.map(kindOf) : [kind]}
+            at={kindOf(card) === kind ? hand.indexOf(card) : 0}
+            from={from}
+            onAt={(i) => held.set({ card: hand[i], as: kindOf(hand[i]) })}
+            onClose={close}
+        >
             {hint && <p>{hint.text}</p>}
             {/* The app's own buttons, readable over the dark in both themes */}
             <div className={pair}>
@@ -294,8 +307,28 @@ const Held = ({
                 </button>
                 {main}
             </div>
-        </HeldCard>
+        </HeldCards>
     );
+};
+
+/** The card held up or being played, wherever it was opened. */
+export const HeldNow = () => {
+    const open = useStore(held);
+    const hand = useStore(deckNow)?.hand;
+    return open && hand?.includes(open.card) ? (
+        <Held
+            // Flicking through the hand keeps it open
+            key={
+                kindOf(open.card) === open.as
+                    ? "hand"
+                    : `${open.card} ${open.as.id}`
+            }
+            card={open.card}
+            kind={open.as}
+            from={open.from}
+            hand={hand}
+        />
+    ) : null;
 };
 
 /** Cards which lay in the hand already; coming back to it keeps them still. */
@@ -312,7 +345,6 @@ const HandTile = (props: ComponentProps<typeof CardTile>) => {
 export const Hand = () => {
     const deck = useStore(deckNow);
     const limit = useStore(handLimit);
-    const open = useStore(held);
     const task = useStore(deckTask);
     const lost = useStore(lostPlay);
     const [settling, setSettling] = useState(false);
@@ -414,15 +446,6 @@ export const Hand = () => {
                     <div key={i} aria-hidden className="jl-slot" />
                 ))}
             </Tray>
-            {open && hand.includes(open.card) && (
-                <Held
-                    key={`${open.card} ${open.as.id}`}
-                    card={open.card}
-                    kind={open.as}
-                    from={open.from}
-                    hand={hand}
-                />
-            )}
             {settling && task && pile && (
                 <DeckTask
                     task={task}

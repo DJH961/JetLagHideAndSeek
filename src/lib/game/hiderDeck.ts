@@ -12,6 +12,8 @@ import { computed } from "nanostores";
 
 import type { GameSize } from "@/lib/edition";
 import { hider } from "@/lib/hider";
+import { players } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
 
 import { type CurseCard, curseCard, taskText } from "./curses";
 import { HAND_LIMIT } from "./hand";
@@ -25,6 +27,7 @@ import {
     records,
     second,
     sizeNow,
+    writeRecords,
 } from "./ledger";
 import { curseChoice } from "./localCurses";
 import { endOf } from "./model";
@@ -517,14 +520,55 @@ export const deckNow = computed(
               : r,
 );
 
-export const usesDeck = computed(
-    [deckSets, hider],
-    (sets, { enabled }) => !!sets && enabled,
+/**
+ * Record `q:dealer`: which phone deals in this round, so that several hiders
+ * draw from one deck only. Says nothing about the cards. Seekers' phones hold
+ * it as well and do not show it.
+ */
+interface Dealer {
+    clientId: string;
+    name: string;
+}
+const DEALER = "q:dealer";
+const dealer = computed(
+    records,
+    (all) => (all[DEALER] as Dealer | undefined) ?? null,
 );
+
+/** The other hider whose phone deals; null when that is nobody or me. */
+export const dealtBy = computed(
+    [dealer, room, hider, players],
+    (who, session, { enabled }, others) =>
+        who &&
+        session &&
+        enabled &&
+        who.clientId !== session.clientId &&
+        // Changed sides since then
+        others.find((p) => p.clientId === who.clientId)?.role !== "seeker"
+            ? who.name
+            : null,
+);
+
+export const usesDeck = computed(
+    [deckSets, hider, dealtBy],
+    (sets, { enabled }, other) => !!sets && enabled && other === null,
+);
+
+const claim = () => {
+    const session = room.get();
+    if (!session || !hider.get().enabled) return;
+    const { clientId, name } = session;
+    if (dealer.get()?.clientId === clientId) return;
+    writeRecords({ [DEALER]: { clientId, name } satisfies Dealer });
+};
 
 /** Cards already dealt stay as they are until the next round. */
 export const chooseSets = (sets: DeckSet[] | null) => {
     deckSets.set(sets);
+    if (sets) claim();
+    else if (dealer.get()?.clientId === room.get()?.clientId) {
+        if (dealer.get()) writeRecords({ [DEALER]: null });
+    }
     if (sets && isUntouched(current())) {
         stored.set(freshFor(gameClock.get()?.hidingFrom ?? 0));
     }
@@ -600,20 +644,23 @@ export const cardFor = (hand: string[], id: string) =>
 
 /* What was played and is not there: withdrawn, replaced or undone */
 
-const isThere = (by: string) =>
-    records.get()[by] !== undefined ||
-    by === `q:curse-${curseNext.get()?.curse.id}`;
+const isThere = ({ by, kind }: Played) => {
+    const record = records.get()[by] as { outcome?: string } | undefined;
+    // Taken back, and answered in another way since then
+    if (by.startsWith("q:reply-")) return record?.outcome === kind;
+    return !!record || by === `q:curse-${curseNext.get()?.curse.id}`;
+};
 
 export const lostPlay = computed(
     [deckNow, records, curseNext],
-    (r) => r?.played.find((p) => !p.done && !isThere(p.by)) ?? null,
+    (r) => r?.played.find((p) => !p.done && !isThere(p)) ?? null,
 );
 
 /** The card and its price come back into the hand. */
 export const takeBackPlay = (by: string) =>
     change((r) => {
         const play = r.played.find((p) => p.by === by);
-        if (!play || play.done || isThere(by)) return r;
+        if (!play || play.done || isThere(play)) return r;
         return {
             ...returned(r, play.cards),
             played: r.played.filter((p) => p !== play),
@@ -680,3 +727,29 @@ export const settleCurse = (
 /** What a card says, at the size of the game. */
 export const textOf = (card: string) =>
     taskText(kindOf(card).text, sizeNow.get());
+
+/* While the app runs */
+
+/**
+ * For each round in which this phone deals it says so, and an undone Veto or
+ * Randomize is back in the hand at once.
+ */
+export const watchDealing = () => {
+    const check = () => {
+        if (gameClock.get() && usesDeck.get()) claim();
+    };
+    const restore = () => {
+        const by = lostPlay.get()?.by;
+        // If the seekers took the question back, the hiders decide
+        const open = asks.get().some((a) => by === `q:reply-${a.key}`);
+        if (by && open) takeBackPlay(by);
+    };
+    // Not to the room: that changes with the claim itself
+    const stops = [
+        gameClock.listen(check),
+        usesDeck.listen(check),
+        lostPlay.listen(restore),
+    ];
+    check();
+    return () => stops.forEach((stop) => stop());
+};

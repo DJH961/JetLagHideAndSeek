@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@nanostores/persistent", async () => {
     const { atom } = await import("nanostores");
@@ -10,6 +10,7 @@ import {
     cardsOf,
     chooseSets,
     deal,
+    dealtBy,
     DECK_CURSES,
     deckNow,
     deckTask,
@@ -37,8 +38,14 @@ import {
     spend,
     takeBack,
     takeBackPlay,
+    usesDeck,
+    watchDealing,
 } from "@/lib/game/hiderDeck";
 import { gameClock, records, writeRecords } from "@/lib/game/ledger";
+import { layTrap, springTrap } from "@/lib/game/traps";
+import { hider, INITIAL_HIDER } from "@/lib/hider";
+import { type Player, players } from "@/lib/share/gameRoom";
+import { room, type RoomSession } from "@/lib/share/roomSession";
 
 const BASE = cardsOf(["base"], CURSES);
 const all = (r: Round) =>
@@ -183,21 +190,22 @@ const sortTopFor = (top: string[], pile: string[]) => {
     writeRecords({ "q:curse-sort": null });
 };
 
+const start = (hidingFrom: number) =>
+    writeRecords({
+        "q:game": {
+            size: "small",
+            hidingFrom,
+            hidingMinutes: 30,
+            seekFrom: null,
+            foundAt: null,
+            pauses: [],
+            team: "A",
+            hiders: [],
+        },
+    });
+const now = () => deckNow.get()!;
+
 describe("on the phone", () => {
-    const start = (hidingFrom: number) =>
-        writeRecords({
-            "q:game": {
-                size: "small",
-                hidingFrom,
-                hidingMinutes: 30,
-                seekFrom: null,
-                foundAt: null,
-                pauses: [],
-                team: "A",
-                hiders: [],
-            },
-        });
-    const now = () => deckNow.get()!;
     beforeEach(() => {
         writeRecords(
             Object.fromEntries(
@@ -317,6 +325,18 @@ describe("on the phone", () => {
         expect(lostPlay.get()).toBeNull();
     });
 
+    it("still gives a Veto back when the question was then answered", () => {
+        handOf(4650, "veto#1");
+        const reply = (outcome: string) =>
+            writeRecords({ "q:reply-9": { key: 9, at: 1, outcome } });
+        reply("veto");
+        spend("q:reply-9", "veto", ["veto#1"]);
+        expect(lostPlay.get()).toBeNull();
+        reply("answered");
+        takeBackPlay("q:reply-9");
+        expect(now().hand).toEqual(["veto#1"]);
+    });
+
     it("draws for a question once, also when it is answered again", () => {
         handOf(4700, "veto#1");
         const { draws } = now();
@@ -403,5 +423,103 @@ describe("on the phone", () => {
         keepCards(now().offer!.cards);
         expect(handLimit.get()).toBe(7);
         expect(kindId("time-red#3")).toBe("time-red");
+    });
+});
+
+describe("several hiders", () => {
+    const session = (clientId: string) =>
+        ({
+            id: "r",
+            key: "k",
+            clientId,
+            name: clientId,
+            joinedAt: 0,
+            role: "hider",
+            state: { clientId, rev: 0, clockOffset: 0, records: {} },
+        }) as unknown as RoomSession;
+    const dealer = () => records.get()["q:dealer"];
+
+    beforeEach(() => {
+        room.set(session("Ana"));
+        hider.set({ ...INITIAL_HIDER, enabled: true });
+        chooseSets(null);
+        players.set([]);
+    });
+    afterEach(() => {
+        room.set(null);
+        hider.set(INITIAL_HIDER);
+        players.set([]);
+    });
+
+    it("lets one phone deal, and the last one to turn it on", () => {
+        chooseSets(["base"]);
+        expect(dealer()).toEqual({ clientId: "Ana", name: "Ana" });
+        expect(usesDeck.get()).toBe(true);
+        writeRecords({ "q:dealer": { clientId: "Ben", name: "Ben" } });
+        expect(usesDeck.get()).toBe(false);
+        expect(dealtBy.get()).toBe("Ben");
+        chooseSets(["base"]);
+        expect(usesDeck.get()).toBe(true);
+        chooseSets(null);
+        expect(dealer()).toBeUndefined();
+    });
+
+    it("does not wait for a dealer who seeks now", () => {
+        writeRecords({ "q:dealer": { clientId: "Ben", name: "Ben" } });
+        expect(dealtBy.get()).toBe("Ben");
+        players.set([{ clientId: "Ben", role: "seeker" } as unknown as Player]);
+        expect(dealtBy.get()).toBeNull();
+    });
+
+    it("deals anew each round, and never tells what is in the hand", () => {
+        chooseSets(["base"]);
+        const stop = watchDealing();
+        writeRecords({ "q:dealer": null });
+        start(9000);
+        expect(dealer()).toEqual({ clientId: "Ana", name: "Ana" });
+        drawForQuestion(1, "", { draw: 2, keep: 2 });
+        keepCards(now().offer!.cards);
+        expect(now().hand).toHaveLength(2);
+        const sent = JSON.stringify(records.get());
+        for (const card of now().hand) expect(sent).not.toContain(card);
+        stop();
+    });
+
+    it("puts an undone Veto back into the hand by itself", () => {
+        chooseSets(["base"]);
+        const stop = watchDealing();
+        start(9100);
+        drawForQuestion(1, "", { draw: 1, keep: 1 });
+        const [card] = now().offer!.cards;
+        keepCards([card]);
+        writeRecords({
+            "q:ask-5": { key: 5, id: "photo", at: 1, label: "Photo" },
+            "q:reply-5": { key: 5, at: 2, outcome: "veto" },
+        });
+        spend("q:reply-5", "veto", [card]);
+        expect(now().hand).toEqual([]);
+        writeRecords({ "q:reply-5": null });
+        expect(now().hand).toEqual([card]);
+        stop();
+    });
+
+    it("does not give a time trap back which went off at 0 min", () => {
+        chooseSets(["base"]);
+        start(9200);
+        const id = layTrap({ id: "s", name: "S", lat: 0, lng: 0 });
+        springTrap(id);
+        expect(records.get()[`q:trap-${id}`]).toMatchObject({ gained: 0 });
+        chooseSets(null);
+        const other = layTrap({ id: "s", name: "S", lat: 0, lng: 0 });
+        springTrap(other);
+        expect(records.get()[`q:trap-${other}`]).toBeUndefined();
+    });
+
+    it("leaves seekers alone", () => {
+        hider.set(INITIAL_HIDER);
+        writeRecords({ "q:dealer": { clientId: "Ben", name: "Ben" } });
+        expect(dealtBy.get()).toBeNull();
+        chooseSets(["base"]);
+        expect(dealer()).toMatchObject({ clientId: "Ben" });
     });
 });

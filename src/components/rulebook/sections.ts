@@ -368,6 +368,12 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                         "Hinder the seekers, at a cost printed on the card.",
                     ],
                 },
+                {
+                    heading: "Without real cards",
+                    text: [
+                        "Settings > Hider cards > Cards in the app: one hider's phone deals from the full deck and keeps the hand. Discards stay out until the next round.",
+                    ],
+                },
             ],
         },
         {

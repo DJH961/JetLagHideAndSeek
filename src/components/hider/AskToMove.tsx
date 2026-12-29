@@ -15,8 +15,13 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { panel } from "@/lib/appearance";
-import { cardFor, deckNow, kindOf, usesDeck } from "@/lib/game/hiderDeck";
+import {
+    cardFor,
+    dealtBy,
+    deckNow,
+    kindOf,
+    usesDeck,
+} from "@/lib/game/hiderDeck";
 import { gameClock } from "@/lib/game/ledger";
 import { playMove, requestZone, withdrawRequest } from "@/lib/game/requests";
 import { hider, runningEndgame } from "@/lib/hider";
@@ -124,18 +129,20 @@ const FromHand = () => {
         <button
             type="button"
             className={cn(actionClass, "shrink-0")}
-            onClick={() => {
-                panel.set("hider");
-                held.set({ card, as: kindOf(card) });
-            }}
+            onClick={() => held.set({ card, as: kindOf(card) })}
         >
             Play Move card
         </button>
     );
 };
 
-export const PlayMove = () =>
-    useStore(usesDeck) ? <FromHand /> : <AskedMove />;
+export const PlayMove = () => {
+    const dealt = useStore(usesDeck);
+    const other = useStore(dealtBy);
+    // On the phone which has the cards
+    if (other !== null) return null;
+    return dealt ? <FromHand /> : <AskedMove />;
+};
 
 const AskedMove = () => (
     <Confirm
@@ -157,7 +164,8 @@ export const MoveCard = () => {
     const endgame = !!runningEndgame(useStore(hider));
     const [open, setOpen] = useState(false);
     const dealt = useStore(usesDeck);
-    if (dealt || !clock || endgame) return <PlayMove />;
+    const other = useStore(dealtBy);
+    if (dealt || other !== null || !clock || endgame) return <PlayMove />;
     const close = () => setOpen(false);
     return (
         <>
