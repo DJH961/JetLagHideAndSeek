@@ -898,6 +898,7 @@ export interface CurseDraft {
     subject?: PhotoRef;
     passenger?: Curse["passenger"];
     place?: Curse["place"];
+    despite?: Curse["despite"];
     shot?: Curse["shot"];
     info?: Curse["info"];
 }

@@ -6,6 +6,7 @@
  */
 import * as turf from "@turf/turf";
 
+import { disregardedStations } from "@/lib/context";
 import { hider, type HiderState } from "@/lib/hider";
 import type { StationPlace } from "@/maps/api";
 import { extractStationName } from "@/maps/geo-utils";
@@ -72,6 +73,18 @@ export const giveVerdict = (
             ? { liftedAt: Math.round(gameNow()) }
             : { until: Math.round(curse.at + ran + freezeMinutes * MINUTE) }),
     });
+};
+
+/**
+ * For seekers: a station guessed wrong is out, as if disregarded by hand, so
+ * they can bring it back. Not once the hiders have moved since.
+ */
+export const ruleOutGuess = ({ shot }: Curse, movedAt = -Infinity) => {
+    if (shot?.verdict !== "wrong" || !shot.guess) return;
+    const { id, at } = shot.guess;
+    const out = disregardedStations.get();
+    if (at < movedAt || out.includes(id)) return;
+    disregardedStations.set([...out, id]);
 };
 
 /** As names of stops differ a little between lists. */

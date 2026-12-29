@@ -107,6 +107,16 @@ describe("the sheet of a curse", () => {
         }
     });
 
+    it("tells seekers of a warning, but not which", () => {
+        const curse = curseFor("long-shot");
+        const note = "The hiders sent this despite a warning.";
+        expect(show(curse)).not.toContain(note);
+        expect(show({ ...curse, despite: true })).toContain(note);
+        expect(show({ ...curse, despite: true }, true)).toContain(
+            "The seekers see that, but not why.",
+        );
+    });
+
     it("counts the photos of a holiday", () => {
         const ref = { id: "x", key: "k", width: 4, height: 3, at: NOW };
         const curse = curseFor("mediocre-travel-agent", { place });

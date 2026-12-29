@@ -355,6 +355,7 @@ export const Compose = ({
                 },
             }),
             ...(place && { place }),
+            ...((unmet || warning) && { despite: true as const }),
             info: infoToSend(info, me.spot ?? me.station),
             ...(shot && {
                 shot,

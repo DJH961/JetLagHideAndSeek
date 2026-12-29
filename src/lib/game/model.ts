@@ -188,6 +188,8 @@ export interface Curse {
     after?: number;
     /** Where the Travel Agent sends the seekers. */
     place?: Place;
+    /** The hiders were warned and sent it; why is not for the seekers. */
+    despite?: true;
     /** For a Long Shot, see `longShot.ts`. */
     shot?: LongShot;
     /** What it gives away, if the seekers can rely on it; see `mapInfo.ts`. */

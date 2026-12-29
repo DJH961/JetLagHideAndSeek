@@ -1321,6 +1321,13 @@ describe("the Long Shot", () => {
         await hal.longShot.judgeGuesses(async () => [stationAt(OTHER)]);
         await all(hal, ann);
         expect(state(ann)).toBe("frozen");
+        // The station is out for all seekers, until they bring it back
+        const { disregardedStations } = ann;
+        ann.longShot.ruleOutGuess(curse(ann), serverTime + 1);
+        expect(disregardedStations.get()).toEqual([]);
+        ann.longShot.ruleOutGuess(curse(ann));
+        ann.longShot.ruleOutGuess(curse(ann));
+        expect(disregardedStations.get()).toEqual([OTHER.id]);
         // Nothing about where they are
         expect(JSON.stringify(ann.ledger.records.get())).not.toContain("Gare");
         expect(ann.freeze.freezeNow(serverTime)?.until).toBe(

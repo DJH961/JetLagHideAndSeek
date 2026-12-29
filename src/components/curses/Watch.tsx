@@ -11,7 +11,7 @@ import { secrets } from "@/lib/game/curseEffects";
 import { startCurseShots } from "@/lib/game/curseShots";
 import { replyHangman } from "@/lib/game/hangman";
 import { curses, gameNow, moves, second } from "@/lib/game/ledger";
-import { judgeGuesses } from "@/lib/game/longShot";
+import { judgeGuesses, ruleOutGuess } from "@/lib/game/longShot";
 import { drawInfo, dropGone, infoOf } from "@/lib/game/mapInfo";
 import type { Moved } from "@/lib/game/model";
 import {
@@ -78,6 +78,12 @@ export const CurseWatch = () => {
         for (const curse of list) {
             if (infoOf(curse) && firstTime(`circle-${curse.id}`)) {
                 drawInfo(curse);
+            }
+            if (
+                curse.shot?.verdict === "wrong" &&
+                firstTime(`guess-${curse.id}`)
+            ) {
+                ruleOutGuess(curse, lastMove()?.at);
             }
         }
         dropGone();
