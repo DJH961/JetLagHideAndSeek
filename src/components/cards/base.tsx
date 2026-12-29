@@ -98,6 +98,7 @@ import {
     busyWith,
     clashText,
     lookAt,
+    lookAway,
     looking,
     makers,
     playerColor,
@@ -392,6 +393,7 @@ export const QuestionCard = ({
     const clash = useStore(overtaken).find((x) => x.key === questionKey);
     const maker = useStore(makers)[questionKey];
     const isLooking = useStore(looking) === questionKey;
+    const inFocus = useStore(focusedQuestion) === questionKey;
     const controlOf = (i: number) => pickers[i]?.control ?? "distance";
     // Closing a picker, also by leaving the card, frees it for the others
     useEffect(() => {
@@ -451,7 +453,8 @@ export const QuestionCard = ({
     const toggle = (close: boolean) => {
         setPicking(null);
         setMore(false);
-        if (close && isLooking) looking.set(null);
+        // Else the map would go on showing all of it
+        if (close && by) lookAway(questionKey);
         if (!number) return setClosedAlone(close);
         openCard.set(close ? null : questionKey);
         // Closing the card above moves this one
@@ -503,6 +506,22 @@ export const QuestionCard = ({
     const by = !hiding && stage === "draft" && maker ? maker : null;
     /** Only to see it: nothing on the card can be changed until asked for. */
     const looksOnly = !!by && isLooking;
+    const inFull = isLooking || inFocus;
+    const eye = by && (
+        <button
+            type="button"
+            aria-pressed={inFull}
+            aria-label={`See all of ${by}'s draft`}
+            className={cn(
+                "flex size-11 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
+                inFull &&
+                    "border-2 border-foreground bg-background text-foreground",
+            )}
+            onClick={() => (inFull ? toggle(true) : lookAt(questionKey))}
+        >
+            <Eye aria-hidden className="size-5" />
+        </button>
+    );
     const open = picking === null ? undefined : pickers[picking];
     const draft = inRoom && !hiding && stage === "draft" && !running;
     const trash = draft && (
@@ -676,16 +695,7 @@ export const QuestionCard = ({
                         </span>
                         <ChevronDown aria-hidden className="size-5 shrink-0" />
                     </button>
-                    {by && (
-                        <button
-                            type="button"
-                            aria-label={`See all of ${by}'s draft`}
-                            className="flex size-11 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            onClick={() => lookAt(questionKey)}
-                        >
-                            <Eye aria-hidden className="size-5" />
-                        </button>
-                    )}
+                    {eye}
                     {trash}
                 </div>
             </section>
@@ -742,6 +752,7 @@ export const QuestionCard = ({
                             />
                         )}
                     </div>
+                    {eye}
                     {!looksOnly && trash}
                     {inRoom && !looksOnly && (
                         <button
