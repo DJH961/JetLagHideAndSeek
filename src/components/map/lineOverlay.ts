@@ -2,6 +2,7 @@ import { persistentAtom } from "@nanostores/persistent";
 import * as L from "leaflet";
 import { atom } from "nanostores";
 
+import { awayDrafts } from "@/components/cards/holding";
 import { focusedQuestion, showColourWords } from "@/lib/appearance";
 import { colourName } from "@/lib/colourName";
 import {
@@ -81,7 +82,12 @@ const target = () => {
     const closed = closedKeys.get();
     const list = questions
         .get()
-        .filter((q) => !q.data.hidden && !closed.has(q.key));
+        .filter(
+            (q) =>
+                !q.data.hidden &&
+                !closed.has(q.key) &&
+                !awayDrafts.get().has(q.key),
+        );
     const focus = list.find((q) => q.key === focusedQuestion.get());
     const question =
         focus ?? list.findLast((q) => q.data.answered === false) ?? null;
@@ -497,6 +503,7 @@ export const attachLineOverlay = (map: L.Map) => {
     const stops = [
         questions.listen(update),
         focusedQuestion.listen(update),
+        awayDrafts.listen(update),
         closedKeys.listen(update),
         trainStations.listen(update),
         disabledStations.listen(update),

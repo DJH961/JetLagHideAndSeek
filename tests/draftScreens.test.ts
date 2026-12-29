@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    awayDrafts,
     busyWith,
     clashText,
     holderOf,
@@ -9,10 +10,13 @@ import {
     looking,
     makers,
     playerColor,
+    putAway,
 } from "@/components/cards/holding";
 import { movedText } from "@/components/game/waitingText";
 import { focusedQuestion } from "@/lib/appearance";
+import { questions } from "@/lib/context";
 import { arrived, type Touch } from "@/lib/share/drafting";
+import { questionSchema } from "@/maps/schema";
 
 const touched = (name: string, control: string): Touch => ({
     clientId: name,
@@ -65,5 +69,25 @@ describe("screens for drafting together", () => {
         expect([looking.get(), focusedQuestion.get()]).toEqual([7, 7]);
         lookAway(7);
         expect([looking.get(), focusedQuestion.get()]).toEqual([null, null]);
+    });
+
+    it("takes a draft off my map until it is asked", () => {
+        const draft = (submittedAt?: number) =>
+            questionSchema.parse({
+                id: "radius",
+                key: 9,
+                data: { lat: 49.6, lng: 6.1, answered: false, submittedAt },
+            });
+        awayDrafts.listen(() => {});
+        questions.set([draft()]);
+        putAway(9, true);
+        expect([...awayDrafts.get()]).toEqual([9]);
+        expect(questions.get()[0].data.hidden).toBeFalsy();
+        questions.set([draft(5)]);
+        expect(awayDrafts.get().size).toBe(0);
+        questions.set([draft()]);
+        lookAt(9);
+        expect(awayDrafts.get().size).toBe(0);
+        questions.set([]);
     });
 });

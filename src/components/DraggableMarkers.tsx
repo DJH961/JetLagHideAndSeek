@@ -38,7 +38,7 @@ import { offZoneMap } from "@/lib/searchStation";
 import { locationState } from "@/lib/share/gameRoom";
 import type { Question } from "@/maps/schema";
 
-import { looking } from "./cards/holding";
+import { awayDrafts, looking } from "./cards/holding";
 import { endOfTravel } from "./cards/travel";
 import { DARK_INK, pinIcon } from "./map/pinIcon";
 import { wayArrow } from "./map/splitLayers";
@@ -245,6 +245,7 @@ export const DraggableMarkers = () => {
     const gone = useStore(replaced);
     /** On the map of the hider's own zone only the endgame counts. */
     const off = useStore(offZoneMap);
+    const away = useStore(awayDrafts);
     /** The circle stays until the real areas take its place. */
     const isComing = ({ key, data }: Question) => {
         const preview = previews[key];
@@ -273,6 +274,7 @@ export const DraggableMarkers = () => {
                     question.data.hidden ||
                     question.data.pinHidden ||
                     gone.has(question.key) ||
+                    away.has(question.key) ||
                     off.has(question.key)
                 )
                     return null;

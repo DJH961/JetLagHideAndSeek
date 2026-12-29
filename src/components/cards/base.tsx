@@ -95,6 +95,7 @@ import type { Question } from "@/maps/schema";
 import { Disc } from "./Disc";
 import { Held } from "./Held";
 import {
+    awayDrafts,
     busyWith,
     clashText,
     lookAt,
@@ -102,6 +103,7 @@ import {
     looking,
     makers,
     playerColor,
+    putAway,
 } from "./holding";
 import { BUTTON, useEdition } from "./shared";
 
@@ -394,6 +396,7 @@ export const QuestionCard = ({
     const maker = useStore(makers)[questionKey];
     const isLooking = useStore(looking) === questionKey;
     const inFocus = useStore(focusedQuestion) === questionKey;
+    const away = useStore(awayDrafts).has(questionKey);
     const controlOf = (i: number) => pickers[i]?.control ?? "distance";
     // Closing a picker, also by leaving the card, frees it for the others
     useEffect(() => {
@@ -425,15 +428,30 @@ export const QuestionCard = ({
     const newest = $questions.findLast(
         (q) => !hiding || seekersGone || visibleTo("hider", q),
     )?.key;
-    // Cards outside the list, as in the tutorial, open and close on their own
+    const by = !hiding && stage === "draft" && maker ? maker : null;
+    // Another seeker's draft opens only when I ask for it. Cards outside the
+    // list, as in the tutorial, open and close on their own
     const collapsed = number
-        ? ($openCard === undefined ? newest : $openCard) !== questionKey
+        ? ($openCard === undefined && !by ? newest : $openCard) !== questionKey
         : closedAlone;
 
     // The pin on the map and the card's controls follow `drag`
     useEffect(() => {
         if (fixed && !locked) setLocked(true);
     }, [fixed, locked]);
+
+    // Of another seeker's draft the map shows as much as the card does: all of
+    // it while the card is open, else the faint view
+    const wasOpen = useRef(false);
+    const wasInFocus = useRef(false);
+    useEffect(() => {
+        const [opened, focused] = [wasOpen.current, wasInFocus.current];
+        wasOpen.current = !collapsed;
+        wasInFocus.current = inFocus;
+        if (!by) return;
+        if (opened && collapsed) lookAway(questionKey);
+        else if (focused && !inFocus && !collapsed) openCard.set(null);
+    }, [by, collapsed, inFocus]);
 
     // A veto ends the question, so its card closes
     useEffect(() => {
@@ -453,8 +471,11 @@ export const QuestionCard = ({
     const toggle = (close: boolean) => {
         setPicking(null);
         setMore(false);
-        // Else the map would go on showing all of it
-        if (close && by) lookAway(questionKey);
+        if (by && close) lookAway(questionKey);
+        else if (by) {
+            putAway(questionKey, false);
+            showQuestion(questionKey, "questions");
+        }
         if (!number) return setClosedAlone(close);
         openCard.set(close ? null : questionKey);
         // Closing the card above moves this one
@@ -497,16 +518,25 @@ export const QuestionCard = ({
     const band = style
         ? { backgroundColor: style.fill, color: style.ink }
         : undefined;
-    const showOnMap = () => showQuestion(questionKey, "map");
+    const showOnMap = () => {
+        if (by) {
+            putAway(questionKey, false);
+            openCard.set(questionKey);
+        }
+        showQuestion(questionKey, "map");
+    };
     const flags = [
-        hidden ? "Ignored" : pinHidden && "Pin hidden",
+        hidden
+            ? "Ignored"
+            : by && away
+              ? "Off your map"
+              : pinHidden && "Pin hidden",
         locked && !fixed && "Locked",
     ].filter(Boolean);
     const line = pickers.map((x) => x.label).join(" ");
-    const by = !hiding && stage === "draft" && maker ? maker : null;
     /** Only to see it: nothing on the card can be changed until asked for. */
     const looksOnly = !!by && isLooking;
-    const inFull = isLooking || inFocus;
+    const inFull = !collapsed;
     const eye = by && (
         <button
             type="button"
@@ -517,7 +547,11 @@ export const QuestionCard = ({
                 inFull &&
                     "border-2 border-foreground bg-background text-foreground",
             )}
-            onClick={() => (inFull ? toggle(true) : lookAt(questionKey))}
+            onClick={() => {
+                if (inFull) return toggle(true);
+                setMore(false);
+                lookAt(questionKey);
+            }}
         >
             <Eye aria-hidden className="size-5" />
         </button>
@@ -532,6 +566,64 @@ export const QuestionCard = ({
             className="flex size-11 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
             <Trash2 aria-hidden className="size-5" />
+        </button>
+    );
+
+    const copy = draft && !forSeekers && (
+        <button
+            type="button"
+            className={FOOTER_BUTTON}
+            onClick={() => {
+                if (stopForRest()) return;
+                const key = copyDraft(questionKey);
+                if (key === null) return;
+                setMore(false);
+                openCard.set(key);
+                showQuestion(key, "questions");
+            }}
+        >
+            <Copy aria-hidden className="size-4" />
+            Copy
+        </button>
+    );
+    /** Off my own map, which the others do not notice; unlike "Ignore". */
+    const hideMine = by && (
+        <button
+            type="button"
+            aria-pressed={away}
+            className={FOOTER_BUTTON}
+            onClick={() => {
+                putAway(questionKey, !away);
+                setMore(false);
+            }}
+        >
+            {away ? (
+                <Eye aria-hidden className="size-4" />
+            ) : (
+                <EyeOff aria-hidden className="size-4" />
+            )}
+            {away ? "Show" : "Hide for me"}
+        </button>
+    );
+
+    const dots = (
+        <button
+            type="button"
+            aria-expanded={more}
+            aria-label={`More actions for question ${number}`}
+            onClick={() => setMore(!more)}
+            className={cn(
+                "flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
+                more && "bg-background text-foreground",
+            )}
+        >
+            <MoreHorizontal
+                aria-hidden
+                className={cn(
+                    "size-5 transition-transform duration-200 motion-reduce:transition-none",
+                    more && "rotate-90",
+                )}
+            />
         </button>
     );
 
@@ -560,23 +652,7 @@ export const QuestionCard = ({
                     {isLocked ? "Locked" : "Lock"}
                 </button>
             )}
-            {draft && !hiding && !forSeekers && (
-                <button
-                    type="button"
-                    className={FOOTER_BUTTON}
-                    onClick={() => {
-                        if (stopForRest()) return;
-                        const key = copyDraft(questionKey);
-                        if (key === null) return;
-                        setMore(false);
-                        openCard.set(key);
-                        showQuestion(key, "questions");
-                    }}
-                >
-                    <Copy aria-hidden className="size-4" />
-                    Copy
-                </button>
-            )}
+            {copy}
             <button
                 type="button"
                 className={FOOTER_BUTTON}
@@ -585,22 +661,26 @@ export const QuestionCard = ({
                 <BookOpen aria-hidden className="size-4" />
                 Rule
             </button>
-            <button
-                type="button"
-                aria-pressed={pinHidden}
-                disabled={hidden}
-                className={cn(FOOTER_BUTTON, "disabled:opacity-50")}
-                onClick={() =>
-                    updateQuestionData(questionKey, { pinHidden: !pinHidden })
-                }
-            >
-                {pinHidden ? (
-                    <MapPin aria-hidden className="size-4" />
-                ) : (
-                    <MapPinOff aria-hidden className="size-4" />
-                )}
-                {pinHidden ? "Show pin" : "Hide pin"}
-            </button>
+            {hideMine || (
+                <button
+                    type="button"
+                    aria-pressed={pinHidden}
+                    disabled={hidden}
+                    className={cn(FOOTER_BUTTON, "disabled:opacity-50")}
+                    onClick={() =>
+                        updateQuestionData(questionKey, {
+                            pinHidden: !pinHidden,
+                        })
+                    }
+                >
+                    {pinHidden ? (
+                        <MapPin aria-hidden className="size-4" />
+                    ) : (
+                        <MapPinOff aria-hidden className="size-4" />
+                    )}
+                    {pinHidden ? "Show pin" : "Hide pin"}
+                </button>
+            )}
             <button
                 type="button"
                 aria-pressed={hidden}
@@ -696,8 +776,26 @@ export const QuestionCard = ({
                         <ChevronDown aria-hidden className="size-5 shrink-0" />
                     </button>
                     {eye}
-                    {trash}
+                    {by ? dots : trash}
                 </div>
+                {by && more && (
+                    <div className="flex flex-wrap gap-1 border-t border-border p-1">
+                        {hideMine}
+                        {copy}
+                        {draft && (
+                            <button
+                                type="button"
+                                className={FOOTER_BUTTON}
+                                onClick={() =>
+                                    stopForRest() || trashDraft(questionKey)
+                                }
+                            >
+                                <Trash2 aria-hidden className="size-4" />
+                                Delete
+                            </button>
+                        )}
+                    </div>
+                )}
             </section>
         );
     }
@@ -754,26 +852,7 @@ export const QuestionCard = ({
                     </div>
                     {eye}
                     {!looksOnly && trash}
-                    {inRoom && !looksOnly && (
-                        <button
-                            type="button"
-                            aria-expanded={more}
-                            aria-label={`More actions for question ${number}`}
-                            onClick={() => setMore(!more)}
-                            className={cn(
-                                "flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
-                                more && "bg-background text-foreground",
-                            )}
-                        >
-                            <MoreHorizontal
-                                aria-hidden
-                                className={cn(
-                                    "size-5 transition-transform duration-200 motion-reduce:transition-none",
-                                    more && "rotate-90",
-                                )}
-                            />
-                        </button>
-                    )}
+                    {inRoom && !looksOnly && dots}
                     <button
                         type="button"
                         aria-expanded
