@@ -1,16 +1,22 @@
 /** Which stations count, for the set-up of the game. */
 import { useStore } from "@nanostores/react";
-import { ListChecks, ListFilter } from "lucide-react";
 import {
-    type ComponentProps,
-    type ReactNode,
-    useEffect,
-    useRef,
-    useState,
-} from "react";
+    Check,
+    ListChecks,
+    MapPin,
+    SlidersHorizontal,
+    TriangleAlert,
+} from "lucide-react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { toast } from "react-toastify";
 
-import { actionClass, boxClass, inputClass } from "@/components/hider/styles";
+import {
+    actionClass,
+    boxClass,
+    inputClass,
+    primaryClass,
+} from "@/components/hider/styles";
+import { useAllStations } from "@/components/hider/useStationList";
 import { Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import {
     type AreaPack,
@@ -23,7 +29,9 @@ import {
 import {
     customStations,
     disabledStations,
+    displayHidingZones,
     displayHidingZonesOptions,
+    displayHidingZonesStyle,
     includeDefaultStations,
     mergeDuplicates,
     polyGeoJSON,
@@ -33,34 +41,40 @@ import { askStationsAndFilter } from "@/lib/game/askedFilter";
 import { isLocked } from "@/lib/game/ledger";
 import { proposals, proposeStations } from "@/lib/game/proposals";
 import type { StationDelta } from "@/lib/game/setupChange";
-import { stationSetupRequest } from "@/lib/prepareArea";
+import { setupOnMap } from "@/lib/game/setupPage";
+import { markStationsChosen } from "@/lib/prepareArea";
 import { cn } from "@/lib/utils";
-import { parseCustomStationsFromText } from "@/maps/api";
+import { parseCustomStationsFromText, type StationPlace } from "@/maps/api";
+import { allStops } from "@/maps/geo-utils";
+import {
+    isKind as hasKind,
+    kindsOn,
+    lacksHalts,
+    STATION_KINDS,
+    type StationKind,
+    STOP_POINTS,
+    switchKind,
+    withHalts,
+} from "@/maps/stationKinds";
 
-import { StationSetup } from "./StationSetup";
+import { AddStation, StationSetup } from "./StationSetup";
 import { TrainPreset } from "./TrainPreset";
 
-/** Plain names for the OpenStreetMap filters behind them. */
-const STATION_TYPES: { name: string; filters: string[] }[] = [
-    { name: "Train", filters: ["[railway=station]"] },
-    { name: "Train halt", filters: ["[railway=halt]"] },
-    { name: "Tram", filters: ["[railway=tram_stop]"] },
-    { name: "Metro", filters: ["[railway=station][subway=yes]"] },
-    { name: "Bus", filters: ["[highway=bus_stop]"] },
-    {
-        name: "Ferry",
-        filters: [
-            "[amenity=ferry_terminal]",
-            "[public_transport=platform][platform=ferry]",
-        ],
-    },
-    { name: "Light rail", filters: ["[railway=station][light_rail=yes]"] },
-    { name: "Light rail halt", filters: ["[railway=halt][light_rail=yes]"] },
-    { name: "Funicular", filters: ["[railway=funicular]"] },
-    { name: "Cable car", filters: ["[aerialway=station]"] },
-    { name: "Train, not metro", filters: ["[railway=station][subway!=yes]"] },
-    { name: "Train stop point", filters: ["[railway=stop]"] },
-];
+const isKind = (station: StationPlace, kind: StationKind) =>
+    allStops([station]).some((x) =>
+        hasKind(x.properties as Record<string, any>, kind),
+    );
+
+const KIND_NAMES: Record<StationKind, string> = {
+    train: "Train",
+    metro: "Metro",
+    lightRail: "Light rail",
+    tram: "Tram",
+    bus: "Bus",
+    ferry: "Ferry",
+    funicular: "Funicular",
+    cableCar: "Cable car",
+};
 
 /** Station settings as they would be, with what was not asked for yet. */
 function useStationSettings() {
@@ -91,94 +105,183 @@ const Checks = ({ children }: { children: ReactNode }) => (
 const checkClass =
     "flex min-h-11 min-w-0 cursor-pointer items-center gap-3 text-[15px] leading-tight max-[359px]:gap-2";
 
-/** A ready-made area brings its own list: a type switches its stations. */
-function ReadyTypes({ pack }: { pack: AreaPack }) {
+const Kind = ({
+    name,
+    count,
+    checked,
+    onChange,
+}: {
+    name: string;
+    count?: string;
+    checked: boolean;
+    onChange: (on: boolean) => void;
+}) => (
+    <label className={checkClass}>
+        <input
+            type="checkbox"
+            className={boxClass}
+            checked={checked}
+            onChange={(e) => onChange(e.target.checked)}
+        />
+        <span className="min-w-0">
+            {name}
+            {count && (
+                <span className="block text-[13px] text-muted-foreground tabular-nums">
+                    {count}
+                </span>
+            )}
+        </span>
+    </label>
+);
+
+/** A ready-made area brings its own list: a kind switches its stations. */
+function ReadyKinds({ pack }: { pack: AreaPack }) {
     const off = useStore(disabledStations);
     return (
         <Checks>
             {readyTypes(pack).map((type) => {
                 const { on, all } = typeCount(pack, type, off);
                 return (
-                    <label key={type} className={checkClass}>
-                        <input
-                            type="checkbox"
-                            className={boxClass}
-                            checked={isTypeOn(pack, type, off)}
-                            onChange={(e) =>
-                                askStationsAndFilter(
-                                    switchType(
-                                        pack,
-                                        type,
-                                        e.target.checked,
-                                        off,
-                                    ),
-                                    `${e.target.checked ? "Use" : "Leave out"} type ${type}`,
-                                    { kind: "hand" },
-                                )
-                            }
-                        />
-                        <span>
-                            {type}
-                            <span className="block text-[13px] text-muted-foreground tabular-nums">
-                                {on} of {all}
-                            </span>
-                        </span>
-                    </label>
+                    <Kind
+                        key={type}
+                        name={type === "Train halt" ? "Small train stop" : type}
+                        count={`${on} of ${all}`}
+                        checked={isTypeOn(pack, type, off)}
+                        onChange={(next) =>
+                            askStationsAndFilter(
+                                switchType(pack, type, next, off),
+                                `${next ? "Use" : "Leave out"} type ${type}`,
+                                { kind: "hand" },
+                            )
+                        }
+                    />
                 );
             })}
         </Checks>
     );
 }
 
-function TypeChoice() {
-    const { chosen, custom, withDefault } = useStationSettings();
-    const disabled = custom && !withDefault;
-    const ready = readyPackOf(useStore(polyGeoJSON));
-
-    const toggle = (name: string, filters: string[], on: boolean) => {
-        const others = chosen.filter((x) => !filters.includes(x));
-        proposeStations({
-            zoneOptions: on ? [...others, ...filters] : others,
-        });
+function MapKinds({ stations }: { stations: StationPlace[] | null }) {
+    const { chosen } = useStationSettings();
+    const asked = !!useStore(proposals).stationSettings;
+    const on = kindsOn(chosen);
+    const toggle = (kind: StationKind, next: boolean) => {
+        proposeStations({ zoneOptions: switchKind(chosen, kind, next) });
         // Bus and tram stops come in pairs, one per direction
-        if (on && (name === "Bus" || name === "Tram"))
+        if (next && (kind === "bus" || kind === "tram"))
             mergeDuplicates.set(true);
     };
-
+    const counted = (kind: StationKind) => {
+        // What is asked for is not loaded yet
+        if (!on.has(kind) || !stations || asked) return undefined;
+        const count = stations.filter((x) => isKind(x, kind)).length;
+        return count ? String(count) : "None here";
+    };
     return (
-        <fieldset className="flex flex-col" disabled={disabled && !ready}>
-            <legend className="sr-only">Station types</legend>
-            {!disabled && (
-                <Checks>
-                    {STATION_TYPES.map(({ name, filters }) => (
-                        <label key={name} className={checkClass}>
-                            <input
-                                type="checkbox"
-                                className={boxClass}
-                                checked={filters.some((x) =>
-                                    chosen.includes(x),
-                                )}
-                                onChange={(e) =>
-                                    toggle(name, filters, e.target.checked)
+        <>
+            <Checks>
+                {STATION_KINDS.map((kind) => (
+                    <Kind
+                        key={kind}
+                        name={KIND_NAMES[kind]}
+                        count={counted(kind)}
+                        checked={on.has(kind)}
+                        onChange={(next) => toggle(kind, next)}
+                    />
+                ))}
+            </Checks>
+            {lacksHalts(chosen) && (
+                <Rows>
+                    <Row
+                        title="Small train stops are left out"
+                        hint="The map calls them halts"
+                        end={
+                            <button
+                                type="button"
+                                className={`${actionClass} -mr-2`}
+                                onClick={() =>
+                                    proposeStations({
+                                        zoneOptions: withHalts(chosen),
+                                    })
                                 }
-                            />
-                            {name}
-                        </label>
-                    ))}
-                </Checks>
+                            >
+                                Add them
+                            </button>
+                        }
+                    />
+                </Rows>
             )}
-            {disabled && ready && <ReadyTypes pack={ready} />}
-            {disabled && !ready && (
-                <p className="px-4 text-[13px] text-muted-foreground">
-                    Only your imported stations are used.
-                </p>
-            )}
-            {!disabled && chosen.length === 0 && (
-                <p className="px-4 pt-1 text-[13px] text-destructive">
-                    Choose at least one type.
-                </p>
-            )}
-        </fieldset>
+        </>
+    );
+}
+
+/** How many that is, and a look at them. */
+function Total({
+    stations,
+    error,
+    reload,
+}: Pick<ReturnType<typeof useAllStations>, "stations" | "error" | "reload">) {
+    const disabled = useStore(disabledStations);
+    const { chosen, custom, withDefault } = useStationSettings();
+    const none = !chosen.length && !(custom && !withDefault);
+    const off = new Set(disabled);
+    const left = stations?.filter((x) => !off.has(x.properties.id)).length;
+    const out = (stations?.length ?? 0) - (left ?? 0);
+    const Icon = error || none || left === 0 ? TriangleAlert : MapPin;
+    return (
+        <>
+            <Rows>
+                <Row
+                    icon={Icon}
+                    strong
+                    title={
+                        <span role="status" className="tabular-nums">
+                            {none
+                                ? "Choose at least one kind"
+                                : error
+                                  ? "Could not load the stations"
+                                  : left === undefined
+                                    ? "Loading the stations…"
+                                    : left === 0
+                                      ? "No station in the game"
+                                      : `${left} ${left === 1 ? "station" : "stations"} in the game`}
+                        </span>
+                    }
+                    hint={
+                        none
+                            ? undefined
+                            : error || (out > 0 && `${out} left out by hand`)
+                    }
+                    end={
+                        error && !none ? (
+                            <button
+                                type="button"
+                                className={`${actionClass} -mr-2`}
+                                onClick={reload}
+                            >
+                                Try again
+                            </button>
+                        ) : undefined
+                    }
+                />
+            </Rows>
+            <button
+                type="button"
+                className={cn(primaryClass, "mx-2")}
+                disabled={none}
+                onClick={() => {
+                    markStationsChosen();
+                    displayHidingZones.set(true);
+                    if (displayHidingZonesStyle.get() === "no-display") {
+                        displayHidingZonesStyle.set("zones");
+                    }
+                    setupOnMap();
+                }}
+            >
+                <Check aria-hidden className="size-4 shrink-0" />
+                Done, show them on the map
+            </button>
+        </>
     );
 }
 
@@ -287,14 +390,14 @@ function CustomList() {
                 />
                 {custom.length > 0 && (
                     <Row
-                        title={`${custom.length} custom station${custom.length === 1 ? "" : "s"}`}
+                        title={`${custom.length} station${custom.length === 1 ? "" : "s"} in your list`}
                         end={
                             <button
                                 type="button"
                                 className={actionClass}
                                 onClick={() => replace([])}
                             >
-                                Clear custom
+                                Remove them all
                             </button>
                         }
                     />
@@ -330,50 +433,87 @@ const Fold = ({
     </>
 );
 
-export function StationSetupPanel() {
-    const { custom } = useStationSettings();
+/** What few games need. */
+function Details({ pack }: { pack?: AreaPack }) {
+    const { chosen, custom } = useStationSettings();
     const merge = useStore(mergeDuplicates);
-    const asked = useStore(stationSetupRequest);
-    const [types, setTypes] = useState(asked > 0);
-    const [single, setSingle] = useState(false);
-    const known = useRef(asked);
-    useEffect(() => {
-        if (asked !== known.current) setTypes(true);
-        known.current = asked;
-    }, [asked]);
+    const stopPoints = chosen.includes(STOP_POINTS);
     return (
-        <div className="flex flex-col gap-2 py-2">
-            <TrainPreset />
-            <Fold
-                icon={ListFilter}
-                title="Station types and sources"
-                open={types}
-                onToggle={() => setTypes(!types)}
-            >
-                <TypeChoice />
-                <Rows>
+        <>
+            <AddStation />
+            <Rows>
+                <SwitchRow
+                    title="Merge stops of one station"
+                    hint="Such as both sides of a street"
+                    checked={merge}
+                    onChange={(on) => mergeDuplicates.set(on)}
+                />
+                {!(custom && pack) && (
                     <SwitchRow
-                        title="Merge duplicated stations"
-                        checked={merge}
-                        onChange={(on) => mergeDuplicates.set(on)}
-                    />
-                    <SwitchRow
-                        title="Use a custom station list"
-                        checked={custom}
+                        title="Also single stop points on the track"
+                        checked={stopPoints}
                         onChange={(on) =>
-                            proposeStations({ useCustomStations: on })
+                            proposeStations({
+                                zoneOptions: on
+                                    ? [...chosen, STOP_POINTS]
+                                    : chosen.filter((x) => x !== STOP_POINTS),
+                            })
                         }
                     />
-                </Rows>
-                {custom && <CustomList />}
-            </Fold>
+                )}
+                <SwitchRow
+                    title={
+                        pack
+                            ? `Use the list made for ${pack.name}`
+                            : "Use my own list of stations"
+                    }
+                    checked={custom}
+                    onChange={(on) =>
+                        proposeStations({ useCustomStations: on })
+                    }
+                />
+            </Rows>
+            {custom && !pack && <CustomList />}
+        </>
+    );
+}
+
+export function StationSetupPanel() {
+    const { custom, withDefault } = useStationSettings();
+    const found = useAllStations();
+    const [single, setSingle] = useState(false);
+    const [details, setDetails] = useState(false);
+    const pack = readyPackOf(useStore(polyGeoJSON));
+    const listOnly = custom && !withDefault;
+    return (
+        <div className="flex flex-col gap-2 py-2">
+            <h3 className="px-4 text-[15px] font-semibold">
+                {listOnly && !pack
+                    ? "Only your own list counts"
+                    : "Which kinds of stations count?"}
+            </h3>
+            {!pack && <TrainPreset />}
+            {!listOnly ? (
+                <MapKinds stations={found.stations} />
+            ) : (
+                pack && <ReadyKinds pack={pack} />
+            )}
+            <Total {...found} />
             <Fold
                 icon={ListChecks}
-                title="Stations one by one"
+                title="Leave out single stations"
                 open={single}
                 onToggle={() => setSingle(!single)}
             >
-                <StationSetup />
+                <StationSetup {...found} />
+            </Fold>
+            <Fold
+                icon={SlidersHorizontal}
+                title="Missing stations and own lists"
+                open={details}
+                onToggle={() => setDetails(!details)}
+            >
+                <Details pack={pack} />
             </Fold>
         </div>
     );

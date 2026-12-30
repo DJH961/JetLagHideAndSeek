@@ -4,7 +4,7 @@ import _ from "lodash";
 import { Check, TrainFront } from "lucide-react";
 import { useState } from "react";
 
-import { actionClass, primaryClass } from "@/components/hider/styles";
+import { actionClass } from "@/components/hider/styles";
 import { type AreaPack, packAt } from "@/lib/areas";
 import {
     disabledStations,
@@ -86,14 +86,15 @@ export const TrainPreset = () => {
         | { is: "done"; count: number }
         | { is: "failed"; why: string }
     >({ is: "idle" });
-    if (locked) return null;
+    // Elsewhere the kinds of stations say the same
+    if (locked || !pack?.timetable) return null;
     const chosen = !custom && _.xor(types, TRAIN_FILTERS).length === 0;
 
     return (
         <section className="flex flex-col gap-1">
             <button
                 type="button"
-                className={cn(chosen ? actionClass : primaryClass, "mx-2")}
+                className={cn(actionClass, "mx-2")}
                 disabled={state.is === "busy"}
                 onClick={() => {
                     setState({ is: "busy" });
@@ -115,7 +116,7 @@ export const TrainPreset = () => {
                 ) : (
                     <TrainFront aria-hidden className="size-4 shrink-0" />
                 )}
-                All train stations{pack ? ` of ${pack.name}` : ""}
+                All train stations of {pack.name}
             </button>
             <p role="status" className="px-4 text-[13px] text-muted-foreground">
                 {state.is === "busy"
@@ -124,9 +125,7 @@ export const TrainPreset = () => {
                       ? `${state.count} stations in the game.`
                       : state.is === "failed"
                         ? `That did not work. ${state.why}`
-                        : pack?.timetable
-                          ? "Trains only. No bus, tram, funicular or museum railway."
-                          : "Train stations and halts of the map. No bus or tram stops."}
+                        : "Trains only. No bus, tram, funicular or museum railway."}
             </p>
         </section>
     );

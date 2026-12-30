@@ -240,7 +240,10 @@ const ownStations = async (options: string[]): Promise<any> => {
     const pack =
         !polyGeoJSON.get() &&
         additionalMapGeoLocations.get().length === 0 &&
-        options.every((filter) => TRAIN_FILTERS.includes(filter))
+        options.every((filter) =>
+            // Also without metro, for example
+            TRAIN_FILTERS.some((x) => filter.startsWith(x)),
+        )
             ? AREA_PACKS.find(
                   (x) =>
                       x.stations &&

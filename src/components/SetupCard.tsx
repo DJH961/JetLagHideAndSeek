@@ -14,18 +14,13 @@ import {
 import { openGameSetup } from "@/lib/gameTab";
 import { drawArea, mapPick } from "@/lib/mapOverlays";
 import {
-    cancelPrepare,
     currentAreaKey,
     isUntouchedArea,
-    markStationsChosen,
-    missingAhead,
-    prepareArea,
-    preparedArea,
-    prepareRun,
     stationsChosen,
-    stationSetupRequest,
 } from "@/lib/prepareArea";
 import { room } from "@/lib/share/roomSession";
+
+import { usePrepared } from "./PrepareRow";
 
 /** Keys of the areas whose card was closed. */
 const closedFor = persistentAtom<string[]>("setupCardClosed", [], {
@@ -84,9 +79,7 @@ const Row = ({
 export const SetupCard = () => {
     // Also changes with everything that `isUntouchedArea` reads
     const $key = useStore(currentAreaKey);
-    const $prepared = useStore(preparedArea);
-    const $run = useStore(prepareRun);
-    const $missing = useStore(missingAhead);
+    const { state, text, action, act } = usePrepared();
     const $chosen = useStore(stationsChosen);
     const $closed = useStore(closedFor);
     const $panel = useStore(panel);
@@ -98,7 +91,6 @@ export const SetupCard = () => {
     const $poly = useStore(polyGeoJSON);
     const $location = useStore(mapGeoLocation);
 
-    const prepared = $prepared?.key === $key;
     const chosen = $chosen.includes($key);
 
     if (
@@ -111,14 +103,11 @@ export const SetupCard = () => {
         $tutorial ||
         isUntouchedArea() ||
         $closed.includes($key) ||
-        (prepared && chosen)
+        (state === "ready" && chosen)
     ) {
         return null;
     }
 
-    const loading = $run?.state === "loading";
-    const run = $run && ($run.key === $key || loading) ? $run : null;
-    const failures = run?.failures;
     const name = $poly ? areaLabel($poly) : $location.properties.name;
 
     return (
@@ -140,41 +129,19 @@ export const SetupCard = () => {
                 </button>
             </div>
             <Row
-                done={prepared}
+                done={state === "ready"}
                 title="Prepare game area"
-                status={
-                    loading
-                        ? run?.progress
-                        : failures
-                          ? "Some downloads failed"
-                          : prepared
-                            ? $missing === $key
-                                ? "Ready, some maps still missing"
-                                : "Ready"
-                            : "For faster answers"
-                }
-                failed={!!failures}
-                action={
-                    loading
-                        ? "Cancel"
-                        : failures
-                          ? "Retry"
-                          : prepared
-                            ? "Again"
-                            : "Prepare"
-                }
-                onClick={
-                    loading ? cancelPrepare : () => void prepareArea(failures)
-                }
+                status={state === "none" ? "For faster answers" : text}
+                failed={state === "failed"}
+                action={action}
+                onClick={act}
             />
             <Row
                 done={chosen}
                 title="Choose stations"
                 action="Choose"
                 onClick={() => {
-                    markStationsChosen();
                     openGameSetup("stations");
-                    stationSetupRequest.set(stationSetupRequest.get() + 1);
                 }}
             />
         </section>

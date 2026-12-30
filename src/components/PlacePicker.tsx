@@ -74,6 +74,8 @@ import {
 } from "@/maps/api";
 
 import { AskBar } from "./game/AskBar";
+import { PrepareRow } from "./PrepareRow";
+import { Rows } from "./tabs/parts";
 import { Button } from "./ui/button";
 
 export const PlacePicker = ({
@@ -568,6 +570,11 @@ export const PlacePicker = ({
                             Use this area
                         </Button>
                     </div>
+                )}
+                {!edited && !isUntouchedArea() && (
+                    <Rows>
+                        <PrepareRow />
+                    </Rows>
                 )}
                 {!edited && <AskBar className="sticky bottom-0 m-1" />}
             </PopoverContent>
