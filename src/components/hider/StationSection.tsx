@@ -20,7 +20,6 @@ import {
     isFixed,
     metres,
     removeHidingPlace,
-    setZoneAgreed,
     zoneState,
 } from "@/lib/hiderController";
 import { resetPages } from "@/lib/panelPages";
@@ -226,11 +225,7 @@ export function StationSection({
                             <button
                                 type="button"
                                 className={actionClass}
-                                onClick={() => {
-                                    // Without a room the next change is asked anew
-                                    setZoneAgreed(false);
-                                    stopChoosing();
-                                }}
+                                onClick={stopChoosing}
                             >
                                 Keep it
                             </button>

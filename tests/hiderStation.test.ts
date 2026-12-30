@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Leaflet itself needs a browser
 vi.mock("leaflet", () => ({ latLngBounds: (points: unknown) => points }));
@@ -23,20 +23,20 @@ import {
 import { pickOnMap } from "@/components/hider/useStationList";
 import { panel } from "@/lib/appearance";
 import { hidingRadius, hidingRadiusUnits } from "@/lib/context";
-import { gameClock, writeRecords } from "@/lib/game/ledger";
+import { writeRecords } from "@/lib/game/ledger";
 import { hider, INITIAL_HIDER } from "@/lib/hider";
 import {
     hiderOverlays,
     setHiderEnabled,
     setSpot,
     setStation,
-    setZoneAgreed,
     zoneState,
 } from "@/lib/hiderController";
 import { mapPick } from "@/lib/mapOverlays";
 import { showMyZone, stationSearch } from "@/lib/searchStation";
 import { seekerDistances } from "@/lib/seekersOnMap";
 import { LOCATION_FRESH_MS, type Player } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
 
 const stop = (id: string, lng: number, extra = {}) => ({
     type: "Feature" as const,
@@ -236,6 +236,24 @@ describe("choosing a station", () => {
 });
 
 describe("the zone after the hiding time", () => {
+    beforeEach(() => {
+        room.set({
+            id: "r",
+            clientId: "me",
+            name: "Hal",
+            state: { records: {}, clockOffset: 0 },
+        } as never);
+    });
+    afterEach(() => room.set(null));
+
+    it("can be corrected without a room, where nobody could agree", () => {
+        room.set(null);
+        setStation(old);
+        clock(true);
+        expect(zoneState.get()).toBe("free");
+        expect(setStation({ ...old, id: "node/7" })).toBe(true);
+    });
+
     it("is fixed, also for another platform, but the spot is free", () => {
         clock(false);
         expect(setStation(old)).toBe(true);
@@ -272,14 +290,23 @@ describe("the zone after the hiding time", () => {
         setStation(point);
         clock(true);
         expect(setStation({ ...point, lng: 6.4 })).toBe(false);
-        setZoneAgreed(true);
+        writeRecords({
+            "q:request-1": {
+                id: "1",
+                type: "zone",
+                state: "agreed",
+                at: Date.now(),
+                from: "hider",
+                by: "Hal",
+            },
+        });
         // One stop is confirmed first, so that a wrong tap costs nothing
         choose({ name: "Um Bock", stops: [{ ...point, lng: 6.4 }] });
         expect(hider.get().station?.lng).toBe(6.3);
         chooseStop(choosing.get().choice!.stops[0]);
         expect(hider.get().station?.lng).toBe(6.4);
         expect(setStation(old)).toBe(false);
-        expect(gameClock.get()).not.toBeNull();
+        writeRecords({ "q:request-1": null });
     });
 });
 

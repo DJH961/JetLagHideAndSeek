@@ -22,7 +22,6 @@ import { useEffect } from "react";
 
 import { CATEGORIES } from "@/components/cards/categories";
 import { Die } from "@/components/curses/Die";
-import { distanceText } from "@/components/EndgameBanner";
 import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
 import { Line, lineMain } from "@/components/game/Line";
 import { noticeToast, showNotice } from "@/components/game/NoticeToast";
@@ -70,9 +69,7 @@ import {
     awayFromZone,
     awayWarning,
     cameBack,
-    leftSpot,
-    lockedAway,
-    unlockSpot,
+    warnedOf,
 } from "@/lib/hiderController";
 import { numbersOf, questionNumber } from "@/lib/numbering";
 import { openPage } from "@/lib/panelPages";
@@ -647,42 +644,29 @@ const watchSignals = () => {
         const at = value.endgameToldAt;
         if (at && old && at !== old.endgameToldAt) signal("warning");
     });
-    // `Reminders.tsx` shows a pop-up, unless the location is hidden
-    const stopLeft = leftSpot.listen(() => {
+    // The line on top says it for as long as it lasts, or a toast while the
+    // location is hidden; `Reminders.tsx` has the pop-up
+    const stopWarned = warnedOf.listen((warning) => {
+        if (!warning) return;
         signal("warning");
         if (!hidesLocation.get()) return;
-        noticeToast(Footprints, "You left your spot", {
-            detail: AWAY_DETAIL,
-            tone: "warn",
-            toastId: "left-spot",
-            autoClose: 15_000,
-        });
-    });
-    // Their own lock, which is no rule: said once, without a sound
-    const stopLock = lockedAway.listen((away, before) => {
-        if (away === 0) return dropToast("left-lock");
-        if (before || hidesLocation.get()) return;
-        noticeToast(Footprints, "You left your locked spot", {
-            detail: `It is ${distanceText(away)} away. Tap to follow GPS again`,
-            onOpen: unlockSpot,
-            toastId: "left-lock",
-            autoClose: 15_000,
-        });
+        const spot = warning.of === "spot";
+        noticeToast(
+            Footprints,
+            spot ? "You left your spot" : "You left your hiding zone",
+            {
+                detail: room.get() ? AWAY_DETAIL : "Go back",
+                tone: "warn",
+                toastId: spot ? "left-spot" : "left-zone",
+                autoClose: 15_000,
+            },
+        );
     });
     const stopBack = awayFromSpot.listen((away) => {
         if (away === 0) dropToast("left-spot");
     });
-    const stopZone = awayFromZone.listen((away, before) => {
-        if (away === 0) return dropToast("left-zone");
-        if (before) return;
-        signal("warning");
-        if (!hidesLocation.get()) return;
-        noticeToast(Footprints, "You left your hiding zone", {
-            detail: AWAY_DETAIL,
-            tone: "warn",
-            toastId: "left-zone",
-            autoClose: 15_000,
-        });
+    const stopZone = awayFromZone.listen((away) => {
+        if (away === 0) dropToast("left-zone");
     });
     const stopTold = awayWarning.listen((now, before) => {
         const sent = now?.sentAt;
@@ -698,20 +682,19 @@ const watchSignals = () => {
             });
         } else if (!now) dropToast("away-told");
     });
-    const stopCame = cameBack.listen((warning) =>
+    // Else the line on top is gone, which says enough
+    const stopCame = cameBack.listen((warning) => {
+        if (!warning?.sentAt) return;
         noticeToast(Check, "You are back in place", {
-            detail: warning?.sentAt
-                ? "The seekers were told that you may have moved"
-                : "The seekers were not told",
+            detail: "The seekers were told that you may have moved",
             toastId: "away-back",
-        }),
-    );
+        });
+    });
     return () => {
         stop();
         stopTold();
         stopCame();
-        stopLeft();
-        stopLock();
+        stopWarned();
         stopBack();
         stopZone();
         navigator.serviceWorker?.removeEventListener("message", onMessage);

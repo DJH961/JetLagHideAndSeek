@@ -197,8 +197,8 @@ export const fillContextMenu = (map: L.Map) => {
                 });
             };
             const noted = handIsNoted(spot);
-            const locked = spotState.get() === "locked";
-            const known = !hider.get().spot || isFixed(spotState.get());
+            const locked = isFixed(spotState.get());
+            const known = !hider.get().spot;
             if (locked || (known && !noted)) return set();
             confirmAt(
                 map,

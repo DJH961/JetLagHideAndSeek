@@ -47,9 +47,9 @@ import { hider, locationHidden, runningEndgame } from "@/lib/hider";
 import {
     awayFromSpot,
     awayFromZone,
+    followAgain,
     HAND_NOTED,
     handIsNoted,
-    isFixed,
     isOffMap,
     isSentCurrent,
     isZoneEliminated,
@@ -58,18 +58,21 @@ import {
     rulingOutQuestions,
     setSpot,
     spotFromGps,
+    spotHeld,
     spotQuestions,
     spotState,
     startEndgame,
-    unlockSpot,
+    zoneHeld,
     zoneState,
 } from "@/lib/hiderController";
 import { openPage } from "@/lib/panelPages";
 import { clockTick } from "@/lib/share/endgame";
+import { room } from "@/lib/share/roomSession";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { automaticBasis, hasFixedBasis } from "@/maps/hiderAnswer";
 
 import { MoveStatus } from "./AskToMove";
+import { GpsNote, GpsWrong } from "./GpsWrong";
 import { HiderCards } from "./HiderCards";
 import { OpenAnswers } from "./OpenAnswers";
 import { useSpotRow } from "./spotRow";
@@ -137,7 +140,8 @@ const Warnings = () => {
     const answered = useStore(replies);
     const away = useStore(awayFromSpot);
     const zoneAway = useStore(awayFromZone);
-    const zone = useStore(zoneState);
+    const held = useStore(zoneHeld);
+    const inRoom = !!useStore(room);
     useStore(clockTick);
     const span = runningEndgame(state);
 
@@ -178,26 +182,24 @@ const Warnings = () => {
     /** An old spot, or one from another zone, is not fixed until confirmed. */
     const unconfirmed =
         // Nothing is fixed outside of a game
-        zone !== "free" &&
-        !!span &&
-        !!state.spot &&
-        !state.spotFixed &&
-        outside === 0;
+        held && !!span && !!state.spot && !state.spotFixed && outside === 0;
 
     return (
         <>
             {away > 0 && (
-                <Warning>
-                    You are {distanceText(away)} from your spot. Go back, or ask
-                    to change it.
+                <Warning actions={<GpsWrong />}>
+                    You are {distanceText(away)} from your spot. Go back
+                    {inRoom && ", or ask to change it"}.
                     <AwayNote />
+                    <GpsNote />
                 </Warning>
             )}
             {zoneAway > 0 && (
-                <Warning>
+                <Warning actions={<GpsWrong />}>
                     You are {distanceText(zoneAway)} outside your hiding zone.
                     Go back.
                     <AwayNote />
+                    <GpsNote />
                 </Warning>
             )}
             {unconfirmed && (
@@ -225,7 +227,7 @@ const Warnings = () => {
                 >
                     Your spot was set{" "}
                     {agoText(Date.now() - state.spot!.updatedAt)}. Are you still
-                    there? It is fixed then.{" "}
+                    there? It stays there then.{" "}
                     {state.spot && handIsNoted(state.spot) && HAND_NOTED}
                 </Warning>
             )}
@@ -314,7 +316,7 @@ const Moving = () => {
 const SpotButton = ({ asks }: { asks: "lock" | "follow" | "gps" }) => {
     const [Icon, label, go] = {
         lock: [Lock, "Lock", lockSpot] as const,
-        follow: [Crosshair, "Follow GPS", unlockSpot] as const,
+        follow: [Crosshair, "Follow GPS", followAgain] as const,
         gps: [LocateFixed, "Use GPS", takeGps] as const,
     }[asks];
     return (
@@ -331,7 +333,7 @@ const Place = () => {
     const span = runningEndgame(state);
     const clock = useStore(gameClock);
     const away = useStore(awayFromSpot);
-    const fixed = isFixed(useStore(spotState));
+    const fixed = useStore(spotHeld);
     const spot = useSpotRow();
     // Lines are loaded for those who look, not for a closed panel
     const [looked, setLooked] = useState(panel.get() === "hider");

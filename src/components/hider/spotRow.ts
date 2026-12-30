@@ -1,8 +1,8 @@
 /** How the hider's spot stands, for its one row and the sign of the Hideout. */
 import { useStore } from "@nanostores/react";
 import {
-    Clock,
     Footprints,
+    Hand,
     Lock,
     type LucideIcon,
     TriangleAlert,
@@ -11,70 +11,73 @@ import {
 import { distanceText } from "@/components/EndgameBanner";
 import { hider } from "@/lib/hider";
 import {
-    followGps,
     gpsView,
-    isFixed,
     lockAdvice,
-    lockedAway,
-    spotState,
+    spotAway,
+    type SpotMode,
+    spotMode,
 } from "@/lib/hiderController";
 import { clockTick } from "@/lib/share/endgame";
-import { spotLine, STILL_MS } from "@/lib/spotGps";
+import { spotLine } from "@/lib/spotGps";
 
 export interface SpotRow {
     icon?: LucideIcon;
     text: string;
     /** Something to do, which lights up. */
     asks?: "lock" | "follow" | "gps";
-    following: boolean;
-    /** GPS does not move it, by the lock or as it was set by hand. */
-    locked: boolean;
+    mode: SpotMode;
 }
+
+/** What it is, where GPS does not move the spot. */
+export const HELD: Record<
+    Exclude<SpotMode, "follows" | "off">,
+    { icon?: LucideIcon; text: string }
+> = {
+    hand: { icon: Hand, text: "Set by hand" },
+    ignored: { text: "GPS is ignored, as you said it is wrong" },
+    lock: { icon: Lock, text: "Locked until you follow GPS again" },
+    endgame: { icon: Lock, text: "Stays here for the endgame" },
+};
 
 export const useSpotRow = (): SpotRow => {
     const { spot } = useStore(hider);
-    const follows = useStore(followGps);
+    const mode = useStore(spotMode);
     const view = useStore(gpsView);
     const advice = useStore(lockAdvice);
-    const away = useStore(lockedAway);
-    const fixed = isFixed(useStore(spotState));
+    const away = useStore(spotAway);
     // The age counts on
     useStore(clockTick);
 
-    const row = { following: follows, locked: !follows && !!spot };
-    if (fixed) return { ...row, icon: Lock, text: "Fixed for the endgame" };
+    if (mode === "endgame") return { mode, ...HELD.endgame };
     if (away > 0) {
+        const set =
+            mode === "off"
+                ? ""
+                : `${mode === "lock" ? "Locked" : HELD.hand.text}, `;
         return {
-            ...row,
+            mode,
             icon: TriangleAlert,
-            text: `${distanceText(away)} away from you`,
+            text: `${set}${distanceText(away)} away from you`,
             asks: "follow",
         };
     }
-    if (advice?.why === "near") {
+    if (advice) {
         return {
-            ...row,
+            mode,
             icon: Footprints,
             text: "Seekers are close. At your spot?",
             asks: spot ? "lock" : "gps",
         };
     }
-    if (advice) {
-        return {
-            ...row,
-            icon: Clock,
-            text: `Not moved for ${STILL_MS / 60_000} min`,
-            asks: "lock",
-        };
+    if (spot && mode !== "follows" && mode !== "off") {
+        return { mode, ...HELD[mode] };
     }
-    if (row.locked) {
-        return { ...row, icon: Lock, text: "Locked" };
-    }
+    const line = spotLine(spot, view, mode === "follows", Date.now(), (m) =>
+        distanceText(m).replace(" ", "\u00a0"),
+    );
     return {
-        ...row,
+        mode,
         icon: view.state === "blocked" ? TriangleAlert : undefined,
-        text: spotLine(spot, view, follows, Date.now(), (m) =>
-            distanceText(m).replace(" ", "\u00a0"),
-        ),
+        text: mode === "off" && spot ? `${line}, does not follow GPS` : line,
     };
 };
