@@ -8,7 +8,7 @@ import type {
 } from "../../src/lib/share/types";
 
 export const MAX_BODY_BYTES = 1024 * 1024;
-export const MAX_ROOM_ENTRIES = 500;
+export const MAX_ROOM_ENTRIES = 2000;
 export const MAX_FUTURE_MS = 60_000;
 export const PRESENCE_WRITE_MS = 5000;
 export const PRESENCE_VISIBLE_MS = 60 * 60_000;
@@ -156,7 +156,8 @@ export const visibleClients = (clients: Client[], now: number) =>
 
 /* The live connection */
 
-export const MAX_SOCKETS = 40;
+/** 15 players, each with a few tabs. */
+export const MAX_SOCKETS = 60;
 /** Tabs of one browser are the same client. */
 export const MAX_CLIENT_SOCKETS = 3;
 export const MAX_TOUCH_BYTES = 2048;

@@ -13,6 +13,7 @@ import {
 import { createRoomLink } from "@/lib/share/links";
 import { room } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
+import { splitOff, splitText } from "@/lib/team";
 
 import { Disclosure } from "./Disclosure";
 import { Note, Rows } from "./parts";
@@ -42,9 +43,6 @@ const Who = ({ player, now }: { player: Player; now: number }) => (
             <span className="truncate text-[15px]">
                 {player.name || "Unnamed"}
                 {player.isMe && " (you)"}
-            </span>
-            <span className="shrink-0 text-[13px] text-muted-foreground">
-                {player.role === "seeker" ? "Seeker" : "Hider"}
             </span>
         </span>
         {!player.isMe && now - player.seenAt >= QUIET_MS && (
@@ -140,17 +138,41 @@ const PlayerRow = ({ player, now }: { player: Player; now: number }) => {
 export const Players = ({ now, gone }: { now: number; gone: boolean }) => {
     const $room = useStore(room)!;
     const $players = useStore(players);
-    // Seekers first
-    const list = [...$players].sort(
-        (a, b) => Number(a.role === "hider") - Number(b.role === "hider"),
-    );
+    const teams = [
+        ["Seekers", $players.filter((p) => p.role !== "hider")],
+        ["Hiders", $players.filter((p) => p.role === "hider")],
+    ] as const;
+    const apart = splitOff($players, now);
     return (
         <div className="flex flex-col">
-            <Rows>
-                {list.map((p) => (
-                    <PlayerRow key={p.clientId} player={p} now={now} />
-                ))}
-            </Rows>
+            {teams.map(
+                ([title, list]) =>
+                    list.length > 0 && (
+                        <section key={title}>
+                            <h4 className="pt-2 text-[13px] font-semibold text-muted-foreground">
+                                {title}, {list.length}
+                            </h4>
+                            {title === "Seekers" && apart && (
+                                <p className="flex gap-2 text-[13px]">
+                                    <TriangleAlert
+                                        aria-hidden
+                                        className="size-4 shrink-0 text-destructive"
+                                    />
+                                    Split up: {splitText(apart)}
+                                </p>
+                            )}
+                            <Rows>
+                                {list.map((p) => (
+                                    <PlayerRow
+                                        key={p.clientId}
+                                        player={p}
+                                        now={now}
+                                    />
+                                ))}
+                            </Rows>
+                        </section>
+                    ),
+            )}
             {!gone && (
                 <Disclosure
                     label="Invite players"

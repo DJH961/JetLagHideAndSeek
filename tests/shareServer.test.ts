@@ -265,13 +265,28 @@ test("limits subscriptions and notices", async () => {
     expect(await notify("hider")).toBe("ok");
     world.now += NOTIFY_BURST_MS;
     for (let i = NOTIFY_BURST + 1; i < NOTIFY_PER_HOUR; i++) {
-        world.now += NOTIFY_BURST_MS / NOTIFY_BURST;
+        world.now += Math.ceil(NOTIFY_BURST_MS / NOTIFY_BURST);
         expect(await notify("seeker")).toBe("ok");
     }
     world.now += NOTIFY_BURST_MS;
     expect(await notify("seeker")).toBe("limit");
     world.now += 3_600_000;
     expect(await notify("seeker")).toBe("ok");
+});
+
+test("the same warning from every phone of a large group counts once", async () => {
+    const { room, world, join } = await pushRoom();
+    await join("s1", "seeker");
+    const at = world.now + 60_000;
+    for (let i = 0; i < NOTIFY_PER_HOUR; i++) {
+        const rest = { to: "seeker" as const, from: `p${i}`, at, id: "rest-1" };
+        expect(await room.notify(rest)).toBe("ok");
+    }
+    expect(await room.notify({ to: "seeker", from: "x" })).toBe("ok");
+    world.calls = [];
+    world.now = at;
+    await room.alarm();
+    expect(world.calls).toEqual(["s1"]);
 });
 
 test("one alarm serves delayed notices and the expiry", async () => {

@@ -11,8 +11,9 @@ import { forSize, type HandOver, specOf } from "@/lib/game/curseSpecs";
 import { gameNow, second, sizeNow } from "@/lib/game/ledger";
 import { seekerGroups } from "@/lib/game/travelAgent";
 import { hider, hidesLocation } from "@/lib/hider";
-import { seekerDistances } from "@/lib/seekersOnMap";
+import { seekerDistances, seekerTeams } from "@/lib/seekersOnMap";
 import { type Player, players } from "@/lib/share/gameRoom";
+import { teamText } from "@/lib/team";
 import { cn } from "@/lib/utils";
 
 /** Only when the seekers are apart: whom the curse is for. */
@@ -188,10 +189,10 @@ export const SeekersFar = ({ far }: { far: [number, number, number] }) => {
     const old = known.some((s) => s.stale);
     return (
         <p role="status" className="text-[15px]">
-            {known
+            {seekerTeams(known)
                 .map(
                     (s) =>
-                        `${s.name} ${distanceText(s.metres!)}${s.stale ? " (old)" : ""}`,
+                        `${teamText(s.seekers.map((x) => x.name))} ${distanceText(s.metres!)}${s.stale ? " (old)" : ""}`,
                 )
                 .join(", ")}{" "}
             from your {found!.from}.{" "}

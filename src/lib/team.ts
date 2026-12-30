@@ -1,0 +1,87 @@
+/**
+ * Each side is one team, however many they are: who stands together shows as
+ * one, and seekers who drift apart are told.
+ */
+import * as turf from "@turf/turf";
+
+import { formatDistance } from "@/lib/edition";
+import { LOCATION_FRESH_MS, type Player } from "@/lib/share/gameRoom";
+
+/** Closer than this, seekers are shown as one. */
+export const TEAM_M = 150;
+/** Farther than this from the others is split up; a long platform is not. */
+export const SPLIT_M = 500;
+/** For so long, so that a missed train door or bad GPS warns nobody. */
+export const SPLIT_MS = 2 * 60_000;
+
+interface At {
+    lat: number;
+    lng: number;
+}
+
+const metres = (a: At, b: At) =>
+    turf.distance([a.lng, a.lat], [b.lng, b.lat], { units: "meters" });
+
+/** Those near each other, also through others between them. */
+export function together<T>(list: T[], at: (one: T) => At, within: number) {
+    const groups: T[][] = [];
+    for (const one of list) {
+        const near = groups.filter((group) =>
+            group.some((other) => metres(at(one), at(other)) <= within),
+        );
+        const rest = groups.filter((group) => !near.includes(group));
+        groups.splice(0, groups.length, ...rest, [...near.flat(), one]);
+    }
+    return groups;
+}
+
+/** "Ann", "Ann and Ben", "Ann, Ben and 5 more". */
+export function teamText(names: string[], most = 3) {
+    if (names.length < 2) return names[0] ?? "";
+    if (names.length <= most) {
+        return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+    }
+    const shown = names.slice(0, most - 1);
+    return `${shown.join(", ")} and ${names.length - shown.length} more`;
+}
+
+export interface Split {
+    names: string[];
+    /** To the nearest of them. */
+    metres: number;
+}
+
+/**
+ * Who is apart from this phone's group, or from the largest one if this phone
+ * shares no location. Null while all with a current location are together.
+ */
+export function splitOff(players: Player[], now: number): Split | null {
+    const known = players.filter(
+        (p) =>
+            p.role === "seeker" &&
+            p.location &&
+            now - p.location.at < LOCATION_FRESH_MS,
+    );
+    const groups = together(known, (p) => p.location!, SPLIT_M).sort(
+        (a, b) => b.length - a.length,
+    );
+    if (groups.length < 2) return null;
+    const mine = groups.find((g) => g.some((p) => p.isMe)) ?? groups[0];
+    const others = groups.filter((g) => g !== mine).flat();
+    return {
+        names: others.map((p) => p.name || "A seeker"),
+        metres: Math.min(
+            ...others.flatMap((a) =>
+                mine.map((b) => metres(a.location!, b.location!)),
+            ),
+        ),
+    };
+}
+
+/** "Ben and Cleo are 1.2 km away". */
+export const splitText = ({ names, metres }: Split) =>
+    `${teamText(names)} ${names.length > 1 ? "are" : "is"} ${formatDistance(
+        metres < 1000
+            ? { value: Math.round(metres), unit: "meters" }
+            : { value: metres / 1000, unit: "kilometers" },
+    )} away`;

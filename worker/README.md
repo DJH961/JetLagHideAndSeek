@@ -33,6 +33,10 @@ Check it in a browser:
 
 New in the latest version:
 
+- **Large groups.** Tried with 15 phones. The room is kept in memory while it is
+  in use and who is there goes into one row, so that phones which only look cost
+  no database reads. Before, 15 open phones could use up the free plan within a
+  few hours. A room holds 2,000 records instead of 500.
 - **Drafts are combined.** A change can say which version it was made from. If
   someone else was first, the server returns their version instead of replacing
   it, and the phone combines the two.

@@ -6,9 +6,10 @@ import { distanceText } from "@/components/EndgameBanner";
 import { GoogleMapsLink, smallIconClass } from "@/components/GoogleMapsLink";
 import { copyCoordinates } from "@/lib/copyCoordinates";
 import { hider } from "@/lib/hider";
-import { seekerDistances } from "@/lib/seekersOnMap";
-import { clockTick, serverNow } from "@/lib/share/endgame";
+import { seekerDistances, seekerTeams } from "@/lib/seekersOnMap";
+import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { players } from "@/lib/share/gameRoom";
+import { teamText } from "@/lib/team";
 import { cn } from "@/lib/utils";
 
 const ageText = (age: number) => {
@@ -21,6 +22,7 @@ const ageText = (age: number) => {
 export function SeekerDistances() {
     const state = useStore(hider);
     const everyone = useStore(players);
+    const inside = new Set(useStore(endgame).map((s) => s.clientId));
     useStore(clockTick);
     const found = seekerDistances(everyone, state, serverNow());
     if (!state.enabled || !found?.seekers.length) return null;
@@ -30,42 +32,50 @@ export function SeekerDistances() {
                 Seekers, from your {found.from}
             </h3>
             <ul className="flex flex-col">
-                {found.seekers.map((s) => (
-                    <li key={s.clientId}>
-                        <div className="flex items-center gap-2 tabular-nums">
-                            <span className="min-w-0 flex-1 truncate">
-                                {s.name}
+                {seekerTeams(found.seekers, inside).map((group) => {
+                    const names = teamText(group.seekers.map((s) => s.name));
+                    return (
+                        <li
+                            key={group.seekers[0].clientId}
+                            className="flex min-h-11 items-center gap-2 tabular-nums"
+                        >
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate">{names}</span>
+                                {group.inZone ? (
+                                    <b className="block">In your zone</b>
+                                ) : (
+                                    group.place && (
+                                        <span className="block text-muted-foreground">
+                                            {group.stale && "Old: "}
+                                            {ageText(group.age)}
+                                        </span>
+                                    )
+                                )}
                             </span>
-                            {s.metres === null ? (
+                            {group.metres === null ? (
                                 <span className="shrink-0 text-muted-foreground">
-                                    No location shared
+                                    No location
                                 </span>
                             ) : (
-                                <>
-                                    <b
-                                        className={cn(
-                                            "shrink-0",
-                                            s.stale &&
-                                                "font-normal text-muted-foreground",
-                                        )}
-                                    >
-                                        {distanceText(s.metres)}
-                                    </b>
-                                    <span className="shrink-0 text-muted-foreground">
-                                        {s.stale && "Old: "}
-                                        {ageText(s.age)}
-                                    </span>
-                                </>
+                                <b
+                                    className={cn(
+                                        "shrink-0 text-[17px]",
+                                        group.stale &&
+                                            "font-normal text-muted-foreground",
+                                    )}
+                                >
+                                    {distanceText(group.metres)}
+                                </b>
                             )}
-                            {s.place && (
+                            {group.place && (
                                 <span className="-mr-2 flex shrink-0">
                                     <button
                                         type="button"
-                                        aria-label={`Copy the coordinates of ${s.name}`}
+                                        aria-label={`Copy the coordinates of ${names}`}
                                         title="Copy the coordinates"
                                         className={smallIconClass}
                                         onClick={() =>
-                                            copyCoordinates(s.place!)
+                                            copyCoordinates(group.place!)
                                         }
                                     >
                                         <ClipboardCopy
@@ -74,14 +84,14 @@ export function SeekerDistances() {
                                         />
                                     </button>
                                     <GoogleMapsLink
-                                        at={s.place}
-                                        name={s.name}
+                                        at={group.place}
+                                        name={names}
                                     />
                                 </span>
                             )}
-                        </div>
-                    </li>
-                ))}
+                        </li>
+                    );
+                })}
             </ul>
         </section>
     );

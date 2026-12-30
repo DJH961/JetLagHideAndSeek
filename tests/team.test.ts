@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+
+import { seekerPoints, seekerTeams } from "@/lib/seekersOnMap";
+import { LOCATION_FRESH_MS, type Player } from "@/lib/share/gameRoom";
+import { splitOff, splitText, teamText } from "@/lib/team";
+
+const now = 10_000_000;
+/** `east` metres from a corner, along a street. */
+const seeker = (name: string, east?: number, more: Partial<Player> = {}) =>
+    ({
+        clientId: name,
+        name,
+        role: "seeker",
+        seenAt: now,
+        isMe: false,
+        ...(east !== undefined && {
+            location: {
+                lat: 0,
+                lng: 6 + east / 111_195,
+                accuracy: 5,
+                at: now,
+            },
+        }),
+        ...more,
+    }) as Player;
+const old = (p: Player): Player => ({
+    ...p,
+    location: { ...p.location!, at: now - LOCATION_FRESH_MS },
+});
+
+describe("a team", () => {
+    it("is named in a few words", () => {
+        expect(teamText([])).toBe("");
+        expect(teamText(["Ann"])).toBe("Ann");
+        expect(teamText(["Ann", "Ben", "Cleo"])).toBe("Ann, Ben and Cleo");
+        expect(teamText([..."ABCDEFG"])).toBe("A, B and 5 more");
+    });
+
+    it("is one marker with its number", () => {
+        const list = [0, 100, 200, 300, 5000].map((m, i) =>
+            seeker("ABCDE"[i], m),
+        );
+        const points = seekerPoints(list, now);
+        expect(points.map((p) => [p.initials, p.label])).toEqual([
+            ["4", "4 seekers"],
+            ["E", "E"],
+        ]);
+        // Zoomed out, where they would cover each other
+        expect(seekerPoints(list, now, { within: 6000 })).toHaveLength(1);
+        // On either side of the zone's border
+        const split = seekerPoints(list, now, { inside: new Set(["B"]) });
+        expect(split.map((p) => p.initials)).toEqual(["B", "A", "2", "E"]);
+    });
+
+    it("keeps old locations and my own out of it", () => {
+        const list = [
+            seeker("A", 0),
+            old(seeker("B", 10)),
+            seeker("Me", 0, { isMe: true }),
+        ];
+        expect(
+            seekerPoints(list, now).map((p) => [p.initials, p.stale]),
+        ).toEqual([
+            ["A", false],
+            ["B", true],
+        ]);
+    });
+
+    it("counts the newest location of a group", () => {
+        const quiet = seeker("A", 0);
+        quiet.location!.at = now - 3 * 60_000;
+        const [point] = seekerPoints([quiet, seeker("B", 50)], now);
+        expect(point.label).toBe("A and B");
+        expect(point.lng).toBeCloseTo(6 + 50 / 111_195, 6);
+    });
+
+    it("has one distance, split at the border of the zone", () => {
+        const far = (name: string, metres: number | null, stale = false) => ({
+            clientId: name,
+            name,
+            metres,
+            place:
+                metres === null ? null : { lat: 0, lng: 6 + metres / 111_195 },
+            age: 0,
+            stale,
+        });
+        const names = (inside: string[]) =>
+            seekerTeams(
+                [
+                    far("A", 470),
+                    far("B", 550),
+                    far("C", 560, true),
+                    far("D", null),
+                    far("E", null),
+                ],
+                new Set(inside),
+            ).map((g) => g.seekers.map((s) => s.name).join(""));
+        expect(names([])).toEqual(["AB", "C", "DE"]);
+        expect(names(["A"])).toEqual(["A", "B", "C", "DE"]);
+    });
+
+    it("is split up when some are far away", () => {
+        const me = seeker("Me", 0, { isMe: true });
+        // A chain over a long platform is still together
+        const near = [me, seeker("A", 400), seeker("B", 800)];
+        expect(splitOff(near, now)).toBeNull();
+        const split = splitOff([...near, seeker("C", 3000)], now)!;
+        expect(split.names).toEqual(["C"]);
+        expect(split.metres).toBeCloseTo(2200, -2);
+        expect(splitText(split)).toBe("C is 2.2 km away");
+        // Neither an old location nor none says that somebody left
+        expect(
+            splitOff([...near, old(seeker("C", 3000)), seeker("D")], now),
+        ).toBeNull();
+        // Seen from a phone which shares no location: those who left the rest
+        expect(
+            splitOff([seeker("A", 0), seeker("B", 0), seeker("C", 3000)], now)!
+                .names,
+        ).toEqual(["C"]);
+    });
+});

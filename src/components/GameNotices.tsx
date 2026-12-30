@@ -14,6 +14,7 @@ import {
     Skull,
     Thermometer,
     Undo2,
+    Users,
     X,
 } from "lucide-react";
 import { atom } from "nanostores";
@@ -54,6 +55,8 @@ import {
     type Curse,
     deadlineOf,
     isRevealed,
+    pauseAt,
+    phaseOf,
     type Reply,
 } from "@/lib/game/model";
 import { restDues, restNews } from "@/lib/game/rests";
@@ -72,7 +75,12 @@ import { alertVibrate, signal, unlockSound } from "@/lib/share/alerts";
 import { notifyRoom } from "@/lib/share/api";
 import { SHARE_API_URL } from "@/lib/share/config";
 import { type GameEvent, gameEvent } from "@/lib/share/gameEvents";
-import { locationState, shareLocation, stageOf } from "@/lib/share/gameRoom";
+import {
+    locationState,
+    players,
+    shareLocation,
+    stageOf,
+} from "@/lib/share/gameRoom";
 import {
     checkedEntries,
     clearNotices,
@@ -102,7 +110,7 @@ import {
     undoNotice,
 } from "@/lib/share/notify";
 import { savePushContext } from "@/lib/share/pushContext";
-import { room, syncNow } from "@/lib/share/roomSession";
+import { crowdPace, room, syncNow } from "@/lib/share/roomSession";
 import {
     buildPresence,
     currentFix,
@@ -110,6 +118,7 @@ import {
 } from "@/lib/share/seekerLocation";
 import { answerText, questionTitle } from "@/lib/share/send";
 import type { NotifyRequest } from "@/lib/share/types";
+import { type Split, SPLIT_MS, splitOff, splitText } from "@/lib/team";
 import { dropToast, keepWhile, startToastSweeper } from "@/lib/toasts";
 import { RANK, topOpen } from "@/lib/topItems";
 import type { Question } from "@/maps/schema";
@@ -890,6 +899,58 @@ const watchOwnActs = () => {
     });
 };
 
+/** Since when the seekers are apart. */
+let apartSince: number | null = null;
+/** Set once they have been apart for a while, until they are together again. */
+const teamSplit = atom<Split | null>(null);
+
+/** The seekers are one team: tells them when some have been away for a while. */
+const watchTeam = () => {
+    const clock = gameClock.get();
+    const now = gameNow();
+    const seeking =
+        !!room.get() &&
+        !hider.get().enabled &&
+        !!clock &&
+        phaseOf(clock, now) === "seeking" &&
+        !pauseAt(clock, now);
+    const split = seeking ? splitOff(players.get(), now) : null;
+    if (!split) {
+        apartSince = null;
+        if (teamSplit.get()) teamSplit.set(null);
+        return;
+    }
+    apartSince ??= now;
+    if (now - apartSince < SPLIT_MS) return;
+    if (!teamSplit.get()) signal("warning");
+    if (JSON.stringify(split) !== JSON.stringify(teamSplit.get())) {
+        teamSplit.set(split);
+    }
+};
+
+/** For seekers, for as long as their team is apart. */
+export function TeamStrip() {
+    const split = useStore(teamSplit);
+    if (!split) return null;
+    return (
+        <>
+            <Top
+                id="split"
+                rank={RANK.split}
+                Icon={Users}
+                text="Team is split up"
+                tone="warn"
+            />
+            <Line
+                id="split"
+                Icon={Users}
+                title="Your team is split up"
+                detail={`${splitText(split)}. Seekers stay together`}
+            />
+        </>
+    );
+}
+
 const member = () => {
     const session = room.get();
     return (
@@ -1007,13 +1068,16 @@ const startNotices = () => {
         warn();
         watchLastMinute();
         watchRests();
+        watchTeam();
     }, 1000);
     // The room stops looking when hidden, so there would be nothing to tell
+    let looked = 0;
     const poll = setInterval(() => {
         const hidden = document.visibilityState !== "visible";
-        if (hidden && room.get() && notifyState.get() === "on") {
-            void syncNow();
-        }
+        if (!hidden || !room.get() || notifyState.get() !== "on") return;
+        if (Date.now() - looked < HIDDEN_POLL_MS * crowdPace() - 1000) return;
+        looked = Date.now();
+        void syncNow();
     }, HIDDEN_POLL_MS);
     const wake = () => {
         refreshNotifyState();

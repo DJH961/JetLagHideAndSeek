@@ -10,6 +10,7 @@ import { Note } from "@/components/share/parts";
 import { panel } from "@/lib/appearance";
 import {
     agreedBy,
+    hidersText,
     isAgreed,
     joinNames,
     mySide,
@@ -114,7 +115,7 @@ const useRound = (clock: GameClock) => {
                 : iHid
                   ? "They found you"
                   : "Found",
-        hid: iHid ? "You hid for" : `${clock.team} hid for`,
+        hid: iHid ? "You hid for" : `${hidersText(clock)} hid for`,
     };
 };
 

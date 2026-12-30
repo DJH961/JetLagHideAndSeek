@@ -9,7 +9,7 @@ import {
 
 import { CurseBanner } from "@/components/curses/Curses";
 import { EndgameBanner, ZoneWarning } from "@/components/EndgameBanner";
-import { LocationStrip } from "@/components/GameNotices";
+import { LocationStrip, TeamStrip } from "@/components/GameNotices";
 import { Safe } from "@/components/Safe";
 import { SearchSlot } from "@/components/stations/EndgameBar";
 import { panel, panelSize } from "@/lib/appearance";
@@ -203,6 +203,7 @@ export const GameStrip = ({ blocked }: { blocked: boolean }) => {
                     </Safe>
                 )}
                 {!blocked && <SearchSlot />}
+                {!blocked && <TeamStrip />}
                 {!blocked && <LocationStrip />}
                 {clock && <SpotBar />}
             </TopRow>

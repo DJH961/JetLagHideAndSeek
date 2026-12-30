@@ -27,6 +27,7 @@ import {
     deleteResult,
     found,
     hidersNow,
+    hidersText,
     hidesText,
     isAgreed,
     joinNames,
@@ -438,7 +439,7 @@ const Running = ({
                 <Icon aria-hidden className="size-5 shrink-0" />
                 <p className="min-w-0 flex-1 break-words">
                     <span className="block text-[15px] font-semibold max-[359px]:text-[13px]">
-                        {hidesText(clock.team, clock.hiders)}
+                        {hidesText(hidersText(clock), clock.hiders)}
                     </span>
                     {state && (
                         <span className="block text-[13px] text-muted-foreground">
@@ -495,7 +496,7 @@ const Finish = ({
         <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
                 <p className="min-w-0 flex-1 text-[15px] font-semibold tabular-nums">
-                    {clock.team}{" "}
+                    {hidersText(clock)}{" "}
                     {clock.stoppedBy === undefined ? "found" : "stopped"} after{" "}
                     {formatClock(resultTimes(clock, bonus).hidden)}
                 </p>

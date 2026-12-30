@@ -83,7 +83,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             parts: [
                 {
                     list: [
-                        "One team hides, the others seek together. Seekers share their live location, hiders do not.",
+                        "One team hides, the others seek together. Each side is one team and stays together, however many you are. Seekers share their live location, hiders do not.",
                         "Hiding time: the hiders travel to their station.",
                         "Seeking: the seekers ask questions and the hiders answer.",
                         "Endgame: the seekers are in the hiding zone on foot.",
