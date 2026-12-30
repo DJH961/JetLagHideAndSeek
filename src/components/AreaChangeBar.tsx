@@ -20,7 +20,7 @@ import { drawArea, mapPick } from "@/lib/mapOverlays";
 import { readGameArea } from "@/lib/share/mapState";
 
 const barClass =
-    "pointer-events-auto flex min-h-[52px] w-[calc(100%-3.5rem)] flex-wrap items-center gap-x-2 self-start rounded-md border border-input bg-card py-1 pl-3 pr-1 text-card-foreground shadow-md";
+    "pointer-events-auto flex min-h-[52px] w-[calc(100%-4rem)] flex-wrap items-center gap-x-2 self-start rounded-md border border-input bg-card py-1 pl-3 pr-1 text-card-foreground shadow-md";
 
 const SHOWN_MS = 10_000;
 
@@ -48,7 +48,7 @@ const ChosenLine = () => {
         <section data-area-chosen className={barClass}>
             <button
                 type="button"
-                className="min-h-11 min-w-0 flex-[1_1_7rem] break-words text-left text-[15px] leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-h-11 min-w-0 flex-[1_1_5.25rem] break-words text-left text-[15px] leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={dropChosenArea}
             >
                 <span role="status">
@@ -57,27 +57,29 @@ const ChosenLine = () => {
                 </span>
                 <span className="sr-only">. Close</span>
             </button>
-            {undo && (
-                <button
-                    type="button"
-                    className={`${actionClass} shrink-0`}
-                    onClick={undo}
-                >
-                    Undo
-                </button>
-            )}
-            {chosen.suggest && (
-                <button
-                    type="button"
-                    className={`${actionClass} shrink-0`}
-                    onClick={() => {
-                        dropChosenArea();
-                        openGameSetup();
-                    }}
-                >
-                    Set up
-                </button>
-            )}
+            <span className="flex shrink-0 gap-1">
+                {undo && (
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={undo}
+                    >
+                        Undo
+                    </button>
+                )}
+                {chosen.suggest && (
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={() => {
+                            dropChosenArea();
+                            openGameSetup();
+                        }}
+                    >
+                        Set up
+                    </button>
+                )}
+            </span>
         </section>
     );
 };

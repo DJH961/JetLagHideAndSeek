@@ -420,7 +420,13 @@ export const PlacePicker = ({
                                 "No places found."
                             )}
                         </CommandEmpty>
-                        <CommandGroup>
+                        <CommandGroup
+                            className={
+                                ready.length || results.length
+                                    ? undefined
+                                    : "hidden"
+                            }
+                        >
                             {ready.map((pack) => (
                                 <CommandItem
                                     key={pack.id}
