@@ -54,6 +54,8 @@ export const AnswerTimer = ({
     const $numbers = useStore(numbers);
     const now = useStore(second);
     if (!hiding || !(inRoom || clock) || !now) return null;
+    // The questions still show it, but nothing presses any more
+    if (top && clock?.foundAt != null) return null;
 
     const nameOf = (ask: Ask) =>
         `question ${$numbers.get(ask.key) || ""}`.trim();
