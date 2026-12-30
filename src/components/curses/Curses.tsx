@@ -644,6 +644,22 @@ const Details = ({
                             </button>
                         </>
                     )}
+                    {!inRoom && !!curse.failMinutes && (
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={() => {
+                                if (asking !== "fail") return setAsking("fail");
+                                setAsking(null);
+                                // Nobody else can say so without a room
+                                fail(curse.id, "seekers");
+                            }}
+                        >
+                            {asking === "fail"
+                                ? `Yes, +${curse.failMinutes} min`
+                                : "They failed"}
+                        </button>
+                    )}
                     {curse.doneAt ? (
                         <Answer curse={curse} />
                     ) : (
