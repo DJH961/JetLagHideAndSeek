@@ -694,10 +694,13 @@ describe("either side, at random or by hand", () => {
     const reel = async (...phones: Phone[]) => {
         serverTime += 10_000;
         await all(...phones);
-        for (const phone of phones) {
-            if (!phone.hider.get().enabled) phone.draw.askDue();
+        // Each phone looks again whenever something arrives
+        for (let i = 0; i < 2; i++) {
+            for (const phone of phones) {
+                if (!phone.hider.get().enabled) phone.draw.askDue();
+            }
+            await all(...phones, ...phones);
         }
-        await all(...phones, ...phones);
     };
 
     it("lets the hiders draw, and the seekers' phone asks it", async () => {
@@ -731,7 +734,8 @@ describe("either side, at random or by hand", () => {
         expect(hal.draw.draws.get().size).toBe(0);
     });
 
-    it("ends in one outcome if both do it at the same moment", async () => {
+    // Several times, as chance decides whose draw counts at a tie
+    it.each([1, 2, 3, 4, 5, 6])("ends in one outcome, %i", async () => {
         const { ann, bob, hal } = await randomized();
         const pool = ann.draw.poolFor(1, "metric");
         hal.draw.makeDraw(1, "metric", pool[0].subject);
