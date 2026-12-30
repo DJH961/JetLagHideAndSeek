@@ -77,6 +77,7 @@ export const AnswerTimer = ({
                       {
                           ask,
                           late: false,
+                          waits: true,
                           held: true,
                           short: "Sent, seen in",
                           end: formatClock(left),
@@ -97,6 +98,7 @@ export const AnswerTimer = ({
             {
                 ask,
                 late: left < 0,
+                waits: time === "Paused",
                 held: false,
                 short: `Answer ${$numbers.get(ask.key) || ""}`.trim(),
                 end: time,
@@ -106,62 +108,67 @@ export const AnswerTimer = ({
         ];
     });
 
-    return shown.map(({ ask, late, held, title, detail, short, end }) => {
-        const Icon = held
-            ? Hourglass
-            : ask.type === "photo"
-              ? Camera
-              : MessageCircleQuestion;
-        const tone = held ? undefined : late ? "warn" : "ask";
-        const line = (
-            <Line
-                id={`answer-${ask.key}`}
-                Icon={Icon}
-                tone={tone}
-                title={title}
-                detail={
-                    <>
-                        {ask.type === "photo" && (
-                            <span className="sr-only">Photo question. </span>
-                        )}
-                        {detail}
-                    </>
-                }
-                end={<span role="timer">{end}</span>}
-                onTap={() => {
-                    topOpen.set(false);
-                    open(ask);
-                }}
-            />
-        );
-        return top ? (
-            <div key={ask.key}>
-                <Top
+    return shown.map(
+        ({ ask, late, held, waits, title, detail, short, end }) => {
+            const Icon = held
+                ? Hourglass
+                : ask.type === "photo"
+                  ? Camera
+                  : MessageCircleQuestion;
+            // Nothing can be sent during a pause
+            const tone = late ? "warn" : waits ? undefined : "ask";
+            const line = (
+                <Line
                     id={`answer-${ask.key}`}
-                    rank={held ? RANK.sent : RANK.answer}
                     Icon={Icon}
-                    text={short}
-                    end={end}
                     tone={tone}
-                    about={late ? ["late"] : undefined}
-                    onTap={() => open(ask)}
+                    title={title}
+                    detail={
+                        <>
+                            {ask.type === "photo" && (
+                                <span className="sr-only">
+                                    Photo question.{" "}
+                                </span>
+                            )}
+                            {detail}
+                        </>
+                    }
+                    end={<span role="timer">{end}</span>}
+                    onTap={() => {
+                        topOpen.set(false);
+                        open(ask);
+                    }}
                 />
-                {line}
-            </div>
-        ) : (
-            <div
-                key={ask.key}
-                className={cn(
-                    "rounded-xl border bg-card text-card-foreground",
-                    held
-                        ? "border-border"
-                        : late
-                          ? "border-destructive"
-                          : "border-primary",
-                )}
-            >
-                {line}
-            </div>
-        );
-    });
+            );
+            return top ? (
+                <div key={ask.key}>
+                    <Top
+                        id={`answer-${ask.key}`}
+                        rank={held ? RANK.sent : RANK.answer}
+                        Icon={Icon}
+                        text={short}
+                        end={end}
+                        tone={tone}
+                        about={late ? ["late"] : undefined}
+                        onTap={() => open(ask)}
+                    />
+                    {line}
+                </div>
+            ) : (
+                <div
+                    key={ask.key}
+                    className={cn(
+                        "rounded-xl border bg-card text-card-foreground",
+                        held
+                            ? "border-border"
+                            : late
+                              ? "border-destructive"
+                              : "border-primary",
+                    )}
+                >
+                    {line}
+                </div>
+            );
+        },
+    );
 };

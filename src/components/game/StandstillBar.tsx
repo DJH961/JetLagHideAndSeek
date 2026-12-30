@@ -70,7 +70,7 @@ export const StandstillBar = ({ clock }: { clock: GameClock }) => {
     const resume = pause && (
         <Sure
             key="resume"
-            label={rest ? "End rest" : moving ? "We are hidden" : "Go on"}
+            label={rest ? "End rest" : moving ? "We are hidden" : "Resume"}
             onSure={resumeGame}
         />
     );

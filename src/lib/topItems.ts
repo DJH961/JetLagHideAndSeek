@@ -23,6 +23,8 @@ export type TopItem = {
     text: string;
     /** A time or a sign after the text. */
     end?: string;
+    /** No questions while it is on: a sign, as the name needs the room. */
+    blocks?: boolean;
     /** None for what merely goes on, such as the endgame. */
     tone?: TopTone;
     /** Good to know: an icon only, but for the moment when it is new. */

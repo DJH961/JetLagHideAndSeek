@@ -85,7 +85,7 @@ const askText = (request: Request) =>
             ? "Take one back?"
             : "Delete one?"
         : request.type === "zone"
-          ? "Hiders may move?"
+          ? "Let hiders move?"
           : request.type === "block"
             ? "Seekers report"
             : "Change the rules?";

@@ -191,6 +191,7 @@ const CurseLine = () => {
           : `${list.length} curses`;
     const end = lead?.until != null ? timeText(lead, now) : undefined;
     const blocks = urgent.some((c) => c.blocks);
+    const guess = list.find((c) => c.shot && shotState(c, now) === "guessing");
     const open = () => {
         markSeen("curse");
         openedCurse.set(list.length === 1 ? list[0].id : CURSE_LIST);
@@ -202,11 +203,13 @@ const CurseLine = () => {
                 rank={RANK.curse}
                 Icon={Skull}
                 text={name + (more > 0 ? ` +${more}` : "")}
-                end={end ?? (blocks ? "No questions" : undefined)}
+                end={end}
+                blocks={blocks}
                 tone="curse"
                 quiet={quiet}
                 about={list.map((c) => c.id)}
-                onTap={open}
+                // A guess runs out; the line below still has them all
+                onTap={guess ? () => openedCurse.set(guess.id) : open}
             />
             <Line
                 id="curse"

@@ -120,7 +120,7 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
     /* Squeezed, the text of one would lie over the next */
     flex: none;
     align-items: center;
-    width: auto;
+    width: calc(100% - 16px);
     margin: 0 8px 6px;
     padding: 7px 44px 7px 8px;
     border: 1px solid hsl(var(--border));
@@ -169,6 +169,7 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
     [data-sheet="full"] .Toastify .Toastify__toast {
         --toastify-toast-min-height: 40px;
         min-height: 40px;
+        width: calc(100% - 8px);
         margin: 0 4px;
         padding: 3px 40px 3px 6px;
         border-radius: 10px;

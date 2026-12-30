@@ -190,7 +190,7 @@ export const SpotBar = () => {
                 id="start"
                 rank={RANK.start}
                 Icon={Icon}
-                text={text}
+                text={text.replace(" from here", " here")}
                 quiet={!seeking || there}
                 about={[`${moment.at}`]}
                 onTap={() => setOpen(true)}

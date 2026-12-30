@@ -4,7 +4,7 @@
  * it, which lies over the map instead of pushing it down.
  */
 import { useStore } from "@nanostores/react";
-import { ChevronDown } from "lucide-react";
+import { Ban, ChevronDown } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import {
@@ -31,6 +31,7 @@ export const Top = ({
     end,
     tone,
     quiet,
+    blocks,
     about,
     onTap,
 }: TopItem) => {
@@ -46,10 +47,11 @@ export const Top = ({
             end,
             tone,
             quiet,
+            blocks,
             about,
             onTap: taps ? () => tap.current?.() : undefined,
         });
-    }, [id, rank, Icon, text, end, tone, quiet, about?.join(), taps]);
+    }, [id, rank, Icon, text, end, tone, quiet, blocks, about?.join(), taps]);
     useEffect(() => () => setTopItem(id, null), [id]);
     return null;
 };
@@ -66,7 +68,7 @@ const focus =
 const NewDot = () => (
     <span
         aria-hidden
-        className="absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-card bg-ring"
+        className="absolute -right-1.5 -top-1.5 size-3 rounded-full border-2 border-card bg-ring"
     />
 );
 
@@ -107,7 +109,9 @@ export const TopRow = ({
     const toggle = () => topOpen.set(!topOpen.get());
     // Alone and with a way straight to it, there is nothing to list
     const list = others.length > 0 || (!!lead && !lead.onTap);
-    const more = others.slice(MAX_ICONS);
+    // Something new has the room for its words
+    const icons = news.length && others.length > 2 ? 1 : MAX_ICONS;
+    const more = others.slice(icons);
     const isNew = (x: TopItem) => unseen.includes(x.id);
 
     const changedAt = useRef(0);
@@ -169,6 +173,13 @@ export const TopRow = ({
                             <span className="min-w-0 flex-1 truncate">
                                 {lead.text}
                             </span>
+                            {lead.blocks && (
+                                <Ban
+                                    role="img"
+                                    aria-label="No questions"
+                                    className="size-4 shrink-0"
+                                />
+                            )}
                             {lead.end && (
                                 <span className="shrink-0 tabular-nums">
                                     {lead.end}
@@ -192,7 +203,7 @@ export const TopRow = ({
                         )}
                         onClick={toggle}
                     >
-                        {others.slice(0, MAX_ICONS).map((x) => (
+                        {others.slice(0, icons).map((x) => (
                             <span key={x.id} className="relative">
                                 <IconTile
                                     Icon={x.Icon}
