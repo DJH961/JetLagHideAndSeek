@@ -1,8 +1,10 @@
 /** For hiders: the cards which are neither a curse nor a time bonus. */
 import { useStore } from "@nanostores/react";
-import { ChevronRight, Footprints, Minus, Plus, Timer, X } from "lucide-react";
+import { Minus, Plus, X } from "lucide-react";
 import { useState } from "react";
 
+import { cardGrid, Tray } from "@/components/deck/CardTile";
+import { GameCard } from "@/components/deck/GameCard";
 import {
     actionClass,
     inputClass,
@@ -11,6 +13,7 @@ import {
 import { Note, Sheet } from "@/components/share/parts";
 import { panel, panelSize } from "@/lib/appearance";
 import { extraCards, HAND_LIMIT, setExtraCards } from "@/lib/game/hand";
+import { kindOf } from "@/lib/game/hiderDeck";
 import {
     asks,
     gameClock,
@@ -24,11 +27,21 @@ import { hider, hidesLocation, runningEndgame } from "@/lib/hider";
 import { endgame } from "@/lib/share/endgame";
 
 import { Fold } from "./parts";
+import { RulesIcon } from "./RulesIcon";
 import { LayTrap } from "./Traps";
 
-const Head = ({ title, onClose }: { title: string; onClose: () => void }) => (
+const Head = ({
+    title,
+    rules,
+    onClose,
+}: {
+    title: string;
+    rules?: string;
+    onClose: () => void;
+}) => (
     <div className="flex items-center gap-1">
-        <h2 className="min-w-0 flex-1 text-[22px] font-bold">{title}</h2>
+        <h2 className="min-w-0 flex-1 text-[17px] font-semibold">{title}</h2>
+        {rules && <RulesIcon section={rules} />}
         <button
             type="button"
             aria-label="Close"
@@ -126,45 +139,53 @@ export const Move = ({
     );
 };
 
-const row =
-    "flex min-h-12 w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+/** The faces help to find the real card. */
+const CARDS = [
+    { id: "trap", name: "Time trap" },
+    { id: "move", name: "Move" },
+    { id: "hand", name: "Bigger hand" },
+] as const;
+const FACES = {
+    trap: kindOf("time-trap"),
+    move: kindOf("move"),
+    hand: { ...kindOf("expand-1"), name: "Bigger hand" },
+};
 
 export const Powerups = ({ onClose }: { onClose: () => void }) => {
-    const [open, setOpen] = useState<"trap" | "move" | null>(null);
+    const [open, setOpen] = useState<"trap" | "move" | "hand" | null>(null);
     useStore(gameClock);
     const extra = useStore(extraCards);
     if (open === "trap") return <LayTrap onClose={onClose} />;
     if (open === "move") {
         return <Move onBack={() => setOpen(null)} onClose={onClose} />;
     }
+    const bigger = open === "hand" || extra > 0;
     return (
         <Sheet label="Powerups" onDismiss={onClose}>
-            <Head title="Powerups" onClose={onClose} />
-            <div className="flex flex-col divide-y divide-border">
-                <button
-                    type="button"
-                    className={row}
-                    onClick={() => setOpen("trap")}
-                >
-                    <Timer aria-hidden className="size-5 shrink-0" />
-                    <span className="min-w-0 flex-1 font-semibold">
-                        Time trap
-                    </span>
-                    <ChevronRight aria-hidden className="size-4 shrink-0" />
-                </button>
-                <button
-                    type="button"
-                    className={row}
-                    onClick={() => setOpen("move")}
-                >
-                    <Footprints aria-hidden className="size-5 shrink-0" />
-                    <span className="min-w-0 flex-1 font-semibold">Move</span>
-                    <ChevronRight aria-hidden className="size-4 shrink-0" />
-                </button>
-                <div className="flex min-h-14 items-center gap-2 py-1">
+            <Head
+                title="Which card do you play?"
+                rules="cards"
+                onClose={onClose}
+            />
+            <Tray className={cardGrid}>
+                {CARDS.map(({ id, name }) => (
+                    <button
+                        key={id}
+                        type="button"
+                        aria-label={name}
+                        aria-expanded={id === "hand" ? bigger : undefined}
+                        className="min-w-0 rounded focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring"
+                        onClick={() => setOpen(id === open ? null : id)}
+                    >
+                        <GameCard kind={FACES[id]} />
+                    </button>
+                ))}
+            </Tray>
+            {bigger && (
+                <div className="flex min-h-[52px] items-center gap-1">
                     <p className="min-w-0 flex-1 text-[15px] leading-tight">
                         <b className="font-semibold">Draw 1 or 2, expand</b>
-                        <span className="block text-[13px] text-muted-foreground">
+                        <span className="block text-[13px] tabular-nums text-muted-foreground">
                             You can hold {HAND_LIMIT + extra} cards
                         </span>
                     </p>
@@ -186,8 +207,17 @@ export const Powerups = ({ onClose }: { onClose: () => void }) => {
                         <Plus aria-hidden className="size-4" />
                     </button>
                 </div>
-            </div>
-            <Fold title="Other cards">
+            )}
+            <Fold
+                title={
+                    <>
+                        <b className="block font-semibold">Other cards</b>
+                        <span className="block text-[13px] text-muted-foreground">
+                            Veto, Randomize, Discard, Duplicate
+                        </span>
+                    </>
+                }
+            >
                 <ul className="flex list-disc flex-col gap-1 pb-2 pl-5 text-[15px]">
                     <li>
                         Veto and Randomize: on the open question, in place of an

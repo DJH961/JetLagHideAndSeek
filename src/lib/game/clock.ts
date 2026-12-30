@@ -70,9 +70,12 @@ export const joinNames = (names: string[]) => {
 /** The team of hiders without names. */
 const NO_NAME = "Hiders";
 
-/** "Ann hides", "Ann and Ben hide", "Hiders hide" for one without a name. */
-export const hidesText = (who: string, hiders: Hider[]) =>
-    `${who} ${hiders.length === 1 && who !== NO_NAME ? "hides" : "hide"}`;
+/**
+ * "Ann hides", "Team Blue hides", "Ann and Ben hide", "Hiders hide". Goes by the
+ * words: a clock may have no list of hiders, and several can have one name.
+ */
+export const hidesText = (who: string) =>
+    `${who} ${who === NO_NAME || / and | & |,/.test(who) ? "hide" : "hides"}`;
 
 /** The hiders for a heading: a large team in a few words, a chosen name whole. */
 export const hidersText = ({

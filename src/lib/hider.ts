@@ -27,7 +27,15 @@ export interface HiderState {
         lng: number;
     } | null;
     /** Where the hider physically is. */
-    spot: { lat: number; lng: number; updatedAt: number } | null;
+    spot: {
+        lat: number;
+        lng: number;
+        updatedAt: number;
+        /** Metres, if GPS gave it. */
+        accuracy?: number;
+        /** The same as not following GPS; `hiderController.ts` keeps it so. */
+        locked?: boolean;
+    } | null;
     /** "auto" goes by `endgameSpans`; "on" and "off" hold for every question. */
     endgame: "auto" | "on" | "off";
     /** When my endgame ran, oldest first: it can stop and start again. */
@@ -43,6 +51,19 @@ export interface HiderState {
     usedZoneRequests?: string[];
     /** Without a room: the seekers said yes to one other zone or spot. */
     zoneAgreed?: boolean;
+    /** The endgame locked it, so that following goes on afterwards. */
+    endgameLocked?: boolean;
+    /** The endgame, by its start, whose spot the hider has looked at. */
+    endgameSeen?: number;
+    /** What GPS says while I am where I should be, as it is wrong here.
+     *  `zone` if I said so of the zone, not only of the spot. */
+    gpsWrong?: { lat: number; lng: number; zone?: boolean };
+    /** Told that seekers come near; again after they were far away. */
+    nearAnswered?: boolean;
+    /** The end of a hiding time for which choosing was put off. */
+    stationPutOff?: string;
+    /** The end of a hiding time for which I am known to be in my zone. */
+    zoneConfirmed?: string;
     /** When a notification last told of a start. */
     endgameToldAt?: number;
     /** When a question without a time of asking was first seen, by key. */

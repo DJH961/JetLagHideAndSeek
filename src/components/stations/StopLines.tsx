@@ -12,12 +12,13 @@ import { actionClass } from "@/components/hider/styles";
 import { useLines } from "@/components/hider/useLines";
 import { useAllStations } from "@/components/hider/useStationList";
 import { LineBadge } from "@/components/LineBadge";
-import { panel, panelSize, showColourWords } from "@/lib/appearance";
+import { panel, showColourWords } from "@/lib/appearance";
 import { packAt } from "@/lib/areas";
 import { colourName } from "@/lib/colourName";
 import { disabledStations } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { zoneState } from "@/lib/hiderController";
+import { openPage, pageOf, panelPages } from "@/lib/panelPages";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
@@ -97,10 +98,28 @@ export function useStopLines(
 }
 
 /** Looks at one line: its stops in the list and its way on the map. */
-const openLine = (badge: Badge) => {
+export const openLine = (badge: Badge) => {
     focusedLine.set(badge);
-    panelSize.set("half");
-    panel.set("stations");
+    openPage("stations", "line", "half");
+};
+
+/** For a hider still free to choose: what hides them at this station. */
+export const useHideHere = (station: StationPlace | undefined) => {
+    const hiding = useStore(hider).enabled;
+    const zone = useStore(zoneState);
+    const disabled = useStore(disabledStations);
+    if (
+        !hiding ||
+        !station ||
+        disabled.includes(station.properties.id) ||
+        (zone !== "free" && zone !== "agreed")
+    )
+        return null;
+    return () => {
+        shownStation.set(null);
+        selectedStation.set("");
+        hideAt(station);
+    };
 };
 
 export function LineBadges({
@@ -187,15 +206,9 @@ function Strip({ id, name }: { id: string; name: string }) {
         allStops([x]).some((stop) => stop.properties.id === id),
     );
     const badges = station ? badgesOf(station) : [];
-    const zone = useStore(zoneState);
-    const disabled = useStore(disabledStations);
+    const hideHere = useHideHere(station);
     // For a hider this is the only way back on the map, so always there
     if (!hiding && !badges.length) return null;
-    const canHide =
-        hiding &&
-        !!station &&
-        !disabled.includes(station.properties.id) &&
-        (zone === "free" || zone === "agreed");
     const close = () => {
         shownStation.set(null);
         if (hiding) selectedStation.set("");
@@ -215,14 +228,11 @@ function Strip({ id, name }: { id: string; name: string }) {
                     onPick={hiding ? undefined : openLine}
                 />
             </div>
-            {canHide && (
+            {hideHere && (
                 <button
                     type="button"
                     className={cn(actionClass, "shrink-0")}
-                    onClick={() => {
-                        close();
-                        hideAt(station);
-                    }}
+                    onClick={hideHere}
                 >
                     Hide here
                 </button>
@@ -242,22 +252,43 @@ function Strip({ id, name }: { id: string; name: string }) {
 /** Over the map, for the stop which was tapped. */
 export function StopStrip() {
     const shown = useStore(shownStation);
-    return shown ? <Strip id={shown.id} name={shown.name} /> : null;
+    const page = pageOf("stations", useStore(panelPages));
+    // Its page says all this already
+    const twice = useStore(panel) === "stations" && page === "station";
+    return shown && !twice ? <Strip id={shown.id} name={shown.name} /> : null;
 }
 
-/** For the hider at their own station; worked out on this phone alone. */
-export function OwnStopLines({
-    stations,
-    id,
-}: {
-    stations: StationPlace[] | null;
-    id: string;
-}) {
+/** The first lines of the hider's own station, for its sign. */
+export function OwnBadges({ id }: { id: string }) {
+    const { stations } = useAllStations();
     const { lines } = useLines();
     const badgesOf = useStopLines(stations, lines);
     const station = stations?.find((x) =>
         allStops([x]).some((stop) => stop.properties.id === id),
     );
-    if (!station) return null;
-    return <LineBadges badges={badgesOf(station)} all className="pt-1" />;
+    const all = station ? badgesOf(station) : [];
+    const running = all.filter((x) => !x.off);
+    const badges = running.length ? running : all;
+    const shown = badges.slice(0, 2);
+    return (
+        <>
+            {shown.map((badge, i) => (
+                <span
+                    key={badge.id}
+                    className={cn("flex", i > 0 && "max-[359px]:hidden")}
+                >
+                    <LineBadge
+                        line={badge}
+                        among={badges.map((x) => x.color)}
+                        stacked
+                    />
+                </span>
+            ))}
+            {badges.length > shown.length && (
+                <span className="text-xs tabular-nums max-[359px]:hidden">
+                    +{badges.length - shown.length}
+                </span>
+            )}
+        </>
+    );
 }

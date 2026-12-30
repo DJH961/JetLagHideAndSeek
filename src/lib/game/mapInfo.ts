@@ -9,11 +9,7 @@ import { z } from "zod";
 
 import { questions } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
-import {
-    LOCATION_FRESH_MS,
-    type Player,
-    stageOf,
-} from "@/lib/share/gameRoom";
+import { LOCATION_FRESH_MS, type Player, stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import type { Area } from "@/maps/engine";
 import { type Question, questionSchema } from "@/maps/schema";
@@ -90,8 +86,7 @@ export const holdsFor = (info: Shown, me: Spot) =>
 export const infoToSend = (
     info: MapInfo | null | undefined,
     me: Spot | null | undefined,
-): MapInfo | undefined =>
-    info && me && holdsFor(info, me) ? info : undefined;
+): MapInfo | undefined => (info && me && holdsFor(info, me) ? info : undefined);
 
 /** Stations of which part of the zone still fits. */
 export const stationsFitting = (

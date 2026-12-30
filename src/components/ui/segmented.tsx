@@ -12,7 +12,12 @@ export const Segmented = <T extends string>({
 }: {
     label: string;
     value: T | null;
-    options: { value: T; label: string; icon?: LucideIcon }[];
+    options: {
+        value: T;
+        label: string;
+        icon?: LucideIcon;
+        disabled?: boolean;
+    }[];
     onChange: (value: T) => void;
     className?: string;
 }) => (
@@ -24,14 +29,15 @@ export const Segmented = <T extends string>({
             className,
         )}
     >
-        {options.map(({ value: option, label: text, icon: Icon }) => (
+        {options.map(({ value: option, label: text, icon: Icon, disabled }) => (
             <button
                 key={option}
                 type="button"
                 aria-pressed={option === value}
+                disabled={disabled}
                 onClick={() => onChange(option)}
                 className={cn(
-                    "flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded px-2 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded px-2 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                     option === value
                         ? "bg-primary font-semibold text-primary-foreground"
                         : "text-foreground hover:bg-accent",

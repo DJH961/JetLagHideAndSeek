@@ -5,11 +5,13 @@ const {
     preparePlaces,
     loadAllStations,
     loadStationSuperset,
+    loadAhead,
 } = vi.hoisted(() => ({
     determineMapBoundaries: vi.fn(),
     preparePlaces: vi.fn(),
     loadAllStations: vi.fn(),
     loadStationSuperset: vi.fn(),
+    loadAhead: vi.fn(),
 }));
 
 vi.mock("@/maps/api", async (importOriginal) => ({
@@ -17,7 +19,7 @@ vi.mock("@/maps/api", async (importOriginal) => ({
     determineMapBoundaries,
     preparePlaces,
 }));
-vi.mock("@/maps/metro", () => ({ prepareMetro: async () => {} }));
+vi.mock("@/lib/warmUp", () => ({ loadAhead }));
 vi.mock("@/maps/stations", () => ({
     loadAllStations,
     loadStationSuperset,
@@ -29,6 +31,7 @@ import {
     cancelPrepare,
     currentAreaKey,
     expandBbox,
+    missingAhead,
     prepareArea,
     preparedArea,
     prepareRun,
@@ -61,6 +64,8 @@ beforeEach(() => {
     determineMapBoundaries.mockReset().mockResolvedValue(boundary);
     loadAllStations.mockReset().mockResolvedValue([]);
     loadStationSuperset.mockReset().mockResolvedValue(undefined);
+    loadAhead.mockReset().mockResolvedValue(true);
+    missingAhead.set(null);
     polyGeoJSON.set(null);
     preparePlaces.mockReset().mockResolvedValue({ failed: [] });
     preparedArea.set(null);
@@ -101,6 +106,18 @@ describe("prepareArea", () => {
         await prepareArea();
         expect(loadAllStations).toHaveBeenCalled();
         expect(preparedArea.get()?.key).toBe(currentAreaKey.get());
+    });
+
+    it("is prepared without the heavy maps, but says so", async () => {
+        loadAhead.mockResolvedValueOnce(false);
+        await prepareArea();
+        // No failure, which rooms would start all over for
+        expect(prepareRun.get()?.failures).toBeUndefined();
+        expect(preparedArea.get()?.key).toBe(currentAreaKey.get());
+        expect(missingAhead.get()).toBe(currentAreaKey.get());
+
+        await prepareArea();
+        expect(missingAhead.get()).toBeNull();
     });
 
     it("retries only the failed parts", async () => {

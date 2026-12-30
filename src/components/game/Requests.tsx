@@ -91,7 +91,7 @@ const askText = (request: Request) =>
             : "Change the rules?";
 
 /** The question to this side, and what it means. */
-const useQuestion = (request: Request | undefined, now: number) => {
+export const useQuestion = (request: Request | undefined, now: number) => {
     const rules = useStore(houseRules);
     const size = useStore(sizeNow);
     if (!request) return null;

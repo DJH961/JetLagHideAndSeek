@@ -12,7 +12,6 @@ import { EndgameBanner, ZoneWarning } from "@/components/EndgameBanner";
 import { LocationStrip, TeamStrip } from "@/components/GameNotices";
 import { Safe } from "@/components/Safe";
 import { SearchSlot } from "@/components/stations/EndgameBar";
-import { panel, panelSize } from "@/lib/appearance";
 import { savedResult } from "@/lib/game/clock";
 import { endScreen } from "@/lib/game/flow";
 import {
@@ -36,6 +35,7 @@ import {
     timeLeft,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
+import { openPage } from "@/lib/panelPages";
 import { topItems } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 
@@ -120,8 +120,7 @@ const ClockButton = ({
             )}
             onClick={() => {
                 if (over) return endScreen.set("open");
-                panel.set("share");
-                panelSize.set("half");
+                openPage("share", undefined, "half");
             }}
         >
             <Icon
@@ -187,7 +186,7 @@ export const GameStrip = ({ blocked }: { blocked: boolean }) => {
                             <RequestPrompt />
                         </Safe>
                         <Safe>
-                            <AnswerTimer top />
+                            <AnswerTimer />
                         </Safe>
                     </>
                 )}

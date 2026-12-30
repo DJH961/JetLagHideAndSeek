@@ -43,6 +43,10 @@ export default {
     				foreground: 'hsl(var(--curse-foreground))',
     				rim: 'hsl(var(--curse-rim))'
     			},
+    			sign: {
+    				DEFAULT: 'hsl(var(--sign))',
+    				foreground: 'hsl(var(--sign-foreground))'
+    			},
     			border: 'hsl(var(--border))',
     			input: 'hsl(var(--input))',
     			ring: 'hsl(var(--ring))',

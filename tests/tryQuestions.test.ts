@@ -1,12 +1,18 @@
 import * as turf from "@turf/turf";
-import { createElement } from "react";
+import { type ComponentType, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Leaflet itself needs a browser
 vi.mock("leaflet", () => ({ latLngBounds: (points: unknown) => points }));
 
-import { TryQuestions } from "@/components/hider/TryQuestions";
+import {
+    TRY_TYPES,
+    TryFoot,
+    TryKind,
+    TryQuestions,
+} from "@/components/hider/TryQuestions";
+import { HiderPanel } from "@/components/HiderPanel";
 import {
     hidingRadius,
     hidingRadiusUnits,
@@ -18,6 +24,7 @@ import type { Entry } from "@/lib/game/catalog";
 import { records } from "@/lib/game/ledger";
 import { hider, INITIAL_HIDER, locationHidden } from "@/lib/hider";
 import { mapOverlays } from "@/lib/mapOverlays";
+import { openPage, resetPages } from "@/lib/panelPages";
 import { roundCount } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
 import {
@@ -50,9 +57,6 @@ const radar: Entry = {
     name: "2 km",
     distance: { value: 2, unit: "kilometers" },
 };
-
-const render = (defaultOpen = false) =>
-    renderToStaticMarkup(createElement(TryQuestions, { defaultOpen }));
 
 const tryBoth = async () => {
     const signal = new AbortController().signal;
@@ -138,37 +142,52 @@ describe("trying questions", () => {
             "point",
             "area",
         ]);
+        // The map cannot draw a seeker without
+        expect(tryOverlays(tryState.get())[0]).toMatchObject({ initials: "?" });
         expect(tryOverlays(NOTHING_TRIED)).toEqual([]);
     });
 });
 
-describe("the row in the hider's panel", () => {
-    it("is folded and does nothing at first", () => {
-        const html = render();
-        expect(html).toContain("Try questions");
-        expect(html).toContain('aria-expanded="false"');
-        expect(html).not.toContain("Seekers are at");
+describe("the pages in the Hideout", () => {
+    const render = (page: ComponentType) =>
+        renderToStaticMarkup(createElement(page));
+
+    it("offers the kinds of questions at first", () => {
+        setSeekers("tap", at);
+        const html = render(TryQuestions);
+        expect(html).toContain("Seekers at");
+        expect(html).toContain("Tap the map");
+        for (const { label } of TRY_TYPES) expect(html).toContain(label);
+        expect(html).not.toContain("Photo");
+        expect(html).toContain("Nothing is sent");
+        expect(render(TryFoot)).toBe("");
         expect(mapOverlays.get().tryQuestions).toBeUndefined();
     });
 
-    it("offers the seekers' place and the questions when open", () => {
+    it("shows what was tried", () => {
         setSeekers("tap", at);
         addTried(radar, radar.label, triedData(radar));
-        const html = render(true);
-        expect(html).toContain("Seekers are at");
-        expect(html).toContain("Where they are now");
-        expect(html).toContain("Tap the map");
+        const html = render(TryQuestions);
+        expect(html).toContain("Try a question");
+        expect(html).toContain("Compare with another station");
         expect(html).toContain("You would answer");
         expect(html).toContain("Remove Radar 2 km");
         expect(html).not.toContain("Photo");
-        expect(html).not.toContain("Line family");
+        const matching = renderToStaticMarkup(
+            createElement(TryKind, { type: "matching" }),
+        );
+        expect(matching).not.toContain("Line family");
     });
 
     it("is not there for seekers, or with the location hidden", () => {
+        openPage("hider", "try");
+        const panel = () => render(HiderPanel);
+        expect(panel()).toContain("Seekers at");
         locationHidden.set(true);
-        expect(render(true)).toBe("");
+        expect(panel()).not.toContain("Seekers at");
         locationHidden.set(false);
         hider.set(INITIAL_HIDER);
-        expect(render(true)).toBe("");
+        expect(panel()).not.toContain("Seekers at");
+        resetPages("hider");
     });
 });

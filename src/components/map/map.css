@@ -379,6 +379,20 @@
     flex-direction: row;
 }
 
+/* The station views: beside their button, or below it in a row */
+.jl-views {
+    position: absolute;
+    top: 0;
+    right: 52px;
+    width: min(288px, calc(100vw - 76px));
+    z-index: 1;
+}
+
+.jl-corner-row .jl-views {
+    top: 52px;
+    right: 0;
+}
+
 .leaflet-container .leaflet-full-screen-specific-name svg {
     color: inherit;
 }

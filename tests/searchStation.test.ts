@@ -21,7 +21,6 @@ import {
     checkStation,
     computeSearch,
     endSearch,
-    isHiderEndgame,
     parseEndgame,
     previewBasis,
     type SearchInput,
@@ -252,9 +251,6 @@ describe("the hider's own zone", () => {
         };
         expect((await own(on)).rows[0].basis).toBe("spot");
         expect((await own(sent)).rows[0].basis).toBe("station");
-        expect(isHiderEndgame(state, [q], 500, "meters", 0)).toBe(false);
-        expect(isHiderEndgame(on, [q], 500, "meters", 0)).toBe(true);
-        expect(isHiderEndgame(sent, [q], 500, "meters", 0)).toBe(false);
     });
 
     it("counts as picked on the map and changes nothing", async () => {

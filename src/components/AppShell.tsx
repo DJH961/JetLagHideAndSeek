@@ -11,20 +11,18 @@ import { Map } from "@/components/Map";
 import { QuestionList } from "@/components/QuestionList";
 import { Rulebook } from "@/components/rulebook/Rulebook";
 import { LinkOpener, SharePanel } from "@/components/SharePanel";
+import { StationsPanel } from "@/components/stations/StationsPanel";
 import { StopStrip } from "@/components/stations/StopLines";
-import { StationsPanel } from "@/components/ZoneSidebar";
 import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
-import { raiseFlag } from "@/lib/game/flags";
 import { gameClock, startLedger } from "@/lib/game/ledger";
 import { blockedBy } from "@/lib/game/passenger";
 import { startPlaces } from "@/lib/game/places";
 import { hider, hidesLocation } from "@/lib/hider";
-import { setHiderEnabled } from "@/lib/hiderController";
+import { openPage, resetPages, startPhoneBack } from "@/lib/panelPages";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
 import { startRoomPrepare } from "@/lib/share/roomPrepare";
-import { room } from "@/lib/share/roomSession";
 import { topItems } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
@@ -37,25 +35,17 @@ import { FlowScreens } from "./flow/FlowScreens";
 import { PhotoChips } from "./game/PhotoChips";
 import { DrawShow } from "./game/RandomDraw";
 import { EventNotices } from "./GameNotices";
+import { Reminders } from "./hider/Reminders";
 import { NewRoundNews } from "./NewRound";
 import { PanelSheet } from "./PanelSheet";
 import { PlacePicker } from "./PlacePicker";
+import { RoleDialog } from "./RoleDialog";
 import { Safe } from "./Safe";
 import { SettingsPanel } from "./SettingsPanel";
 import { SetupCard } from "./SetupCard";
 import { EndgameSlot } from "./stations/EndgameBar";
 import { ThemeController } from "./ThemeController";
 import { TutorialDialog } from "./TutorialDialog";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "./ui/alert-dialog";
 import { UpdateNotice } from "./UpdateNotice";
 
 /** The part of the screen left by the on-screen keyboard, while it is open. */
@@ -93,11 +83,8 @@ const HiddenChip = () =>
     useStore(hidesLocation) ? (
         <button
             type="button"
-            aria-label="Your location is hidden. Open the hider panel"
-            onClick={() => {
-                panelSize.set("half");
-                panel.set("hider");
-            }}
+            aria-label="Your location is hidden. Open Hideout"
+            onClick={() => openPage("hider", undefined, "half")}
             className="pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-card text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <MapPinOff aria-hidden className="size-4" />
@@ -106,27 +93,12 @@ const HiddenChip = () =>
 
 const TopBar = () => {
     const { enabled } = useStore(hider);
-    const inRoom = !!useStore(room);
     // A strip above the map already keeps clear of the notch
     const clock = useStore(gameClock);
     const strip = useStore(topItems).length > 0 || !!clock;
     const [confirming, setConfirming] = useState(false);
     const Icon = enabled ? EyeOff : Search;
     const role = enabled ? "hider" : "seeker";
-    const other = enabled ? "seeker" : "hider";
-
-    const change = () => {
-        // Told to the side which the player joins
-        raiseFlag(`role-${room.get()?.clientId}`, {
-            title: `${room.get()?.name || "A player"} is a ${other} now`,
-            detail: "Changed during the round",
-            side: enabled ? "hiders" : "seekers",
-        });
-        setHiderEnabled(!enabled);
-        if (enabled) return;
-        panelSize.set("half");
-        panel.set("hider");
-    };
 
     return (
         <div
@@ -156,32 +128,7 @@ const TopBar = () => {
             </div>
             <PhotoChips />
             <EndgameSlot />
-            <AlertDialog open={confirming} onOpenChange={setConfirming}>
-                <AlertDialogContent className="pointer-events-auto">
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>
-                            You are a {role}. Become a {other}?
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {inRoom
-                                ? enabled
-                                    ? "The room is live. You would see the seekers' drafts, so only do this if you stop hiding."
-                                    : "The room is live. You would stop sharing your location and no longer see drafts."
-                                : enabled
-                                  ? "Your station and spot stay saved on this phone."
-                                  : "You then choose your station and get the answer to every question."}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel className="h-11">
-                            Stay a {role}
-                        </AlertDialogCancel>
-                        <AlertDialogAction className="h-11" onClick={change}>
-                            Become a {other}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <RoleDialog open={confirming} onOpenChange={setConfirming} />
         </div>
     );
 };
@@ -197,14 +144,17 @@ export const AppShell = () => {
     // This seeker may not use the app: only the clock, alerts and a notice
     const blocked = !!useStore(blockedBy);
 
-    // The Hider tab only exists while hiding
+    // The Hideout tab only exists while hiding
     useEffect(() => {
-        if (!hiding && $panel === "hider") panel.set("map");
+        if (hiding) return;
+        resetPages("hider");
+        if ($panel === "hider") panel.set("map");
     }, [hiding, $panel]);
 
     useEffect(applyDefaultEdition, []);
     useEffect(startSeekersOnMap, []);
     useEffect(startPlaces, []);
+    useEffect(() => startPhoneBack(), []);
     useEffect(startWarmUp, []);
     useEffect(startWakeLock, []);
     useEffect(startRoomPrepare, []);
@@ -333,6 +283,7 @@ export const AppShell = () => {
             {!blocked && (
                 <Safe>
                     <CardReminder />
+                    <Reminders />
                     <AskSheet />
                     <DrawShow />
                 </Safe>

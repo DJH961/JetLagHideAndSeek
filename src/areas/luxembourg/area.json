@@ -73,7 +73,7 @@
             "name": "Echternach Hop",
             "cost": "Discard a time bonus",
             "blocks": true,
-            "task": "Holding a tissue or scarf between you, hop 30 metres in the style of the Echternach dancing procession. A solo seeker holds it in both hands. You cannot board transport until this curse is completed.",
+            "task": "Holding a tissue or scarf between you, hop 30 meters in the style of the Echternach dancing procession. A solo seeker holds it in both hands. You cannot board transport until this curse is completed.",
             "spec": {
                 "details": ["No boarding until the 30 m are done."],
                 "shots": 1,
@@ -85,7 +85,7 @@
             "name": "Three Borders",
             "cost": "Discard 2 cards",
             "blocks": true,
-            "task": "Find something connected to each neighbour: Belgium, France and Germany. A number plate, product label or flag counts, but each must be a different kind of item.",
+            "task": "Find something connected to each neighbor: Belgium, France and Germany. A number plate, product label or flag counts, but each must be a different kind of item.",
             "spec": {
                 "details": [
                     "Three different kinds of item, one for each country. One photo each."

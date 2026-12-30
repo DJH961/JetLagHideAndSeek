@@ -20,20 +20,22 @@ export const SharePanel = () => {
     const $compared = useStore(comparedMap);
     const $comparing = useStore(comparing);
 
+    const pages = SHARE_API_URL && !($comparing && $compared);
     return (
-        <div
-            data-tutorial-id="share-panel"
-            // Tight, since the half sheet is low
-            className="flex flex-col gap-2 p-3 pt-2 text-foreground"
-        >
-            {$comparing && $compared ? (
-                <CompareView />
-            ) : SHARE_API_URL ? (
+        <div data-tutorial-id="share-panel" className="h-full">
+            {pages ? (
                 <RoomSection />
             ) : (
-                <Section title="Share a map">
-                    <MapSharing />
-                </Section>
+                // Tight, since the half sheet is low
+                <div className="flex flex-col gap-2 p-3 pt-2 text-foreground">
+                    {$comparing && $compared ? (
+                        <CompareView />
+                    ) : (
+                        <Section title="Share a map">
+                            <MapSharing />
+                        </Section>
+                    )}
+                </div>
             )}
         </div>
     );

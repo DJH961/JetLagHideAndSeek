@@ -18,6 +18,7 @@ import { isLocked } from "@/lib/game/ledger";
 import { packsHere } from "@/lib/game/localCurses";
 import { proposeStations } from "@/lib/game/proposals";
 import { markStationsChosen } from "@/lib/prepareArea";
+import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
 import { loadService } from "@/maps/service";
 import { loadAllStations } from "@/maps/stations";
@@ -92,7 +93,7 @@ export const TrainPreset = () => {
         <section className="flex flex-col gap-1">
             <button
                 type="button"
-                className={chosen ? actionClass : primaryClass}
+                className={cn(chosen ? actionClass : primaryClass, "mx-2")}
                 disabled={state.is === "busy"}
                 onClick={() => {
                     setState({ is: "busy" });
@@ -116,7 +117,7 @@ export const TrainPreset = () => {
                 )}
                 All train stations{pack ? ` of ${pack.name}` : ""}
             </button>
-            <p role="status" className="text-[13px] text-muted-foreground">
+            <p role="status" className="px-4 text-[13px] text-muted-foreground">
                 {state.is === "busy"
                     ? "Loading the stations…"
                     : state.is === "done"

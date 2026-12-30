@@ -1,25 +1,22 @@
 import { useStore } from "@nanostores/react";
+import { Smartphone } from "lucide-react";
 
 import { room } from "@/lib/share/roomSession";
 import { keepScreenOn, wakeLockSupported } from "@/lib/wakeLock";
 
-import { boxClass, checkClass } from "./hider/styles";
+import { SwitchRow } from "./tabs/parts";
 
-/** Only shown in a live room and where the browser can do it. */
+/** Only shown in a live room and where the browser can do it; within `Rows`. */
 export function KeepScreenOn() {
     const on = useStore(keepScreenOn);
     const $room = useStore(room);
     if (!$room || !wakeLockSupported()) return null;
     return (
-        <label className={checkClass}>
-            <input
-                type="checkbox"
-                role="switch"
-                className={boxClass}
-                checked={on}
-                onChange={(e) => keepScreenOn.set(e.target.checked)}
-            />
-            Keep screen on
-        </label>
+        <SwitchRow
+            icon={Smartphone}
+            title="Keep screen on"
+            checked={on}
+            onChange={(next) => keepScreenOn.set(next)}
+        />
     );
 }

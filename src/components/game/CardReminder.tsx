@@ -1,13 +1,12 @@
 import { useStore } from "@nanostores/react";
 import { CircleSlash } from "lucide-react";
 import { atom } from "nanostores";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { RulesIcon } from "@/components/curses/RulesIcon";
 import { DeckDraw } from "@/components/deck/DeckDraw";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
-import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
 import { Sheet } from "@/components/share/parts";
 import { cardEffect } from "@/lib/game/curseEffects";
 import { extraCards, HAND_LIMIT } from "@/lib/game/hand";
@@ -37,10 +36,7 @@ import {
     isLate,
     type Reply,
 } from "@/lib/game/model";
-import { hider, hidesLocation } from "@/lib/hider";
-import { setSpot, SPOT_FRESH_MS } from "@/lib/hiderController";
-import { endgame } from "@/lib/share/endgame";
-import { roundCount } from "@/lib/share/gameEvents";
+import { hider } from "@/lib/hider";
 import { room } from "@/lib/share/roomSession";
 
 import { CardCount, PlayingCards } from "./CardCount";
@@ -242,91 +238,5 @@ function DrawSheet() {
     );
 }
 
-/** The round and station for which the question was already put. */
-let spotAsked = "";
-
-function EndgameSpotPrompt() {
-    const near = useStore(endgame).length > 0;
-    const { enabled, station, spot, endgame: mode } = useStore(hider);
-    const hidden = useStore(hidesLocation);
-    const [open, setOpen] = useState(false);
-    const [problem, setProblem] = useState<string | null>(null);
-
-    useEffect(() => {
-        if (hidden || !near || !enabled || !station || mode === "off") return;
-        const key = `${roundCount.get()}:${station.id}`;
-        if (spotAsked === key) return;
-        spotAsked = key;
-        if (!spot || Date.now() - spot.updatedAt > SPOT_FRESH_MS) {
-            setOpen(true);
-        }
-    }, [near, enabled, station?.id, mode, hidden]);
-
-    if (!open || hidden) return null;
-    const close = () => setOpen(false);
-    const useGps = async () => {
-        setProblem(null);
-        try {
-            const here = await currentPosition();
-            setSpot(here.lat, here.lng);
-            close();
-        } catch (e) {
-            setProblem((e as Error).message);
-        }
-    };
-
-    return (
-        <Sheet label="Where exactly are you?" onDismiss={close}>
-            <h2 className="text-[17px] font-semibold">
-                The endgame started. Where exactly are you?
-            </h2>
-            <p className="text-[15px]">
-                {spot
-                    ? `Your spot was set ${Math.floor((Date.now() - spot.updatedAt) / 60_000)} min ago.`
-                    : "Your spot is not set."}{" "}
-                Answers now count from it. It stays on this phone.
-            </p>
-            {problem && (
-                <p role="alert" className="text-[15px] font-semibold">
-                    {problem}
-                </p>
-            )}
-            <button type="button" className={primaryClass} onClick={useGps}>
-                Use GPS
-            </button>
-            <button
-                type="button"
-                className={actionClass}
-                onClick={() => {
-                    close();
-                    pickOnMap("Tap where you are", setSpot);
-                }}
-            >
-                Tap on the map
-            </button>
-            {spot && (
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() => {
-                        setSpot(spot.lat, spot.lng);
-                        close();
-                    }}
-                >
-                    My spot is still right
-                </button>
-            )}
-            <button type="button" className={actionClass} onClick={close}>
-                Later
-            </button>
-        </Sheet>
-    );
-}
-
 /** Reminds hiders to draw their cards after an answer. */
-export const CardReminder = () => (
-    <>
-        <DrawSheet />
-        <EndgameSpotPrompt />
-    </>
-);
+export const CardReminder = DrawSheet;

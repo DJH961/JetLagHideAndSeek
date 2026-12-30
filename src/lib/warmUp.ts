@@ -7,14 +7,18 @@ import * as turf from "@turf/turf";
 
 import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
 import type { RequestOptions } from "@/maps/api";
+import { loadOperators } from "@/maps/geo-utils/operators";
 import { heightAt } from "@/maps/heights";
 import { landmassName } from "@/maps/landmass";
 import { prepareMetro } from "@/maps/metro";
 import { prepareWaters } from "@/maps/questions/measuring";
 
-import { currentAreaKey, preparedArea } from "./prepareArea";
+import { currentAreaKey, missingAhead, preparedArea } from "./prepareArea";
 
-/** Rejects only when aborted: each question says itself when it cannot load. */
+/**
+ * Whether all of it is here now. Rejects only when aborted: each question says
+ * itself when it cannot load.
+ */
 export const loadAhead = async (
     bbox: number[],
     /** `onData` gets what is worth sending to the other phones. */
@@ -22,7 +26,8 @@ export const loadAhead = async (
 ) => {
     const [west, south, east, north] = bbox;
     const middle = { lat: (south + north) / 2, lng: (west + east) / 2 };
-    const steps = [
+    const steps: (() => Promise<unknown>)[] = [
+        loadOperators,
         () =>
             prepareMetro(turf.bboxPolygon(bbox as any), {
                 signal,
@@ -33,39 +38,75 @@ export const loadAhead = async (
         () => heightAt(middle, middle, { signal }),
         () => landmassName(middle, { signal }),
     ];
+    let complete = true;
     for (const step of steps) {
-        await step().catch(() => {});
+        await step().catch(() => (complete = false));
         signal?.throwIfAborted();
     }
+    return complete;
 };
 
 /** After the start, when the phone has better things to do. */
 const DELAY_MS = 8000;
+/** After a failure, a few times; coming online starts anew. */
+const RETRY_MS = 60_000;
+const MAX_RETRIES = 3;
 
 /** For a prepared area, also one which another phone has prepared. */
 export const startWarmUp = () => {
     let done = "";
+    let running: { key: string; controller: AbortController } | null = null;
+    let retries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const check = () => {
+
+    const load = async () => {
+        const key = currentAreaKey.get();
+        const area = polyGeoJSON.get() ?? mapGeoJSON.get();
+        if (!area?.features.length || !navigator.onLine) return;
+        const controller = new AbortController();
+        const mine = { key, controller };
+        running = mine;
+        const complete = await loadAhead(turf.bbox(area), {
+            signal: controller.signal,
+        }).catch(() => null);
+        if (running !== mine) return;
+        running = null;
+        if (complete) {
+            done = key;
+            if (missingAhead.get() === key) missingAhead.set(null);
+            return;
+        }
+        missingAhead.set(key);
+        if (retries >= MAX_RETRIES) return;
+        retries++;
+        check(RETRY_MS);
+    };
+    const check = (delay = DELAY_MS) => {
         clearTimeout(timer);
         const key = currentAreaKey.get();
-        if (done === key || preparedArea.get()?.key !== key) return;
-        timer = setTimeout(() => {
-            const area = polyGeoJSON.get() ?? mapGeoJSON.get();
-            if (!area?.features.length || !navigator.onLine) return;
-            done = key;
-            void loadAhead(turf.bbox(area));
-        }, DELAY_MS);
+        if (running && running.key !== key) {
+            running.controller.abort();
+            running = null;
+        }
+        if (running || done === key || preparedArea.get()?.key !== key) return;
+        timer = setTimeout(() => void load(), delay);
     };
+    const anew = () => {
+        retries = 0;
+        check();
+    };
+
     const stops = [
-        preparedArea.subscribe(check),
-        currentAreaKey.listen(check),
-        mapGeoJSON.listen(check),
+        preparedArea.subscribe(anew),
+        currentAreaKey.listen(anew),
+        mapGeoJSON.listen(() => check()),
     ];
-    window.addEventListener("online", check);
+    window.addEventListener("online", anew);
     return () => {
         clearTimeout(timer);
+        running?.controller.abort();
+        running = null;
         stops.forEach((stop) => stop());
-        window.removeEventListener("online", check);
+        window.removeEventListener("online", anew);
     };
 };

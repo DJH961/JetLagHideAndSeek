@@ -19,7 +19,8 @@ interface At {
     lng: number;
 }
 
-const metres = (a: At, b: At) =>
+/** Metres between two places. */
+export const metresApart = (a: At, b: At) =>
     turf.distance([a.lng, a.lat], [b.lng, b.lat], { units: "meters" });
 
 /** Those near each other, also through others between them. */
@@ -27,7 +28,7 @@ export function together<T>(list: T[], at: (one: T) => At, within: number) {
     const groups: T[][] = [];
     for (const one of list) {
         const near = groups.filter((group) =>
-            group.some((other) => metres(at(one), at(other)) <= within),
+            group.some((other) => metresApart(at(one), at(other)) <= within),
         );
         const rest = groups.filter((group) => !near.includes(group));
         groups.splice(0, groups.length, ...rest, [...near.flat(), one]);
@@ -72,7 +73,7 @@ export function splitOff(players: Player[], now: number): Split | null {
         names: others.map((p) => p.name || "A seeker"),
         metres: Math.min(
             ...others.flatMap((a) =>
-                mine.map((b) => metres(a.location!, b.location!)),
+                mine.map((b) => metresApart(a.location!, b.location!)),
             ),
         ),
     };

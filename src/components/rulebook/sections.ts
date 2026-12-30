@@ -376,7 +376,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 {
                     heading: "Without real cards",
                     text: [
-                        "Settings > Hider cards > Cards in the app: one hider's phone deals from the full deck and keeps the hand. Discards stay out until the next round. Card animations can be turned off there.",
+                        "Game, Set-up, Hider cards, Cards in the app: one hider's phone deals from the full deck and keeps the hand. Discards stay out until the next round. Card animations can be turned off in Settings, Advanced.",
                     ],
                 },
             ],

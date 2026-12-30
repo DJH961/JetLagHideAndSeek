@@ -18,7 +18,7 @@ import { toast } from "react-toastify";
 import { zoneStatus } from "@/components/hider/stationsController";
 import { fadeIn, fadeOut, openSoftly } from "@/components/map/fade";
 import { answerPreviews, startAnswerPreviews } from "@/lib/answerPreviews";
-import { isDark } from "@/lib/appearance";
+import { colorblindMode, isDark } from "@/lib/appearance";
 import {
     additionalMapGeoLocations,
     animateMapMovements,
@@ -38,10 +38,18 @@ import {
 } from "@/lib/context";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { hider, hidesLocation } from "@/lib/hider";
+import { tokenColor } from "@/lib/hiderController";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
 import { breathe, movingPin } from "@/lib/pinMove";
 import { isUntouchedArea } from "@/lib/prepareArea";
-import { searchState, stationSearch } from "@/lib/searchStation";
+import { colorOf } from "@/lib/questionStyle";
+import {
+    searchState,
+    stationSearch,
+    zoneAnswer,
+    zoneFit,
+    zoneLeft,
+} from "@/lib/searchStation";
 import { incoming } from "@/lib/share/incoming";
 import { room } from "@/lib/share/roomSession";
 import { startTravelPreview } from "@/lib/travelPreview";
@@ -76,6 +84,7 @@ import { attachView } from "./map/view";
 import { attachWalk } from "./map/walkLayer";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
+import { MapViews } from "./stations/MapViews";
 import { SearchBar } from "./stations/SearchBar";
 import { Button } from "./ui/button";
 
@@ -237,6 +246,7 @@ export const Map = ({ className }: { className?: string }) => {
                 <CornerButtons>
                     <SyncButton />
                     <ShowMeButton />
+                    <MapViews />
                     <LeafletFullScreenButton />
                 </CornerButtons>
                 <PolygonDraw />
@@ -396,11 +406,25 @@ export const Map = ({ className }: { className?: string }) => {
             }
             shade?.remove();
             const dark = shadeStyle() === ELIMINATED.dark;
+            // Hiders may look at one of their answers alone
+            const own = !!stationSearch.get()?.hider;
+            const { row, area } = zoneLeft(
+                found,
+                own ? zoneAnswer.get() : null,
+            );
+            const left = area ?? found.zone;
+            const color =
+                (row &&
+                    colorOf(
+                        questions.get().find((q) => q.key === row.key),
+                        colorblindMode.get(),
+                    )) ||
+                "#14202B";
             const gone =
-                found.remaining === found.zone
+                left === found.zone
                     ? null
                     : turf.difference(
-                          turf.featureCollection([found.zone, found.remaining]),
+                          turf.featureCollection([found.zone, left]),
                       );
             const tint = (area: any, fillColor: string, fillOpacity: number) =>
                 L.geoJSON(area, {
@@ -408,28 +432,26 @@ export const Map = ({ className }: { className?: string }) => {
                     style: { stroke: false, fillColor, fillOpacity },
                 });
             search = L.layerGroup([
-                shadeOf(holedMask(found.remaining)),
+                shadeOf(holedMask(left)),
                 // On dark tiles the shade alone hardly differs from the map
                 ...(gone && dark
-                    ? [
-                          tint(gone, "#05090D", 0.6),
-                          tint(found.remaining, "#fff", 0.16),
-                      ]
+                    ? [tint(gone, "#05090D", 0.6), tint(left, "#fff", 0.16)]
                     : []),
                 // What is left stands out from what the answers took away
-                ...(found.remaining === found.zone
+                ...(left === found.zone
                     ? []
                     : [
-                          L.geoJSON(found.remaining, {
+                          L.geoJSON(left, {
                               interactive: false,
                               style: { color: "#fff", weight: 7, fill: false },
                           }),
-                          L.geoJSON(found.remaining, {
+                          L.geoJSON(left, {
                               interactive: false,
                               style: {
-                                  color: "#14202B",
+                                  color,
                                   weight: 3.5,
                                   fill: false,
+                                  ...(row && { dashArray: "8 6" }),
                               },
                           }),
                       ]),
@@ -440,7 +462,11 @@ export const Map = ({ className }: { className?: string }) => {
                 // The edge of the zone, clear on light and dark tiles
                 L.geoJSON(found.zone, {
                     interactive: false,
-                    style: { color: "#14202B", weight: 4, fill: false },
+                    style: {
+                        color: own ? tokenColor("--ring") : "#14202B",
+                        weight: 4,
+                        fill: false,
+                    },
                 }),
             ]).addTo(map);
             const bbox = turf.bbox(found.zone);
@@ -560,6 +586,11 @@ export const Map = ({ className }: { className?: string }) => {
         );
         drawSearch();
         const stopSearchState = searchState.listen(drawSearch);
+        const stopAlone = zoneAnswer.listen(drawSearch);
+        const stopFit = zoneFit.listen(() => {
+            if (stationSearch.get()?.hider) fitted = "";
+            drawSearch();
+        });
         const stopSearchMode = stationSearch.listen((mode) => {
             if (!mode) drawSearch();
         });
@@ -617,6 +648,8 @@ export const Map = ({ className }: { className?: string }) => {
             stopDark();
             stopTiles();
             stopSearchState();
+            stopAlone();
+            stopFit();
             stopSearchMode();
             search?.remove();
             shade?.remove();

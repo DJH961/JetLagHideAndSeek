@@ -1,20 +1,32 @@
 import { useStore } from "@nanostores/react";
-import { LocateFixed, MapPin } from "lucide-react";
+import { LocateFixed, MapPin, TrainFront, Trash2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
-import { OwnStopLines } from "@/components/stations/StopLines";
-import type { HiderState } from "@/lib/hider";
+import { Heading, Pair, Row, Rows } from "@/components/tabs/parts";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { hider, type HiderState } from "@/lib/hider";
 import {
     isFixed,
     metres,
+    removeHidingPlace,
     setZoneAgreed,
-    spotState,
     zoneState,
 } from "@/lib/hiderController";
+import { resetPages } from "@/lib/panelPages";
 import { cn } from "@/lib/utils";
+import type { StationPlace } from "@/maps/api";
 
-import { AskToMove, MoveCard, MoveStatus } from "./AskToMove";
 import {
     back,
     type Choice,
@@ -48,17 +60,49 @@ function ExactStop({
     const one = choice.stops.length === 1;
     return (
         <section className="flex flex-col gap-2">
-            <h3 className="break-words text-[15px] font-semibold">
+            <Heading big>
                 {one
                     ? `Hide at ${choice.name || "this station"}?`
                     : `Which stop at ${choice.name || "this station"} exactly?`}
-            </h3>
-            <p className="break-words text-[13px]" role="status">
+            </Heading>
+            <p className="break-words px-4 text-[13px]" role="status">
                 Nothing chosen yet.
                 {station &&
                     ` ${[nameOf(station), station.detail].filter(Boolean).join(", ")} still counts.`}
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <Rows label="Exact stops">
+                {letteredStops(choice).map(({ stop, letter }) => (
+                    <Row
+                        key={stop.id}
+                        strong
+                        lead={
+                            <span
+                                aria-hidden
+                                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[13px] font-semibold text-primary-foreground"
+                            >
+                                {letter}
+                            </span>
+                        }
+                        title={stop.detail}
+                        value={
+                            stop.id === choice.nearest && (
+                                <span className="font-semibold text-foreground">
+                                    {choice.tapped
+                                        ? "Nearest to your tap"
+                                        : "Nearest to you"}
+                                </span>
+                            )
+                        }
+                        onClick={() => chooseStop(stop)}
+                    />
+                ))}
+            </Rows>
+            {choice.stops.some((s) => / \d+ m /.test(s.detail ?? "")) && (
+                <p className="px-4 text-[13px] text-muted-foreground">
+                    Meters are from the middle of the station.
+                </p>
+            )}
+            <Pair className="mx-2">
                 <button type="button" className={actionClass} onClick={back}>
                     Back
                 </button>
@@ -70,38 +114,62 @@ function ExactStop({
                     <MapPin className="size-4" aria-hidden />
                     Tap on the map
                 </button>
-            </div>
-            {choice.stops.some((s) => / \d+ m /.test(s.detail ?? "")) && (
-                <p className="text-[13px] text-muted-foreground">
-                    Metres are from the middle of the station.
-                </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-                {letteredStops(choice).map(({ stop, letter }) => (
-                    <button
-                        key={stop.id}
-                        type="button"
-                        className={cn(
-                            stop.id === choice.nearest
-                                ? primaryClass
-                                : actionClass,
-                            "grow",
-                        )}
-                        onClick={() => chooseStop(stop)}
-                    >
-                        <b>{letter}</b>
-                        {stop.detail}
-                        {stop.id === choice.nearest &&
-                            (choice.tapped
-                                ? " (nearest to your tap)"
-                                : " (nearest to you)")}
-                    </button>
-                ))}
-            </div>
+            </Pair>
         </section>
     );
 }
 
+/** Its other locations are the likely choice, if it is a station. */
+export const changeStation = (
+    station: Station,
+    stations: StationPlace[] | null,
+) => {
+    const place = stations?.find((x) =>
+        stopsOf(x).some((stop) => stop.id === station.id),
+    );
+    startChange(place ? stationOf(place).name : "");
+};
+
+/** Back to nothing chosen, until the zone is fixed. */
+function RemovePlace() {
+    const free = useStore(zoneState) === "free";
+    const { station, spot } = useStore(hider);
+    if (!free || !(station || spot)) return null;
+    return (
+        <AlertDialog>
+            <AlertDialogTrigger className={cn(actionClass, "mx-2")}>
+                <Trash2 className="size-4" aria-hidden />
+                Remove hiding place
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>
+                        Remove your hiding place?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                        Station, zone and spot go. You can choose another any
+                        time.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel className="h-11">Keep</AlertDialogCancel>
+                    <AlertDialogAction
+                        className="h-11"
+                        onClick={() => {
+                            stopChoosing();
+                            removeHidingPlace();
+                            resetPages("hider");
+                        }}
+                    >
+                        Remove
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+}
+
+/** Choosing the station; what counts already is on "My place". */
 export function StationSection({
     state,
     inRoom,
@@ -110,10 +178,8 @@ export function StationSection({
     inRoom: boolean;
 }) {
     const { stations, error, reload } = useStationList();
-    const { changing, search, choice, near, finding, problem } =
-        useStore(choosing);
+    const { search, choice, near, finding, problem } = useStore(choosing);
     const zone = useStore(zoneState);
-    const spot = useStore(spotState);
     const locked = isFixed(zone);
     const { station } = state;
 
@@ -146,91 +212,45 @@ export function StationSection({
         return <ExactStop choice={choice} station={station} />;
     }
 
-    if (station && (!changing || locked)) {
-        const change = () => {
-            // Its other locations are the likely choice, if it is a station
-            const place = stations?.find((x) =>
-                stopsOf(x).some((stop) => stop.id === station.id),
-            );
-            startChange(place ? stationOf(place).name : "");
-        };
-        return (
-            <section className="flex flex-col gap-1">
-                <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0 break-words leading-tight">
-                        <h3 className="text-[13px] text-muted-foreground">
-                            Your station
-                        </h3>
-                        <p className="text-[15px]">
-                            <b className="block">{nameOf(station)}</b>
-                            {station.detail && (
-                                <span className="text-[13px] text-muted-foreground">
-                                    {station.detail}
-                                </span>
-                            )}
-                        </p>
-                    </div>
-                    {!locked ? (
-                        <button
-                            type="button"
-                            className={actionClass}
-                            onClick={change}
-                        >
-                            Change
-                        </button>
-                    ) : (
-                        <AskToMove what="zone" state={zone} onAgreed={change} />
-                    )}
-                </div>
-                <MoveStatus
-                    state={zone}
-                    locked={
-                        isFixed(spot)
-                            ? "Your zone is fixed now."
-                            : "Your zone is fixed now. Your spot in it is not."
-                    }
-                />
-                {locked && <MoveCard />}
-                <OwnStopLines stations={stations} id={station.id} />
-            </section>
-        );
-    }
-
     const waits = finding || (near !== null && !error);
     return (
         <section className="flex flex-col gap-2">
             {station ? (
-                <div className="flex items-center justify-between gap-2">
-                    <p className="min-w-0 break-words text-[15px]">
-                        <b>{nameOf(station)}</b> counts until you choose
-                        another.
-                    </p>
-                    <button
-                        type="button"
-                        className={cn(actionClass, "shrink-0")}
-                        onClick={() => {
-                            // Without a room the next change is asked anew
-                            setZoneAgreed(false);
-                            stopChoosing();
-                        }}
-                    >
-                        Keep it
-                    </button>
-                </div>
+                <Rows>
+                    <Row
+                        icon={TrainFront}
+                        strong
+                        title={nameOf(station)}
+                        hint="Counts until you choose another"
+                        end={
+                            <button
+                                type="button"
+                                className={actionClass}
+                                onClick={() => {
+                                    // Without a room the next change is asked anew
+                                    setZoneAgreed(false);
+                                    stopChoosing();
+                                }}
+                            >
+                                Keep it
+                            </button>
+                        }
+                    />
+                </Rows>
             ) : (
-                <>
-                    <h3 className="text-[15px] font-semibold">Your station</h3>
-                    <p className="text-[15px]">
+                <div>
+                    <Heading big>Where do you hide?</Heading>
+                    <p className="px-4 text-[13px] text-muted-foreground">
                         Choose the exact stop where you arrived. You then get
                         the answer to every question
                         {inRoom && " and the endgame warning"}.
                     </p>
-                </>
+                </div>
             )}
-            <div className="grid grid-cols-2 gap-2">
+            <Pair className="mx-2">
                 <button
                     type="button"
-                    className={actionClass}
+                    className={station ? actionClass : primaryClass}
                     onClick={findNearest}
                     disabled={waits}
                 >
@@ -245,18 +265,24 @@ export function StationSection({
                     <MapPin className="size-4" aria-hidden />
                     Tap on the map
                 </button>
+            </Pair>
+            <div className="mx-2">
+                <input
+                    type="search"
+                    className={inputClass}
+                    placeholder="Search station by name"
+                    aria-label="Search station by name"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                />
             </div>
-            <input
-                type="search"
-                className={inputClass}
-                placeholder="Search station by name"
-                aria-label="Search station by name"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-            />
-            {problem && <Warning>{problem}</Warning>}
+            {problem && (
+                <div className="mx-2">
+                    <Warning>{problem}</Warning>
+                </div>
+            )}
             {error ? (
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 px-4">
                     <p className="text-[13px]" role="status">
                         Could not load stations. {error}
                     </p>
@@ -271,46 +297,42 @@ export function StationSection({
             ) : (
                 !stations && (
                     <p
-                        className="text-[13px] text-muted-foreground"
+                        className="px-4 text-[13px] text-muted-foreground"
                         role="status"
                     >
                         Loading stations…
                     </p>
                 )
             )}
-            {search.trim() && stations && (
-                <ul className="flex flex-col divide-y divide-border">
+            {search.trim() && stations && matches.length > 0 && (
+                <Rows label="Stations found">
                     {matches.slice(0, 20).map((match) => (
-                        <li key={match.id}>
-                            <button
-                                type="button"
-                                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-1 text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                onClick={() => choose(match)}
-                            >
-                                <b className="min-w-0 break-words">
-                                    {match.name || "Unnamed stop"}
-                                </b>
-                                <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
-                                    {state.spot &&
-                                        distanceText(metres(state.spot, match))}
-                                    {match.stops.length > 1 &&
-                                        ` ${match.stops.length} stops`}
-                                </span>
-                            </button>
-                        </li>
+                        <Row
+                            key={match.id}
+                            strong
+                            title={match.name || "Unnamed stop"}
+                            hint={
+                                match.stops.length > 1 &&
+                                `${match.stops.length} stops`
+                            }
+                            value={
+                                state.spot &&
+                                distanceText(metres(state.spot, match))
+                            }
+                            onClick={() => choose(match)}
+                        />
                     ))}
-                    {matches.length === 0 && (
-                        <li className="py-2 text-[13px]">
-                            No station with that name.
-                        </li>
-                    )}
-                    {matches.length > 20 && (
-                        <li className="py-2 text-[13px] text-muted-foreground">
-                            {matches.length - 20} more. Type more of the name.
-                        </li>
-                    )}
-                </ul>
+                </Rows>
             )}
+            {search.trim() && stations && matches.length === 0 && (
+                <p className="px-4 text-[13px]">No station with that name.</p>
+            )}
+            {matches.length > 20 && (
+                <p className="px-4 text-[13px] text-muted-foreground">
+                    {matches.length - 20} more. Type more of the name.
+                </p>
+            )}
+            <RemovePlace />
         </section>
     );
 }

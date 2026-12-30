@@ -349,9 +349,12 @@ describe("set-up", () => {
         ).toBe("Train, tram and bus stops");
         expect(flow.stationKinds(["[railway=station]"])).toBe("Train stations");
         expect(flow.stationKinds([])).toBe("");
-        const one = [{ clientId: "a", name: "" }];
-        expect(rules.hidesText("Hiders", one)).toBe("Hiders hide");
-        expect(rules.hidesText("Ann", one)).toBe("Ann hides");
+        expect(rules.hidesText("Hiders")).toBe("Hiders hide");
+        expect(rules.hidesText("Ann")).toBe("Ann hides");
+        expect(rules.hidesText("Hal and Ann")).toBe("Hal and Ann hide");
+        // A chosen name is one team, also without a list of hiders
+        const team = rules.hidersText({ team: "Team Blue", hiders: [] });
+        expect(rules.hidesText(team)).toBe("Team Blue hides");
     });
 
     it("suggests the next hider in turn", async () => {

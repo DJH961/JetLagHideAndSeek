@@ -7,13 +7,13 @@ import { Flag, TriangleAlert } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect } from "react";
 
-import { panel, panelSize } from "@/lib/appearance";
 import { formatDistance } from "@/lib/edition";
 import { second } from "@/lib/game/ledger";
 import { formatClock } from "@/lib/game/model";
 import {
     type EndgameSpan,
     hider,
+    type HiderState,
     hidesLocation,
     runningEndgame,
 } from "@/lib/hider";
@@ -24,6 +24,7 @@ import {
     isFixed,
     spotState,
 } from "@/lib/hiderController";
+import { openPage } from "@/lib/panelPages";
 import { showMyZone, stationSearch, stopSearch } from "@/lib/searchStation";
 import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { RANK, topOpen } from "@/lib/topItems";
@@ -133,6 +134,22 @@ export function ZoneWarning() {
     );
 }
 
+/** What the endgame asks of the hider now. */
+export const endgameTask = (
+    { spot, spotFixed }: HiderState,
+    away: number,
+    fixed: boolean,
+) =>
+    away > 0
+        ? "Go back to your spot"
+        : !spot
+          ? "Set your spot"
+          : fixed
+            ? "Stay at your spot"
+            : spotFixed
+              ? "Endgame"
+              : "Confirm your spot";
+
 export function EndgameBanner() {
     const news = useStore(endgameNews);
     const inside = useStore(endgame);
@@ -153,15 +170,7 @@ export function EndgameBanner() {
         `Endgame since ${timeText(span.from)}${span.by === "hand" ? ", started by you" : ""}`;
     // First what to do, then why
     const title = span
-        ? away > 0
-            ? "Go back to your spot"
-            : !state.spot
-              ? "Set your spot"
-              : fixed
-                ? "Stay at your spot"
-                : state.spotFixed
-                  ? "Endgame"
-                  : "Confirm your spot"
+        ? endgameTask(state, away, fixed)
         : inside.length
           ? "Seekers in your zone"
           : "Endgame over";
@@ -188,8 +197,7 @@ export function EndgameBanner() {
           ? "Seekers in your zone"
           : "Endgame over";
     const toSpot = () => {
-        panelSize.set("half");
-        panel.set("hider");
+        openPage("hider", "place", "half");
         topOpen.set(false);
     };
     const unset = !!span && !state.spotFixed;

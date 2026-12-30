@@ -91,6 +91,12 @@ export interface PreparedData {
 /** The data of the last complete preparation in this session, or null. */
 export const preparedData = atom<PreparedData | null>(null);
 
+/**
+ * The area whose water, heights, land or metro lines are not all here. It is
+ * prepared all the same: `warmUp.ts` tries again, and so does each question.
+ */
+export const missingAhead = atom<string | null>(null);
+
 /** Raised to ask the set-up to unfold the kinds of stations. */
 export const stationSetupRequest = atom(0);
 
@@ -248,7 +254,8 @@ export const prepareArea = async (only?: PrepareFailures) => {
         if (bbox && (!only || only.boundary)) {
             report("Downloading water, heights and metro lines...");
             // They say so themselves when they cannot load it
-            await loadAhead(bbox, { signal, onData });
+            const complete = await loadAhead(bbox, { signal, onData });
+            missingAhead.set(complete ? null : key);
         }
 
         if (!only || only.stations) {

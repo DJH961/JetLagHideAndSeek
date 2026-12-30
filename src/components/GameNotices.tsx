@@ -22,16 +22,18 @@ import { useEffect } from "react";
 
 import { CATEGORIES } from "@/components/cards/categories";
 import { Die } from "@/components/curses/Die";
+import { distanceText } from "@/components/EndgameBanner";
 import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
 import { Line, lineMain } from "@/components/game/Line";
 import { noticeToast, showNotice } from "@/components/game/NoticeToast";
 import { Top } from "@/components/game/Top";
 import { nearestStation } from "@/components/hider/useStationList";
-import { panel, panelSize, showQuestion } from "@/lib/appearance";
+import { panelSize, showQuestion } from "@/lib/appearance";
 import { questions, trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { dieRoll, openedCurse, watchCurses } from "@/lib/game/curses";
 import { flags } from "@/lib/game/flags";
+import { hideWarningAt } from "@/lib/game/hideDeadline";
 import {
     askOf,
     asks,
@@ -61,7 +63,7 @@ import {
 } from "@/lib/game/model";
 import { restDues, restNews } from "@/lib/game/rests";
 import { answerMinutes } from "@/lib/game/rules";
-import { hider } from "@/lib/hider";
+import { hider, hidesLocation } from "@/lib/hider";
 import {
     AWAY_TOO_LONG_MS,
     awayFromSpot,
@@ -69,8 +71,11 @@ import {
     awayWarning,
     cameBack,
     leftSpot,
+    lockedAway,
+    unlockSpot,
 } from "@/lib/hiderController";
 import { numbersOf, questionNumber } from "@/lib/numbering";
+import { openPage } from "@/lib/panelPages";
 import { alertVibrate, signal, unlockSound } from "@/lib/share/alerts";
 import { notifyRoom } from "@/lib/share/api";
 import { SHARE_API_URL } from "@/lib/share/config";
@@ -89,6 +94,7 @@ import {
     correctionNotice,
     curseNotice,
     eventId,
+    hideEndNotice,
     isStale,
     minuteWarnings,
     type Notice,
@@ -97,6 +103,7 @@ import {
     notifyOn,
     notifyState,
     ownSends,
+    planHideEnd,
     planMinutes,
     planRests,
     pushState,
@@ -168,8 +175,7 @@ export function LocationStrip() {
                                     void turnOnLocation();
                                     return;
                                 }
-                                panelSize.set("half");
-                                panel.set("share");
+                                openPage("share", "players", "half");
                                 topOpen.set(false);
                             }}
                         >
@@ -638,12 +644,25 @@ const watchSignals = () => {
         const at = value.endgameToldAt;
         if (at && old && at !== old.endgameToldAt) signal("warning");
     });
+    // `Reminders.tsx` shows a pop-up, unless the location is hidden
     const stopLeft = leftSpot.listen(() => {
         signal("warning");
+        if (!hidesLocation.get()) return;
         noticeToast(Footprints, "You left your spot", {
             detail: AWAY_DETAIL,
             tone: "warn",
             toastId: "left-spot",
+            autoClose: 15_000,
+        });
+    });
+    // Their own lock, which is no rule: said once, without a sound
+    const stopLock = lockedAway.listen((away, before) => {
+        if (away === 0) return dropToast("left-lock");
+        if (before || hidesLocation.get()) return;
+        noticeToast(Footprints, "You left your locked spot", {
+            detail: `It is ${distanceText(away)} away. Tap to follow GPS again`,
+            onOpen: unlockSpot,
+            toastId: "left-lock",
             autoClose: 15_000,
         });
     });
@@ -654,6 +673,7 @@ const watchSignals = () => {
         if (away === 0) return dropToast("left-zone");
         if (before) return;
         signal("warning");
+        if (!hidesLocation.get()) return;
         noticeToast(Footprints, "You left your hiding zone", {
             detail: AWAY_DETAIL,
             tone: "warn",
@@ -688,6 +708,7 @@ const watchSignals = () => {
         stopTold();
         stopCame();
         stopLeft();
+        stopLock();
         stopBack();
         stopZone();
         navigator.serviceWorker?.removeEventListener("message", onMessage);
@@ -770,6 +791,7 @@ const watchPushContext = () => {
             answers: answersSeen.get(),
             entered: enteredSeen.get(),
             told: told.get(),
+            station: enabled && !!hider.get().station,
             vibrate: alertVibrate.get(),
             rests: (gameClock.get()?.pauses ?? []).flatMap((p) =>
                 p.planned && p.to !== null
@@ -874,6 +896,42 @@ const watchRests = () => {
     });
     if (JSON.stringify(next) !== JSON.stringify(restPushes.get())) {
         restPushes.set(next);
+    }
+    for (const body of send) void sendNotify(session.id, body);
+};
+
+const hidePushes = persistentAtom<Record<string, number>>(
+    "hidePushes",
+    {},
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+/** The next one here, told once its time has come. */
+let hideDue: { at: number; minutes: number } | null = null;
+
+/** 5 min before the hiding time ends: here, and through the server. */
+const watchHideEnd = () => {
+    const session = room.get();
+    const { enabled, station } = hider.get();
+    const now = gameNow();
+    const next =
+        session && enabled ? hideWarningAt(gameClock.get(), now) : null;
+    if (hideDue && !next && session && enabled) {
+        const { at, minutes } = hideDue;
+        const found = hideEndNotice(!!station, minutes, at);
+        // Not when the time was changed; `Reminders.tsx` shows the rest
+        if (now >= at && now - at < 60_000 && tellOnce(found.tag)) {
+            tell(found, null);
+        }
+    }
+    hideDue = next;
+    if (!session || pushState.get() === "none") return;
+    const { next: waits, send } = planHideEnd(
+        hidePushes.get(),
+        next?.at ?? null,
+        { clientId: session.clientId, now },
+    );
+    if (JSON.stringify(waits) !== JSON.stringify(hidePushes.get())) {
+        hidePushes.set(waits);
     }
     for (const body of send) void sendNotify(session.id, body);
 };
@@ -1068,6 +1126,7 @@ const startNotices = () => {
         warn();
         watchLastMinute();
         watchRests();
+        watchHideEnd();
         watchTeam();
     }, 1000);
     // The room stops looking when hidden, so there would be nothing to tell

@@ -151,7 +151,7 @@ export const CURSES: CurseCard[] = [
         "Water Weight",
         "Seekers within 300 m of water",
         true,
-        "Get 2 litres of liquid for each seeker, then keep carrying it.",
+        "Get 2 liters of liquid for each seeker, then keep carrying it.",
         { failMinutes: [30, 30, 60], carry: true },
     ),
     base(

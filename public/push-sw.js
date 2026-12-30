@@ -235,6 +235,28 @@ const newsFrom = (records, ctx, now) => {
         }
     }
 
+    // As in `hideDeadline.ts`; what is said stays on this phone
+    if (hiding && game && game.foundAt === null) {
+        const move = (game.pauses ?? []).findLast(
+            (p) => p.kind === "move" && p.from <= now,
+        );
+        const total = move ? move.to - move.from : game.hidingMinutes * 60000;
+        const before = 5 * 60000 * Math.min(1, total / (30 * 60000));
+        const due = move
+            ? move.to - before
+            : game.seekFrom
+              ? Infinity
+              : endOf(game.hidingFrom, total - before, pauses);
+        if (Math.abs(due - now) <= 45000) {
+            say(
+                now,
+                `hide-${Math.round(due)}`,
+                ctx.station ? "Be in your zone" : "Pick your station",
+                `Hiding time ends in ${Math.max(1, Math.round(before / 60000))} min`,
+            );
+        }
+    }
+
     for (const [key, { value: it }] of theirs) {
         const question = /^q:(-?[\d.e+-]+)$/.exec(key);
         if (question) {
@@ -401,11 +423,7 @@ const newsFrom = (records, ctx, now) => {
             } else if (it.freedAt) {
                 const title = `No longer blocks questions: ${it.name}`;
                 curse("freed", it.freedAt, title, "", false);
-            } else if (
-                !it.doneAt &&
-                !verdict &&
-                (it.until ?? Infinity) > now
-            ) {
+            } else if (!it.doneAt && !verdict && (it.until ?? Infinity) > now) {
                 const title = `Curse: ${it.name}`;
                 curse("played", it.at, title, it.task, true);
             }
@@ -480,7 +498,8 @@ const newsFrom = (records, ctx, now) => {
                 [
                     it.key === undefined ? "" : labelOf(String(it.key)),
                     it.detail,
-                    it.by && `by ${it.by}`,
+                    it.by &&
+                        `${it.id.startsWith("place-") ? "said by" : "by"} ${it.by}`,
                 ]
                     .filter(Boolean)
                     .join(", "),
@@ -637,7 +656,8 @@ const VIBRATIONS = {
 
 const kindFor = (tag) => {
     const [, what] = tag.split("-");
-    if (["minute", "endgame", "rest", "pause", "cut", "flag"].includes(what)) {
+    const warns = ["minute", "endgame", "rest", "pause", "cut", "flag", "hide"];
+    if (warns.includes(what)) {
         return "warning";
     }
     if (["submitted", "entered", "question", "test"].includes(what)) {

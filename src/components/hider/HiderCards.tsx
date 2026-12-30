@@ -7,22 +7,18 @@ import { useStore } from "@nanostores/react";
 
 import { CardsLine } from "@/components/game/CardReminder";
 import { HoldControls } from "@/components/game/HoldControls";
-import { usesDeck } from "@/lib/game/hiderDeck";
 import { gameClock } from "@/lib/game/ledger";
 import { room } from "@/lib/share/roomSession";
 
 export const HiderCards = () => {
     const inRoom = !!useStore(room);
     const clock = useStore(gameClock);
-    const dealt = useStore(usesDeck);
     if (!inRoom && !clock) return null;
     return (
-        <section className="flex flex-col gap-2">
-            {/* The hand has its own, with how many there are */}
-            {!dealt && (
-                <h3 className="text-[15px] font-semibold">Your cards</h3>
-            )}
-            <CardsLine />
+        <section aria-label="Cards" className="flex shrink-0 flex-col gap-2">
+            <div className="mx-2 flex flex-col gap-2 empty:hidden">
+                <CardsLine />
+            </div>
             <HoldControls />
         </section>
     );

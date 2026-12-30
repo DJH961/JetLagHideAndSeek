@@ -8,7 +8,7 @@ import { Powerups } from "@/components/curses/Powerups";
 import { TimeTraps } from "@/components/curses/Traps";
 import { Hand } from "@/components/deck/Hand";
 import { actionClass, curseClass } from "@/components/hider/styles";
-import { Note } from "@/components/share/parts";
+import { Pair } from "@/components/tabs/parts";
 import { cancelNext, playNow } from "@/lib/game/curses";
 import { dealHere, dealtBy, usesDeck } from "@/lib/game/hiderDeck";
 import { asks, curseNext, gameClock } from "@/lib/game/ledger";
@@ -23,9 +23,12 @@ const Waiting = () => {
     if (!next) return null;
     const gone = !list.some((a) => a.key === next.after);
     return (
-        <div className="flex items-center gap-2 rounded-md border-2 border-curse p-2">
+        <section className="mx-2 flex shrink-0 items-center gap-2 rounded-md bg-curse px-3 py-2 text-curse-foreground">
+            <Skull className="size-5 shrink-0" aria-hidden />
             <p className="min-w-0 flex-1 break-words text-[13px]">
-                <b className="block text-[15px]">{next.curse.name}</b>
+                <b className="block text-[15px] font-semibold">
+                    {next.curse.name}
+                </b>
                 {gone
                     ? "The question was taken back"
                     : "Plays after the answer"}
@@ -46,9 +49,15 @@ const Waiting = () => {
             >
                 Cancel
             </button>
-        </div>
+        </section>
     );
 };
+
+const Traps = () => (
+    <div className="px-4 empty:hidden">
+        <TimeTraps />
+    </div>
+);
 
 export const HoldControls = () => {
     const inRoom = !!useStore(room);
@@ -63,18 +72,18 @@ export const HoldControls = () => {
         return (
             <>
                 <Waiting />
-                <Note>
+                <p className="px-4 text-[13px] text-muted-foreground">
                     {other || "Another hider"} has your cards in the app and
                     plays them there.
-                </Note>
+                </p>
                 <button
                     type="button"
-                    className={actionClass}
+                    className={cn(actionClass, "mx-2")}
                     onClick={dealHere}
                 >
                     Deal here instead, from a new deck
                 </button>
-                <TimeTraps />
+                <Traps />
             </>
         );
     }
@@ -85,7 +94,7 @@ export const HoldControls = () => {
             <>
                 <Waiting />
                 <Hand />
-                <TimeTraps />
+                <Traps />
             </>
         );
     }
@@ -93,7 +102,7 @@ export const HoldControls = () => {
     return (
         <>
             <Waiting />
-            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+            <Pair className="mx-2">
                 <button
                     type="button"
                     className={curseClass}
@@ -112,8 +121,8 @@ export const HoldControls = () => {
                     <WandSparkles className="size-4 shrink-0" aria-hidden />
                     Powerup
                 </button>
-            </div>
-            <TimeTraps />
+            </Pair>
+            <Traps />
             {open === "curse" && <PlayCurse onClose={() => setOpen(null)} />}
             {open === "powerup" && <Powerups onClose={() => setOpen(null)} />}
         </>

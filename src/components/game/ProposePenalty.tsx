@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { Ban, Scale, Send, Timer } from "lucide-react";
+import { Ban, Check, Scale, Send, Timer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { noticeToast } from "@/components/game/NoticeToast";
@@ -191,7 +191,8 @@ const decline = (penalty: Penalty) => {
     });
 };
 
-const AnswerButtons = ({ penalty }: { penalty: Penalty }) => (
+/** Decline and Agree, for a row of two. */
+export const AnswerButtons = ({ penalty }: { penalty: Penalty }) => (
     <>
         <button
             type="button"
@@ -205,6 +206,7 @@ const AnswerButtons = ({ penalty }: { penalty: Penalty }) => (
             className={primaryClass}
             onClick={() => agreePenalty(penalty.id)}
         >
+            <Check aria-hidden className="size-4 shrink-0" />
             Agree
         </button>
     </>

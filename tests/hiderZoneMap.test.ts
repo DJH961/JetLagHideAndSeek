@@ -15,6 +15,7 @@ import {
     startStationSearch,
     stationSearch,
     stopSearch,
+    zoneAnswer,
 } from "@/lib/searchStation";
 import { questionSchema } from "@/maps/schema";
 
@@ -139,8 +140,12 @@ describe("the hider's map in the endgame", () => {
         // One to be answered still shows when it is looked at
         focusedQuestion.set(4);
         expect([...offZoneMap.get()]).toEqual([1]);
+        // What an answer counted from is no longer a choice
         setSearchBasis(1, "spot");
-        expect([...offZoneMap.get()]).toEqual([]);
+        expect([...offZoneMap.get()]).toEqual([1]);
+        // One answer looked at alone
+        zoneAnswer.set(1);
+        expect([...offZoneMap.get()]).toEqual([2, 3, 4]);
         stopSearch();
         expect([...offZoneMap.get()]).toEqual([]);
     });

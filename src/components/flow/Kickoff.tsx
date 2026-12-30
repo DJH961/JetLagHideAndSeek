@@ -57,7 +57,7 @@ export const Kickoff = ({
             <div className="flex min-h-full flex-col items-center justify-center gap-4 text-center">
                 <Icon aria-hidden className="flow-pop size-20" />
                 <h2 className="flow-rise text-[32px] font-bold leading-tight">
-                    {hidesText(hiders, clock.hiders)}
+                    {hidesText(hiders)}
                     {results.get().length === 0 && " first"}
                 </h2>
                 {seekers && (

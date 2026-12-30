@@ -20,6 +20,7 @@ import {
     setSpot,
     startEndgame,
     startHiderController,
+    watchesGps,
 } from "@/lib/hiderController";
 import { mapOverlays } from "@/lib/mapOverlays";
 import {
@@ -101,8 +102,11 @@ describe("removing the hiding place", () => {
             geolocation: { watchPosition: () => 1, clearWatch: () => {} },
         });
         followGps.set(true);
+        expect(watchesGps.get()).toBe(true);
         removeHidingPlace();
-        expect(followGps.get()).toBe(false);
+        expect(watchesGps.get()).toBe(false);
+        // It goes on with the next place
+        expect(followGps.get()).toBe(true);
         vi.unstubAllGlobals();
     });
 

@@ -22,7 +22,11 @@ import {
     type RequestOptions,
     type StationPlace,
 } from "@/maps/api";
-import { extractStationName, mergeDuplicateStation } from "@/maps/geo-utils";
+import {
+    extractStationLabel,
+    extractStationName,
+    mergeDuplicateStation,
+} from "@/maps/geo-utils";
 import type { Units } from "@/maps/schema";
 import { TRAIN_FILTERS } from "@/maps/trainStations";
 
@@ -358,4 +362,14 @@ export const loadStations = async (
     const places = await loadAllStations(signal);
     const disabled = new Set(disabledStations.get());
     return places.filter((x) => !disabled.has(x.properties.id));
+};
+
+/** For a station which is not on the map yet; null where there is none. */
+export const stationName = async (
+    id: string,
+    signal?: AbortSignal,
+): Promise<string | null> => {
+    const places = await loadAllStations(signal);
+    const found = places.find((x) => x.properties.id === id);
+    return found ? String(extractStationLabel(found)) : null;
 };

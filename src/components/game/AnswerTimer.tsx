@@ -1,4 +1,4 @@
-/** On the map of a hider: what is still to be answered, and by when. */
+/** For a hider: what is still to be answered, and by when. */
 import { useStore } from "@nanostores/react";
 import { Camera, Hourglass, MessageCircleQuestion } from "lucide-react";
 
@@ -16,7 +16,6 @@ import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { room } from "@/lib/share/roomSession";
 import { RANK, topOpen } from "@/lib/topItems";
-import { cn } from "@/lib/utils";
 
 import { Line } from "./Line";
 import { Top } from "./Top";
@@ -43,12 +42,13 @@ export const DeadlineLabel = ({
     </span>
 );
 
-export const AnswerTimer = ({
-    top = false,
-}: {
-    /** In the list on top, not in the panel. */
-    top?: boolean;
-}) => {
+const openAsk = (ask: Ask) => {
+    panelSize.set("half");
+    showQuestion(ask.key, "questions");
+};
+
+/** What waits for this hider, and answers the seekers do not see yet. */
+export const useOpenAnswers = () => {
     const hiding = useStore(hider).enabled;
     const inRoom = !!useStore(room);
     const clock = useStore(gameClock);
@@ -56,18 +56,11 @@ export const AnswerTimer = ({
     const all = useStore(replies);
     const $numbers = useStore(numbers);
     const now = useStore(second);
-    if (!hiding || !(inRoom || clock) || !now) return null;
-    // The questions still show it, but nothing presses any more
-    if (top && clock?.foundAt != null) return null;
+    if (!hiding || !(inRoom || clock) || !now) return [];
 
     const nameOf = (ask: Ask) =>
         `question ${$numbers.get(ask.key) || ""}`.trim();
-    const open = (ask: Ask) => {
-        panelSize.set("half");
-        showQuestion(ask.key, "questions");
-    };
-
-    const shown = list.flatMap((ask) => {
+    return list.flatMap((ask) => {
         if (!ask.at || isBeforeRound(ask, clock)) return [];
         const reply = all.find((r) => r.key === ask.key);
         if (reply) {
@@ -81,6 +74,8 @@ export const AnswerTimer = ({
                           held: true,
                           short: "Sent, seen in",
                           end: formatClock(left),
+                          number: $numbers.get(ask.key) || 0,
+                          open: () => openAsk(ask),
                           title: "Answer sent",
                           detail: `${sentence(nameOf(ask))}. Seekers see it in`,
                       },
@@ -102,14 +97,23 @@ export const AnswerTimer = ({
                 held: false,
                 short: `Answer ${$numbers.get(ask.key) || ""}`.trim(),
                 end: time,
+                number: $numbers.get(ask.key) || 0,
+                open: () => openAsk(ask),
                 title: `Answer ${nameOf(ask)}`,
                 detail: ask.label,
             },
         ];
     });
+};
 
+/** In the list on top of the map. */
+export const AnswerTimer = () => {
+    const over = useStore(gameClock)?.foundAt != null;
+    const shown = useOpenAnswers();
+    // The questions still show it, but nothing presses any more
+    if (over) return null;
     return shown.map(
-        ({ ask, late, held, waits, title, detail, short, end }) => {
+        ({ ask, late, held, waits, title, detail, short, end, open }) => {
             const Icon = held
                 ? Hourglass
                 : ask.type === "photo"
@@ -136,11 +140,11 @@ export const AnswerTimer = ({
                     end={<span role="timer">{end}</span>}
                     onTap={() => {
                         topOpen.set(false);
-                        open(ask);
+                        open();
                     }}
                 />
             );
-            return top ? (
+            return (
                 <div key={ask.key}>
                     <Top
                         id={`answer-${ask.key}`}
@@ -150,22 +154,8 @@ export const AnswerTimer = ({
                         end={end}
                         tone={tone}
                         about={late ? ["late"] : undefined}
-                        onTap={() => open(ask)}
+                        onTap={open}
                     />
-                    {line}
-                </div>
-            ) : (
-                <div
-                    key={ask.key}
-                    className={cn(
-                        "rounded-xl border bg-card text-card-foreground",
-                        held
-                            ? "border-border"
-                            : late
-                              ? "border-destructive"
-                              : "border-primary",
-                    )}
-                >
                     {line}
                 </div>
             );

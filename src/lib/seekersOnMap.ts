@@ -6,16 +6,18 @@ import type { HiderState } from "@/lib/hider";
 import { mapOverlays, type OverlayPoint } from "@/lib/mapOverlays";
 import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { LOCATION_FRESH_MS, type Player, players } from "@/lib/share/gameRoom";
-import { TEAM_M, teamText, together } from "@/lib/team";
+import { metresApart, TEAM_M, teamText, together } from "@/lib/team";
 
 export type SeekerPoint = OverlayPoint & {
     kind: "seeker";
     initials: string;
     /** Too old to say where they are now. */
     stale: boolean;
+    /** Another marker right here has the label. */
+    quiet?: boolean;
 };
 
-const initialsOf = (name: string) =>
+export const initialsOf = (name: string) =>
     name
         .trim()
         .split(/\s+/)
@@ -38,12 +40,14 @@ const MARKER_PX = 40;
 
 /**
  * One marker for all who stand together, with their number. `within` is how
- * near that is; those in the hiders' zone are never mixed with others.
+ * near that is; those in the hiders' zone are never mixed with others. Markers
+ * closer than `cover` would hide each other: old ones join the current ones
+ * there, and only one of two keeps its label.
  */
 export const seekerPoints = (
     list: Player[],
     now: number,
-    { within = TEAM_M, inside = new Set<string>() } = {},
+    { within = TEAM_M, cover = 0, inside = new Set<string>() } = {},
 ): SeekerPoint[] => {
     const known = list.filter(
         (p) => !p.isMe && p.role === "seeker" && p.location,
@@ -54,19 +58,34 @@ export const seekerPoints = (
         known.filter((p) => !isOld(p) && !inside.has(p.clientId)),
         known.filter(isOld),
     ];
-    return kinds
-        .flatMap((kind) => together(kind, (p) => p.location!, within))
-        .map((group) => {
-            // Always the same one, so that the marker does not jump
-            const sorted = group.sort((a, b) =>
+    /** Who stands for a group: always the same one, so that it does not jump. */
+    const first = (group: Player[]) => {
+        const last = Math.max(...group.map((p) => p.location!.at));
+        return group
+            .filter((p) => last - p.location!.at < 60_000)
+            .reduce((a, b) => (a.clientId < b.clientId ? a : b));
+    };
+    const [zone, others, gone] = kinds.map((kind) =>
+        together(kind, (p) => p.location!, within),
+    );
+    const current = [...zone, ...others];
+    const near = (a: SeekerPoint | Player["location"], b: typeof a) =>
+        !!cover && metresApart(a!, b!) <= cover;
+    const places = current.map((group) => first(group).location);
+    const apart = gone.filter((group) => {
+        const at = places.findIndex((p) => near(p, first(group).location));
+        if (at < 0) return true;
+        current[at] = [...current[at], ...group];
+        return false;
+    });
+    return [...current, ...apart]
+        .map((group): SeekerPoint => {
+            const sorted = [...group].sort((a, b) =>
                 a.clientId < b.clientId ? -1 : 1,
             );
-            const [{ clientId }] = sorted;
+            const { clientId, location } = first(group);
             // A phone in a pocket does not make the others old
             const last = Math.max(...sorted.map((p) => p.location!.at));
-            const { location } = sorted.find(
-                (p) => last - p.location!.at < 60_000,
-            )!;
             const names = sorted.map((p) => p.name || "Seeker");
             const age = now - last;
             const minutes = Math.floor(age / 60_000);
@@ -81,9 +100,14 @@ export const seekerPoints = (
                 label: minutes >= 1 ? `${who}, ${minutes} min ago` : who,
                 initials:
                     names.length > 1 ? `${names.length}` : initialsOf(names[0]),
-                stale: isOld(sorted[0]),
+                stale: sorted.every(isOld),
             };
-        });
+        })
+        .map((point, i, all) =>
+            all.slice(0, i).some((other) => near(other, point))
+                ? { ...point, quiet: true }
+                : point,
+        );
 };
 
 export interface SeekerDistance {
@@ -180,8 +204,10 @@ export const seekerTeams = (
 /** Returns the function which stops it again. */
 export const startSeekersOnMap = () => {
     const update = () => {
+        const cover = metresOnMap(MARKER_PX);
         const points = seekerPoints(players.get(), serverNow(), {
-            within: Math.max(TEAM_M, metresOnMap(MARKER_PX)),
+            within: Math.max(TEAM_M, cover),
+            cover,
             inside: new Set(endgame.get().map((s) => s.clientId)),
         });
         if (points.length || mapOverlays.get().seekers) {

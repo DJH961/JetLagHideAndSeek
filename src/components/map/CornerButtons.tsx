@@ -30,7 +30,7 @@ const fitCorner = (map: L.Map, corner: HTMLElement) => {
         ].filter(
             (x) =>
                 x.getClientRects().length > 0 &&
-                !x.closest(".leaflet-control-easyPrint"),
+                !x.closest(".leaflet-control-easyPrint, .jl-views"),
         ).length;
         const free = map.getSize().y - bottom - COLUMN_TOP;
         const row = buttons * STEP > free;

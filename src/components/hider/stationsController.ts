@@ -13,7 +13,7 @@ import { toast } from "react-toastify";
 import { fadeIn, fadeOut } from "@/components/map/fade";
 import { STATION_PANE, stationPane } from "@/components/map/lineOverlay";
 import { bringIntoView } from "@/components/map/view";
-import { isDark, panel, panelSize } from "@/lib/appearance";
+import { isDark } from "@/lib/appearance";
 import { startAskedNear } from "@/lib/askedNear";
 import {
     autoZoom,
@@ -37,6 +37,7 @@ import { houseRules } from "@/lib/game/ledger";
 import { hider, hidesLocation } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
 import { drawArea, mapPick } from "@/lib/mapOverlays";
+import { openPage } from "@/lib/panelPages";
 import {
     searchState,
     startStationSearch,
@@ -77,7 +78,7 @@ export type LoadStatus =
 
 const IDLE: LoadStatus = { state: "idle" };
 const LOADING: LoadStatus = { state: "loading" };
-const CANCELLED: LoadStatus = { state: "error", message: "Cancelled." };
+const CANCELLED: LoadStatus = { state: "error", message: "Canceled." };
 
 export const zoneStatus = atom<LoadStatus>(IDLE);
 export const zoneNotices = atom<string[]>([]);
@@ -101,7 +102,7 @@ export const shownStation = atom<{
 
 let mark: L.Marker | null = null;
 
-/** Takes the map there, marks it and offers the way back to the list. */
+/** Takes the map there, and marks it with a way to its page. */
 const showMark = () => {
     mark?.remove();
     mark = null;
@@ -119,12 +120,11 @@ const showMark = () => {
             iconSize: [0, 0],
             html: label,
         }),
-        title: `${station.name}. Back to the list`,
+        title: `${station.name}. All about it`,
         zIndexOffset: 3000,
     })
         .on("click", () => {
-            panelSize.set("half");
-            panel.set("stations");
+            openPage("stations", "station", "half");
         })
         .addTo(map);
     const { lat, lng } = station;
@@ -525,8 +525,7 @@ const loadZones = () => {
     computeZones(mapData, signal)
         .then(({ circles, notices }) => {
             if (signal.aborted) return;
-            const complete =
-                !notices.length && allOnMap && zoneKey() === key;
+            const complete = !notices.length && allOnMap && zoneKey() === key;
             shownKey = complete ? key : null;
             if (complete) keepZones(key, circles);
             trainStations.set(circles);

@@ -104,6 +104,8 @@ export interface SearchRow {
     fixed: boolean;
     /** This question contradicts the station, or leaves nothing of the zone. */
     problem: boolean;
+    /** For the hider: what is left of the zone with this answer alone. */
+    alone?: Area;
 }
 
 export interface SearchResult {
@@ -133,6 +135,10 @@ export type SearchState =
 
 export const stationSearch = atom<StationSearch | null>(null);
 export const searchState = atom<SearchState | null>(null);
+/** The one answer a hider looks at in their own zone, by question key. */
+export const zoneAnswer = atom<number | null>(null);
+/** Goes up when the whole zone has to come into view again. */
+export const zoneFit = atom(0);
 
 /* ------------------------------------------------- the seekers' shared choice */
 
@@ -232,6 +238,7 @@ export const showMyZone = () => {
     if (!enabled || !station || hidesLocation.get()) return;
     // The zone is what matters now, not the question looked at last
     focusedQuestion.set(null);
+    zoneAnswer.set(null);
     stationSearch.set({
         stationId: station.id,
         stopId: station.id,
@@ -280,10 +287,12 @@ export const setSearchStop = (stopId: string | null) => {
         if (isMyShare(search.stationId)) share(search.stationId, stopId);
     }
 };
-export const setSearchBasis = (key: number, basis: HiderBasis) =>
-    change({ basis: { ...stationSearch.get()?.basis, [key]: basis } });
-/** Back to what the answers really used. */
-export const resetSearchBasis = () => change({ basis: {} });
+/** For seekers only: a hider sees what their answers really used. */
+export const setSearchBasis = (key: number, basis: HiderBasis) => {
+    const search = stationSearch.get();
+    if (!search || search.hider) return;
+    change({ basis: { ...search.basis, [key]: basis } });
+};
 
 /* ------------------------------------------------------------- suggestions */
 
@@ -348,6 +357,26 @@ export const shareText = (fraction: number) => {
     return percent > 0 && percent < 1 ? "<1 %" : `${Math.round(percent)} %`;
 };
 
+/** As in the hider's own screens: "41%". */
+export const percentText = (fraction: number) =>
+    shareText(fraction).replace(/\s/g, "");
+
+/** What the hider's map shows of their zone: all answers, or one alone. */
+export const zoneLeft = (
+    found: Pick<SearchResult, "rows" | "zone" | "remaining">,
+    key: number | null,
+) => {
+    const row = found.rows.find((x) => x.key === key);
+    const area = row ? row.alone : found.remaining;
+    const squareMetres = area ? turf.area(area) : 0;
+    return {
+        row,
+        area: area ?? null,
+        squareMetres,
+        share: squareMetres / turf.area(found.zone),
+    };
+};
+
 /** Questions which count here: visible and answered. */
 const answered = (list: Questions) =>
     list.filter((q) => !q.data.hidden && currentAnswerId(q) !== null);
@@ -369,16 +398,18 @@ const NONE: ReadonlySet<number> = new Set();
 let leftOut = NONE;
 /**
  * Questions which have no place on the map while a hider looks at their own
- * zone: those counted from the station. One tapped in the list still shows.
+ * zone: those counted from the station, or all but the one looked at. One
+ * tapped in the list of questions still shows.
  */
 export const offZoneMap = computed(
-    [stationSearch, questions, hider, focusedQuestion],
-    (search, list, state, focus): ReadonlySet<number> => {
+    [stationSearch, questions, hider, focusedQuestion, zoneAnswer],
+    (search, list, state, focus, alone): ReadonlySet<number> => {
         if (!search?.hider) return (leftOut = NONE);
         const next = list
-            .filter(
-                (q) =>
-                    q.key !== focus && zoneBasisOf(q, search, state) !== "spot",
+            .filter((q) =>
+                alone !== null
+                    ? q.key !== alone
+                    : q.key !== focus && zoneBasisOf(q, state) !== "spot",
             )
             .map((q) => q.key);
         // The hider's spot moves all the time, this hardly ever changes
@@ -388,33 +419,8 @@ export const offZoneMap = computed(
 );
 
 /** What a question counts from on the map of the hider's own zone. */
-export const zoneBasisOf = (
-    question: Question,
-    search: StationSearch,
-    state: HiderState,
-): HiderBasis =>
-    hasFixedBasis(question)
-        ? "station"
-        : (search.basis[question.key] ??
-          hiderBasisOf(
-              question,
-              state,
-              zoneRadius.get(),
-              hidingRadiusUnits.get(),
-          ));
-
-/** Whether "Show my zone" is worth offering. */
-export const isHiderEndgame = (
-    state: HiderState,
-    list: Questions,
-    radius: number,
-    unit: Units,
-    seekersInZone: number,
-) =>
-    seekersInZone > 0 ||
-    state.endgame === "on" ||
-    !!runningEndgame(state) ||
-    answered(list).some((q) => hiderBasisOf(q, state, radius, unit) === "spot");
+export const zoneBasisOf = (question: Question, state: HiderState) =>
+    hiderBasisOf(question, state, zoneRadius.get(), hidingRadiusUnits.get());
 
 /* --------------------------------------------------------------- computing */
 
@@ -657,18 +663,18 @@ export const computeSearch = async (
             problem: false,
         };
         rows.push(row);
-
-        /** For seekers: could it have been answered from a spot here? */
-        const possibleFromSpot = async () =>
-            !fixed &&
-            !!(await cutZone(question, zone, {
+        const cut = (area: Area) =>
+            cutZone(question, area, {
                 mapData,
                 place,
                 radius,
                 unit,
                 signal,
                 points: async () => allStops(await allPlaces()),
-            }));
+            });
+
+        /** For seekers: could it have been answered from a spot here? */
+        const possibleFromSpot = async () => !fixed && !!(await cut(zone));
 
         try {
             const stationFits =
@@ -676,15 +682,12 @@ export const computeSearch = async (
                     ? await anyFits(question)
                     : false;
             if (basis === "spot") {
+                if (fallback) row.alone = (await cut(zone)) ?? undefined;
                 if (emptied) continue;
-                const next = await cutZone(question, remaining, {
-                    mapData,
-                    place,
-                    radius,
-                    unit,
-                    signal,
-                    points: async () => allStops(await allPlaces()),
-                });
+                const next =
+                    remaining === zone && row.alone
+                        ? row.alone
+                        : await cut(remaining);
                 if (next) {
                     remaining = next;
                 } else if (stationFits) {
@@ -697,6 +700,8 @@ export const computeSearch = async (
                     row.problem = true;
                     problems.push(`${called} leaves nothing of this zone.`);
                 }
+            } else if (fallback) {
+                row.alone = zone;
             } else if (input.check && fitting.length > 0) {
                 const fits = await locationFits(question);
                 const passing = searched.filter((_, i) => fits[i]);
@@ -923,6 +928,7 @@ const clear = () => {
     request?.abort();
     shown = subject = "";
     searchState.set(null);
+    zoneAnswer.set(null);
 };
 
 /** Computes the map, only when its inputs changed. */
@@ -952,6 +958,9 @@ const compute = (input: SearchInput) => {
             if (controller.signal.aborted) return;
             if (result) {
                 searchState.set({ state: "ready", ...result });
+                const alone = zoneAnswer.get();
+                if (!result.rows.some((row) => row.key === alone))
+                    zoneAnswer.set(null);
                 if (!fallback) watchGuess(result);
             } else stopSearch();
         })
@@ -976,7 +985,7 @@ const run = () => {
         stopId: search.stopId,
         ...(search.hider &&
             own.station && { stop: own.station, name: own.station.name }),
-        basis: search.basis,
+        basis: search.hider ? {} : search.basis,
         fallback: search.hider ? own : null,
         check: !search.hider,
         edge: houseRules.get().edge,

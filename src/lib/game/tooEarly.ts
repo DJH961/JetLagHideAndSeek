@@ -15,7 +15,9 @@ export interface Early {
 
 /** The game itself tells when it is over, so there is nothing to prove. */
 export const provesItself = ({ card }: Pick<Curse, "card">) =>
-    !!specOf(card).tools?.some((t) => t.type === "meld" || t.type === "hangman");
+    !!specOf(card).tools?.some(
+        (t) => t.type === "meld" || t.type === "hangman",
+    );
 
 export const tooEarly = (
     curse: Curse,

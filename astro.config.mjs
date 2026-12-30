@@ -1,10 +1,55 @@
 // @ts-check
+import { createReadStream } from "node:fs";
+import { copyFile, mkdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import react from "@astrojs/react";
 import tailwind from "@astrojs/tailwind";
 import AstroPWA from "@vite-pwa/astro";
 import { defineConfig } from "astro/config";
+
+const require = createRequire(import.meta.url);
+/** What `src/maps/geo-utils/operators.ts` loads, and the terms it comes under. */
+const ARCGIS_FILES = {
+    "arcgis/esri/geometry/support/pe-wasm.wasm": require.resolve(
+        "@arcgis/core/assets/esri/geometry/support/pe-wasm.wasm",
+    ),
+    "arcgis/copyright.txt": require.resolve("@arcgis/core/copyright.txt"),
+};
+
+/**
+ * Serves the distances and circles of ArcGIS from here, always in the version
+ * of the package, as its own server is out of reach offline.
+ * @returns {import("astro").AstroIntegration}
+ */
+const arcgisFiles = () => ({
+    name: "arcgis-files",
+    hooks: {
+        "astro:server:setup": ({ server }) => {
+            server.middlewares.use((request, response, next) => {
+                const path = request.url?.split("?")[0] ?? "";
+                const found = Object.entries(ARCGIS_FILES).find(([name]) =>
+                    path.endsWith(`/${name}`),
+                );
+                if (!found) return next();
+                response.setHeader(
+                    "Content-Type",
+                    path.endsWith(".wasm") ? "application/wasm" : "text/plain",
+                );
+                createReadStream(found[1]).pipe(response);
+            });
+        },
+        "astro:build:done": async ({ dir }) => {
+            for (const [name, from] of Object.entries(ARCGIS_FILES)) {
+                const to = fileURLToPath(new URL(name, dir));
+                await mkdir(dirname(to), { recursive: true });
+                await copyFile(from, to);
+            }
+        },
+    },
+});
 
 // https://astro.build/config
 export default defineConfig({
@@ -13,12 +58,15 @@ export default defineConfig({
         tailwind({
             applyBaseStyles: false,
         }),
+        // Before the next one, which lists the files to keep
+        arcgisFiles(),
         AstroPWA({
             // Otherwise a new version waits until every tab is closed
             registerType: "autoUpdate",
             // Push and taps on notifications; public/push-sw.js
             workbox: {
                 importScripts: ["push-sw.js"],
+                globPatterns: ["**/*.{js,css,html}", "arcgis/**/*.wasm"],
                 // The app is one file of over 2 MB, which must work offline too
                 maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
             },

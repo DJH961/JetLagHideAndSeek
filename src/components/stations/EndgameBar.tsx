@@ -39,6 +39,7 @@ import { drawArea, mapPick } from "@/lib/mapOverlays";
 import {
     areaText,
     endSearch,
+    percentText,
     searchState,
     sharedEndgame,
     shareText,
@@ -47,11 +48,14 @@ import {
     stopSearch,
     suggestEndgame,
     type Suggestion,
+    zoneAnswer,
+    zoneLeft,
 } from "@/lib/searchStation";
 import { roundCount } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
 import { RANK, topOpen } from "@/lib/topItems";
 import { extractStationLabel } from "@/maps/geo-utils";
+import { stationName } from "@/maps/stations";
 
 const dismissed = atom<string[]>([]);
 /** The running endgame whose bar was hidden on this phone. */
@@ -103,6 +107,21 @@ const HideButton = ({ onClick }: { onClick: () => void }) => (
     </Button>
 );
 
+/** The name of a shared station, also while the zones are not on the map. */
+const useSharedName = (id: string | undefined, known: boolean) => {
+    const [found, setFound] = useState<{ id: string; name: string }>();
+    useEffect(() => {
+        if (!id || known) return;
+        const controller = new AbortController();
+        stationName(id, controller.signal)
+            .then((name) => name && setFound({ id, name }))
+            // It stays without a name
+            .catch(() => {});
+        return () => controller.abort();
+    }, [id, known]);
+    return found?.id === id ? found?.name : undefined;
+};
+
 const useSuggestion = () => {
     const search = useStore(stationSearch);
     const shared = useStore(sharedEndgame);
@@ -120,11 +139,16 @@ const useSuggestion = () => {
     const stations = zones
         .map((x) => x.properties)
         .filter((x) => !out.has(x.properties.id));
+    const zoneOf = (id?: string) =>
+        zones.find((x) => x.properties.properties.id === id);
+    const sharedName = useSharedName(
+        hiding ? undefined : shared?.id,
+        !!zoneOf(shared?.id),
+    );
     const nameOf = (id: string) => {
-        const found = zones.find((x) => x.properties.properties.id === id);
-        return found
-            ? String(extractStationLabel(found.properties))
-            : "a station";
+        const found = zoneOf(id);
+        if (found) return String(extractStationLabel(found.properties));
+        return (id === shared?.id && sharedName) || "a station";
     };
     // Hiders are never told what the seekers chose
     const offer =
@@ -194,13 +218,10 @@ export const EndgameBar = () => {
     const { offer, nameOf } = useSuggestion();
     const ref = useRef<HTMLDivElement>(null);
     const banner = useStore(endgameNews);
+    const alone = useStore(zoneAnswer);
     // The bar of MapBar takes the same place
     const shown =
-        // The hiders' line on top has the same button
-        (search?.hider ? !banner : !!search || !!offer) &&
-        !pick &&
-        !drawing &&
-        drawingKey === -1;
+        (!!search || !!offer) && !pick && !drawing && drawingKey === -1;
     const inMap = full || !target;
     const top = useStore(topSlot);
     // Only an offer has to be on the map itself
@@ -218,19 +239,45 @@ export const EndgameBar = () => {
     if (!shown) return null;
 
     if (search?.hider) {
+        const { row, share } =
+            found?.state === "ready" ? zoneLeft(found, alone) : {};
+        const which = !row
+            ? "All answers"
+            : row.number
+              ? `Q${row.number} alone`
+              : "This answer alone";
+        const left =
+            // Without answers all of it is left
+            share !== undefined &&
+            (row || share < 0.995) &&
+            `${which}: ${percentText(share)} left`;
         const whole = (
             <div
                 ref={ref}
                 className={
                     inMap
                         ? "jl-bar jl-bar-pill"
-                        : "jl-endgame pointer-events-auto self-start"
+                        : "jl-endgame flex flex-wrap items-center gap-1 self-start"
                 }
             >
-                <button type="button" onClick={stopSearch} className={pill}>
-                    <MapIcon aria-hidden className="size-4" />
-                    Show the whole map
-                </button>
+                {left && (
+                    <p
+                        role="status"
+                        className="rounded-md border border-input bg-card px-2.5 py-1 text-[13px] font-semibold tabular-nums text-card-foreground"
+                    >
+                        {left}
+                    </p>
+                )}
+                {!banner && (
+                    <button
+                        type="button"
+                        onClick={stopSearch}
+                        className={`${pill} pointer-events-auto`}
+                    >
+                        <MapIcon aria-hidden className="size-4" />
+                        Show the whole map
+                    </button>
+                )}
             </div>
         );
         return inMap ? whole : createPortal(whole, target);

@@ -258,10 +258,13 @@ describe("the long press menu", () => {
         expect(hider.get().station).toEqual(old);
         confirm();
         expect(hider.get().station?.lat).toBe(1);
+        // Another station lets the spot follow GPS again, at the same place
+        const kept = hider.get().spot;
+        expect(kept).toMatchObject({ lat: spot!.lat, lng: spot!.lng });
         press("Set my spot here");
-        expect(hider.get().spot).toBe(spot);
+        expect(hider.get().spot).toBe(kept);
         confirm();
-        expect(hider.get().spot).not.toBe(spot);
+        expect(hider.get().spot).not.toBe(kept);
     });
 
     it("offers tentacles only where the game has them", () => {

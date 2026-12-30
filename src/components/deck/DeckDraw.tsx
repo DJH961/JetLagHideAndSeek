@@ -1,5 +1,6 @@
 /** Drawing from the deck in the app, choosing, and keeping to the hand limit. */
 import { useStore } from "@nanostores/react";
+import { Check, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { drawText } from "@/components/game/CardReminder";
@@ -9,6 +10,8 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
+import { Pair } from "@/components/tabs/parts";
+import { questions } from "@/lib/context";
 import { curseCard, taskText } from "@/lib/game/curses";
 import {
     deckNow,
@@ -22,16 +25,23 @@ import {
     textOf,
 } from "@/lib/game/hiderDeck";
 import { confirmDrawn, sizeNow } from "@/lib/game/ledger";
+import { questionNumber } from "@/lib/numbering";
 import { cn } from "@/lib/utils";
 
-import { CardPick, type Purpose, Tray, useCardName } from "./CardTile";
-import { CardBack } from "./GameCard";
-import { HeldNow } from "./Hand";
+import {
+    CardPick,
+    HandTray,
+    type Purpose,
+    Tray,
+    useCardName,
+} from "./CardTile";
+import { CardBack, GameCard } from "./GameCard";
+import { HeldNow, useTitle } from "./Hand";
 import { held, opened, putOff } from "./held";
 import { isCalm } from "./motion";
 import { Opening } from "./Opening";
 import { SendOff } from "./SendOff";
-import { CurseCast } from "./Stage";
+import { CardPage, CurseCast } from "./Stage";
 
 interface Due {
     key: number;
@@ -47,12 +57,17 @@ const Texts = ({ cards }: { cards: string[] }) => {
     const nameOf = useCardName();
     const size = useStore(sizeNow);
     return (
-        <ul className="flex flex-col gap-1 text-[13px] empty:hidden">
+        <ul className="flex flex-col divide-y rounded-md border bg-card empty:hidden">
             {cards.map((card) => (
-                <li key={card}>
-                    <b>{nameOf(card)}:</b> {textOf(card)}
-                    {costOf(card) &&
-                        ` You pay: ${taskText(costOf(card)!, size)}.`}
+                <li key={card} className="px-3 py-2 text-[13px]">
+                    <b className="block text-[15px] font-semibold">
+                        {nameOf(card)}
+                    </b>
+                    <span className="text-muted-foreground">
+                        {textOf(card)}
+                        {costOf(card) &&
+                            ` You pay: ${taskText(costOf(card)!, size)}.`}
+                    </span>
                 </li>
             ))}
         </ul>
@@ -85,51 +100,106 @@ const Choose = ({
     const [chosen, setChosen] = useState<string[]>(all ? cards : []);
     const [leaving, setLeaving] = useState(false);
     const later = () => putOff.set(cards.join());
+    const nameOf = useCardName();
+    const holds = useTitle();
+    const hand = useStore(deckNow)?.hand ?? [];
     return (
-        <Sheet label={title} onDismiss={leaving ? () => {} : later}>
-            <p className="text-[13px] text-muted-foreground">{label}</p>
-            <h2 className="text-2xl font-bold">{title}</h2>
-            <CardPick
-                cards={cards}
-                chosen={chosen}
-                of={dealt ? "draw" : "hand"}
-                purpose={purpose}
-                className={
-                    dealt
-                        ? cn("jl-row", leaving ? "jl-leave" : "jl-pop")
-                        : undefined
-                }
-                empty="No cards are left in the deck."
-                onChange={(next) => {
-                    if (all || leaving) return;
-                    // With one to choose, a tap on another one moves it
-                    setChosen(count === 1 ? next.slice(-1) : next);
-                }}
-            />
-            <Texts cards={chosen.filter((c) => kindOf(c).type !== "bonus")} />
-            <button
-                type="button"
-                className={purpose === "discard" ? discardClass : primaryClass}
-                disabled={leaving || chosen.length !== count}
-                onClick={() => {
-                    setLeaving(true);
-                    setTimeout(
-                        () => onDone(chosen),
-                        dealt && !isCalm() ? LEAVE_MS : 0,
-                    );
-                }}
-            >
-                {count === 0 ? "OK" : action}
-            </button>
-            <button
-                type="button"
-                className={actionClass}
-                disabled={leaving}
-                onClick={later}
-            >
-                Later
-            </button>
-        </Sheet>
+        <CardPage
+            label={title}
+            title={title}
+            onClose={leaving ? () => {} : later}
+            foot={
+                <>
+                    {dealt && (
+                        <div className="flex flex-col gap-1">
+                            <h3 className="px-4 text-[13px] font-semibold tabular-nums">
+                                {holds}
+                            </h3>
+                            <HandTray count={hand.length} next={count}>
+                                {hand.map((card) => (
+                                    <span key={card} className="min-w-0">
+                                        <GameCard kind={kindOf(card)} mini />
+                                    </span>
+                                ))}
+                            </HandTray>
+                        </div>
+                    )}
+                    <Pair className="mx-2">
+                        <button
+                            type="button"
+                            className={actionClass}
+                            disabled={leaving}
+                            onClick={later}
+                        >
+                            Later
+                        </button>
+                        <button
+                            type="button"
+                            className={
+                                purpose === "discard"
+                                    ? discardClass
+                                    : primaryClass
+                            }
+                            disabled={leaving || chosen.length !== count}
+                            onClick={() => {
+                                setLeaving(true);
+                                setTimeout(
+                                    () => onDone(chosen),
+                                    dealt && !isCalm() ? LEAVE_MS : 0,
+                                );
+                            }}
+                        >
+                            {count === 0 ? (
+                                "OK"
+                            ) : (
+                                <>
+                                    {purpose === "discard" ? (
+                                        <Trash2
+                                            aria-hidden
+                                            className="size-4 shrink-0"
+                                        />
+                                    ) : (
+                                        <Check
+                                            aria-hidden
+                                            className="size-4 shrink-0"
+                                        />
+                                    )}
+                                    <span className="min-w-0 break-words">
+                                        {action}
+                                        {chosen.length === 1 &&
+                                            ` ${nameOf(chosen[0])}`}
+                                    </span>
+                                </>
+                            )}
+                        </button>
+                    </Pair>
+                </>
+            }
+        >
+            <div className="mx-auto flex w-full max-w-md flex-col gap-2 p-2">
+                <p className="px-2 text-[13px] text-muted-foreground">
+                    {label}
+                </p>
+                <CardPick
+                    cards={cards}
+                    chosen={chosen}
+                    of={dealt ? "draw" : "hand"}
+                    purpose={purpose}
+                    className={
+                        dealt
+                            ? cn("jl-row", leaving ? "jl-leave" : "jl-pop")
+                            : undefined
+                    }
+                    empty="No cards are left in the deck."
+                    onChange={(next) => {
+                        if (all || leaving) return;
+                        // With one to choose, a tap on another one moves it
+                        setChosen(count === 1 ? next.slice(-1) : next);
+                    }}
+                />
+                <Texts cards={chosen} />
+            </div>
+        </CardPage>
     );
 };
 
@@ -186,6 +256,10 @@ const Draw = ({
             if (now) held.set({ card: now, as: kindOf(now) });
         };
         const id = offer.cards.join();
+        const number =
+            offer.key === undefined
+                ? 0
+                : questionNumber(questions.get(), offer.key);
         if (id && turned !== id && !isCalm()) {
             const all = offer.keep === offer.cards.length;
             const some = `Choose ${offer.keep}`;
@@ -203,11 +277,7 @@ const Draw = ({
         return (
             <Choose
                 key={id}
-                title={
-                    offer.keep === offer.cards.length
-                        ? `You keep ${offer.keep === 1 ? "this one" : "them all"}`
-                        : `Keep ${offer.keep} of ${offer.cards.length}`
-                }
+                title={`${number ? `Question ${number}: draw` : "Draw"} ${offer.cards.length}, keep ${offer.keep}`}
                 label={offer.label}
                 cards={offer.cards}
                 count={offer.keep}
@@ -243,7 +313,7 @@ const Draw = ({
     return (
         <Sheet key={key} label="Draw your cards" onDismiss={onLater}>
             <p className="text-[13px] text-muted-foreground">{label}</p>
-            <h2 className="text-2xl font-bold">{drawText(cards)}</h2>
+            <h2 className="text-[17px] font-semibold">{drawText(cards)}</h2>
             <Tray of="draw">
                 <Pile left={deck.pile?.length ?? 100} onTap={draw} />
             </Tray>

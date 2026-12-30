@@ -74,6 +74,29 @@ describe("a team", () => {
         expect(point.lng).toBeCloseTo(6 + 50 / 111_195, 6);
     });
 
+    it("prints one label where markers would cover each other", () => {
+        const at = (list: Player[], inside: string[] = []) =>
+            seekerPoints(list, now, {
+                cover: 200,
+                inside: new Set(inside),
+            }).map((p) => [p.initials, p.label, p.stale, !!p.quiet]);
+        const list = [old(seeker("A", 0)), seeker("B", 10), seeker("C", 20)];
+        // Dashed only if all are old
+        expect(at(list)).toEqual([["3", "3 seekers", false, false]]);
+        expect(at([list[0], old(seeker("D", 30))])[0][2]).toBe(true);
+        expect(at([list[0], seeker("E", 900)])).toHaveLength(2);
+        // The hiders' zone still counts its own
+        expect(at([seeker("B", 0), seeker("C", 20)], ["C"])).toEqual([
+            ["C", "C", false, false],
+            ["B", "B", false, true],
+        ]);
+        // Where the current ones are, not the old one
+        expect(seekerPoints(list, now, { cover: 200 })[0].lng).toBeCloseTo(
+            6 + 10 / 111_195,
+            7,
+        );
+    });
+
     it("has one distance, split at the border of the zone", () => {
         const far = (name: string, metres: number | null, stale = false) => ({
             clientId: name,

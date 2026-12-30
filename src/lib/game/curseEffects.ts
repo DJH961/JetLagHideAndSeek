@@ -245,8 +245,7 @@ export const toldProphecies = () =>
             .filter((c) => c.card === "soothsayer")
             .flatMap((c) => {
                 const fresh = askedSince(c).flatMap(({ key }) => {
-                    const prophecy =
-                        !c.prophecies?.[key] && prophecyOf(c, key);
+                    const prophecy = !c.prophecies?.[key] && prophecyOf(c, key);
                     return prophecy ? [[key, prophecy]] : [];
                 });
                 const prophecies = {

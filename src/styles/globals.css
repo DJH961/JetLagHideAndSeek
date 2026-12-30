@@ -273,6 +273,9 @@ textarea {
         --curse: 260 48% 34%;
         --curse-rim: 196 33% 63%;
         --curse-foreground: 0 0% 100%;
+        /* Who or where in this round, as the seekers on the map; for white text */
+        --sign: 213 83.2% 25.7%;
+        --sign-foreground: 0 0% 100%;
         --border: 208.2 16.8% 80.2%;
         --input: 208.8 11.6% 57.8%;
         --ring: 208 71.1% 36.7%;
@@ -307,6 +310,9 @@ textarea {
         --curse: 261 46% 39%;
         --curse-rim: 196 33% 63%;
         --curse-foreground: 0 0% 100%;
+        /* Who or where in this round, as the seekers on the map; for white text */
+        --sign: 213 83.2% 25.7%;
+        --sign-foreground: 0 0% 100%;
         --border: 209 21.1% 28.8%;
         --input: 208.2 13.7% 48.6%;
         --ring: 208.1 74.5% 70.8%;

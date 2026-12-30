@@ -12,6 +12,7 @@ import {
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { actionClass, inputClass } from "@/components/hider/styles";
+import { SwitchMark } from "@/components/settingsParts";
 import { packAt } from "@/lib/areas";
 import { disabledStations } from "@/lib/context";
 import type { askStationsAndFilter } from "@/lib/game/askedFilter";
@@ -245,8 +246,8 @@ export function ServiceFilter({
 
     return (
         <section aria-label="Service" className="flex flex-col gap-1">
-            <div className="flex min-h-11 items-center justify-between gap-2">
-                <h4 className="text-[15px] font-semibold">Service</h4>
+            <div className="flex min-h-11 items-center justify-between gap-2 pl-4 pr-2">
+                <h4 className="text-[13px] font-semibold">Service</h4>
                 {last && (
                     <button
                         type="button"
@@ -259,7 +260,7 @@ export function ServiceFilter({
                 )}
             </div>
             {failed ? (
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 px-4">
                     <p className="text-[13px]">No timetable to be had.</p>
                     <button
                         type="button"
@@ -270,12 +271,12 @@ export function ServiceFilter({
                     </button>
                 </div>
             ) : !data || !infos ? (
-                <p role="status" className="text-[13px]">
+                <p role="status" className="px-4 text-[13px]">
                     Loading the timetable…
                 </p>
             ) : (
                 <>
-                    <div className="flex gap-1">
+                    <div className="mx-2 flex gap-1">
                         <input
                             type="date"
                             aria-label="Day of the game"
@@ -295,17 +296,17 @@ export function ServiceFilter({
                     {!known && (
                         <p
                             role="status"
-                            className="text-[13px] text-destructive"
+                            className="px-4 text-[13px] text-destructive"
                         >
                             {day > data.until
                                 ? `The timetable ends on ${dayText(data.until)}.`
                                 : `The timetable starts on ${dayText(data.days[0])}.`}
                         </p>
                     )}
-                    <p className="text-right text-[11px] text-muted-foreground">
+                    <p className="px-4 text-right text-xs text-muted-foreground">
                         Leave out
                     </p>
-                    <ul className="flex flex-col">
+                    <ul className="flex flex-col divide-y border-y bg-card">
                         {GROUPS.map(({ group, icon: Icon }) => {
                             const list = inGroup(group);
                             const on = filter.on[group];
@@ -320,12 +321,12 @@ export function ServiceFilter({
                                       : 0;
                             return (
                                 <li key={group}>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center">
                                         <button
                                             type="button"
                                             aria-expanded={open === group}
                                             disabled={!list.length}
-                                            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                            className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 px-4 py-1.5 text-left text-[15px] leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                                             onClick={() => {
                                                 setOpen(
                                                     open === group
@@ -341,7 +342,7 @@ export function ServiceFilter({
                                             />
                                             <span className="min-w-0 flex-1">
                                                 {labels[group]}:{" "}
-                                                <b className="tabular-nums">
+                                                <b className="font-semibold tabular-nums">
                                                     {list.length}
                                                 </b>
                                                 {waiting.some((label) =>
@@ -350,7 +351,7 @@ export function ServiceFilter({
                                                     ),
                                                 ) && <WaitingNote />}
                                                 {more > 0 && (
-                                                    <span className="block text-[12px] text-muted-foreground">
+                                                    <span className="block text-[13px] text-muted-foreground">
                                                         {group === "school"
                                                             ? `${more} by the timetable alone`
                                                             : `${more} only paused in the holidays`}
@@ -374,7 +375,7 @@ export function ServiceFilter({
                                             aria-checked={on}
                                             aria-label={`Leave out: ${labels[group]}`}
                                             disabled={!known}
-                                            className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                                            className="flex min-h-[52px] shrink-0 items-center pl-2 pr-4 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50"
                                             onClick={() =>
                                                 change(
                                                     {
@@ -387,31 +388,14 @@ export function ServiceFilter({
                                                 )
                                             }
                                         >
-                                            <span
-                                                aria-hidden
-                                                className={cn(
-                                                    "flex h-5 w-9 rounded-full border p-0.5",
-                                                    on
-                                                        ? "justify-end border-primary bg-primary"
-                                                        : "justify-start border-muted-foreground",
-                                                )}
-                                            >
-                                                <span
-                                                    className={cn(
-                                                        "size-3.5 rounded-full",
-                                                        on
-                                                            ? "bg-primary-foreground"
-                                                            : "bg-muted-foreground",
-                                                    )}
-                                                />
-                                            </span>
+                                            <SwitchMark checked={on} />
                                         </button>
                                     </div>
                                     {open === group && (
-                                        <ul className="ml-2 flex flex-col border-l pl-2">
+                                        <ul className="flex flex-col divide-y border-t bg-background">
                                             {list.slice(0, shown).map(row)}
                                             {list.length > shown && (
-                                                <li>
+                                                <li className="p-2">
                                                     <button
                                                         type="button"
                                                         className={cn(
@@ -439,7 +423,7 @@ export function ServiceFilter({
                     {known && !(filter.on.school && filter.on.none) && (
                         <button
                             type="button"
-                            className={actionClass}
+                            className={cn(actionClass, "mx-2")}
                             disabled={
                                 !inGroup("school").length &&
                                 !inGroup("none").length
@@ -465,7 +449,7 @@ export function ServiceFilter({
                             <button
                                 type="button"
                                 aria-expanded={open === "unknown"}
-                                className="flex min-h-11 items-center gap-2 rounded-md text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex min-h-[52px] items-center gap-3 border-y bg-card px-4 py-1.5 text-left text-[15px] leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                                 onClick={() =>
                                     setOpen(
                                         open === "unknown" ? null : "unknown",
@@ -478,10 +462,10 @@ export function ServiceFilter({
                                 />
                                 <span className="min-w-0 flex-1">
                                     Not in the timetable:{" "}
-                                    <b className="tabular-nums">
+                                    <b className="font-semibold tabular-nums">
                                         {unknown.length}
                                     </b>
-                                    <span className="block text-[12px] text-muted-foreground">
+                                    <span className="block text-[13px] text-muted-foreground">
                                         They stay. Check them by hand.
                                     </span>
                                 </span>
@@ -494,13 +478,13 @@ export function ServiceFilter({
                                 />
                             </button>
                             {open === "unknown" && (
-                                <ul className="ml-2 flex flex-col border-l pl-2">
+                                <ul className="flex flex-col divide-y border-b bg-background">
                                     {unknown.map(row)}
                                 </ul>
                             )}
                         </>
                     )}
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="px-4 text-xs text-muted-foreground">
                         {credit}. From {dayText(data.made)}, read until{" "}
                         {dayText(data.until)}.
                     </p>

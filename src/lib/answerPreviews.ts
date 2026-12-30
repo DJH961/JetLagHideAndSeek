@@ -229,7 +229,7 @@ const inEndgame = () => !!stationSearch.get();
 const basisInZone = (question: Question, place: StationPlace) => {
     const search = stationSearch.get();
     return search?.hider
-        ? zoneBasisOf(question, search, hider.get())
+        ? zoneBasisOf(question, hider.get())
         : previewBasis(
               question,
               place,

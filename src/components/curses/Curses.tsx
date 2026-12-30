@@ -234,6 +234,35 @@ const CurseLine = () => {
     );
 };
 
+/** The same for the Game tab, in its own frame. */
+export const CurseRow = () => {
+    const line = useLine();
+    if (!line) return null;
+    const { lead, list, now } = line;
+    const first = lead ?? list[0];
+    const more = list.length - 1;
+    return (
+        <button
+            type="button"
+            className="mx-2 flex min-h-11 shrink-0 items-center gap-2 rounded-md bg-curse px-3 py-1.5 text-left text-curse-foreground hover:bg-curse/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => {
+                markSeen("curse");
+                openedCurse.set(more ? CURSE_LIST : list[0].id);
+            }}
+        >
+            <Skull aria-hidden className="size-5 shrink-0" />
+            <span className="min-w-0 flex-1 break-words text-[15px] font-semibold leading-tight">
+                {first.name}
+                {more > 0 && ` +${more}`}
+            </span>
+            <span className="shrink-0 text-[13px] tabular-nums">
+                {timeText(first, now)}
+            </span>
+            <ChevronRight aria-hidden className="size-4 shrink-0" />
+        </button>
+    );
+};
+
 /** On top: the seekers' time traps, and what the curses have to say. */
 export const CurseBanner = () => (
     <>

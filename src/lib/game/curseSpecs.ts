@@ -116,7 +116,7 @@ export const SPECS: Record<string, CurseSpec> = {
             "It may be put down while standing or on transit. More than 3 m away from every seeker counts as left behind.",
             "The water nearby must be on the map and not a pool.",
         ],
-        keep: "the 2 litres each",
+        keep: "the 2 liters each",
         shots: 1,
     },
     zoologist: {
@@ -184,7 +184,7 @@ export const SPECS: Record<string, CurseSpec> = {
     "unguided-tourist": {
         details: [
             "The picture is from a street within 150 m of where they are now, not zoomed and level.",
-            "It shows something built other than a road or kerb. No looking it up online.",
+            "It shows something built other than a road or curb. No looking it up online.",
             "No transit until it is found.",
         ],
         subject: "Street view picture",

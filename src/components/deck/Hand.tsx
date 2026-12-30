@@ -1,6 +1,6 @@
 /** The hider's hand, when the app deals the cards. */
 import { useStore } from "@nanostores/react";
-import { Undo2 } from "lucide-react";
+import { ChevronRight, Skull, Undo2 } from "lucide-react";
 import {
     type ComponentProps,
     type ReactNode,
@@ -13,10 +13,12 @@ import { Move } from "@/components/curses/Powerups";
 import { LayTrap } from "@/components/curses/Traps";
 import {
     actionClass,
+    curseClass,
     discardClass,
     primaryClass,
 } from "@/components/hider/styles";
-import { Note, Sheet } from "@/components/share/parts";
+import { Sheet } from "@/components/share/parts";
+import { NeedsYou, Pair } from "@/components/tabs/parts";
 import { panelSize, showQuestion } from "@/lib/appearance";
 import { curseCard, draftOf } from "@/lib/game/curses";
 import {
@@ -42,12 +44,10 @@ import { resting } from "@/lib/game/resting";
 import { mapPick } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 
-import { cardGrid, CardPick, CardTile, Tray } from "./CardTile";
+import { cardGrid, CardPick, CardTile, HandTray, Tray } from "./CardTile";
 import { DeckTask } from "./DeckTask";
 import { held, putOff } from "./held";
 import { casting, HeldCards } from "./Stage";
-
-const pair = "flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2";
 
 /** Cards a Duplicate can be played as; a Veto is played on its question. */
 const canCopy = (kind: CardKind) =>
@@ -162,6 +162,13 @@ const PlayCard = ({
     );
 };
 
+/** "Your cards, 4 of 6". */
+export const useTitle = () => {
+    const count = useStore(deckNow)?.hand.length ?? 0;
+    const limit = useStore(handLimit);
+    return `Your cards, ${count}${Number.isFinite(limit) ? ` of ${limit}` : ""}`;
+};
+
 /** What to do with a card which is not played by itself. */
 const useHint = (kind: CardKind, others: string[]) => {
     const list = useStore(asks);
@@ -208,6 +215,8 @@ const Held = ({
     const [step, setStep] = useState<"look" | "play" | "copy">("look");
     const others = hand.filter((c) => c !== card);
     const hint = useHint(kind, others);
+    const title = useTitle();
+    const pile = useStore(deckNow)?.pile;
     const close = () => held.set(null);
 
     if (step === "play") {
@@ -264,6 +273,7 @@ const Held = ({
         }
         setStep("play");
     };
+    const copy = kindId(card) !== kind.id;
     let main: ReactNode;
     if (hint?.open) {
         main = (
@@ -284,29 +294,38 @@ const Held = ({
         main = (
             <button
                 type="button"
-                className={primaryClass}
+                className={kind.type === "curse" ? curseClass : primaryClass}
                 disabled={!!hint}
                 onClick={play}
             >
-                {kind.id === "duplicate" ? "Play as a copy" : "Play"}
+                {kind.type === "curse" && (
+                    <Skull aria-hidden className="size-4 shrink-0" />
+                )}
+                {kind.id === "duplicate"
+                    ? "Play as a copy"
+                    : kind.type === "curse"
+                      ? "Play this curse"
+                      : "Play"}
             </button>
         );
     }
     return (
         <HeldCards
             // A Duplicate as a copy stands alone
-            kinds={kindId(card) === kind.id ? hand.map(kindOf) : [kind]}
-            at={kindId(card) === kind.id ? hand.indexOf(card) : 0}
+            title={copy ? "Duplicate" : title}
+            hand={copy ? undefined : hand}
+            kinds={copy ? [kind] : hand.map(kindOf)}
+            at={copy ? 0 : hand.indexOf(card)}
             from={from}
             onAt={(i) => held.set({ card: hand[i], as: kindOf(hand[i]) })}
             onClose={close}
         >
-            <p className="min-h-11 content-center">{hint?.text}</p>
-            {/* The app's own buttons, readable over the dark in both themes */}
-            <div className={pair}>
-                <button type="button" className={actionClass} onClick={close}>
-                    Back
-                </button>
+            {/* Always there, so that nothing moves while flicking through */}
+            <p className="min-h-5 px-4 text-[13px] tabular-nums text-muted-foreground">
+                {hint?.text ??
+                    (pile && !copy && `${pile.length} left in the deck.`)}
+            </p>
+            <Pair className="mx-2">
                 <button
                     type="button"
                     className={actionClass}
@@ -318,7 +337,7 @@ const Held = ({
                     Discard
                 </button>
                 {main}
-            </div>
+            </Pair>
         </HeldCards>
     );
 };
@@ -357,109 +376,116 @@ const HandTile = (props: ComponentProps<typeof CardTile>) => {
 export const Hand = () => {
     const deck = useStore(deckNow);
     const limit = useStore(handLimit);
+    const title = useTitle();
     const task = useStore(deckTask);
     const lost = useStore(lostPlay);
     const [settling, setSettling] = useState(false);
     if (!deck) return null;
     const { hand, pile, offer, slip } = deck;
-    // Full rows, also where nothing limits the hand
-    const slots = Number.isFinite(limit) ? Math.max(0, limit - hand.length) : 0;
     const waiting = !!offer || hand.length > limit;
+    const take = (card: string, from?: DOMRect) =>
+        held.set({ card, as: kindOf(card), from });
+    const undo = !lost && !!slip?.length;
 
     return (
-        <section aria-label="Your cards" className="flex flex-col gap-2">
-            <div className="flex min-h-11 items-center gap-2">
-                <div className="min-w-0 flex-1">
-                    <h3 className="text-[15px] font-semibold tabular-nums">
-                        Your cards, {hand.length}
-                        {Number.isFinite(limit) && ` of ${limit}`}
-                    </h3>
-                    {pile && (
-                        <p className="text-[13px] tabular-nums text-muted-foreground">
-                            {pile.length} left in the deck
-                        </p>
-                    )}
-                </div>
-                {!lost && !!slip?.length && (
-                    <button
-                        type="button"
-                        className={cn(actionClass, "shrink-0 text-[13px]")}
-                        onClick={takeBack}
-                    >
-                        <Undo2 aria-hidden className="size-4" />
-                        Undo discard
-                    </button>
-                )}
-            </div>
+        <section
+            aria-label="Your cards"
+            className="flex shrink-0 flex-col gap-2"
+        >
             {lost && (
-                <div className="flex items-center gap-2 rounded-md border border-primary p-2">
-                    <p className="min-w-0 flex-1 text-[13px]">
-                        <b className="block text-[15px]">
-                            {kindOf(lost.kind).name}
-                        </b>
-                        It was not played after all.
-                    </p>
-                    <button
-                        type="button"
-                        className={cn(actionClass, "shrink-0 text-[13px]")}
-                        onClick={() => takeBackPlay(lost.by)}
-                    >
-                        <Undo2 aria-hidden className="size-4" />
-                        Take back
-                    </button>
-                </div>
+                <NeedsYou
+                    icon={Undo2}
+                    title={kindOf(lost.kind).name}
+                    text="It was not played after all."
+                    action={
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={() => takeBackPlay(lost.by)}
+                        >
+                            Take back
+                        </button>
+                    }
+                />
             )}
             {task && !offer && (
-                <div className="flex items-center gap-2 rounded-md border border-primary p-2">
-                    <b className="min-w-0 flex-1 text-[15px]">
-                        {kindOf(`curse-${task.card}`).name}
-                    </b>
-                    <button
-                        type="button"
-                        className={cn(primaryClass, "shrink-0 text-[13px]")}
-                        onClick={() =>
-                            task.card === "empty-mind" ||
-                            task.card === "prophet"
-                                ? setSettling(true)
-                                : settleCurse(task)
-                        }
-                    >
-                        {DECK_CURSES[task.card].button}
-                    </button>
-                </div>
+                <NeedsYou
+                    icon={Skull}
+                    title={kindOf(`curse-${task.card}`).name}
+                    action={
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={() =>
+                                task.card === "empty-mind" ||
+                                task.card === "prophet"
+                                    ? setSettling(true)
+                                    : settleCurse(task)
+                            }
+                        >
+                            {DECK_CURSES[task.card].button}
+                        </button>
+                    }
+                />
             )}
             {waiting && (
                 <button
                     type="button"
-                    className={primaryClass}
+                    className={cn(primaryClass, "mx-2")}
                     onClick={() => putOff.set("")}
                 >
                     {offer ? "Choose from your draw" : "Too many: discard"}
                 </button>
             )}
+            <div className="flex flex-col">
+                <div className="flex min-h-11 items-center gap-1 pl-4 pr-2">
+                    <h3 className="min-w-0 flex-1 text-[13px] font-semibold tabular-nums">
+                        {title}
+                    </h3>
+                    {undo && (
+                        <button
+                            type="button"
+                            className={cn(actionClass, "text-[13px]")}
+                            onClick={takeBack}
+                        >
+                            <Undo2 aria-hidden className="size-4" />
+                            Undo discard
+                        </button>
+                    )}
+                    {hand.length > 0 && (
+                        <button
+                            type="button"
+                            aria-label="Open your cards"
+                            className="flex min-h-11 items-center gap-1 rounded-md pl-2 text-[13px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            onClick={() => take(hand[0])}
+                        >
+                            Open
+                            <ChevronRight aria-hidden className="size-5" />
+                        </button>
+                    )}
+                </div>
+                <HandTray count={hand.length}>
+                    {hand.map((card) => (
+                        <HandTile
+                            key={card}
+                            card={card}
+                            mini
+                            onTap={(e) =>
+                                take(
+                                    card,
+                                    e.currentTarget.getBoundingClientRect(),
+                                )
+                            }
+                        />
+                    ))}
+                </HandTray>
+            </div>
             {hand.length === 0 && (
-                <Note>You draw cards when you answer questions.</Note>
+                <p className="px-4 text-[13px] tabular-nums text-muted-foreground">
+                    You draw cards when you answer questions.
+                    {pile && ` ${pile.length} are left in the deck.`}
+                </p>
             )}
-            {/* All six in one row, so that the whole hand is in sight */}
-            <Tray className="grid grid-cols-6 gap-1.5 !px-2 !py-2.5">
-                {hand.map((card) => (
-                    <HandTile
-                        key={card}
-                        card={card}
-                        mini
-                        onTap={(e) =>
-                            held.set({
-                                card,
-                                as: kindOf(card),
-                                from: e.currentTarget.getBoundingClientRect(),
-                            })
-                        }
-                    />
-                ))}
-                {Array.from({ length: slots }, (_, i) => (
-                    <div key={i} aria-hidden className="jl-slot" />
-                ))}
-            </Tray>
             {settling && task && pile && (
                 <DeckTask
                     task={task}

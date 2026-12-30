@@ -1,8 +1,8 @@
 /** In the house rules: real cards or cards in the app, and which. */
 import { useStore } from "@nanostores/react";
 
-import { Row, Switch } from "@/components/settingsParts";
-import { Segmented } from "@/components/ui/segmented";
+import { ChoiceRow } from "@/components/tabs/ChoiceRow";
+import { Rows, SwitchRow } from "@/components/tabs/parts";
 import { appCardsText } from "@/lib/game/flow";
 import { deckCards, kindOf } from "@/lib/game/hiderDeck";
 import { houseRules } from "@/lib/game/ledger";
@@ -39,32 +39,30 @@ export const DeckRules = () => {
             sets: on ? [...sets, set] : sets.filter((s) => s !== set),
         });
     return (
-        <div className="divide-y">
-            <Row label="Hider cards" hint="Seekers see here which are used">
-                <Segmented
-                    label="Hider cards"
-                    value={cards ? "app" : "real"}
-                    options={[
-                        { value: "real", label: "Real cards" },
-                        { value: "app", label: "In the app" },
-                    ]}
-                    onChange={(value) =>
-                        ask(value === "app" ? (cards ?? {}) : undefined)
-                    }
-                    className="shrink-0"
-                />
-            </Row>
+        <Rows>
+            <ChoiceRow
+                title="Hider cards"
+                hint="Seekers see here which are used"
+                value={cards ? "app" : "real"}
+                options={[
+                    { value: "real", label: "Real cards" },
+                    { value: "app", label: "In the app" },
+                ]}
+                onChange={(value) =>
+                    ask(value === "app" ? (cards ?? {}) : undefined)
+                }
+            />
             {cards && (
                 <>
-                    <Switch
-                        label="Expansion pack"
+                    <SwitchRow
+                        title="Expansion pack"
                         hint="80 more cards, 50 of them curses"
                         checked={sets.includes("expansion")}
                         onChange={(on) => withSet("expansion", on)}
                     />
                     {(local.length > 0 || sets.includes("area")) && (
-                        <Switch
-                            label={
+                        <SwitchRow
+                            title={
                                 local.length
                                     ? `${local.map((pack) => pack.name).join(" and ")} curses`
                                     : "Local curses"
@@ -74,24 +72,21 @@ export const DeckRules = () => {
                             onChange={(on) => withSet("area", on)}
                         />
                     )}
-                    <Row label="Mix">
-                        <Segmented
-                            label="Mix"
-                            value={cards.balanced ? "balanced" : "printed"}
-                            options={[
-                                { value: "printed", label: "As printed" },
-                                { value: "balanced", label: "Balanced" },
-                            ]}
-                            onChange={(value) =>
-                                ask({
-                                    ...cards,
-                                    balanced: value === "balanced" || undefined,
-                                })
-                            }
-                            className="shrink-0"
-                        />
-                    </Row>
-                    <p className="py-2 text-[13px] text-muted-foreground">
+                    <ChoiceRow
+                        title="Mix"
+                        value={cards.balanced ? "balanced" : "printed"}
+                        options={[
+                            { value: "printed", label: "As printed" },
+                            { value: "balanced", label: "Balanced" },
+                        ]}
+                        onChange={(value) =>
+                            ask({
+                                ...cards,
+                                balanced: value === "balanced" || undefined,
+                            })
+                        }
+                    />
+                    <p className="px-4 py-2 text-[13px] text-muted-foreground">
                         {cards.balanced
                             ? "All curses stay in. There are more time bonuses and powerups, about 2 and 1 for each curse."
                             : "Every card as often as in the box."}{" "}
@@ -100,6 +95,6 @@ export const DeckRules = () => {
                     </p>
                 </>
             )}
-        </div>
+        </Rows>
     );
 };

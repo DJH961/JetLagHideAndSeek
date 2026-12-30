@@ -70,14 +70,19 @@ export const Sheet = ({
     label,
     onDismiss,
     away = false,
+    stays = false,
     children,
 }: {
     label: string;
     onDismiss: () => void;
     /** Put aside for a tap on the map; what was entered stays. */
     away?: boolean;
+    /** Only its buttons close it. A phone's back gesture closes it anyhow the
+     *  second time, so it opens again. */
+    stays?: boolean;
     children: ReactNode;
 }) => {
+    const open = stays && !away;
     const ref = useRef<HTMLDialogElement>(null);
     useEffect(() => {
         const dialog = ref.current!;
@@ -97,6 +102,12 @@ export const Sheet = ({
                 if (event.target !== ref.current) return;
                 event.preventDefault();
                 onDismiss();
+            }}
+            onClose={(event) => {
+                const dialog = ref.current;
+                if (open && dialog && event.target === dialog && !dialog.open) {
+                    dialog.showModal();
+                }
             }}
             onClick={(event) => {
                 if (event.target === ref.current) onDismiss();

@@ -1,13 +1,14 @@
 import { useStore } from "@nanostores/react";
+import { RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Sheet } from "@/components/share/parts";
+import { Row, Rows } from "@/components/tabs/parts";
 import { resetEverything, resetGames } from "@/lib/game/flow";
 import { turnOffNotifications } from "@/lib/share/notify";
 import { room } from "@/lib/share/roomSession";
 import { forgetAll, tidyUp } from "@/lib/tidy";
-import { cn } from "@/lib/utils";
 
 type Kind = "games" | "all";
 
@@ -68,27 +69,36 @@ const Confirm = ({ kind, onClose }: { kind: Kind; onClose: () => void }) => {
     );
 };
 
+/** The page "Reset". Each one asks again. */
 export const Resets = () => {
+    const inRoom = !!useStore(room);
     const [asking, setAsking] = useState<Kind | null>(null);
     return (
-        <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
-            <button
-                type="button"
-                className={cn(actionClass, "text-[13px]")}
-                onClick={() => setAsking("games")}
-            >
-                Reset games
-            </button>
-            <button
-                type="button"
-                className={cn(actionClass, "text-[13px]")}
-                onClick={() => setAsking("all")}
-            >
-                Reset everything
-            </button>
+        <>
+            <Rows>
+                <Row
+                    icon={RotateCcw}
+                    title="Reset games"
+                    hint={
+                        inRoom
+                            ? "Questions, clock and results go, for everyone in the room"
+                            : "Questions, clock and results go"
+                    }
+                    onClick={() => setAsking("games")}
+                />
+                <Row
+                    icon={Trash2}
+                    title="Reset everything"
+                    hint="All that is saved on this phone goes"
+                    onClick={() => setAsking("all")}
+                />
+            </Rows>
+            <p className="px-4 text-[13px] text-muted-foreground">
+                You are asked again before anything goes.
+            </p>
             {asking && (
                 <Confirm kind={asking} onClose={() => setAsking(null)} />
             )}
-        </div>
+        </>
     );
 };

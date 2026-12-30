@@ -1,0 +1,603 @@
+import { readFileSync } from "node:fs";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Leaflet itself needs a browser
+vi.mock("leaflet", () => ({ latLngBounds: (points: unknown) => points }));
+
+const list = vi.hoisted(() => ({ value: [] as unknown[] }));
+vi.mock("@/maps/stations", async (original) => ({
+    ...(await original<object>()),
+    loadStations: async () => list.value,
+}));
+
+import { hidingRadius, hidingRadiusUnits } from "@/lib/context";
+import {
+    hideWarningAt,
+    putOffStation,
+    stationReminder,
+    stepsFor,
+} from "@/lib/game/hideDeadline";
+import {
+    closeReminder,
+    confirmInZone,
+    nearbyStations,
+    reminder,
+    zoneReminder,
+} from "@/lib/game/hidingReminders";
+import { gameClock, records, writeRecords } from "@/lib/game/ledger";
+import type { GameClock } from "@/lib/game/model";
+import { hider, INITIAL_HIDER, locationHidden } from "@/lib/hider";
+import {
+    acceptSpot,
+    awayFromSpot,
+    awayFromZone,
+    awayWarning,
+    correctSpot,
+    declineLock,
+    followGps,
+    followSeekers,
+    gpsIsWrong,
+    gpsView,
+    lockAdvice,
+    lockSpot,
+    metres,
+    NEAR_M,
+    setSpot,
+    setStation,
+    spotDoubt,
+    spotState,
+    startHiderController,
+    takeFix,
+    unlockSpot,
+    watchesGps,
+    whereSeen,
+} from "@/lib/hiderController";
+import { type Player, players } from "@/lib/share/gameRoom";
+import { hideEndNotice, planHideEnd } from "@/lib/share/notify";
+import { room } from "@/lib/share/roomSession";
+
+const MINUTE = 60_000;
+/** Each test on another day, as an older record never replaces a newer one. */
+let START = 1_800_000_000_000;
+const RADIUS = 500;
+const HOME = { lat: 49.6, lng: 6.1 };
+const station = { id: "node/1", name: "Alpha", ...HOME };
+const north = (m: number) => ({ lat: 49.6 + m / 111_195, lng: 6.1 });
+const now = () => Date.now();
+const wait = (minutes: number) => vi.advanceTimersByTimeAsync(minutes * MINUTE);
+
+const clock = (patch: Partial<GameClock> = {}) =>
+    writeRecords({
+        "q:game": {
+            size: "small",
+            hidingFrom: START,
+            hidingMinutes: 30,
+            plannedMinutes: 30,
+            seekFrom: null,
+            foundAt: null,
+            pauses: [],
+            team: "",
+            hiders: [],
+            ...patch,
+        },
+    });
+const change = (patch: Partial<GameClock>) =>
+    clock({ ...gameClock.get()!, ...patch });
+const seekers = (...at: { m: number; age?: number }[]) =>
+    players.set(
+        at.map(({ m, age = 0 }, i) => ({
+            clientId: `s${i}`,
+            name: "Ann",
+            role: "seeker",
+            isMe: false,
+            location: { ...north(m), accuracy: 5, at: now() - age },
+        })) as unknown as Player[],
+    );
+const fix = (m: number, accuracy = 8) => takeFix(north(m), accuracy);
+const inside = () => followSeekers(["s0"], new Set(["s0"]));
+const outside = () => followSeekers([], new Set(["s0"]));
+const spotAt = () => metres(hider.get().spot!, HOME);
+
+let stops: (() => void)[];
+beforeEach(() => {
+    START += 24 * 60 * MINUTE;
+    vi.useFakeTimers({ now: START });
+    // A phone with GPS, whose positions come from the tests
+    const quiet = { watchPosition: () => 1, clearWatch() {} };
+    vi.stubGlobal("navigator", {
+        geolocation: { ...quiet, getCurrentPosition() {} },
+    });
+    room.set({
+        id: "r",
+        clientId: "me",
+        name: "Hal",
+        state: { records: {}, clockOffset: 0 },
+    } as never);
+    // Records of the round without a server
+    writeRecords(
+        Object.fromEntries(Object.keys(records.get()).map((k) => [k, null])),
+    );
+    locationHidden.set(false);
+    hidingRadius.set(RADIUS);
+    hidingRadiusUnits.set("meters");
+    players.set([]);
+    whereSeen.set(null);
+    awayFromSpot.set(0);
+    awayFromZone.set(0);
+    gpsView.set({ state: "off", at: null, accuracy: null });
+    hider.set({ ...INITIAL_HIDER, enabled: true });
+    followGps.set(true);
+    clock();
+    stops = [
+        startHiderController({ debounceMs: 0 }),
+        reminder.listen(() => {}),
+        zoneReminder.listen(() => {}),
+        spotDoubt.listen(() => {}),
+        nearbyStations.listen(() => {}),
+    ];
+});
+afterEach(async () => {
+    stops.forEach((stop) => stop());
+    // One after the other, the stores end their timers once nobody looks
+    await vi.advanceTimersByTimeAsync(15_000);
+    room.set(null);
+    writeRecords({ "q:game": null });
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+});
+
+describe("a station in time", () => {
+    const stage = () => stationReminder.get()?.stage;
+
+    it("goes from soon to a pop-up to a must, and stays", async () => {
+        await wait(19);
+        expect(stage()).toBeUndefined();
+        await wait(1.02);
+        expect(stage()).toBe("soon");
+        expect(reminder.get()).toBeNull();
+        await wait(5);
+        expect(stage()).toBe("popup");
+        expect(reminder.get()).toMatchObject({ kind: "station" });
+        await wait(3);
+        expect(stage()).toBe("must");
+        await wait(20);
+        expect(stationReminder.get()).toEqual({ stage: "must", left: 0 });
+        setStation(station);
+        expect(stage()).toBeUndefined();
+        expect(reminder.get()?.kind).not.toBe("station");
+    });
+
+    it("can be put off once, but not the last 2 min", async () => {
+        await wait(25.5);
+        putOffStation();
+        expect(stage()).toBe("soon");
+        await wait(2.6);
+        expect(stage()).toBe("must");
+        putOffStation();
+        expect(stage()).toBe("must");
+    });
+
+    it("goes by the clock: more time, a pause, a rest and an early start", async () => {
+        await wait(26);
+        expect(stage()).toBe("popup");
+        change({ hidingMinutes: 40 });
+        await wait(0.02);
+        expect(stage()).toBeUndefined();
+        await wait(9.5);
+        expect(stage()).toBe("popup");
+        change({ pauses: [{ from: now(), to: null }] });
+        await wait(30);
+        expect(stage()).toBeUndefined();
+        change({ pauses: [{ from: now() - 30 * MINUTE, to: now() }] });
+        await wait(0.02);
+        expect(stage()).toBe("popup");
+        const rest = { from: now(), to: now() + 45 * MINUTE };
+        change({
+            pauses: [
+                ...gameClock.get()!.pauses,
+                { ...rest, kind: "rest" as const },
+            ],
+        });
+        await wait(1);
+        expect(stage()).toBeUndefined();
+        await wait(44.1);
+        expect(stage()).toBe("popup");
+        change({ seekFrom: now() });
+        await wait(0.02);
+        expect(stationReminder.get()).toEqual({ stage: "must", left: 0 });
+    });
+
+    it("has a new time after the Move card, shorter in proportion", async () => {
+        setStation(station);
+        await wait(60);
+        change({
+            pauses: [{ from: now(), to: now() + 10 * MINUTE, kind: "move" }],
+        });
+        hider.set({ ...hider.get(), station: null, spot: null });
+        await wait(6);
+        expect(stage()).toBeUndefined();
+        await wait(1);
+        expect(stage()).toBe("soon");
+        await wait(1.5);
+        expect(stage()).toBe("popup");
+        await wait(1);
+        expect(stage()).toBe("must");
+        await wait(5);
+        expect(stationReminder.get()).toEqual({ stage: "must", left: 0 });
+        expect(stepsFor(60 * MINUTE)).toEqual(stepsFor(30 * MINUTE));
+    });
+
+    it("is for hiders in a room and a running round", async () => {
+        await wait(29);
+        hider.set({ ...hider.get(), enabled: false });
+        expect(stage()).toBeUndefined();
+        hider.set({ ...hider.get(), enabled: true });
+        expect(stage()).toBe("must");
+        change({ foundAt: now() });
+        expect(stage()).toBeUndefined();
+        change({ foundAt: null });
+        room.set(null);
+        expect(stage()).toBeUndefined();
+    });
+
+    it("names the three nearest, once GPS says where I am", async () => {
+        const place = (name: string, m: number, stops?: number[]): object => ({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [6.1, north(m).lat] },
+            properties: { id: name, name },
+            stops: stops?.map((x) => place(name, x)),
+        });
+        list.value = [
+            place("Far", 9000),
+            place("Third", 900),
+            // Counted from its nearest stop
+            place("First", 700, [100, 1300]),
+            place("Second", -300),
+        ];
+        const { loadNearby } = await import("@/lib/game/hidingReminders");
+        loadNearby();
+        await wait(0.01);
+        expect(nearbyStations.get().state).toBe("no-place");
+        fix(0);
+        expect(
+            nearbyStations
+                .get()
+                .stations.map((x) => [x.name, Math.round(x.metres)]),
+        ).toEqual([
+            ["First", 100],
+            ["Second", 300],
+            ["Third", 900],
+        ]);
+        // Without a station there is no spot to follow
+        expect(hider.get().spot).toBeNull();
+        setStation(station);
+        expect(spotAt()).toBeLessThan(1);
+        locationHidden.set(true);
+        expect(nearbyStations.get().stations).toEqual([]);
+    });
+});
+
+describe("in the zone at 0:00", () => {
+    beforeEach(() => void setStation(station));
+
+    it("tells how far outside, and hands over to the known countdown", async () => {
+        await wait(24);
+        fix(840);
+        expect(zoneReminder.get()).toBeNull();
+        await wait(1.1);
+        fix(840);
+        expect(zoneReminder.get()).toMatchObject({
+            state: "outside",
+            metres: 340,
+        });
+        expect(reminder.get()?.kind).toBe("zone");
+        closeReminder("zone");
+        expect(reminder.get()).toBeNull();
+        expect(awayFromZone.get()).toBe(0);
+        await wait(4.8);
+        for (let i = 0; i < 25; i++) {
+            await wait(1 / 60);
+            fix(620);
+        }
+        expect(zoneReminder.get()).toBeNull();
+        expect(awayFromZone.get()).toBe(120);
+        expect(reminder.get()).toEqual({ kind: "left-zone", metres: 120 });
+        const flags = () =>
+            Object.keys(records.get()).filter((k) => k.startsWith("q:flag-"));
+        expect(awayWarning.get()?.dueAt).toBeGreaterThan(now());
+        expect(flags()).toEqual([]);
+        await wait(4.1);
+        fix(620);
+        expect(flags()).toHaveLength(1);
+        expect(JSON.stringify(records.get())).not.toMatch(/Alpha|49\.6/);
+        fix(100);
+        expect(reminder.get()).toBeNull();
+    });
+
+    it("is quiet for those inside, also when GPS is gone later", async () => {
+        await wait(26);
+        fix(200);
+        expect(zoneReminder.get()).toBeNull();
+        await wait(20);
+        expect(zoneReminder.get()).toBeNull();
+    });
+
+    it("asks without GPS, until it is confirmed", async () => {
+        await wait(25.5);
+        expect(zoneReminder.get()?.state).toBe("ask");
+        closeReminder("zone");
+        expect(reminder.get()).toBeNull();
+        // Once more when the time is up
+        await wait(6);
+        expect(reminder.get()).toEqual({ kind: "zone", state: "ask", left: 0 });
+        confirmInZone();
+        expect(zoneReminder.get()).toBeNull();
+        await wait(20);
+        expect(zoneReminder.get()).toBeNull();
+    });
+
+    it("believes that GPS is wrong, but not at another place", async () => {
+        await wait(31);
+        const see = async (m: number) => {
+            for (let i = 0; i < 14; i++) {
+                await wait(1 / 60);
+                fix(m);
+            }
+        };
+        await see(700);
+        expect(reminder.get()?.kind).toBe("left-zone");
+        gpsIsWrong();
+        await see(710);
+        expect(reminder.get()).toBeNull();
+        expect(awayWarning.get()).toBeNull();
+        await see(900);
+        expect(reminder.get()?.kind).toBe("left-zone");
+    });
+
+    it("does not take a spot planned by hand for being there", async () => {
+        await wait(26);
+        fix(2000);
+        setSpot(HOME.lat, HOME.lng);
+        fix(2000);
+        expect(zoneReminder.get()?.state).toBe("outside");
+    });
+});
+
+describe("seekers come near", () => {
+    beforeEach(async () => {
+        setStation(station);
+        await wait(40);
+        fix(0);
+        seekers({ m: 9000 });
+    });
+    const why = () => lockAdvice.get()?.why;
+
+    it("recommends the lock once for each approach", async () => {
+        expect(why()).toBeUndefined();
+        seekers({ m: RADIUS + NEAR_M - 20 }, { m: 9000 });
+        expect(lockAdvice.get()).toEqual({ why: "near", metres: 480 });
+        // A little back and forth is the same approach
+        seekers({ m: RADIUS + NEAR_M + 100 });
+        expect(why()).toBe("near");
+        declineLock();
+        expect(why()).toBeUndefined();
+        seekers({ m: RADIUS + 100 });
+        expect(why()).toBeUndefined();
+        seekers({ m: 5000 });
+        seekers({ m: RADIUS + 100 });
+        expect(why()).toBe("near");
+        lockSpot();
+        expect(why()).toBeUndefined();
+        unlockSpot();
+        expect(why()).toBeUndefined();
+    });
+
+    it("not from old locations, which do not count as gone either", async () => {
+        seekers({ m: RADIUS + 100, age: 6 * MINUTE });
+        expect(why()).toBeUndefined();
+        seekers({ m: RADIUS + 100 });
+        declineLock();
+        seekers({ m: 9000, age: 6 * MINUTE });
+        seekers({ m: RADIUS + 100 });
+        expect(why()).toBeUndefined();
+    });
+
+    it("not while locked, during the hiding time or the endgame", async () => {
+        lockSpot();
+        seekers({ m: RADIUS + 100 });
+        expect(why()).toBeUndefined();
+        unlockSpot();
+        expect(why()).toBe("near");
+        change({ hidingMinutes: 90 });
+        expect(why()).toBeUndefined();
+        change({ hidingMinutes: 30 });
+        expect(why()).toBe("near");
+        inside();
+        expect(why()).toBeUndefined();
+    });
+});
+
+describe("the endgame locks the spot", () => {
+    const see = async (m: number, seconds: number, accuracy = 8) => {
+        for (let i = 0; i < seconds; i++) {
+            await wait(1 / 60);
+            fix(m + 6 * Math.sin(i * 1.7), accuracy);
+        }
+    };
+    beforeEach(async () => {
+        setStation(station);
+        await wait(40);
+    });
+
+    it("at the mean of the last positions, and lets go afterwards", async () => {
+        await see(100, 60);
+        fix(112, 40);
+        inside();
+        expect(spotState.get()).toBe("locked");
+        expect(followGps.get()).toBe(false);
+        expect(Math.abs(spotAt() - 100)).toBeLessThan(3);
+        expect(reminder.get()).toEqual({ kind: "spot-locked" });
+        // Nothing but the seekers frees it
+        expect(unlockSpot()).toBe(false);
+        followGps.set(true);
+        expect(followGps.get()).toBe(false);
+        expect(watchesGps.get()).toBe(true);
+        acceptSpot();
+        expect(reminder.get()).toBeNull();
+        expect(correctSpot()).toBe(false);
+        // Measured from the locked spot
+        fix(150);
+        fix(150);
+        expect(reminder.get()).toEqual({
+            kind: "left-spot",
+            metres: awayFromSpot.get(),
+        });
+        closeReminder("left-spot");
+        expect(reminder.get()).toBeNull();
+        fix(100);
+        fix(150);
+        fix(150);
+        expect(reminder.get()?.kind).toBe("left-spot");
+        fix(100);
+        outside();
+        expect(followGps.get()).toBe(true);
+        await wait(1);
+        fix(180);
+        expect(spotAt()).toBeGreaterThan(170);
+    });
+
+    it("keeps a lock or the player's own off afterwards", async () => {
+        await see(100, 20);
+        lockSpot();
+        inside();
+        outside();
+        expect(followGps.get()).toBe(false);
+    });
+
+    it("can be corrected until it is accepted", async () => {
+        await see(100, 20);
+        inside();
+        expect(correctSpot()).toBe(true);
+        expect(reminder.get()).toEqual({ kind: "spot-doubt", why: "correct" });
+        expect(setSpot(north(160).lat, north(160).lng)).toBe(true);
+        expect(reminder.get()).toBeNull();
+        expect(spotState.get()).toBe("locked");
+        // GPS is off by 60 m there, which is no reason to warn
+        fix(100);
+        fix(100);
+        expect(awayFromSpot.get()).toBe(0);
+        fix(20);
+        fix(20);
+        expect(awayFromSpot.get()).toBe(140);
+    });
+
+    it("asks when GPS is poor, and locks once it is not", async () => {
+        await see(100, 5);
+        await see(100, 40, 400);
+        inside();
+        await wait(0.5);
+        expect(spotDoubt.get()).toBe("poor");
+        expect(reminder.get()).toEqual({ kind: "spot-doubt", why: "poor" });
+        await see(100, 3);
+        expect(spotState.get()).toBe("locked");
+        expect(reminder.get()).toEqual({ kind: "spot-locked" });
+    });
+
+    it("asks when the hider had left the locked spot", async () => {
+        await see(100, 20);
+        lockSpot();
+        await see(300, 40);
+        inside();
+        expect(spotDoubt.get()).toBe("away");
+        expect(reminder.get()).toEqual({ kind: "spot-doubt", why: "away" });
+        closeReminder("spot-doubt");
+        expect(reminder.get()).toBeNull();
+        expect(spotDoubt.get()).toBe("away");
+    });
+
+    it("waits a little for GPS before it asks", async () => {
+        inside();
+        expect(spotDoubt.get()).toBe(null);
+        await wait(0.5);
+        expect(spotDoubt.get()).toBe("none");
+    });
+
+    it("shows nothing while the location is hidden", async () => {
+        await see(100, 20);
+        inside();
+        locationHidden.set(true);
+        expect(reminder.get()).toBeNull();
+    });
+});
+
+describe("the push before the end", () => {
+    let me = { clientId: "me-1", now: 0 };
+    beforeEach(() => void (me = { ...me, now: START }));
+
+    it("is left for this phone alone, and says nothing else", async () => {
+        const first = hideWarningAt(gameClock.get(), START)!;
+        expect(first).toEqual({ at: START + 25 * MINUTE, minutes: 5 });
+        const { next, send } = planHideEnd({}, first.at, me);
+        expect(send).toEqual([
+            {
+                to: "hider",
+                from: "hide-me-1",
+                id: "hide-me-1",
+                only: "me-1",
+                at: first.at,
+            },
+        ]);
+        expect(planHideEnd(next, first.at, me).send).toEqual([]);
+        // The same with a station, so that nothing can be told from it
+        setStation(station);
+        expect(hideWarningAt(gameClock.get(), START)).toEqual(first);
+        // More time puts it off, a pause calls it off
+        expect(planHideEnd(next, first.at + 1, me).send).toHaveLength(1);
+        change({ pauses: [{ from: START, to: null }] });
+        expect(hideWarningAt(gameClock.get(), START)).toBeNull();
+        expect(planHideEnd(next, null, me).send).toMatchObject([
+            { cancel: true, only: "me-1" },
+        ]);
+    });
+
+    it("has the same words from the service worker", () => {
+        const source = readFileSync("public/push-sw.js", "utf-8");
+        const { newsFrom, kindFor } = new Function(
+            "self",
+            `${source}\nreturn { newsFrom, kindFor };`,
+        )({ addEventListener() {} });
+        const say = (at: number, station: boolean, role = "hider") =>
+            newsFrom(
+                { "q:game": { value: gameClock.get(), clientId: "them" } },
+                { role, clientId: "me", told: [], station },
+                at,
+            ).filter((x: { tag: string }) => x.tag.includes("-hide-"));
+        for (const has of [true, false]) {
+            for (const pauses of [
+                [],
+                [
+                    {
+                        from: START + 60 * MINUTE,
+                        to: START + 70 * MINUTE,
+                        kind: "move" as const,
+                    },
+                ],
+            ]) {
+                change({ pauses });
+                const from = pauses.length ? START + 61 * MINUTE : START;
+                const due = hideWarningAt(gameClock.get(), from)!;
+                const [said] = say(due.at + 2000, has);
+                expect(said).toMatchObject({
+                    title: hideEndNotice(has, due.minutes, due.at).title,
+                    body: hideEndNotice(has, due.minutes, due.at).body,
+                    tag: hideEndNotice(has, due.minutes, due.at).tag,
+                });
+                expect(kindFor(said.tag)).toBe("warning");
+                expect(say(due.at, has, "seeker")).toEqual([]);
+                // Another end since then
+                expect(say(due.at - 2 * MINUTE, has)).toEqual([]);
+            }
+        }
+    });
+});

@@ -5,6 +5,7 @@
  */
 import { persistentAtom } from "@nanostores/persistent";
 import * as turf from "@turf/turf";
+import { computed } from "nanostores";
 
 import { circlesOf, stopsFitting } from "@/components/hider/zones";
 import { mapGeoJSON, trainStations } from "@/lib/context";
@@ -14,6 +15,7 @@ import { lengthStart } from "@/lib/game/rules";
 import { INITIAL_HIDER } from "@/lib/hider";
 import type { Overlay } from "@/lib/mapOverlays";
 import { nextTask } from "@/lib/nextTask";
+import type { SeekerPoint } from "@/lib/seekersOnMap";
 import { roundCount } from "@/lib/share/gameEvents";
 import { leftOut, stationsIn, stationsLeft } from "@/lib/whatIf";
 import { affectsArea } from "@/maps/answers";
@@ -274,18 +276,20 @@ const COLOR = "#6B21A8";
 /** The assumed seekers and what their tried questions cover. */
 export const tryOverlays = ({ at, list }: TryState): Overlay[] => {
     if (!at) return [];
-    const overlays: Overlay[] = [
-        {
-            type: "point",
-            id: "try:seekers",
-            kind: "seeker",
-            lat: at.lat,
-            lng: at.lng,
-            label: "Assumed seekers",
-            color: COLOR,
-            permanent: true,
-        },
-    ];
+    const seekers: SeekerPoint = {
+        type: "point",
+        id: "try:seekers",
+        kind: "seeker",
+        lat: at.lat,
+        lng: at.lng,
+        label: "Assumed seekers",
+        // A marker without it breaks the map, and all stores with it
+        initials: "?",
+        stale: false,
+        color: COLOR,
+        permanent: true,
+    };
+    const overlays: Overlay[] = [seekers];
     for (const { key, id, label, data } of list) {
         const own = data as {
             radius?: number;
@@ -324,3 +328,6 @@ export const tryOverlays = ({ at, list }: TryState): Overlay[] => {
     }
     return overlays;
 };
+
+/** Whether there is anything to work out. */
+export const hasTried = computed(tryState, ({ list }) => list.length > 0);

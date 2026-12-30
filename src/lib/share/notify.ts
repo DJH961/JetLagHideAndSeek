@@ -292,13 +292,16 @@ export const trapNotice = (trap: Trap, sprung: boolean): Notice =>
           );
 
 /** Somebody of the other side went against the app or the usual order. */
+/** Somebody's phone noticed where they are; other flags are what they did. */
+const saysWho = (id: string) => (id.startsWith("place-") ? "said by" : "by");
+
 export const flagNotice = (
     { id, at, by, title, detail, key }: Flag,
     label = "",
 ): Notice =>
     makeNotice(
         title,
-        [key === undefined ? "" : label, detail, by && `by ${by}`]
+        [key === undefined ? "" : label, detail, by && `${saysWho(id)} ${by}`]
             .filter(Boolean)
             .join(", "),
         `flag-${id}-${at}`,
@@ -384,17 +387,22 @@ const REQUEST_NEWS_MS = 30 * 60_000;
 
 /**
  * Requests, traps and the clock, as other phones wrote them. The same rules as
- * in `public/push-sw.js`.
+ * in `public/push-sw.js`. Of a record this phone has changed but not sent yet,
+ * only what was there before is from another one.
  */
 export function recordNews(
-    records: Record<string, { value: unknown; clientId: string }>,
+    records: Record<
+        string,
+        { value: unknown; clientId: string; pending?: { base?: unknown } }
+    >,
     { role, clientId, now }: { clientId: string; role: Role; now: number },
     labelOf: (key: number) => string = () => "",
 ): Notice[] {
     const out: Notice[] = [];
     const hiding = role === "hider";
     for (const [key, record] of Object.entries(records)) {
-        const value = record.value as any;
+        const { pending } = record;
+        const value = (pending ? pending.base : record.value) as any;
         if (!value || record.clientId === clientId) continue;
         if (key.startsWith("q:request-")) {
             const mine = (value.by === "hiders") === hiding;
@@ -872,6 +880,42 @@ export function planRests(
     }
     return { next, send };
 }
+
+/* The end of the hiding time */
+
+/**
+ * Leaves a push for this phone alone, so that it is told while the app is
+ * closed. Every hider's phone does it, with or without a station, so that the
+ * server learns nothing from it but the time. The words are put together by
+ * the service worker. `scheduled` as for `planMinutes`.
+ */
+export function planHideEnd(
+    scheduled: Record<string, number>,
+    due: number | null,
+    { clientId, now }: { clientId: string; now: number },
+) {
+    const id = `hide-${clientId}`.slice(0, 64);
+    const body = { to: "hider" as const, from: id, id, only: clientId };
+    const waits = scheduled[id];
+    if (due !== null && due - now <= AHEAD_MS) {
+        return {
+            next: { [id]: due },
+            send: waits === due ? [] : [{ ...body, at: due } as NotifyRequest],
+        };
+    }
+    const send: NotifyRequest[] =
+        waits > now ? [{ ...body, cancel: true }] : [];
+    return { next: {} as Record<string, number>, send };
+}
+
+/** Told `minutes` before the end; `at` names it. */
+export const hideEndNotice = (station: boolean, minutes: number, at: number) =>
+    makeNotice(
+        station ? "Be in your zone" : "Pick your station",
+        `Hiding time ends in ${minutes} min`,
+        `hide-${at}`,
+        "warning",
+    );
 
 /* This phone */
 

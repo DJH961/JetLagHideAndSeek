@@ -1,3 +1,4 @@
+import esriConfig from "@arcgis/core/config.js";
 import * as units from "@arcgis/core/core/units.js";
 import * as geodesicBufferOperator from "@arcgis/core/geometry/operators/geodesicBufferOperator.js";
 import * as geodeticDistanceOperator from "@arcgis/core/geometry/operators/geodeticDistanceOperator.js";
@@ -16,6 +17,7 @@ import type {
 } from "geojson";
 
 import { BLANK_GEOJSON } from "@/maps/api";
+import { MapDataError } from "@/maps/gameBox";
 
 import type { Position } from "./plane";
 import { cutHoles } from "./rings";
@@ -119,6 +121,45 @@ export const modifyMapData = (
     );
 };
 
+/** Put there by `astro.config.mjs`, as their own server is no use offline. */
+const OWN_FILES = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}arcgis`;
+// The tests have theirs in node_modules
+if (/^https?:/.test(esriConfig.assetsPath)) esriConfig.assetsPath = OWN_FILES;
+
+/** ArcGIS never tries again once its file failed, so it only starts with it. */
+const checkFile = async () => {
+    if (esriConfig.assetsPath !== OWN_FILES) return;
+    try {
+        const response = await fetch(
+            `${OWN_FILES}/esri/geometry/support/pe-wasm.wasm`,
+        );
+        if (!response.ok) throw new Error(String(response.status));
+        // Whole, so that the browser has it for ArcGIS
+        await response.arrayBuffer();
+    } catch (cause) {
+        throw new MapDataError(
+            "Could not load the map data. Try again online.",
+            { cause },
+        );
+    }
+};
+
+let operators: Promise<unknown> | null = null;
+
+/** What `arcDistance` and `arcBuffer` need. A failure can be tried again. */
+export const loadOperators = () =>
+    (operators ??= checkFile()
+        .then(() =>
+            Promise.all([
+                geodesicBufferOperator.load(),
+                geodeticDistanceOperator.load(),
+            ]),
+        )
+        .catch((error) => {
+            operators = null;
+            throw error;
+        }));
+
 const DEFAULT_BUFFER_UNIT = "miles";
 const DEFAULT_DISTANCE_UNIT = "kilometers";
 
@@ -187,15 +228,13 @@ export const arcDistance = (
     second: Feature | Geometry,
     unit: units.LengthUnit & turf.Units = DEFAULT_DISTANCE_UNIT,
 ) =>
-    geodeticDistanceOperator
-        .load()
-        .then(() =>
-            geodeticDistanceOperator.execute(
-                toArcGISGeometry(first),
-                toArcGISGeometry(nearLines(first, second)),
-                { unit },
-            ),
-        );
+    loadOperators().then(() =>
+        geodeticDistanceOperator.execute(
+            toArcGISGeometry(first),
+            toArcGISGeometry(nearLines(first, second)),
+            { unit },
+        ),
+    );
 
 export const arcBuffer = (
     geometry: FeatureCollection,
@@ -214,7 +253,7 @@ const innateArcBuffer = async (
     distance: number,
     unit: units.LengthUnit & turf.Units = DEFAULT_BUFFER_UNIT,
 ) => {
-    await geodesicBufferOperator.load();
+    await loadOperators();
 
     const bufferedGeometry = geodesicBufferOperator.executeMany(
         arcgisGeometry,
@@ -247,7 +286,7 @@ export const arcBufferToPoint = async (
         geometryJsonUtils.fromJSON(geojsonToArcGIS(x.geometry)),
     ) as unionTypes.GeometryUnion[];
 
-    await geodeticDistanceOperator.load();
+    await loadOperators();
 
     const distances = arcgisGeometry.map((x) =>
         geodeticDistanceOperator.execute(x, point, {

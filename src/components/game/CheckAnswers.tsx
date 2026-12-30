@@ -11,7 +11,7 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { Note, Rows } from "@/components/share/parts";
-import { showQuestion } from "@/lib/appearance";
+import { panel, showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import {
     checkable,
@@ -27,8 +27,10 @@ import {
     sendCheck,
 } from "@/lib/game/check";
 import { replies } from "@/lib/game/ledger";
+import { needsYou, seeCheck } from "@/lib/game/needsYou";
 import { hider, hidesLocation } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
+import { panelPages } from "@/lib/panelPages";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { answerText, questionTitle } from "@/lib/share/send";
@@ -336,12 +338,28 @@ export const CheckAnswers = () => {
     const total = checkable($questions, $replies).length;
     const pending = isPending(request, result);
 
+    const news = useStore(needsYou).corrected > 0;
+    const shown = useStore(panel) === "share";
+    const page = useStore(panelPages).share?.at(-1);
+    useEffect(() => {
+        if (news && shown && page === "check") seeCheck();
+    }, [news, shown, page]);
+
     // Without a room a seeker has nobody to ask
-    if (total === 0 || (!$room && !$hider.enabled)) return null;
+    if (total === 0 || (!$room && !$hider.enabled)) {
+        return (
+            <div className="px-4">
+                <Note>
+                    {total === 0
+                        ? "Once questions are answered, both sides can check here that every answer is right."
+                        : "In a room the hiders can check here that every answer is right."}
+                </Note>
+            </div>
+        );
+    }
 
     return (
-        <div className={pairedClass}>
-            <h3 className="text-[15px] font-semibold">Check answers</h3>
+        <div className={cn(pairedClass, "px-4 py-1")}>
             {result && !$hider.enabled && !pending && (
                 <Result
                     wrong={
@@ -358,13 +376,20 @@ export const CheckAnswers = () => {
             )}
             {hidden ? (
                 <Note>
-                    Your location is hidden. Show it in the Hider tab to check.
+                    Your location is hidden. Show it in the Hideout tab to
+                    check.
                 </Note>
             ) : $hider.enabled ? (
                 <HiderCheck pending={pending} />
             ) : (
                 <>
                     <Corrected />
+                    {!result && !pending && (
+                        <Note>
+                            The hiders&apos; phone works every answer out again.
+                            You learn only what they correct.
+                        </Note>
+                    )}
                     {pending && (
                         <Note>Asked. Waiting for the hiders to check.</Note>
                     )}

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import {
     cancelPrepare,
     currentAreaKey,
+    missingAhead,
     prepareArea,
     preparedArea,
     prepareRun,
@@ -14,6 +15,7 @@ export const PrepareAreaButton = () => {
     const $key = useStore(currentAreaKey);
     const $prepared = useStore(preparedArea);
     const $run = useStore(prepareRun);
+    const $missing = useStore(missingAhead);
 
     const loading = $run?.state === "loading";
     // A result for another area or other station settings no longer applies
@@ -26,7 +28,9 @@ export const PrepareAreaButton = () => {
         : failures
           ? "Some downloads failed"
           : isPrepared
-            ? "Ready"
+            ? $missing === $key
+                ? "Ready, some maps still missing"
+                : "Ready"
             : "Not prepared";
 
     return (

@@ -18,6 +18,7 @@ import {
     currentAreaKey,
     isUntouchedArea,
     markStationsChosen,
+    missingAhead,
     prepareArea,
     preparedArea,
     prepareRun,
@@ -85,6 +86,7 @@ export const SetupCard = () => {
     const $key = useStore(currentAreaKey);
     const $prepared = useStore(preparedArea);
     const $run = useStore(prepareRun);
+    const $missing = useStore(missingAhead);
     const $chosen = useStore(stationsChosen);
     const $closed = useStore(closedFor);
     const $panel = useStore(panel);
@@ -146,7 +148,9 @@ export const SetupCard = () => {
                         : failures
                           ? "Some downloads failed"
                           : prepared
-                            ? "Ready"
+                            ? $missing === $key
+                                ? "Ready, some maps still missing"
+                                : "Ready"
                             : "For faster answers"
                 }
                 failed={!!failures}

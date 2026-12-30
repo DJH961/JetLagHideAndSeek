@@ -18,7 +18,7 @@ const mix = (value: number) => {
  */
 export const pickIndex = (seed: number, count: number) => {
     const limit = Math.floor(2 ** 32 / count) * count;
-    for (let state = seed >>> 0; ;) {
+    for (let state = seed >>> 0; ; ) {
         state = (state + 0x9e3779b9) >>> 0;
         const value = mix(state);
         if (value < limit) return value % count;

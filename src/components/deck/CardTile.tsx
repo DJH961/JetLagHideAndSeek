@@ -4,7 +4,7 @@ import { Check, Hand, Trash2 } from "lucide-react";
 import { type CSSProperties, type MouseEvent, type ReactNode } from "react";
 
 import { Note } from "@/components/share/parts";
-import { kindOf, minutesOf } from "@/lib/game/hiderDeck";
+import { handLimit, kindOf, minutesOf } from "@/lib/game/hiderDeck";
 import { sizeNow } from "@/lib/game/ledger";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +42,7 @@ export const CardTile = ({
     nth = 0,
     fresh = false,
     mini = false,
+    up = false,
     onTap,
 }: {
     card: string;
@@ -55,6 +56,8 @@ export const CardTile = ({
     /** It came into the hand just now. */
     fresh?: boolean;
     mini?: boolean;
+    /** The one which is shown large. */
+    up?: boolean;
     onTap: (event: MouseEvent<HTMLButtonElement>) => void;
 }) => {
     const name = useCardName()(card);
@@ -63,6 +66,7 @@ export const CardTile = ({
         <button
             type="button"
             aria-pressed={chosen}
+            aria-current={up || undefined}
             aria-label={
                 place
                     ? `${place}. ${name}`
@@ -75,6 +79,7 @@ export const CardTile = ({
             className={cn(
                 "jl-pick relative min-w-0 rounded focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring",
                 fresh && "jl-new",
+                up && "jl-up",
             )}
             style={{ "--nth": nth } as CSSProperties}
         >
@@ -114,6 +119,35 @@ export const Tray = ({
         {children}
     </div>
 );
+
+/** The hand with its free places: all six in one row, so it is in sight. */
+export const HandTray = ({
+    count,
+    next = 0,
+    children,
+}: {
+    /** The cards which lie in it. */
+    count: number;
+    /** Places for those which are being chosen. */
+    next?: number;
+    children: ReactNode;
+}) => {
+    const limit = useStore(handLimit);
+    const free = Number.isFinite(limit) ? Math.max(0, limit - count) : 0;
+    return (
+        <Tray className="grid shrink-0 grid-cols-6 gap-1.5 !rounded-none !px-2 !py-2.5">
+            {children}
+            {Array.from({ length: Math.max(free, next) }, (_, i) => (
+                <div
+                    key={i}
+                    aria-hidden
+                    className="jl-slot"
+                    data-next={i < next || undefined}
+                />
+            ))}
+        </Tray>
+    );
+};
 
 const PickTitle = ({ purpose }: { purpose: Purpose }) => {
     const { ask, Sign } = PURPOSE[purpose];

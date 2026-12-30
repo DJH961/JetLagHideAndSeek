@@ -2,10 +2,11 @@
 import { useStore } from "@nanostores/react";
 
 import { boxClass, checkClass } from "@/components/hider/styles";
-import { Switch } from "@/components/settingsParts";
+import { SwitchRow } from "@/components/tabs/parts";
 import { houseRules } from "@/lib/game/ledger";
 import { localCards, packsHere } from "@/lib/game/localCurses";
 import { requestRules } from "@/lib/game/requests";
+import { cn } from "@/lib/utils";
 
 /** The heading and "All 6 on"; null where there are none. */
 export const useLocalCardsText = () => {
@@ -40,9 +41,9 @@ export const LocalCards = () => {
         );
     };
     return (
-        <div>
-            <Switch
-                label="Use these cards"
+        <>
+            <SwitchRow
+                title="Use these cards"
                 hint="Hiders can play them besides the standard ones"
                 checked={cards.some((c) => !off.includes(c.id))}
                 onChange={(on) =>
@@ -54,7 +55,7 @@ export const LocalCards = () => {
                 }
             />
             {cards.map((card) => (
-                <label key={card.id} className={checkClass}>
+                <label key={card.id} className={cn(checkClass, "px-4")}>
                     <input
                         type="checkbox"
                         className={boxClass}
@@ -68,6 +69,6 @@ export const LocalCards = () => {
                     </span>
                 </label>
             ))}
-        </div>
+        </>
     );
 };

@@ -321,7 +321,10 @@ const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
                 <span>{taskText(kind.text, size)}</span>
                 {kind.type === "trap" && (
                     <>
-                        <span className="flex items-center gap-[2cqw]">
+                        <span
+                            className="flex items-center gap-[2cqw]"
+                            style={at(4.9)}
+                        >
                             Every
                             <Chips
                                 values={trap.map((t) => t.growEvery)}
@@ -329,7 +332,10 @@ const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
                             />
                             min
                         </span>
-                        <span className="flex items-center gap-[2cqw]">
+                        <span
+                            className="flex items-center gap-[2cqw]"
+                            style={at(4.9)}
+                        >
                             it gains
                             <Chips
                                 values={trap.map((t) => t.growMinutes)}

@@ -59,7 +59,7 @@ export const Fold = ({
     title,
     children,
 }: {
-    title: string;
+    title: ReactNode;
     children: ReactNode;
 }) => {
     const [open, setOpen] = useState(false);

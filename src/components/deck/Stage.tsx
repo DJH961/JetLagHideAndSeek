@@ -1,18 +1,21 @@
 /** The hand held up large, and a curse on its way to the seekers. */
 import { useStore } from "@nanostores/react";
-import { ChevronLeft, ChevronRight, Skull } from "lucide-react";
+import { ArrowLeft, Skull } from "lucide-react";
 import { atom } from "nanostores";
 import {
     type CSSProperties,
+    type KeyboardEvent,
     type ReactNode,
     useEffect,
     useLayoutEffect,
     useRef,
 } from "react";
 
+import { RulesIcon } from "@/components/curses/RulesIcon";
 import type { CardKind } from "@/lib/game/hiderDeck";
 import { cn } from "@/lib/utils";
 
+import { CardTile, HandTray } from "./CardTile";
 import { CurseStar, tornEdges, tornLabel } from "./CurseStar";
 import { CardBack, GameCard } from "./GameCard";
 import { isCalm } from "./motion";
@@ -28,14 +31,78 @@ export const useModal = () => {
     return ref;
 };
 
-const stepClass =
-    "flex size-11 items-center justify-center rounded-md hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30";
+/** A page over the whole screen, as the pages of a panel look. */
+export const CardPage = ({
+    label,
+    title,
+    back,
+    onClose,
+    onKeyDown,
+    children,
+    foot,
+}: {
+    label: string;
+    title: ReactNode;
+    /** An arrow back; without, it is closed with a button of its own. */
+    back?: boolean;
+    onClose: () => void;
+    onKeyDown?: (event: KeyboardEvent) => void;
+    children: ReactNode;
+    /** Stays below what scrolls. */
+    foot: ReactNode;
+}) => {
+    const ref = useModal();
+    return (
+        <dialog
+            ref={ref}
+            tabIndex={-1}
+            aria-label={label}
+            onCancel={(event) => {
+                if (event.target !== ref.current) return;
+                event.preventDefault();
+                onClose();
+            }}
+            onKeyDown={onKeyDown}
+            className="m-0 h-[100dvh] max-h-none w-screen max-w-none overflow-hidden bg-background p-0 text-foreground outline-none"
+        >
+            <div className="flex h-full flex-col pb-[env(safe-area-inset-bottom)]">
+                <header className="shrink-0 border-b bg-card pt-[env(safe-area-inset-top)]">
+                    <div className="flex min-h-11 items-center gap-1 pl-4 pr-1">
+                        {back && (
+                            <button
+                                type="button"
+                                aria-label="Back"
+                                onClick={onClose}
+                                className="-ml-3 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                <ArrowLeft aria-hidden className="size-5" />
+                            </button>
+                        )}
+                        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tabular-nums">
+                            {title}
+                        </h2>
+                        <RulesIcon section="cards" />
+                    </div>
+                </header>
+                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+                    {children}
+                </div>
+                <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-2 pb-2">
+                    {foot}
+                </div>
+            </div>
+        </dialog>
+    );
+};
 
 /**
- * One card large and the next ones beside it, to flick through. It grows from
- * where it lay; `children` are what can be done with the one in the middle.
+ * The hand on a page of its own: one card large and the next ones beside it, to
+ * flick through or to tap in the row below. It grows from where it lay;
+ * `children` are what can be done with the one in the middle.
  */
 export const HeldCards = ({
+    title,
+    hand,
     kinds,
     at,
     from,
@@ -43,6 +110,9 @@ export const HeldCards = ({
     onClose,
     children,
 }: {
+    title: ReactNode;
+    /** The row below; absent for a single card. */
+    hand?: string[];
     kinds: CardKind[];
     at: number;
     from?: DOMRect;
@@ -50,7 +120,6 @@ export const HeldCards = ({
     onClose: () => void;
     children: ReactNode;
 }) => {
-    const ref = useModal();
     const row = useRef<HTMLDivElement>(null);
     /** Where the row is on its way to, for quick taps in a row. */
     const goal = useRef(at);
@@ -101,88 +170,58 @@ export const HeldCards = ({
     };
 
     return (
-        <dialog
-            ref={ref}
-            tabIndex={-1}
-            aria-label={kinds[at].name}
-            onCancel={(event) => {
-                event.preventDefault();
-                onClose();
-            }}
+        <CardPage
+            label={kinds[at].name}
+            title={title}
+            back
+            onClose={onClose}
             onKeyDown={(event) => {
                 const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
                 if (!by) return;
                 event.preventDefault();
                 go(goal.current + by);
             }}
-            onClick={(event) => {
-                if (!(event.target as Element).closest("[data-keep]")) {
-                    onClose();
-                }
-            }}
-            className="m-0 h-[100dvh] max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 text-white outline-none backdrop:bg-black/75"
-        >
-            <div className="flex h-full flex-col justify-center gap-3 overflow-y-auto overflow-x-hidden pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-[calc(env(safe-area-inset-top)+1rem)]">
-                <div
-                    ref={row}
-                    onScroll={onScroll}
-                    className="jl-hand relative flex shrink-0 snap-x snap-mandatory gap-4 overflow-x-auto py-4"
-                >
-                    {kinds.map((kind, i) => (
-                        <div
-                            // The same card can be there twice, in one order
-                            key={i}
-                            data-keep
-                            aria-hidden={i !== at}
-                            onClick={() => i !== at && go(i)}
-                            className={cn(
-                                "w-[var(--held)] shrink-0 snap-center",
-                                kind.type === "curse" && "jl-torn",
-                            )}
-                            style={
-                                kind.type === "curse" ? tornEdges : undefined
-                            }
-                        >
-                            <GameCard kind={kind} full />
-                        </div>
-                    ))}
-                </div>
-                {kinds.length > 1 && (
-                    <div
-                        data-keep
-                        className="mx-auto flex shrink-0 items-center gap-4"
-                    >
-                        <button
-                            type="button"
-                            aria-label="Card before"
-                            disabled={at === 0}
-                            onClick={() => go(goal.current - 1)}
-                            className={stepClass}
-                        >
-                            <ChevronLeft aria-hidden className="size-7" />
-                        </button>
-                        <span className="min-w-16 text-center text-[15px] font-semibold tabular-nums">
-                            {at + 1} of {kinds.length}
-                        </span>
-                        <button
-                            type="button"
-                            aria-label="Next card"
-                            disabled={at === kinds.length - 1}
-                            onClick={() => go(goal.current + 1)}
-                            className={stepClass}
-                        >
-                            <ChevronRight aria-hidden className="size-7" />
-                        </button>
-                    </div>
-                )}
-                <div
-                    data-keep
-                    className="mx-auto flex w-full max-w-sm shrink-0 flex-col gap-3 px-4 text-center text-[15px]"
-                >
+            foot={
+                <>
+                    {hand && (
+                        <HandTray count={hand.length}>
+                            {hand.map((card, i) => (
+                                <CardTile
+                                    key={card}
+                                    card={card}
+                                    mini
+                                    up={i === at}
+                                    onTap={() => go(i)}
+                                />
+                            ))}
+                        </HandTray>
+                    )}
                     {children}
-                </div>
+                </>
+            }
+        >
+            <div
+                ref={row}
+                onScroll={onScroll}
+                className="jl-hand relative my-auto flex shrink-0 snap-x snap-mandatory gap-4 overflow-x-auto py-4"
+            >
+                {kinds.map((kind, i) => (
+                    <div
+                        // The same card can be there twice, in one order
+                        key={i}
+                        aria-hidden={i !== at}
+                        onClick={() => i !== at && go(i)}
+                        className={cn(
+                            "w-[var(--held)] shrink-0 snap-center",
+                            kind.type === "curse" && "jl-torn",
+                        )}
+                        style={kind.type === "curse" ? tornEdges : undefined}
+                    >
+                        <GameCard kind={kind} full />
+                    </div>
+                ))}
             </div>
-        </dialog>
+        </CardPage>
     );
 };
 
