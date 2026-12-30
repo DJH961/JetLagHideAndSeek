@@ -31,6 +31,8 @@ export interface RuleLine {
     page: SetupPage;
     /** What differs from a standard game, as part of a sentence. */
     own?: string;
+    /** Not touched by choosing Standard or Expert. */
+    stays?: boolean;
 }
 
 export interface RuleGroup {
@@ -258,6 +260,7 @@ export const ruleGroups = (
                 },
                 {
                     title: "Undo",
+                    stays: true,
                     text: undo ? `${undo} s` : "Off",
                     page: "asking",
                     own:
@@ -276,6 +279,7 @@ export const ruleGroups = (
                 // Always said, as everybody has to know it
                 {
                     title: "Hider cards",
+                    stays: true,
                     text: upper(cards),
                     page: "cards",
                     own: rules.appCards ? `cards ${cards}` : cards,
@@ -300,6 +304,7 @@ export const ruleGroups = (
                 },
                 {
                     title: "Your curse cards",
+                    stays: true,
                     text: numbered ? `${numbered} numbered` : "None",
                     page: "curses",
                     own: numbered ? `${numbered} numbered curses` : undefined,
@@ -308,6 +313,7 @@ export const ruleGroups = (
                     ? [
                           {
                               title: local.title,
+                              stays: true,
                               text: local.text,
                               page: "local" as const,
                               own: local.text.startsWith("All")
@@ -324,6 +330,7 @@ export const ruleGroups = (
             lines: [
                 {
                     title: "Rest times",
+                    stays: true,
                     text: rests.map(restText).join(", ") || "None planned",
                     page: "map",
                     own: rests.length
@@ -332,6 +339,7 @@ export const ruleGroups = (
                 },
                 {
                     title: "Map edge",
+                    stays: true,
                     text:
                         rules.edge === "zone"
                             ? "Full zone, also outside"
@@ -346,6 +354,13 @@ export const ruleGroups = (
         },
     ];
 };
+
+/** What goes when Standard or Expert is chosen, as lines of a list. */
+export const ownChoices = (groups: RuleGroup[]) =>
+    groups.flatMap(({ title, lines }) => {
+        const own = lines.flatMap((x) => (!x.stays && x.own) || []);
+        return own.length ? [`${title}: ${own.join("; ")}`] : [];
+    });
 
 /** One line for a group: what differs, else "Standard". */
 export const groupSummary = ({ lines }: RuleGroup) =>

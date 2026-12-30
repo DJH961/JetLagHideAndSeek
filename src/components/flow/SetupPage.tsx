@@ -90,7 +90,11 @@ import {
 import { dropProposal, proposals, propose } from "@/lib/game/proposals";
 import { type Preset, PRESET_NAMES, presetOf } from "@/lib/game/ruleChoices";
 import { applyPreset } from "@/lib/game/ruleSets";
-import { groupSummary, type RuleGroupId } from "@/lib/game/ruleSummary";
+import {
+    groupSummary,
+    ownChoices,
+    type RuleGroupId,
+} from "@/lib/game/ruleSummary";
 import { radiusText } from "@/lib/game/setupChange";
 import { seeSetup, setupOnMap } from "@/lib/game/setupPage";
 import { SETUP_SECTIONS, type SetupPage } from "@/lib/gameTab";
@@ -188,13 +192,11 @@ const PresetSheet = ({
                 back later, save them first under Saved rules.
             </p>
             <ul className="flex list-disc flex-col gap-1 pl-5 text-[15px]">
-                {groups
-                    .filter(({ id }) => id !== "map")
-                    .map((group) => (
-                        <li key={group.id} className="break-words">
-                            {group.title}: {groupSummary(group)}
-                        </li>
-                    ))}
+                {ownChoices(groups).map((line) => (
+                    <li key={line} className="break-words">
+                        {line}
+                    </li>
+                ))}
             </ul>
             <Pair>
                 <button type="button" className={actionClass} onClick={onClose}>

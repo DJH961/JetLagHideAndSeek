@@ -365,7 +365,7 @@ export const applyPreset = (preset: Preset) =>
         `Rules: ${PRESET_NAMES[preset]}`,
     );
 
-const SHOWN = 5;
+const SHOWN = 6;
 
 /** Puts it into effect, or asks the other side during a game. */
 export const applyRuleSet = (set: RuleSet): "changed" | "asked" | "same" => {

@@ -29,7 +29,7 @@ import {
     tentacleLevel,
 } from "@/lib/game/rules";
 import { applyPreset, rulesSchema } from "@/lib/game/ruleSets";
-import { groupSummary, ruleGroups } from "@/lib/game/ruleSummary";
+import { groupSummary, ownChoices, ruleGroups } from "@/lib/game/ruleSummary";
 import { openSetupPage } from "@/lib/gameTab";
 import { back, panelPages } from "@/lib/panelPages";
 
@@ -261,6 +261,17 @@ describe("in words", () => {
         expect(own.asking).toContain("10 min to answer");
         expect(own.cards).toContain("more cards for a “no”");
         expect(own.map).toBe("Hiding also outside the map");
+    });
+    it("lists only what goes when a set is chosen", () => {
+        const own = rules({
+            appCards: {},
+            undoSeconds: 0,
+            edge: "zone",
+            xNo: true,
+        });
+        expect(ownChoices(ruleGroups(own, "medium", "metric"))).toEqual([
+            "Cards and curses: more cards for a “no”",
+        ]);
     });
     it("never calls a setting expert or of the show", () => {
         const all = ruleGroups(EXPERT, "large", "metric");
