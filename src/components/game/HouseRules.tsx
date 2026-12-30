@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { CurseDeckSetup } from "@/components/curses/CurseDeck";
+import { DeckRules, useDeckRulesText } from "@/components/deck/DeckRules";
 import {
     actionClass,
     boxClass,
@@ -68,6 +69,7 @@ type Topic =
     | "veto"
     | "sizes"
     | "photos"
+    | "hidercards"
     | "curses"
     | "local"
     | "breaks"
@@ -700,6 +702,7 @@ export const HouseRules = () => {
     const locked = useStore(isLocked);
     const cards = useStore(curseDeck)?.cards.length ?? 0;
     const localCards = useLocalCardsText();
+    const deckRules = useDeckRulesText();
     const [inUse] = useRulesInUse();
     const count = photosInPlay(size, rules.photos).length;
     const undo = rules.undoSeconds ?? UNDO_SECONDS;
@@ -896,6 +899,9 @@ export const HouseRules = () => {
                 <div className="pt-2">
                     <PhotoChoice />
                 </div>
+            </Group>
+            <Group topic="hidercards" title="Hider cards" now={deckRules}>
+                <DeckRules />
             </Group>
             <Group
                 topic="curses"

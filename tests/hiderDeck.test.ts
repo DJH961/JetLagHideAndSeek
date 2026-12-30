@@ -5,14 +5,16 @@ vi.mock("@nanostores/persistent", async () => {
     return { persistentAtom: (_: string, initial: unknown) => atom(initial) };
 });
 
+import { setHouseRules } from "@/lib/game/clock";
 import { curseCard, CURSES } from "@/lib/game/curses";
 import {
     cardsOf,
-    chooseSets,
     deal,
+    dealHere,
     dealtBy,
     DECK_CURSES,
     deckNow,
+    type DeckSet,
     deckTask,
     discard,
     discardFrom,
@@ -47,6 +49,18 @@ import { hider, INITIAL_HIDER } from "@/lib/hider";
 import { type Player, players } from "@/lib/share/gameRoom";
 import { room, type RoomSession } from "@/lib/share/roomSession";
 
+/** What both sides agree on in the set-up; null: real cards. */
+const chooseSets = (sets: DeckSet[] | null, balanced?: boolean) =>
+    setHouseRules({
+        veto: "block",
+        ...(sets && {
+            appCards: {
+                sets: sets.filter((x) => x !== "base") as "expansion"[],
+                balanced,
+            },
+        }),
+    });
+
 const BASE = cardsOf(["base"], CURSES);
 const all = (r: Round) =>
     [...r.pile, ...r.hand, ...r.gone, ...(r.offer?.cards ?? [])].sort();
@@ -74,6 +88,55 @@ describe("the printed sets", () => {
         expect(local).toHaveLength(10);
         expect(local).toContain("curse-lux-1#1");
         expect(BASE.some((c) => local.includes(c))).toBe(false);
+    });
+});
+
+describe("the balanced mix", () => {
+    const share = (cards: string[]) =>
+        ["bonus", "power", "curse"].map((type) => count(cards, type));
+    it("keeps all curses and adds time bonuses and powerups", () => {
+        const printed = cardsOf(["base", "expansion"], CURSES);
+        const cards = cardsOf(["base", "expansion"], CURSES, true);
+        expect(share(printed)).toEqual([67, 29, 74]);
+        expect(share(cards)).toEqual([148, 74, 74]);
+        expect(new Set(cards).size).toBe(cards.length);
+        // Nothing is taken out, and each kind grows by the same factor
+        for (const c of printed) expect(cards).toContain(c);
+        const copies = (id: string) => cards.filter((c) => kindId(c) === id);
+        expect(copies("time-red")).toHaveLength(55);
+        expect(copies("veto")).toHaveLength(11);
+        expect(copies("time-trap")).toHaveLength(5);
+    });
+    it("never deals less than the box holds", () => {
+        expect(share(cardsOf(["base"], CURSES, true))).toEqual([55, 24, 24]);
+    });
+    it("counts for the next round only once cards were drawn", () => {
+        const deal = (at: number) =>
+            writeRecords({
+                "q:game": {
+                    size: "medium",
+                    hidingFrom: at,
+                    hidingMinutes: 60,
+                    seekFrom: null,
+                    foundAt: null,
+                    pauses: [],
+                    team: "",
+                    hiders: [],
+                },
+            });
+        const draw = (key: number) => {
+            drawForQuestion(key, "", { draw: 1, keep: 1 });
+            keepCards(deckNow.get()!.offer!.cards);
+            return deckNow.get()!.pile!.length;
+        };
+        chooseSets(["base", "expansion"]);
+        deal(700);
+        chooseSets(["base", "expansion"], true);
+        expect(draw(1)).toBe(305);
+        chooseSets(["base"]);
+        expect(draw(2)).toBe(304);
+        deal(701);
+        expect(draw(3)).toBe(99);
     });
 });
 
@@ -270,10 +333,10 @@ describe("on the phone", () => {
     const handOf = (at: number, ...hand: string[]) => {
         start(at);
         chooseSets(["base", "expansion"]);
-        const pile = now().pile!;
-        // Whatever the shuffle was, these are the ones on top
         drawForQuestion(1, "", { draw: 0, keep: 0 });
         keepCards([]);
+        // Whatever the shuffle was, these are the ones on top
+        const pile = now().pile!;
         sortTopFor(hand, pile);
         drawForQuestion(2, "", { draw: hand.length, keep: hand.length });
         keepCards(now().offer!.cards);
@@ -457,20 +520,46 @@ describe("several hiders", () => {
         players.set([]);
     });
 
-    it("lets one phone deal, and the last one to turn it on", () => {
+    it("lets one phone deal, and another one take over", () => {
         chooseSets(["base"]);
-        expect(dealer()).toEqual({ clientId: "Ana", name: "Ana" });
-        expect(usesDeck.get()).toBe(true);
         writeRecords({ "q:dealer": { clientId: "Ben", name: "Ben" } });
         expect(usesDeck.get()).toBe(false);
         expect(dealtBy.get()).toBe("Ben");
-        chooseSets(["base"]);
+        dealHere();
+        expect(dealer()).toEqual({ clientId: "Ana", name: "Ana" });
         expect(usesDeck.get()).toBe(true);
         chooseSets(null);
+        expect(usesDeck.get()).toBe(false);
+        expect(dealtBy.get()).toBeNull();
+    });
+
+    it("lets the first of the hiders deal until one says so", () => {
+        chooseSets(["base"]);
+        const stop = watchDealing();
+        writeRecords({ "q:dealer": null });
+        const hiders = [
+            { clientId: "Ben", name: "Ben" },
+            { clientId: "Ana", name: "Ana" },
+        ];
+        writeRecords({
+            "q:game": {
+                size: "medium",
+                hidingFrom: 8800,
+                hidingMinutes: 60,
+                seekFrom: null,
+                foundAt: null,
+                pauses: [],
+                team: "",
+                hiders,
+            },
+        });
+        expect(dealtBy.get()).toBe("Ben");
         expect(dealer()).toBeUndefined();
+        stop();
     });
 
     it("does not wait for a dealer who seeks now", () => {
+        chooseSets(["base"]);
         writeRecords({ "q:dealer": { clientId: "Ben", name: "Ben" } });
         expect(dealtBy.get()).toBe("Ben");
         players.set([{ clientId: "Ben", role: "seeker" } as unknown as Player]);
@@ -524,8 +613,9 @@ describe("several hiders", () => {
     it("leaves seekers alone", () => {
         hider.set(INITIAL_HIDER);
         writeRecords({ "q:dealer": { clientId: "Ben", name: "Ben" } });
-        expect(dealtBy.get()).toBeNull();
         chooseSets(["base"]);
+        expect(dealtBy.get()).toBeNull();
+        expect(usesDeck.get()).toBe(false);
         expect(dealer()).toMatchObject({ clientId: "Ben" });
     });
 });

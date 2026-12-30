@@ -3,7 +3,11 @@ import { useStore } from "@nanostores/react";
 import { useEffect, useState } from "react";
 
 import { drawText } from "@/components/game/CardReminder";
-import { actionClass, primaryClass } from "@/components/hider/styles";
+import {
+    actionClass,
+    discardClass,
+    primaryClass,
+} from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
 import { curseCard, taskText } from "@/lib/game/curses";
 import {
@@ -20,7 +24,7 @@ import {
 import { confirmDrawn, sizeNow } from "@/lib/game/ledger";
 import { cn } from "@/lib/utils";
 
-import { CardPick, Tray, useCardName } from "./CardTile";
+import { CardPick, type Purpose, Tray, useCardName } from "./CardTile";
 import { CardBack } from "./GameCard";
 import { HeldNow } from "./Hand";
 import { held, opened, putOff } from "./held";
@@ -64,6 +68,7 @@ const Choose = ({
     count,
     action,
     dealt = false,
+    purpose,
     onDone,
 }: {
     title: string;
@@ -73,6 +78,7 @@ const Choose = ({
     action: string;
     /** They come from the deck just now. */
     dealt?: boolean;
+    purpose: Purpose;
     onDone: (chosen: string[]) => void;
 }) => {
     const all = count === cards.length;
@@ -87,6 +93,7 @@ const Choose = ({
                 cards={cards}
                 chosen={chosen}
                 of={dealt ? "draw" : "hand"}
+                purpose={purpose}
                 className={
                     dealt
                         ? cn("jl-row", leaving ? "jl-leave" : "jl-pop")
@@ -102,7 +109,7 @@ const Choose = ({
             <Texts cards={chosen.filter((c) => kindOf(c).type !== "bonus")} />
             <button
                 type="button"
-                className={primaryClass}
+                className={purpose === "discard" ? discardClass : primaryClass}
                 disabled={leaving || chosen.length !== count}
                 onClick={() => {
                     setLeaving(true);
@@ -205,6 +212,7 @@ const Draw = ({
                 cards={offer.cards}
                 count={offer.keep}
                 action="Keep"
+                purpose="keep"
                 dealt
                 onDone={keep}
             />
@@ -222,6 +230,7 @@ const Draw = ({
                 cards={hand}
                 count={over}
                 action="Discard"
+                purpose="discard"
                 onDone={discard}
             />
         );

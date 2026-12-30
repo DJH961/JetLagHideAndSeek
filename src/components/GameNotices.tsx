@@ -59,7 +59,14 @@ import {
 import { restDues, restNews } from "@/lib/game/rests";
 import { answerMinutes } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
-import { awayFromSpot, awayFromZone, leftSpot } from "@/lib/hiderController";
+import {
+    AWAY_TOO_LONG_MS,
+    awayFromSpot,
+    awayFromZone,
+    awayWarning,
+    cameBack,
+    leftSpot,
+} from "@/lib/hiderController";
 import { numbersOf, questionNumber } from "@/lib/numbering";
 import { alertVibrate, signal, unlockSound } from "@/lib/share/alerts";
 import { notifyRoom } from "@/lib/share/api";
@@ -572,7 +579,12 @@ const watchRecords = () => {
                           ? [CirclePause, found.title]
                           : curseId
                             ? [Skull, found.title]
-                            : [BellRing, "Request"];
+                            : [
+                                  BellRing,
+                                  /^jetlag-request-/.test(found.tag)
+                                      ? found.title
+                                      : "Request",
+                              ];
             noticeToast(Icon, title, {
                 // What it is about is in the body for some, else in the title
                 detail: entered !== undefined ? found.title : found.body,
@@ -603,6 +615,8 @@ const watchRecords = () => {
     return () => stops.forEach((stop) => stop());
 };
 
+const AWAY_DETAIL = `Go back within ${AWAY_TOO_LONG_MS / 60_000} min, or the seekers are told`;
+
 /** The endgame, and pushes which arrive while the page is still alive. */
 const watchSignals = () => {
     const onMessage = ({ data }: MessageEvent) => {
@@ -618,7 +632,7 @@ const watchSignals = () => {
     const stopLeft = leftSpot.listen(() => {
         signal("warning");
         noticeToast(Footprints, "You left your spot", {
-            detail: "Go back to it, or the seekers are told",
+            detail: AWAY_DETAIL,
             tone: "warn",
             toastId: "left-spot",
             autoClose: 15_000,
@@ -632,14 +646,38 @@ const watchSignals = () => {
         if (before) return;
         signal("warning");
         noticeToast(Footprints, "You left your hiding zone", {
-            detail: "Go back into it, or the seekers are told",
+            detail: AWAY_DETAIL,
             tone: "warn",
             toastId: "left-zone",
             autoClose: 15_000,
         });
     });
+    const stopTold = awayWarning.listen((now, before) => {
+        const sent = now?.sentAt;
+        if (sent && !before?.sentAt) {
+            signal("warning");
+            dropToast("left-spot");
+            dropToast("left-zone");
+            noticeToast(Footprints, "The seekers were told", {
+                detail: "That you may have moved, not where",
+                tone: "warn",
+                toastId: "away-told",
+                autoClose: 15_000,
+            });
+        } else if (!now) dropToast("away-told");
+    });
+    const stopCame = cameBack.listen((warning) =>
+        noticeToast(Check, "You are back in place", {
+            detail: warning?.sentAt
+                ? "The seekers were told that you may have moved"
+                : "The seekers were not told",
+            toastId: "away-back",
+        }),
+    );
     return () => {
         stop();
+        stopTold();
+        stopCame();
         stopLeft();
         stopBack();
         stopZone();

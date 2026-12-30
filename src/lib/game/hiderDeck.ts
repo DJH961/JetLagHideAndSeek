@@ -24,6 +24,7 @@ import {
     curses,
     gameClock,
     gameNow,
+    houseRules,
     records,
     second,
     sizeNow,
@@ -204,13 +205,54 @@ export const kindOf = (card: string): CardKind => {
     );
 };
 
+const copiesOf = (kinds: CardKind[], type: CardKind["type"]) =>
+    kinds.reduce((sum, k) => sum + (k.type === type ? k.copies : 0), 0);
+
+/**
+ * More of each time bonus and powerup, in the proportions of the printed deck,
+ * until there are two time bonuses and one powerup for each curse. No card
+ * goes, so all curses stay in, and none gets fewer copies than printed.
+ */
+const balance = (kinds: CardKind[]): CardKind[] => {
+    const curses = copiesOf(kinds, "curse");
+    const extra = new Map<string, number>();
+    for (const [type, wanted] of [
+        ["bonus", 2 * curses],
+        ["power", curses],
+    ] as const) {
+        const printed = copiesOf(kinds, type);
+        const missing = wanted - printed;
+        if (missing <= 0 || !printed) continue;
+        const shares = kinds
+            .filter((k) => k.type === type)
+            .map((k) => ({ id: k.id, share: (k.copies * missing) / printed }));
+        shares.forEach((x) => extra.set(x.id, Math.floor(x.share)));
+        const given = shares.reduce((sum, x) => sum + Math.floor(x.share), 0);
+        // What is left over goes to those cut off most
+        [...shares]
+            .sort((a, b) => (b.share % 1) - (a.share % 1))
+            .slice(0, missing - given)
+            .forEach((x) => extra.set(x.id, extra.get(x.id)! + 1));
+    }
+    return kinds.map((k) => ({
+        ...k,
+        copies: k.copies + (extra.get(k.id) ?? 0),
+    }));
+};
+
 /** All cards of these sets; `curses` are those which fit the place. */
-export const cardsOf = (sets: DeckSet[], curses: CurseCard[]) =>
-    [...KINDS, ...curses.map(curseKind)]
-        .filter((kind) => sets.includes(kind.set))
-        .flatMap(({ id, copies }) =>
-            Array.from({ length: copies }, (_, i) => `${id}#${i + 1}`),
-        );
+export const cardsOf = (
+    sets: DeckSet[],
+    curses: CurseCard[],
+    balanced = false,
+) => {
+    const kinds = [...KINDS, ...curses.map(curseKind)].filter((kind) =>
+        sets.includes(kind.set),
+    );
+    return (balanced ? balance(kinds) : kinds).flatMap(({ id, copies }) =>
+        Array.from({ length: copies }, (_, i) => `${id}#${i + 1}`),
+    );
+};
 
 /** Below `n`, all equally likely. */
 const randomBelow = (n: number): number => {
@@ -243,6 +285,8 @@ interface Offer {
 export interface Round {
     /** `hidingFrom` of the round it was dealt for; 0 before there was one. */
     round: number;
+    /** What it was dealt from, see `recipe`. */
+    from?: string;
     /** Next card first. */
     pile: string[];
     hand: string[];
@@ -473,13 +517,11 @@ export const handWorth = (hand: string[], size: GameSize, hiddenMs: number) => {
 
 /* This phone */
 
-const json = { encode: JSON.stringify, decode: JSON.parse };
-
-/** Null: played with real cards. */
-export const deckSets = persistentAtom<DeckSet[] | null>(
-    "hiderDeckSets",
-    null,
-    json,
+/** A house rule, so both sides know of it. Null: played with real cards. */
+export const deckSets = computed(
+    houseRules,
+    ({ appCards }): DeckSet[] | null =>
+        appCards ? ["base", ...(appCards.sets ?? [])] : null,
 );
 
 const EMPTY: Round = {
@@ -497,26 +539,48 @@ const stored = persistentAtom<Round>("hiderDeck", EMPTY, {
     decode: (text) => ({ ...EMPTY, ...JSON.parse(text) }),
 });
 
-const freshFor = (round: number) =>
-    deal(cardsOf(deckSets.get() ?? [], curseChoice.get()), round);
+/** The cards of the rules as they are now. */
+export const deckCards = computed(
+    [deckSets, houseRules, curseChoice],
+    (sets, { appCards }, curses) =>
+        cardsOf(sets ?? [], curses, appCards?.balanced),
+);
+/** Tells whether a deck was dealt from other cards than those of now. */
+const recipe = computed(deckCards, (cards) => {
+    let sum = 0;
+    for (const c of cards.join()) sum = (sum * 31 + c.charCodeAt(0)) | 0;
+    return `${cards.length} ${sum}`;
+});
+
+const freshFor = (round: number): Round => ({
+    ...deal(deckCards.get(), round),
+    from: recipe.get(),
+});
+
+/** Other rules count at once while nobody drew, else from the next round on. */
+const isStale = (r: Round) => r.from !== recipe.get() && isUntouched(r);
 
 /** Deals anew only once a new round is known, never as the clock is missing. */
 const current = (): Round => {
     const r = stored.get();
     const now = gameClock.get()?.hidingFrom ?? r.round;
-    return now === r.round ? r : freshFor(now);
+    return now === r.round && !isStale(r) ? r : freshFor(now);
 };
 
 const change = (step: (r: Round) => Round) => stored.set(step(current()));
 
 /** What to show; a round not dealt yet has an empty hand. */
 export const deckNow = computed(
-    [stored, gameClock, deckSets],
+    [stored, gameClock, deckSets, recipe],
     (r, clock, sets) =>
         !sets
             ? null
-            : clock && clock.hidingFrom !== r.round
-              ? { ...EMPTY, round: clock.hidingFrom, pile: null }
+            : (clock && clock.hidingFrom !== r.round) || isStale(r)
+              ? {
+                    ...EMPTY,
+                    round: clock?.hidingFrom ?? r.round,
+                    pile: null,
+                }
               : r,
 );
 
@@ -535,18 +599,21 @@ const dealer = computed(
     (all) => (all[DEALER] as Dealer | undefined) ?? null,
 );
 
-/** The other hider whose phone deals; null when that is nobody or me. */
+/**
+ * The other hider whose phone deals; null when that is nobody or me. Until one
+ * says so it is the first of the hiders, the same one on every phone.
+ */
 export const dealtBy = computed(
-    [dealer, room, hider, players],
-    (who, session, { enabled }, others) =>
-        who &&
-        session &&
-        enabled &&
-        who.clientId !== session.clientId &&
+    [dealer, room, hider, players, gameClock, deckSets],
+    (named, session, { enabled }, others, clock, sets) => {
+        if (!sets || !session || !enabled) return null;
         // Changed sides since then
-        others.find((p) => p.clientId === who.clientId)?.role !== "seeker"
-            ? who.name
-            : null,
+        const hides = (p: Dealer | null) =>
+            !!p &&
+            others.find((o) => o.clientId === p.clientId)?.role !== "seeker";
+        const who = hides(named) ? named : clock?.hiders?.find(hides);
+        return who && who.clientId !== session.clientId ? who.name : null;
+    },
 );
 
 export const usesDeck = computed(
@@ -562,16 +629,10 @@ const claim = () => {
     writeRecords({ [DEALER]: { clientId, name } satisfies Dealer });
 };
 
-/** Cards already dealt stay as they are until the next round. */
-export const chooseSets = (sets: DeckSet[] | null) => {
-    deckSets.set(sets);
-    if (sets) claim();
-    else if (dealer.get()?.clientId === room.get()?.clientId) {
-        if (dealer.get()) writeRecords({ [DEALER]: null });
-    }
-    if (sets && isUntouched(current())) {
-        stored.set(freshFor(gameClock.get()?.hidingFrom ?? 0));
-    }
+/** This phone deals from now on, from a new deck. */
+export const dealHere = () => {
+    claim();
+    stored.set(freshFor(gameClock.get()?.hidingFrom ?? 0));
 };
 
 /** Curses of this round which are still a record, by card. */

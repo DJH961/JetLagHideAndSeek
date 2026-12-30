@@ -461,6 +461,7 @@ export const Compose = ({
                         canPay(c, pay.price!, size),
                     )}
                     chosen={chosen}
+                    purpose="discard"
                     onChange={setChosen}
                     empty={
                         pay.price.count === "hand"

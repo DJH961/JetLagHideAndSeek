@@ -1273,8 +1273,26 @@ export const AWAY_TOO_LONG_MS = 4 * 60_000;
 /** When I was first seen away, how often in a row far away, and if told. */
 let gone: { since: number; far: number; told: boolean } | null = null;
 
+/**
+ * When the seekers are told of it, for the hiders' own screen: they see how
+ * long is left, how far would be too far at once, and when it was sent.
+ */
+export interface AwayWarning {
+    from: "spot" | "zone";
+    /** Of this phone's clock. */
+    dueAt: number;
+    /** Metres from the spot or from the edge of the zone. */
+    atOnce: number;
+    /** Of this phone's clock; absent while nobody was told. */
+    sentAt?: number;
+}
+export const awayWarning = atom<AwayWarning | null>(null);
+/** The last warning which ended as the hider came back, not by a pause. */
+export const cameBack = atom<AwayWarning | null>(null);
+
 const backInPlace = () => {
     gone = null;
+    if (awayWarning.get()) awayWarning.set(null);
     awayFromZone.set(0);
 };
 
@@ -1303,7 +1321,10 @@ const checkPlace = (here: LatLng, accuracy: number) => {
     if (!atSpot && !(zone > 0)) return backInPlace();
     const gap = atSpot ? metres(spotFixed, here) : metres(station, here) - zone;
     const allowed = atSpot ? SPOT_TOLERANCE : ZONE_TOLERANCE;
-    if (gap <= allowed) return backInPlace();
+    if (gap <= allowed) {
+        if (awayWarning.get()) cameBack.set(awayWarning.get());
+        return backInPlace();
+    }
     const sure = gap - accuracy;
     // It may still be inside
     if (sure <= allowed) return;
@@ -1331,6 +1352,16 @@ const checkPlace = (here: LatLng, accuracy: number) => {
             );
         }
     }
+    // Without a running round in a room nobody is told
+    const clock = gameClock.get();
+    if (!room.get() || !clock || clock.foundAt !== null) return;
+    if (!awayWarning.get()) {
+        awayWarning.set({
+            from: atSpot ? "spot" : "zone",
+            dueAt: gone.since + AWAY_TOO_LONG_MS,
+            atOnce: atSpot ? FAR_FROM_SPOT : FAR_FROM_ZONE,
+        });
+    }
     if (gone.told) return;
     // One fix alone can be a jump
     if (gone.far < 3 && now - gone.since < AWAY_TOO_LONG_MS) return;
@@ -1341,6 +1372,7 @@ const checkPlace = (here: LatLng, accuracy: number) => {
         detail: "They may have left where they should be",
         side: "hiders",
     });
+    awayWarning.set({ ...awayWarning.get()!, sentAt: now });
 };
 
 /** A GPS position moves the spot, or during the endgame only checks it. */

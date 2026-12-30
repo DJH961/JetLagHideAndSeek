@@ -26,11 +26,10 @@
     padding: 8cqw 7cqw;
     overflow: hidden;
 }
-/* The heavy slanted capitals of the printed cards */
+/* The heavy upright capitals of the printed cards */
 .jl-card-name {
-    font-weight: 900;
-    font-style: italic;
-    line-height: 1.02;
+    font-weight: 800;
+    line-height: 1.05;
     letter-spacing: -0.02em;
     text-transform: uppercase;
     overflow-wrap: anywhere;
@@ -51,7 +50,6 @@
     border-radius: 0.25em;
     color: #1f2f3f;
     font-weight: 800;
-    font-style: italic;
     line-height: 1.25;
 }
 .jl-chip[data-off] {
@@ -98,21 +96,84 @@
     width: calc((100% - 1.25rem) / 3);
 }
 
-/* Glowing and larger: chosen. The tick says it too. */
+/*
+ * Two kinds of choosing, which must never be mixed up. To keep: the card comes
+ * up to you, white and glowing, with a tick. To discard: it falls over, gray
+ * and crossed out in red, on a dark tray with a dashed edge.
+ */
+.jl-tray[data-tray="discard"] {
+    --felt: #3a3f46;
+    border: 2px dashed #e0685f;
+}
+.dark .jl-tray[data-tray="discard"] {
+    --felt: #23272d;
+}
+.jl-tray-title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+}
+.jl-pick-word {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding-block: 0.2rem;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.jl-pick[data-for="keep"] .jl-pick-word {
+    background: #fff;
+    color: #1f2f3f;
+    border-top: 2px solid #1f2f3f;
+}
+.jl-pick[data-for="discard"] .jl-pick-word {
+    background: #a81f18;
+    color: #fff;
+}
 .jl-pick {
     transition:
         scale 0.2s cubic-bezier(0.2, 1.6, 0.4, 1),
+        rotate 0.2s ease-out,
         translate 0.25s ease-in,
         opacity 0.25s;
 }
-.jl-pick[aria-pressed="true"] {
+.jl-pick[aria-pressed="true"]:not([data-for="discard"]) {
     z-index: 1;
     scale: 1.05;
 }
-.jl-pick[aria-pressed="true"] .jl-card {
+.jl-pick[aria-pressed="true"]:not([data-for="discard"]) .jl-card {
     box-shadow:
         0 0 0 2px #fff,
         0 0 12px 3px rgb(255 255 255 / 0.7);
+}
+.jl-pick[data-for="discard"][aria-pressed="true"] {
+    scale: 0.9;
+    rotate: -5deg;
+    translate: 0 6px;
+}
+.jl-pick[data-for="discard"][aria-pressed="true"] .jl-card {
+    filter: grayscale(1) brightness(0.72);
+}
+.jl-pick[data-for="discard"][aria-pressed="true"] .jl-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        to top right,
+        transparent calc(50% - 2px),
+        #a81f18 calc(50% - 2px) calc(50% + 2px),
+        transparent calc(50% + 2px)
+    );
 }
 
 /* A curse: torn paper; drawn or cast, over a star across the screen */

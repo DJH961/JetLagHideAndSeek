@@ -59,7 +59,7 @@ import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { automaticBasis, hasFixedBasis } from "@/maps/hiderAnswer";
 
-import { distanceText, timeText } from "./EndgameBanner";
+import { AwayNote, distanceText, timeText } from "./EndgameBanner";
 import { AnswerTimer } from "./game/AnswerTimer";
 import { RunningThermometers } from "./game/RunningThermometers";
 import { AskToMove, MoveStatus } from "./hider/AskToMove";
@@ -583,15 +583,15 @@ export function HiderPanel() {
             {away > 0 && (
                 <Warning>
                     You are {distanceText(away)} from your spot. Go back, or ask
-                    to change it. If you stay away, the seekers are told that
-                    you may have moved, not where.
+                    to change it.
+                    <AwayNote />
                 </Warning>
             )}
             {zoneAway > 0 && (
                 <Warning>
                     You are {distanceText(zoneAway)} outside your hiding zone.
-                    Go back. If you stay out, the seekers are told that you may
-                    have moved, not where.
+                    Go back.
+                    <AwayNote />
                 </Warning>
             )}
             {unconfirmed && (

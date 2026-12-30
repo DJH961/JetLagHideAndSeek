@@ -77,6 +77,12 @@ const rulesSchema = z.object({
         .max(MAX_RESTS)
         .optional(),
     cardsOff: z.array(z.string().max(80)).max(100).optional(),
+    appCards: z
+        .object({
+            sets: z.array(z.enum(["expansion", "area"])).optional(),
+            balanced: flag,
+        })
+        .optional(),
 });
 
 const contentSchema = z.object({
@@ -291,6 +297,7 @@ const USUAL = {
     freeRadar: true,
     rests: undefined,
     cardsOff: undefined,
+    appCards: undefined,
 } satisfies Omit<HouseRules, "photos" | "distances">;
 
 const changeTo = (set: RuleContent): SetupChange => {

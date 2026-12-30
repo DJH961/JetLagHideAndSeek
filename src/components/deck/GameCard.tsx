@@ -231,16 +231,25 @@ const nameSize = (name: string, most: number) =>
     Math.min(
         most,
         Math.max(
-            9,
-            118 / Math.max(...name.split(/[\s-]/).map((w) => w.length)),
+            8.5,
+            106 / Math.max(...name.split(/[\s-]/).map((w) => w.length)),
         ),
     );
 
 const at = (cqw: number): CSSProperties => ({ fontSize: `${cqw}cqw` });
 
-const Small = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
+const Small = ({
+    kind,
+    size,
+    mini,
+}: {
+    kind: CardKind;
+    size: GameSize;
+    mini?: boolean;
+}) => {
     const minutes = kind.minutes?.[SIZES.indexOf(size)];
-    const line = over(kind);
+    // Six in a row leave no room for "Curse of the"; the skull says it
+    const line = mini ? null : over(kind);
     return (
         <span className="jl-card-in items-center justify-between text-center">
             <span className="w-[74%]">
@@ -248,7 +257,7 @@ const Small = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
             </span>
             {kind.type === "bonus" ? (
                 <span className="jl-card-name w-full tabular-nums">
-                    <span style={at(27)}>
+                    <span style={at(24)}>
                         +{kind.percent ? `${kind.percent}%` : minutes}
                     </span>
                     {!kind.percent && (
@@ -261,10 +270,10 @@ const Small = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
                 <span
                     lang="en"
                     className="jl-card-name w-full"
-                    style={at(nameSize(kind.name, 12.5))}
+                    style={at(nameSize(kind.name, mini ? 16 : 11))}
                 >
                     {line && (
-                        <span className="block" style={at(8.6)}>
+                        <span className="block" style={at(7.8)}>
                             {line}
                         </span>
                     )}
@@ -291,7 +300,7 @@ const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
             <span
                 lang="en"
                 className="jl-card-name mt-[3cqw]"
-                style={at(nameSize(`${line ?? ""} ${kind.name}`, 12))}
+                style={at(nameSize(`${line ?? ""} ${kind.name}`, 10.5))}
             >
                 {line} {kind.name}
             </span>
@@ -305,7 +314,7 @@ const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
                     </span>
                 )}
                 {kind.percent && (
-                    <b className="jl-card-name" style={at(16)}>
+                    <b className="jl-card-name" style={at(14)}>
                         +{kind.percent}%
                     </b>
                 )}
@@ -333,7 +342,7 @@ const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
             </span>
             {curse && (
                 <span
-                    className="mt-auto pt-[3cqw] font-extrabold italic leading-tight"
+                    className="mt-auto pt-[3cqw] font-extrabold leading-tight"
                     style={at(6)}
                 >
                     Casting cost: {taskText(curse.cost, size)}
@@ -346,18 +355,24 @@ const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
 export const GameCard = ({
     kind,
     full = false,
+    mini = false,
     className,
 }: {
     kind: CardKind;
     /** With all that is printed on it; else for a glance. */
     full?: boolean;
+    /** Six in a row. */
+    mini?: boolean;
     className?: string;
 }) => {
     const size = useStore(sizeNow);
-    const Face = full ? Full : Small;
     return (
         <span className={cn("jl-card", className)} data-type={kind.type}>
-            <Face kind={kind} size={size} />
+            {full ? (
+                <Full kind={kind} size={size} />
+            ) : (
+                <Small kind={kind} size={size} mini={mini} />
+            )}
         </span>
     );
 };

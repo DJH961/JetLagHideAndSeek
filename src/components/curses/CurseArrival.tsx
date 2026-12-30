@@ -6,16 +6,13 @@ import { Skull, TriangleAlert } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 
 import { IconTile } from "@/components/game/Line";
-import {
-    actionClass,
-    curseClass,
-    primaryClass,
-} from "@/components/hider/styles";
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Sheet } from "@/components/share/parts";
 import { todoNow } from "@/lib/game/curseNow";
 import type { Curse } from "@/lib/game/model";
 
 import { AnswerFirst } from "./AnswerFirst";
+import { Guess, ShotTimer } from "./LongShot";
 import { OnMap } from "./MapInfo";
 import { FinePrint } from "./parts";
 import { PassengerStatus } from "./Passenger";
@@ -48,6 +45,38 @@ export const CurseArrival = ({
     const cameAt = useRef(Date.now());
     const todo = todoNow(curse, now);
     const { place } = curse;
+    // The clock runs already: no moment to read, the guess is right here
+    if (todo === "guess") {
+        return (
+            <Sheet
+                label={`New curse: ${curse.name}. Guess now`}
+                onDismiss={() =>
+                    Date.now() - cameAt.current > UNREAD_MS && onLater()
+                }
+            >
+                <div className="relative -mx-4 flex !basis-[calc(100%+2rem)] flex-col items-center gap-2 border-b-2 border-curse-rim bg-curse px-4 pb-4 pt-3 text-curse-foreground first:-mt-4">
+                    <span className="absolute right-2 top-2">
+                        <RulesIcon section="curses" />
+                    </span>
+                    <h2 className="flex min-h-8 items-center gap-2 pr-10 text-[17px] font-bold">
+                        <Skull aria-hidden className="jl-skull size-5" />
+                        New curse: {curse.name}
+                    </h2>
+                    <ShotTimer curse={curse} />
+                    <p className="text-center text-[15px]">
+                        Which station do they hide at? Wrong or no guess: frozen
+                        for {curse.shot!.freezeMinutes} min.
+                    </p>
+                </div>
+                <AnswerFirst curse={curse} />
+                <Guess curse={curse} />
+                <OnMap curse={curse} hiding={false} />
+                <button type="button" className={actionClass} onClick={onOkay}>
+                    Guess later, at the skull on top
+                </button>
+            </Sheet>
+        );
+    }
     return (
         <Sheet
             label={`New curse: ${curse.name}`}
@@ -114,22 +143,11 @@ export const CurseArrival = ({
                     )}
                     <button
                         type="button"
-                        className={
-                            todo === "guess" ? actionClass : primaryClass
-                        }
+                        className={primaryClass}
                         onClick={onOkay}
                     >
                         Okay
                     </button>
-                    {todo === "guess" && (
-                        <button
-                            type="button"
-                            className={curseClass}
-                            onClick={onOpen}
-                        >
-                            Guess now
-                        </button>
-                    )}
                 </div>
             </div>
         </Sheet>

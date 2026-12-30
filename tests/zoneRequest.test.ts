@@ -432,6 +432,41 @@ describe("what the seekers are told", () => {
         expect(flagsOf(ann)).toHaveLength(1);
     }, 30_000);
 
+    it("and shows the hiders when, how far, and that it was sent", async () => {
+        const { hal } = await game();
+        const { zoneRadius } = await import("@/lib/zoneRadius");
+        const { hidingRadiusUnits } = await import("@/lib/context");
+        const zone = turf.convertLength(
+            zoneRadius.get(),
+            hidingRadiusUnits.get(),
+            "meters",
+        );
+        const out = (metres: number) =>
+            hal.takeFix(at(north(old, zone + metres)), 5);
+        expect(hal.awayWarning.get()).toBeNull();
+        const left = Date.now();
+        out(90);
+        expect(hal.awayWarning.get()).toEqual({
+            from: "zone",
+            dueAt: left + hal.AWAY_TOO_LONG_MS,
+            atOnce: 150,
+        });
+        // Back in time: nobody was told
+        out(-50);
+        expect(hal.awayWarning.get()).toBeNull();
+        expect(hal.cameBack.get()?.sentAt).toBeUndefined();
+        out(90);
+        later(5);
+        out(90);
+        expect(hal.awayWarning.get()?.sentAt).toBe(Date.now());
+        expect(flagsOf(hal)).toHaveLength(1);
+        out(-50);
+        expect(hal.cameBack.get()?.sentAt).toBe(Date.now());
+        // Far off it does not wait
+        for (let i = 0; i < 3; i++) out(400);
+        expect(hal.awayWarning.get()?.sentAt).toBe(Date.now());
+    }, 30_000);
+
     it("the same words in the endgame, and no place", async () => {
         const told = async (endgame: boolean) => {
             server.rev = 0;

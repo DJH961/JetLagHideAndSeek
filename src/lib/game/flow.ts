@@ -180,6 +180,7 @@ export const SETUP_PARTS = {
     tentacles: "Tentacles",
     rests: "Rest times",
     cards: "Local curse cards",
+    appCards: "Hider cards",
     photos: "Photo questions",
     deck: "Curse cards",
 } as const;
@@ -224,6 +225,11 @@ const ruleParts = (rules: HouseRules, size: GameSize, chosen: Edition) => ({
     tentacles: ownTentacles(rules, size, chosen),
     rests: (rules.rests ?? []).map(restText).sort(),
     cards: [...(rules.cardsOff ?? [])].sort(),
+    // Absent with real cards, so that older phones read the same text
+    appCards: rules.appCards && [
+        [...(rules.appCards.sets ?? [])].sort(),
+        !!rules.appCards.balanced,
+    ],
     photos: print([
         photosInPlay(size, rules.photos)
             .map((p) => p.id)
@@ -345,6 +351,7 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     cards: (off) => [
         ["Local curse cards", off?.length ? `without ${off.length}` : "all"],
     ],
+    appCards: (value) => [["Hider cards", appCardsText(value)]],
     distances: ([radar, thermometer, long, free, listedOnly]) => [
         ["Radar list", lengths(radar)],
         ["Thermometer list", lengths(thermometer)],
@@ -354,6 +361,20 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     ],
     tentacles: (text) => [["Tentacles", text ?? "as in the rulebook"]],
 };
+
+/** "in the app, with the expansion, balanced". */
+export const appCardsText = (value?: [string[], boolean]) =>
+    !value
+        ? "real cards"
+        : [
+              "in the app",
+              ...value[0].map((set) =>
+                  set === "expansion" ? "with the expansion" : "local curses",
+              ),
+              value[1] && "balanced",
+          ]
+              .filter(Boolean)
+              .join(", ");
 
 interface Difference {
     name: string;
@@ -832,7 +853,6 @@ export const STORED_KEYS = [
     "hider",
     "hiderCardMotion",
     "hiderDeck",
-    "hiderDeckSets",
     "hidingRadius",
     "hidingRadiusUnits",
     "includeDefaultStations",

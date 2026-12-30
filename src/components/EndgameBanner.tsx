@@ -9,6 +9,8 @@ import { useEffect } from "react";
 
 import { panel, panelSize } from "@/lib/appearance";
 import { formatDistance } from "@/lib/edition";
+import { second } from "@/lib/game/ledger";
+import { formatClock } from "@/lib/game/model";
 import {
     type EndgameSpan,
     hider,
@@ -18,6 +20,7 @@ import {
 import {
     awayFromSpot,
     awayFromZone,
+    awayWarning,
     isFixed,
     spotState,
 } from "@/lib/hiderController";
@@ -59,9 +62,50 @@ export const distanceText = (value: number) =>
         ? formatDistance({ value: Math.round(value), unit: "meters" })
         : formatDistance({ value: value / 1000, unit: "kilometers" });
 
+const wallTime = (at: number) =>
+    new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** The countdown until the seekers are told; null when there is none. */
+export const useAwayCountdown = () => {
+    const warning = useStore(awayWarning);
+    useStore(second);
+    return warning && !warning.sentAt
+        ? formatClock(Math.max(0, warning.dueAt - Date.now()))
+        : null;
+};
+
+/** When the seekers are told that a hider left, or when they were. */
+export const AwayNote = () => {
+    const warning = useStore(awayWarning);
+    const left = useAwayCountdown();
+    if (!warning) return null;
+    if (warning.sentAt) {
+        return (
+            <span className="block font-semibold">
+                Seekers were told at {wallTime(warning.sentAt)} that you may
+                have moved, not where.
+            </span>
+        );
+    }
+    const far = distanceText(warning.atOnce);
+    return (
+        <span className="block">
+            <b className="tabular-nums">
+                {warning.dueAt > Date.now()
+                    ? `Seekers are told in ${left}`
+                    : "Seekers are told any moment"}
+            </b>
+            , or at once if you are more than {far}{" "}
+            {warning.from === "spot" ? "from your spot" : "outside your zone"}.
+            They learn that you may have moved, not where.
+        </span>
+    );
+};
+
 /** For a hider out of their zone. Where that is stays out of the row. */
 export function ZoneWarning() {
     const away = useStore(awayFromZone);
+    const left = useAwayCountdown();
     if (useStore(hidesLocation) || !(away > 0)) return null;
     return (
         <>
@@ -70,6 +114,7 @@ export function ZoneWarning() {
                 rank={RANK.away}
                 Icon={TriangleAlert}
                 text="Back to your zone"
+                end={left ?? undefined}
                 tone="warn"
             />
             <Line
@@ -77,7 +122,12 @@ export function ZoneWarning() {
                 Icon={TriangleAlert}
                 tone="warn"
                 title="Go back to your zone"
-                detail={`${distanceText(away)} outside. If you stay out, the seekers are told that you may have moved, not where.`}
+                detail={
+                    <>
+                        You are {distanceText(away)} outside
+                        <AwayNote />
+                    </>
+                }
             />
         </>
     );
@@ -89,6 +139,7 @@ export function EndgameBanner() {
     const state = useStore(hider);
     const span = runningEndgame(state);
     const away = useStore(awayFromSpot);
+    const left = useAwayCountdown();
 
     useEffect(() => {
         // Only the map is shown in fullscreen, which would hide the banner
@@ -151,6 +202,7 @@ export function EndgameBanner() {
                 rank={away > 0 ? RANK.away : RANK.endgame}
                 Icon={Flag}
                 text={short}
+                end={away > 0 ? (left ?? undefined) : undefined}
                 tone={away > 0 ? "warn" : unset ? "ask" : undefined}
                 about={
                     span
@@ -171,6 +223,7 @@ export function EndgameBanner() {
                 detail={
                     <>
                         {detail}
+                        {away > 0 && <AwayNote />}
                         {inside.map((s) => (
                             <span key={s.clientId} className="block">
                                 {s.name}, {distanceText(s.metres)} from your

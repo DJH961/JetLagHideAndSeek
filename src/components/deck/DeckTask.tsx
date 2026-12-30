@@ -61,6 +61,7 @@ const Search = ({ task, pile, onClose }: Props) => {
                     of="draw"
                     cards={shown}
                     chosen={chosen}
+                    purpose="keep"
                     empty="No such card in the deck."
                     onChange={(next) => next.length <= count && setChosen(next)}
                 />

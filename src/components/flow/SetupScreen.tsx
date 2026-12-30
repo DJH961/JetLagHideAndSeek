@@ -37,6 +37,7 @@ import { defaultTeam, joinNames } from "@/lib/game/clock";
 import {
     agree,
     agreementState,
+    appCardsText,
     distanceText,
     hidingMinutesOf,
     myRole,
@@ -149,6 +150,15 @@ const ruleRows = (rules: HouseRules, size: GameSize, chosen: Edition) => {
             rules.edge === "zone" ? "Full zone, also outside" : "Only inside",
         ],
         ["Distances", own.join("; ") || "As in the rulebook"],
+        [
+            "Hider cards",
+            appCardsText(
+                rules.appCards && [
+                    rules.appCards.sets ?? [],
+                    !!rules.appCards.balanced,
+                ],
+            ),
+        ],
         ["Photos", `${photosInPlay(size, rules.photos).length} questions`],
     ];
 };

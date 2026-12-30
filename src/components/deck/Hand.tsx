@@ -11,7 +11,11 @@ import {
 import { Compose } from "@/components/curses/PlayCurse";
 import { Move } from "@/components/curses/Powerups";
 import { LayTrap } from "@/components/curses/Traps";
-import { actionClass, primaryClass } from "@/components/hider/styles";
+import {
+    actionClass,
+    discardClass,
+    primaryClass,
+} from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
 import { panelSize, showQuestion } from "@/lib/appearance";
 import { curseCard, draftOf } from "@/lib/game/curses";
@@ -136,6 +140,7 @@ const PlayCard = ({
             <CardPick
                 cards={others}
                 chosen={paid}
+                purpose="discard"
                 empty="You have no other cards."
                 onChange={setPaid}
             />
@@ -144,7 +149,7 @@ const PlayCard = ({
             </button>
             <button
                 type="button"
-                className={primaryClass}
+                className={discardClass}
                 disabled={paid.length !== count}
                 onClick={() => {
                     playSwap(card, kind, paid);
@@ -435,11 +440,13 @@ export const Hand = () => {
             {hand.length === 0 && (
                 <Note>You draw cards when you answer questions.</Note>
             )}
-            <Tray className={cardGrid}>
+            {/* All six in one row, so that the whole hand is in sight */}
+            <Tray className="grid grid-cols-6 gap-1.5 !px-2 !py-2.5">
                 {hand.map((card) => (
                     <HandTile
                         key={card}
                         card={card}
+                        mini
                         onTap={(e) =>
                             held.set({
                                 card,

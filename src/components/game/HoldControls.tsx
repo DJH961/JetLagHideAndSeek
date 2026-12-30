@@ -10,7 +10,7 @@ import { Hand } from "@/components/deck/Hand";
 import { actionClass, curseClass } from "@/components/hider/styles";
 import { Note } from "@/components/share/parts";
 import { cancelNext, playNow } from "@/lib/game/curses";
-import { dealtBy, usesDeck } from "@/lib/game/hiderDeck";
+import { dealHere, dealtBy, usesDeck } from "@/lib/game/hiderDeck";
 import { asks, curseNext, gameClock } from "@/lib/game/ledger";
 import { resting } from "@/lib/game/resting";
 import { room } from "@/lib/share/roomSession";
@@ -67,6 +67,13 @@ export const HoldControls = () => {
                     {other || "Another hider"} has your cards in the app and
                     plays them there.
                 </Note>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={dealHere}
+                >
+                    Deal here instead, from a new deck
+                </button>
                 <TimeTraps />
             </>
         );

@@ -549,6 +549,15 @@ export interface HouseRules {
     restsBefore?: { until: number; rests: Rest[] }[];
     /** Ids of printed cards the hiders may not play, see `localCurses.ts`. */
     cardsOff?: string[];
+    /** The hiders draw in the app, see `hiderDeck.ts`; absent: real cards. */
+    appCards?: AppCards;
+}
+
+export interface AppCards {
+    /** Besides the base game. */
+    sets?: ("expansion" | "area")[];
+    /** More time bonuses and powerups, so that more curses do not crowd them. */
+    balanced?: boolean;
 }
 
 /** The minutes which held for a map question asked at `at`. */
