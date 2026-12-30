@@ -6,7 +6,7 @@ import "./map/map.css";
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, ScaleControl, TileLayer } from "react-leaflet";
 import { toast } from "react-toastify";
 
@@ -77,6 +77,7 @@ import { attachOverlays } from "./map/overlayLayers";
 import { attachRoundOver } from "./map/roundOver";
 import { RoundOver } from "./map/RoundOverFrame";
 import { SatelliteButton } from "./map/SatelliteButton";
+import { SatelliteLayer } from "./map/SatelliteLayer";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { attachWalk } from "./map/walkLayer";
@@ -96,8 +97,6 @@ const ELIMINATED = {
     dark: { color: "#AFC3DA", fillColor: "#55677D", fillOpacity: 0.42 },
     satellite: { color: "#fff", fillColor: "#0B1118", fillOpacity: 0.6 },
 };
-
-const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
 
 /** Reports a tile server which refuses everything, such as an empty quota. */
 const refusalHandlers = (onRefused: () => void) => {
@@ -123,33 +122,11 @@ const getTileLayer = (
 
     switch (tileLayer) {
         case "satellite":
-            // Closer up than it was photographed everywhere, it scales up
             return (
-                <Fragment key={tileLayer}>
-                    <TileLayer
-                        url={`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`}
-                        attribution="Tiles &copy; Esri, Maxar, Earthstar Geographics, GIS User Community"
-                        maxNativeZoom={18}
-                        maxZoom={22}
-                        minZoom={2}
-                        noWrap
-                        eventHandlers={refusalHandlers(onRefused)}
-                    />
-                    {[
-                        "World_Transportation",
-                        "World_Boundaries_and_Places",
-                    ].map((names, i) => (
-                        <TileLayer
-                            key={names}
-                            url={`${ESRI}/Reference/${names}/MapServer/tile/{z}/{y}/{x}`}
-                            maxNativeZoom={18}
-                            maxZoom={22}
-                            minZoom={2}
-                            noWrap
-                            zIndex={i + 2}
-                        />
-                    ))}
-                </Fragment>
+                <SatelliteLayer
+                    key={tileLayer}
+                    eventHandlers={refusalHandlers(onRefused)}
+                />
             );
 
         case "light":
