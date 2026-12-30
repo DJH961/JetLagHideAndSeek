@@ -39,7 +39,7 @@ import {
     writeRecords,
 } from "./ledger";
 import { type Ask, type DrawMark, overlap } from "./model";
-import { MINUTE, subjectOf } from "./rules";
+import { lengthStart, MINUTE, subjectOf } from "./rules";
 
 export type DrawOption = Pick<
     Entry,
@@ -264,9 +264,7 @@ const addDrawn = (draw: Draw) => {
                 lng,
                 type: value,
                 ...(level !== undefined && { cat: { adminLevel: level } }),
-                ...(value === "same-length-station" && {
-                    lengthComparison: "same",
-                }),
+                ...lengthStart(value!, houseRules.get()),
             };
         }
     }

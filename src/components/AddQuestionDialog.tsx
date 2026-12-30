@@ -58,6 +58,7 @@ import {
     solo,
 } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
+import { lengthStart } from "@/lib/game/rules";
 import {
     CARDS,
     freeDistance,
@@ -157,7 +158,7 @@ const categoryData = (
                     },
                 }
               : {}),
-        ...(value === "same-length-station" && { lengthComparison: "same" }),
+        ...lengthStart(value!, houseRules.get()),
         ...(value === "custom-points" && { geo: [] }),
         ...(value === "custom-measure" && {
             geo: { type: "FeatureCollection", features: [] },

@@ -21,7 +21,7 @@ They are frames of a copyrighted show, so they are not in the repository. On Dan
 
 From the official product photo.
 
-- White, rounded corners. Titles in heavy black italic capitals.
+- White, rounded corners. Titles in heavy black capitals. Not in italics.
 - Curses: title, text and "Casting cost: …" at the foot in deep purple, about `#4a2f7c`.
 - Time bonus: hexagon as a clock with thick navy outline, ticks and a coloured wedge, large number at the foot. Values per game size as small S / M / L chips in yellow, orange and red.
 - Time trap: the hexagon clock with jaws.
@@ -69,7 +69,7 @@ While a curse runs, a small torn purple label with its name and a skull stays at
 
 ## What the app takes from where
 
-- **Printed cards:** the faces, with italic titles, purple curses, wedges and size chips.
+- **Printed cards:** the faces, with upright titles, purple curses, wedges and size chips.
 - **Show:** the two trays, slots, pop, glow, falling away, and all of the curse star.
 - **Card games on phones:** cards are turned over one by one. The show has nothing like it.
 - **App:** the sheets, buttons, wording and system font. The emblem on the back is the app's own pin, not the plane of the show.

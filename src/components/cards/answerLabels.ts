@@ -1,10 +1,17 @@
 import { currentAnswerId } from "@/maps/answers";
 import { isLineQuestion, type LineData, lineText } from "@/maps/lines";
+import { canBeNone, NONE_LABEL } from "@/maps/none";
 import type { Question } from "@/maps/schema";
 
+/** With "There is none" last where that can be; see `useNone`. */
 export const answerOptions = (
     question: Question,
-): { id: string; label: string }[] => {
+): { id: string; label: string }[] => [
+    ...plainOptions(question),
+    ...(canBeNone(question) ? [{ id: "none", label: NONE_LABEL }] : []),
+];
+
+const plainOptions = (question: Question): { id: string; label: string }[] => {
     const options = (...ids: string[]) =>
         ids.map((id) => ({
             id,
@@ -27,7 +34,8 @@ export const answerOptions = (
                     { id: "different", label: "No" },
                 ];
             }
-            return question.data.type === "same-length-station"
+            return question.data.type === "same-length-station" &&
+                question.data.lengthComparison
                 ? options("shorter", "same", "longer")
                 : options("same", "different");
         case "measuring":

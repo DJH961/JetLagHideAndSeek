@@ -28,6 +28,7 @@ import { room } from "@/lib/share/roomSession";
 import { topItems } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
+import { startWarmUp } from "@/lib/warmUp";
 
 import { BottomBar } from "./BottomBar";
 import { CursePopup } from "./curses/Curses";
@@ -204,6 +205,7 @@ export const AppShell = () => {
     useEffect(applyDefaultEdition, []);
     useEffect(startSeekersOnMap, []);
     useEffect(startPlaces, []);
+    useEffect(startWarmUp, []);
     useEffect(startWakeLock, []);
     useEffect(startRoomPrepare, []);
     useEffect(startLedger, []);

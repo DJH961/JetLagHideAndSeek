@@ -549,6 +549,11 @@ export interface HouseRules {
     restsBefore?: { until: number; rests: Rest[] }[];
     /** Ids of printed cards the hiders may not play, see `localCurses.ts`. */
     cardsOff?: string[];
+    /**
+     * The questions which the show has and the rulebook has not, see
+     * `isExtra`; only `false` leaves them out.
+     */
+    extras?: boolean;
     /** The hiders draw in the app, see `hiderDeck.ts`; absent: real cards. */
     appCards?: AppCards;
 }

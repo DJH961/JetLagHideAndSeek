@@ -31,6 +31,8 @@ const referenceLabel = (data: MeasuringQuestion) => {
     switch (data.type) {
         case "coastline":
             return "Seekers' nearest coast";
+        case "sea-level":
+            return "Seekers' height";
         case "admin-measure":
             return "Seekers' nearest border";
         case "highspeed-measure-shinkansen":

@@ -182,6 +182,7 @@ const ANSWER = [
     "warmer",
     "same",
     "lengthComparison",
+    "none",
     "location",
     "hiderCloser",
 ];

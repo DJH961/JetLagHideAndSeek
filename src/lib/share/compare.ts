@@ -68,6 +68,7 @@ const ANSWER = new Set([
     "warmer",
     "same",
     "lengthComparison",
+    "none",
     "hiderCloser",
 ]);
 const LOCATION = new Set(["lat", "lng", "latA", "lngA", "latB", "lngB"]);

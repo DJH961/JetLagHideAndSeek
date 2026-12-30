@@ -220,6 +220,7 @@ const ANSWER_FIELDS = [
     "warmer",
     "same",
     "lengthComparison",
+    "none",
     "hiderCloser",
 ];
 

@@ -51,6 +51,16 @@ export const LOCATION_FIRST_TAG: {
     park: "leisure",
 };
 
+/** Honorary consulates are none, by the rulebook. */
+export const isHonorary = (tags: Record<string, string> | undefined) =>
+    /honorary/.test(tags?.consulate ?? "") ||
+    // Often tagged as an ordinary one
+    /onorar|onorair/.test(tags?.name ?? "");
+
+/** Finds all places of a kind on the map server. */
+export const placeFilter = (type: APILocations) =>
+    `[${LOCATION_FIRST_TAG[type]}=${type}]${type === "consulate" ? '["consulate"!~"honorary"]["name"!~"onorar|onorair"]' : ""}`;
+
 export const BLANK_GEOJSON = {
     type: "FeatureCollection",
     features: [

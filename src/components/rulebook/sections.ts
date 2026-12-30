@@ -279,6 +279,8 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 {
                     text: [
                         "Distances to places go to their icon on the map, not to their edge.",
+                        "Questions of the show, on unless a house rule leaves them out: major city, first letter of a division or station, transit type, and shorter or longer for a station's name. Measuring has major city, McDonald's and 7-Eleven.",
+                        "An island in a lake counts to the land around it. Honorary consulates do not count.",
                     ],
                 },
             ],
@@ -302,8 +304,8 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     list: [
                         "Commercial airport, high speed train line, rail station (metro counts)",
                         "Border: international, 1st or 2nd level division",
-                        "Sea level (your altitude)",
-                        "Body of water (named on the map, no pools), coastline, mountain, park",
+                        "Sea level (your altitude; the app compares heights to about 15 m)",
+                        "Body of water (a lake, pond, river, canal or sea with a name; no pools, no streams), coastline, mountain, park",
                         `${PLACES}`,
                     ],
                 },

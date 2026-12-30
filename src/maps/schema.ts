@@ -277,7 +277,10 @@ export const tentacleQuestionSchema = z.union([
 
 const baseMatchingQuestionSchema = ordinaryBaseQuestionSchema.extend({
     same: z.boolean().default(true),
+    /** Absent where the rules ask for a yes or no only. */
     lengthComparison: z.enum(["shorter", "longer", "same"]).optional(),
+    /** The answer "There is none", see `none.ts`. */
+    none: z.boolean().optional(),
 });
 
 const ordinaryMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
@@ -320,6 +323,8 @@ const ordinaryMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
             z
                 .literal("park-full")
                 .describe("Park Question (Small+Medium Games)"),
+            z.literal("landmass").describe("Same Landmass"),
+            z.literal("street").describe("Same Street Or Path"),
         ])
         .default("airport"),
 });
@@ -400,6 +405,8 @@ export const matchingQuestionSchema = z.union([
 
 const baseMeasuringQuestionSchema = ordinaryBaseQuestionSchema.extend({
     hiderCloser: z.boolean().default(true),
+    /** The answer "There is none", see `none.ts`. */
+    none: z.boolean().optional(),
 });
 
 const ordinaryMeasuringQuestionSchema = baseMeasuringQuestionSchema.extend({
@@ -447,6 +454,8 @@ const ordinaryMeasuringQuestionSchema = baseMeasuringQuestionSchema.extend({
             z
                 .literal("park-full")
                 .describe("Park Question (Small+Medium Games)"),
+            z.literal("water").describe("Body Of Water Question"),
+            z.literal("sea-level").describe("Sea Level Question"),
         ])
         .default("coastline"),
     cat: z

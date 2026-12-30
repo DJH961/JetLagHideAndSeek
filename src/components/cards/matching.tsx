@@ -13,6 +13,8 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { houseRules } from "@/lib/game/ledger";
+import { lengthStart } from "@/lib/game/rules";
 import { isLineQuestion, lineFor, lineText } from "@/maps/lines";
 import {
     determineMatchingBoundary,
@@ -49,6 +51,8 @@ const referenceLabel = (data: MatchingQuestion) => {
         case "same-length-station":
         case "same-train-line":
             return "Seekers' station";
+        case "landmass":
+            return "Seekers' landmass";
         case "custom-points":
             return "Seekers' nearest point";
         default:
@@ -145,10 +149,9 @@ export const MatchingQuestionComponent = ({
                       })
                     : undefined,
             line: lineFor(value, line),
-            ...(value === "same-length-station" && {
-                lengthComparison: "same",
-                same: true,
-            }),
+            lengthComparison: undefined,
+            ...lengthStart(value, houseRules.get()),
+            ...(value === "same-length-station" && { same: true }),
         });
     };
 

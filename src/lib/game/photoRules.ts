@@ -136,7 +136,7 @@ export const PHOTO_RULES: PhotoRule[] = [
     },
     {
         id: "streets-traced",
-        name: "800 m of streets, traced",
+        name: "800 m (0.5 mi) of streets, traced",
         sizes: LARGE,
         must: [
             "One continuous line with 5 turns",
@@ -160,10 +160,7 @@ export const PHOTO_RULES: PhotoRule[] = [
         id: "water",
         name: "The biggest body of water in your zone",
         sizes: LARGE,
-        must: [
-            "Both sides of the water, or the horizon",
-            "Zoom of 3x at most",
-        ],
+        must: ["Both sides of the water, or the horizon", "Zoom of 3x at most"],
         note: "Water which does not touch your zone does not count. Biggest means the whole body of water, not only the part inside the zone.",
     },
     {

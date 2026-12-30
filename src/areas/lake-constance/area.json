@@ -4,6 +4,26 @@
     "version": "2026-12-28",
     "credits": "Outline, stations and lines: © OpenStreetMap contributors (ODbL).",
     "timeZone": "Europe/Berlin",
+    "levels": [
+        { "level": 2, "label": "Country", "noun": "country" },
+        {
+            "level": 4,
+            "label": "1st division: state or canton",
+            "noun": "state or canton"
+        },
+        {
+            "level": 6,
+            "label": "2nd division: district",
+            "noun": "district",
+            "missing": "No district here: some cantons have none. Choose another zone level."
+        },
+        {
+            "level": 8,
+            "label": "3rd division: municipality",
+            "noun": "municipality"
+        }
+    ],
+    "defaultLevel": 4,
     "lineData": { "version": "2026-12-29", "modes": ["train"] },
     "ready": {
         "icon": "waves",

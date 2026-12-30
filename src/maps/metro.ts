@@ -225,7 +225,7 @@ const CELL = 0.01;
 const insides = new WeakMap<object, (p: Position) => boolean>();
 
 /** Borders can have thousands of corners, so only points near them ask all. */
-const insideOf = (area: MapArea) => {
+export const insideOf = (area: MapArea) => {
     let inside = insides.get(area);
     if (inside) return inside;
     const polygons = area.features.flatMap((x) => polygonsOf(x));

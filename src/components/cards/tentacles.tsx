@@ -237,11 +237,16 @@ const MetroNote = ({ data }: { data: TentacleQuestion }) => {
         return () => controller.abort();
     }, [lat, lng, radius, unit, area]);
     return (
-        note && (
-            <p className="text-[13px] font-semibold" role="status">
-                {note}
+        <>
+            <p className="text-[13px]">
+                The line whose track is nearest to the hiders, not its station.
             </p>
-        )
+            {note && (
+                <p className="text-[13px] font-semibold" role="status">
+                    {note}
+                </p>
+            )}
+        </>
     );
 };
 

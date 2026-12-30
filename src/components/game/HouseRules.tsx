@@ -42,6 +42,7 @@ import {
 } from "@/lib/game/photoRules";
 import { proposals, proposePhotos } from "@/lib/game/proposals";
 import { requestRules, requestSetup } from "@/lib/game/requests";
+import { hasExtras } from "@/lib/game/rules";
 import {
     answerMinutes,
     tentacleDistances,
@@ -67,6 +68,7 @@ type Topic =
     | "saved"
     | "answers"
     | "veto"
+    | "extras"
     | "sizes"
     | "photos"
     | "hidercards"
@@ -890,6 +892,23 @@ export const HouseRules = () => {
                     </Distances>
                     <Tentacles />
                 </div>
+            </Group>
+            <Group
+                topic="extras"
+                title="Questions of the show"
+                now={hasExtras(rules) ? "In play" : "Rulebook only"}
+            >
+                <Switch
+                    label="Questions of the show"
+                    hint="Not in the rulebook: major city, first letter of a division or station, transit type, McDonald's, 7-Eleven, and shorter or longer for station names"
+                    checked={hasExtras(rules)}
+                    onChange={(extras) =>
+                        requestRules(
+                            { extras },
+                            `Questions of the show: ${onOff(extras)}`,
+                        )
+                    }
+                />
             </Group>
             <Group
                 topic="photos"

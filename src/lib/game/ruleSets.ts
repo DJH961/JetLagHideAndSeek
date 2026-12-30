@@ -64,6 +64,7 @@ const rulesSchema = z.object({
     tentacleFar: distance.optional(),
     smallTentacles: flag,
     freeRadar: flag,
+    extras: flag,
     rests: z
         .array(
             z
@@ -295,6 +296,7 @@ const USUAL = {
     tentacleFar: undefined,
     smallTentacles: false,
     freeRadar: true,
+    extras: true,
     rests: undefined,
     cardsOff: undefined,
     appCards: undefined,

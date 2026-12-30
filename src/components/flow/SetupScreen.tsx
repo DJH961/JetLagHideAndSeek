@@ -56,6 +56,7 @@ import {
 import { agreements, houseRules, results, roundPlan } from "@/lib/game/ledger";
 import { type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
 import { photosInPlay } from "@/lib/game/photoRules";
+import { hasExtras } from "@/lib/game/rules";
 import { answerMinutes, tentacleText } from "@/lib/game/rules";
 import { openGameSetup } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
@@ -150,6 +151,7 @@ const ruleRows = (rules: HouseRules, size: GameSize, chosen: Edition) => {
             rules.edge === "zone" ? "Full zone, also outside" : "Only inside",
         ],
         ["Distances", own.join("; ") || "As in the rulebook"],
+        ["Questions of the show", hasExtras(rules) ? "In play" : "Left out"],
         [
             "Hider cards",
             appCardsText(

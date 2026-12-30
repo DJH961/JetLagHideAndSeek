@@ -281,3 +281,33 @@ export const subjectOf = (question: Question): string => {
         }
     }
 };
+
+/* What the show asks and the rulebook does not list. */
+const EXTRAS: Record<string, readonly string[]> = {
+    matching: [
+        "major-city",
+        "letter-zone",
+        "same-mode",
+        "same-first-letter-station",
+    ],
+    measuring: ["city", "mcdonalds", "seven11"],
+};
+
+/** Whether this question is one of the show only. */
+export const isExtra = (kind: string, value: string) =>
+    !!EXTRAS[kind]?.includes(value);
+
+export const hasExtras = (rules: Pick<HouseRules, "extras">) =>
+    rules.extras !== false;
+
+/**
+ * What a new question about the station name's length starts with: the show
+ * asks for shorter or longer, the rulebook for a yes or no.
+ */
+export const lengthStart = (
+    value: string,
+    rules: Pick<HouseRules, "extras">,
+) =>
+    value === "same-length-station" && hasExtras(rules)
+        ? { lengthComparison: "same" as const }
+        : {};

@@ -1,4 +1,6 @@
 // @ts-check
+import { fileURLToPath } from "node:url";
+
 import react from "@astrojs/react";
 import tailwind from "@astrojs/tailwind";
 import AstroPWA from "@vite-pwa/astro";
@@ -54,6 +56,12 @@ export default defineConfig({
     },
     // Shown in the settings, to tell versions apart
     vite: {
+        // The heavy map work, see src/maps/heavy
+        worker: { format: "es" },
+        // Astro reads this from tsconfig, but not for workers
+        resolve: {
+            alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+        },
         define: { __BUILT_AT__: JSON.stringify(new Date().toISOString()) },
     },
     site: "https://djh961.github.io",

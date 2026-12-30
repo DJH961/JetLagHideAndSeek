@@ -9,7 +9,7 @@ Built on branch `feat/hider-deck` (PR 43), then merged on top of `feat/after-fir
 ## What was asked for
 
 - Draw from the fixed deck: each card a set number of times, discards never back in the same round, a hand size, no real cards needed.
-- A switch in Settings, OFF by default, for those who have the real cards.
+- A house rule, "Hider cards": real cards (the default) or in the app. Both sides see it in the set-up and agree on it.
 - Cards which feel like cards: between the real ones, the show and this app.
 - All odd operations right, such as discards for curses.
 - Three moments of a card which feel different, but speak one language: pulling is a pack opening, the hand is quick and calm, casting has the full animation. The big curse star comes when a curse is pulled and when it is cast, not when it is looked at in the hand.
@@ -19,7 +19,7 @@ Built on branch `feat/hider-deck` (PR 43), then merged on top of `feat/after-fir
 
 - `src/lib/game/hiderDeck.ts`: cards and counts, shuffle, draw, keep, discard, prices, played cards, curses which change the deck, worth of the hand. Tests in `tests/hiderDeck.test.ts`.
 - `src/components/deck/`: `GameCard` (faces), `CardTile` (a card on a tray, choosing), `DeckDraw` (draw, keep, too many), `Opening` (the pack opening), `Hand`, `DeckTask` (Empty Mind, Prophet), `CurseStar` and `Stage` (the hand held up, a curse being sent), `SendOff` (other cards being played), `BonusCards` (end screen), `DeckSettings`, `deck.css`.
-- Settings > Hider cards > "Cards in the app". The expansion and the curses of the area pack (such as Luxembourg) are separate switches; a change of sets counts from the next round once cards were drawn.
+- Game > Set-up > House rules > Hider cards. The expansion and the curses of the area pack (such as Luxembourg) are separate switches; a change of sets counts from the next round once cards were drawn.
 - "Card animations", below it and on by default, for this phone only. Off, or when the phone itself asks for less motion: no pack opening and no star, all drawn cards appear at once, and a played card shows still for a second (`motion.ts`).
 - Cards in the app off: the screens are as before. On: "Draw" replaces "I have drawn it", and the hand replaces "Play a curse" and "Powerup".
 - A new round (new `hidingFrom`) means a newly shuffled deck. The hand stays on the phone (`hiderDeck`, `hiderDeckSets`) and never enters the room.
@@ -73,7 +73,10 @@ Built on branch `feat/hider-deck` (PR 43), then merged on top of `feat/after-fir
 2. Two hiders share one hand, but only one phone holds it. Showing it on both needs a way which seekers' phones cannot read, as they receive the room records.
 3. Taking single cards out of the deck, such as a curse which does not suit the place. The house rules can do so for the Luxembourg curses only.
 
-## Open questions
+## Decided by the owner (30 December 2026)
 
-- Must seekers be told that a hider uses cards in the app?
-- With the expansion on, all cards go in. The community project aims for a mix of 50 % time bonuses, 25 % powerups, 25 % curses. Is that wanted?
+- Seekers see in the set-up that the hiders use cards in the app, and which.
+- With the expansion both mixes can be chosen: as printed, or balanced. Balanced keeps every curse and adds time bonuses and powerups in proportion, about 2 and 1 for each curse.
+- No italics on the cards: the real ones have none.
+- Choosing what to keep and what to discard look different: a white tick on the tray, or a gray, crossed-out card on a dark dashed tray, each with its word.
+- The split of map and panel stays as everywhere: the six cards fit in one row.

@@ -21,8 +21,9 @@ import {
 } from "@/maps/api";
 import { hasRuntimeError } from "@/maps/api/request";
 import { prepareLines, storeStopOrders } from "@/maps/lines";
-import { prepareMetro } from "@/maps/metro";
 import { loadAllStations, loadStationSuperset } from "@/maps/stations";
+
+import { loadAhead } from "./warmUp";
 
 export type { PreparedItem };
 
@@ -245,12 +246,9 @@ export const prepareArea = async (only?: PrepareFailures) => {
         }
 
         if (bbox && (!only || only.boundary)) {
-            // One question only, which says so when it cannot load them
-            await prepareMetro(turf.bboxPolygon(bbox as any), {
-                signal,
-                onData,
-            }).catch(() => {});
-            signal.throwIfAborted();
+            report("Downloading water, heights and metro lines...");
+            // They say so themselves when they cannot load it
+            await loadAhead(bbox, { signal, onData });
         }
 
         if (!only || only.stations) {

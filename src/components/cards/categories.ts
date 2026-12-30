@@ -108,6 +108,13 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             "Division's first letter",
             "Division's first letter",
         ),
+        category("Natural", "landmass", "Landmass", "Same landmass"),
+        category(
+            "Transit",
+            "street",
+            "Street or path",
+            "Nearest street or path",
+        ),
         category("Transit", "same-line", "Transit line", "Transit line"),
         category("Transit", "same-mode", "Transit type", "Transit type"),
         category(
@@ -147,6 +154,8 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
         ...inZone,
         category("Natural", "coastline", "Coastline", "Distance to coastline"),
+        category("Natural", "water", "Body of water", "Nearest body of water"),
+        category("Natural", "sea-level", "Sea level", "Height to sea level"),
         category(
             "Administrative divisions",
             "admin-measure",

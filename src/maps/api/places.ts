@@ -6,7 +6,7 @@ import type { APILocations, Units } from "@/maps/schema";
 
 import { throwIfAborted } from "./abort";
 import { readCache, writeCache } from "./cache";
-import { LOCATION_FIRST_TAG, OVERPASS_HOSTS } from "./constants";
+import { isHonorary, LOCATION_FIRST_TAG, OVERPASS_HOSTS } from "./constants";
 import { prettifyLocation } from "./geo";
 import { fetchOverpass, requestQuietly, storeOverpass } from "./overpass";
 import type {
@@ -57,6 +57,7 @@ const parsePlaces = (data: any): Places => {
     const places: Feature<Point, PlaceProperties>[] = [];
 
     for (const element of elements) {
+        if (isHonorary(element.tags)) continue;
         const name = element.tags?.["name:en"] ?? element.tags?.name;
         const lon = element.center?.lon ?? element.lon;
         const lat = element.center?.lat ?? element.lat;

@@ -24,7 +24,7 @@ import {
     useAsked,
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
-import { tentacleKinds } from "@/lib/game/rules";
+import { hasExtras, isExtra, tentacleKinds } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 import type { TentacleKind } from "@/maps/schema";
 
@@ -110,6 +110,10 @@ export const CategoryGrid = ({
     const all = CATEGORIES[kind].filter(
         (x) =>
             x.group !== "Old" &&
+            // Asked or drafted before the rule changed
+            (x.value === value ||
+                hasExtras(rules) ||
+                !isExtra(kind, x.value)) &&
             (!kinds ||
                 x.group === "Custom" ||
                 // Asked or drafted before the rule changed

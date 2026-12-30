@@ -48,6 +48,8 @@ import {
     distanceProblem,
     type DistanceType,
     DIVISIONS,
+    hasExtras,
+    isExtra,
     measure,
     offeredDistances,
     sortedDistances,
@@ -137,10 +139,16 @@ const tentacles = (
 
 const places = (
     kind: Exclude<CategoryKind, "tentacles">,
-    at?: { lat: number; lng: number },
+    at: { lat: number; lng: number } | undefined,
+    rules: HouseRules,
 ): Entry[] =>
     CATEGORIES[kind]
-        .filter((c) => c.group !== "Old" && c.group !== "Custom")
+        .filter(
+            (c) =>
+                c.group !== "Old" &&
+                c.group !== "Custom" &&
+                (hasExtras(rules) || !isExtra(kind, c.value)),
+        )
         .flatMap((c) => {
             const base = `${kind}:${c.value.replace(/-full$/, "")}`;
             const entry = (subject: string, name: string, level?: number) => ({
@@ -180,8 +188,8 @@ export const catalog = (
         offeredDistances("thermometer", edition, size, rules),
     ),
     ...tentacles(edition, size, rules),
-    ...places("matching", at),
-    ...places("measuring", at),
+    ...places("matching", at, rules),
+    ...places("measuring", at, rules),
     ...photosInPlay(size, photos).map(
         (rule): Entry => ({
             type: "photo",

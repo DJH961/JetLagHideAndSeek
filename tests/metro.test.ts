@@ -8,6 +8,7 @@ import { possibleAnswers } from "@/maps/answers";
 import { computeQuestionArea, type MapArea } from "@/maps/engine";
 import { determineHiderAnswer } from "@/maps/hiderAnswer";
 import { metroAround } from "@/maps/metro";
+import { edgeWarning, findPinZone } from "@/maps/reference";
 import { type Question, questionSchema } from "@/maps/schema";
 
 let spare = 0;
@@ -174,5 +175,56 @@ describe("metro lines", () => {
             status: "unknown",
             message: expect.stringContaining("track of Line U5"),
         });
+    });
+
+    it("leaves trams, trains and closed lines out", async () => {
+        const closed = route(8, "U8", [3]);
+        play([
+            ...CITY,
+            route(6, "6", [1], "tram"),
+            route(9, "S1", [1], "train"),
+            { ...closed, tags: { ...closed.tags, state: "construction" } },
+        ]);
+        const answers = await possibleAnswers(ask(), map());
+        expect(answers.map((x) => x.id)).toEqual([
+            "subway U1",
+            "subway U2",
+            "light_rail U3",
+            "none",
+        ]);
+    });
+
+    it("warns where a line is just outside the reach", async () => {
+        play([route(1, "U1", [1]), way(1, [9.9, 50.018], [10.1, 50.018])]);
+        const question = ask();
+        const metres = 0.018 * 111_230;
+        const near = {
+            ...question,
+            data: { ...question.data, radius: (metres - 20) / 1000 },
+        } as Question;
+        const zone = (await findPinZone(near))!;
+        expect(zone.name).toBe("Nothing in reach");
+        expect(edgeWarning(zone, "meters")).toMatch(
+            /^Line U1 is only .* outside the reach\.$/,
+        );
+    });
+
+    it("cuts nothing when the lines cannot be loaded", async () => {
+        play([]);
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => {
+                throw new TypeError("offline");
+            }),
+        );
+        const none = answered({ answered: true, location: false });
+        await expect(computeQuestionArea(none, map())).rejects.toThrow();
+        expect(await answerAt(ask(), 10, 50.01)).toMatchObject({
+            status: "unknown",
+        });
+        // Back online it works at once
+        play(CITY);
+        const area = await computeQuestionArea(none, map());
+        expect(has(area, 10, 50.01)).toBe(false);
     });
 });

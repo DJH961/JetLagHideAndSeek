@@ -62,6 +62,7 @@ import { ownPhotos, photosInPlay } from "./photoRules";
 import { restText } from "./rests";
 import {
     answerMinutes,
+    hasExtras,
     HIDING_MINUTES,
     tentacleText,
     thermometerDistances,
@@ -181,6 +182,7 @@ export const SETUP_PARTS = {
     rests: "Rest times",
     cards: "Local curse cards",
     appCards: "Hider cards",
+    extras: "Questions",
     photos: "Photo questions",
     deck: "Curse cards",
 } as const;
@@ -225,6 +227,7 @@ const ruleParts = (rules: HouseRules, size: GameSize, chosen: Edition) => ({
     tentacles: ownTentacles(rules, size, chosen),
     rests: (rules.rests ?? []).map(restText).sort(),
     cards: [...(rules.cardsOff ?? [])].sort(),
+    extras: hasExtras(rules) ? undefined : false,
     // Absent with real cards, so that older phones read the same text
     appCards: rules.appCards && [
         [...(rules.appCards.sets ?? [])].sort(),
@@ -351,6 +354,7 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     cards: (off) => [
         ["Local curse cards", off?.length ? `without ${off.length}` : "all"],
     ],
+    extras: (value) => [["Questions of the show", onOff(value !== false)]],
     appCards: (value) => [["Hider cards", appCardsText(value)]],
     distances: ([radar, thermometer, long, free, listedOnly]) => [
         ["Radar list", lengths(radar)],

@@ -49,6 +49,7 @@ import {
     type AnswerChoice,
     answerChoices,
     currentAnswerId,
+    offeredChoices,
     possibleAnswers,
 } from "@/maps/answers";
 import type { StationPlace } from "@/maps/api";
@@ -833,7 +834,7 @@ const splitZone = async (
 
     const out: (AnswerChoice & { area: Area | null })[] = [];
     let points: StationPlace[] | null = null;
-    for (const choice of await answerChoices(question, signal)) {
+    for (const choice of await offeredChoices(question, signal)) {
         const patched = {
             ...question,
             data: { ...question.data, ...choice.patch, answered: true },
@@ -896,7 +897,7 @@ export const zoneAnswers = async (
             console.log(error);
         }
     }
-    const choices = await answerChoices(question, signal);
+    const choices = await offeredChoices(question, signal);
     return choices.map((choice) => ({
         ...choice,
         area: split.find((x) => x.id === choice.id)?.area ?? null,

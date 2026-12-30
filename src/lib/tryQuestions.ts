@@ -9,6 +9,8 @@ import * as turf from "@turf/turf";
 import { circlesOf, stopsFitting } from "@/components/hider/zones";
 import { mapGeoJSON, trainStations } from "@/lib/context";
 import type { Entry } from "@/lib/game/catalog";
+import { houseRules } from "@/lib/game/ledger";
+import { lengthStart } from "@/lib/game/rules";
 import { INITIAL_HIDER } from "@/lib/hider";
 import type { Overlay } from "@/lib/mapOverlays";
 import { nextTask } from "@/lib/nextTask";
@@ -95,7 +97,7 @@ export const triedData = (
     return {
         type: value,
         ...(level !== undefined && { cat: { adminLevel: level } }),
-        ...(value === "same-length-station" && { lengthComparison: "same" }),
+        ...lengthStart(value!, houseRules.get()),
         ...(more.line && { line: more.line }),
     };
 };

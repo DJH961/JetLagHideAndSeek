@@ -13,7 +13,7 @@ import {
 import {
     findAdminBoundary,
     findPlacesInZone,
-    LOCATION_FIRST_TAG,
+    placeFilter,
     prettifyLocation,
     type RequestOptions,
     throwIfAborted,
@@ -21,6 +21,7 @@ import {
 import { areaZonesByLetter, zonePackAt } from "@/maps/areaZones";
 import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
+import { landmassAround } from "@/maps/landmass";
 import type { APILocations, MatchingQuestion } from "@/maps/schema";
 
 import { createMemo } from "./memo";
@@ -86,7 +87,7 @@ export const findMatchingPlaces = async (
             const location = question.type.split("-full")[0] as APILocations;
 
             const data = await findPlacesInZone(
-                `[${LOCATION_FIRST_TAG[location]}=${location}]`,
+                placeFilter(location),
                 `Finding ${prettifyLocation(location, true).toLowerCase()}...`,
                 "nwr",
                 "center",
@@ -95,16 +96,6 @@ export const findMatchingPlaces = async (
                 options,
             );
 
-            if (data.elements.length >= 1000) {
-                toast.error(
-                    `Too many ${prettifyLocation(
-                        location,
-                        true,
-                    ).toLowerCase()} found (${data.elements.length}). Please enable hiding zone mode and switch to the Large Game variation of this question.`,
-                );
-                return [];
-            }
-
             return data.elements.map((x: any) =>
                 turf.point([
                     x.center ? x.center.lon : x.lon,
@@ -112,6 +103,40 @@ export const findMatchingPlaces = async (
                 ]),
             );
         }
+    }
+};
+
+/** More at once would be slow, and most cannot matter. */
+const FIRST_PLACES = 400;
+
+/** Where the place nearest to `at` is the nearest one. */
+export const cellAround = (places: any, at: [number, number]) => {
+    const point = turf.point(at);
+    const all: any[] = places.features;
+    const cellOf = (list: any[]) =>
+        geoSpatialVoronoi(turf.featureCollection(list)).features.find((x) =>
+            turf.booleanPointInPolygon(point, x),
+        );
+    if (all.length <= FIRST_PLACES) return cellOf(all);
+    const sorted = _.sortBy(all, (x) => turf.distance(point, x));
+    const used = new Set(sorted.slice(0, FIRST_PLACES));
+    for (;;) {
+        const cell: any = cellOf([...used]);
+        if (!cell) return cell;
+        // A place cuts the cell only if it is nearer to one of its corners
+        const missing = new Set<any>();
+        for (const corner of turf.coordAll(cell)) {
+            const own = turf.distance(corner, sorted[0]);
+            const nearest = _.minBy(sorted, (x) => turf.distance(corner, x));
+            if (
+                !used.has(nearest) &&
+                turf.distance(corner, nearest!) < own - 1e-6
+            ) {
+                missing.add(nearest);
+            }
+        }
+        if (missing.size === 0) return cell;
+        missing.forEach((x) => used.add(x));
     }
 };
 
@@ -176,7 +201,8 @@ const computeMatchingBoundary = async (
         case "same-length-station":
         case "same-train-line":
         case "same-line":
-        case "same-mode": {
+        case "same-mode":
+        case "street": {
             return false;
         }
         case "custom-zone": {
@@ -294,6 +320,8 @@ const computeMatchingBoundary = async (
 
             break;
         }
+        case "landmass":
+            return landmassAround(question, options);
         case "airport":
         case "major-city":
         case "aquarium-full":
@@ -314,15 +342,7 @@ const computeMatchingBoundary = async (
                 : data;
             if (!places?.features.length) return false;
 
-            const voronoi = geoSpatialVoronoi(places);
-            const point = turf.point([question.lng, question.lat]);
-
-            for (const feature of voronoi.features) {
-                if (turf.booleanPointInPolygon(point, feature)) {
-                    boundary = feature;
-                    break;
-                }
-            }
+            boundary = cellAround(places, [question.lng, question.lat]);
             break;
         }
     }
