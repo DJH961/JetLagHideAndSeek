@@ -1,0 +1,288 @@
+import {
+    ArrowLeft, BellRing, Blend, BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, Camera, CircleDot, CircleHelp,
+    CirclePause, CircleSlash, ClipboardCheck, ClipboardList, Eye, Crosshair, Dices, EyeOff, Flag, FlaskConical, Footprints,
+    Gamepad2, GitCompare, GraduationCap, Grip, Hourglass, House, Layers, LocateFixed, LogOut, type LucideIcon, Map as MapIcon, MapPin,
+    MapPinOff, Plus, Radar, RotateCcw, Route, Save, Scale, ScanSearch, Search, Settings, Share2, Skull, Smartphone, SunMoon, Timer, TrainFront,
+    Trophy, Undo2, Users, Volume2, WandSparkles, X, MoreHorizontal,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { Disc } from "@/components/cards/Disc";
+import { LineBadge } from "@/components/LineBadge";
+import { TypeIcon } from "@/components/TypeIcon";
+import { Segmented } from "@/components/ui/segmented";
+import { cn } from "@/lib/utils";
+import { CardBack, GameCard } from "../deck/GameCard";
+
+const BUTTON = "inline-flex min-h-11 items-center justify-center gap-1 rounded-md border border-input bg-card px-2 text-[13px] text-foreground";
+const SELECTED = "border-primary bg-primary font-semibold text-primary-foreground";
+const base = "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 py-2 text-[15px] font-semibold";
+const action = `${base} border border-input bg-background text-foreground`;
+const primary = `${base} bg-primary text-primary-foreground`;
+const curse = `${base} bg-curse text-curse-foreground`;
+const TILE = "flex min-h-14 flex-col items-center justify-center gap-1 rounded-md border border-input bg-card px-0.5 py-1 text-center text-xs leading-tight";
+const ROW = "flex min-h-14 items-center gap-3 px-4 py-1.5";
+
+const Marker = ({ who, old }: { who: string; old?: boolean }) => (
+    <span className="mk"><span className={`jl-point ${who === "H" ? "jl-point-person" : "jl-point-seeker"}${old ? " jl-stale" : ""}`}><span>{who}</span></span></span>
+);
+const Markers = ({ who, old }: { who: string; old?: boolean }) => <span className={cn("flex shrink-0 items-center", old && "[&>*]:!ml-0")}>{[...who].map((w) => <Marker key={w} who={w} old={old} />)}</span>;
+
+/** White disc as on a question card, with a letter or an icon. */
+const SignDisc = ({ children }: { children: ReactNode }) => (
+    <span className="flex size-11 shrink-0 items-center justify-center">
+        <span className="inline-flex size-9 items-center justify-center rounded-full border border-white/50">
+            <span className="inline-flex size-7 items-center justify-center rounded-full bg-white text-[15px] font-semibold text-black">{children}</span>
+        </span>
+    </span>
+);
+const Sign = ({ disc, title, sub, right, children, style, icon }: { disc: ReactNode; title: string; sub: ReactNode; right?: ReactNode; children?: ReactNode; style?: any; icon?: ReactNode }) => (
+    <section className="mx-2 shrink-0 overflow-hidden rounded-md border border-border bg-card">
+        <div className={cn("flex items-center gap-1 px-1 py-1", !style && "jl-sign")} style={style}>
+            {disc}{icon}
+            <div className="min-w-0 flex-1 pl-1">
+                <h2 className="text-[15px] font-semibold leading-tight">{title}</h2>
+                <p className="flex items-center gap-1 text-xs tabular-nums">{sub}</p>
+            </div>
+            {right}
+        </div>
+        {children && <div className="flex flex-col gap-1 p-1.5">{children}</div>}
+    </section>
+);
+const Pair = ({ children }: { children: ReactNode }) => <div className="grid shrink-0 grid-cols-2 gap-1">{children}</div>;
+
+/** Tiles as in the question picker. */
+const Tiles = ({ cols = 4, items, className }: { cols?: number; items: [LucideIcon, string, string?][]; className?: string }) => (
+    <div className={cn("mx-2 grid shrink-0 gap-1", className)} style={{ gridTemplateColumns: `repeat(${cols},1fr)` }}>
+        {items.map(([Icon, text, x]) => <span key={text} className={cn(TILE, x)}><Icon className="size-5" />{text}</span>)}
+    </div>
+);
+/** Two columns of ruled cells, edge to edge. */
+const Cell = ({ Icon, title, value, badge, i }: { Icon: LucideIcon; title: string; value: string; badge?: number; i: number }) => (
+    <div className={cn("flex min-h-[52px] items-center gap-3 border-t px-4 py-1", i % 2 && "border-l")}>
+        <Icon className="size-5 shrink-0" />
+        <span className="min-w-0 flex-1 leading-tight"><span className="block text-[15px] font-semibold">{title}</span><span className="block truncate text-[13px] tabular-nums text-muted-foreground">{value}</span></span>
+        {badge && <span className="min-w-5 rounded-full bg-foreground px-1 text-center text-xs font-semibold leading-5 text-card">{badge}</span>}
+    </div>
+);
+const Table = ({ children, last }: { children: ReactNode; last?: ReactNode }) => (
+    <div className="shrink-0 border-b bg-card"><div className="grid grid-cols-2">{children}</div>{last}</div>
+);
+const H = ({ children }: { children: ReactNode }) => <h3 className="shrink-0 px-4 pt-1 text-[13px] font-semibold">{children}</h3>;
+const Facts = () => (
+    <div className="border-t px-4 py-2">
+        <div className="flex items-center gap-3"><ClipboardList className="size-5" /><span className="flex-1 text-[15px] font-semibold">Set-up and house rules</span><ChevronRight className="size-4 text-muted-foreground" /></div>
+        <div className="mt-1 flex justify-between pl-8 text-[13px] tabular-nums text-muted-foreground">
+            {([[Layers, "Medium"], [CircleDot, "500 m"], [TrainFront, "66"], [Timer, "5 min"]] as [LucideIcon, string][]).map(([I, t]) => <span key={t} className="flex items-center gap-1"><I className="size-4" />{t}</span>)}
+        </div>
+    </div>
+);
+
+/** One group of seekers who stand together. */
+type Group = { who: string; dist?: string; note: string; state?: "zone" | "old" | "none"; wide?: boolean };
+const Seekers = ({ groups }: { groups: Group[] }) => (
+    <div className={cn("grid gap-1", groups.length > 1 && "grid-cols-2")}>
+        {groups.map((g, i) => {
+            const alone = groups.length === 1 || (groups.length === 3 && i === 0);
+            const tag = g.state === "zone"
+                ? <span className="flex items-center gap-1 text-[15px] font-semibold"><Flag className="size-4" />In your zone</span>
+                : <span className="text-[13px] text-muted-foreground">Outside your zone</span>;
+            return (
+                <div key={g.who} className={cn("flex min-h-[52px] items-center gap-2 rounded-md border-2 px-2 py-1", g.state === "zone" ? "border-ring bg-accent" : g.state ? "border-dashed border-input" : "border-transparent bg-muted", alone && groups.length > 1 && "col-span-2")}>
+                    <Markers who={g.who} old={g.state === "old" || g.state === "none"} />
+                    <span className="min-w-0 flex-1 leading-tight">
+                        {g.dist && <span className={cn("block text-[19px] font-semibold tabular-nums leading-tight", g.state === "old" && "text-muted-foreground")}>{g.dist}</span>}
+                        {g.state === "zone" && !alone ? <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold"><Flag className="size-3.5" />In your zone</span>
+                            : <span className={cn("block tabular-nums text-muted-foreground", g.dist ? "text-xs" : "text-[13px]")}>{g.note}</span>}
+                    </span>
+                    {alone && g.state !== "old" && g.state !== "none" && tag}
+                </div>
+            );
+        })}
+    </div>
+);
+const TOGETHER: Group[] = [{ who: "AB", dist: "2.1 km", note: "Ann and Ben, live" }];
+const SPLIT: Group[] = [{ who: "A", dist: "2.1 km", note: "Ann, nearest" }, { who: "B", dist: "3.4 km", note: "Ben" }];
+const ZONE: Group[] = [{ who: "A", dist: "74 m", note: "", state: "zone" }, { who: "B", dist: "1.9 km", note: "Ben" }];
+const MISSING: Group[] = [{ who: "A", dist: "2.1 km", note: "Ann, 12 min ago", state: "old" }, { who: "B", note: "Ben, no location", state: "none" }];
+const BADGE = "#1b2633";
+const Place = ({ groups, end }: { groups: Group[]; end?: boolean }) => (
+    <Sign disc={<SignDisc><House className="size-4" /></SignDisc>} title="Pfaffenthal-Kirchberg"
+        sub={end ? <><Flag className="size-3.5" />Stay at your spot</> : <><LocateFixed className="size-3.5" />Spot set 5 min ago</>}
+        right={end ? <span className="mr-1 inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-md bg-white px-2.5 text-[13px] font-semibold text-[#14202b]"><Flag className="size-4" />They found me</span>
+            : <span className="flex items-center gap-1 pr-2"><LineBadge line={{ ref: "RE", color: "#e0006d" } as any} /><LineBadge line={{ ref: "23", color: BADGE } as any} /><ChevronRight className="ml-1 size-4" /></span>}>
+        <Seekers groups={groups} />
+    </Sign>
+);
+const kind = (o: any) => ({ set: "base", copies: 1, text: "", ...o });
+const K: Record<string, any> = {
+    veto: kind({ id: "veto", type: "power", name: "Veto" }),
+    bonus: kind({ id: "time-green", type: "bonus", name: "Time bonus", minutes: [8, 12, 20] }),
+    curse: kind({ id: "curse-water-weight", type: "curse", name: "Water Weight", text: "Get 2 litres of liquid for each seeker, then keep carrying it." }),
+    move: kind({ id: "move", type: "power", name: "Move" }),
+};
+const Hand = ({ sel }: { sel?: number }) => (
+    <div className="jl-tray !rounded-none !px-2 !py-2.5" data-tray="hand">
+        <div className="grid grid-cols-6 gap-1.5">
+            {["veto", "bonus", "curse", "move"].map((k, i) => <span key={k} style={i === sel ? { translate: "0 -5px", outline: "2px solid #fff", outlineOffset: 2, borderRadius: 3 } : {}}><GameCard mini kind={K[k]} /></span>)}
+            <span className="jl-slot" /><span className="jl-slot" />
+        </div>
+    </div>
+);
+const Cards = () => (
+    <div className="shrink-0"><div className="flex items-center px-4 pb-1"><h3 className="flex-1 text-[13px] font-semibold">Your cards, 4 of 6</h3><span className="flex items-center gap-1 text-[13px] text-muted-foreground">Open<ChevronRight className="size-4" /></span></div><Hand /></div>
+);
+const Real = () => <div className="mx-2 grid shrink-0 grid-cols-2 gap-1"><span className={curse}><Skull className="size-4" />Play a curse</span><span className={action}><WandSparkles className="size-4" />Powerup</span></div>;
+const HTools = ({ end }: { end?: boolean }) => <Tiles items={[[Flag, end ? "Endgame on" : "Endgame"], [FlaskConical, "Try questions"], [TrainFront, "Stations, lines"], [MapPinOff, "Hide location"]]} />;
+
+const Clock = ({ short }: { short?: boolean }) => <span className={cn("flex items-center gap-2 px-3 text-[15px] font-semibold tabular-nums", !short && "flex-1 justify-center")}><Timer className="size-[18px]" />{short ? "48:10" : "Hidden 48:10"}</span>;
+const Lead = ({ Icon, text, end, cls }: { Icon: LucideIcon; text: string; end?: string; cls: string }) => <><Clock short /><span className={cn("flex flex-1 items-center gap-2 px-2.5 text-[15px] font-semibold", cls)}><Icon className="size-[18px]" /><span className="flex-1">{text}</span><span className="tabular-nums">{end}</span></span></>;
+const Quiet = ({ Icon, text }: { Icon: LucideIcon; text: string }) => <><span className="flex flex-1 items-center gap-2 px-3 text-[15px] font-semibold tabular-nums"><Timer className="size-[18px]" />Hidden 48:10</span><span className="flex items-center gap-2 px-3 text-[15px] font-semibold text-muted-foreground"><Icon className="size-[18px]" />{text}</span></>;
+
+type P = { cap: string; sub: string; title: string; on: string; hider?: boolean; img?: string; y?: number; body: ReactNode; foot?: ReactNode; top?: ReactNode; light?: boolean; back?: boolean; norule?: boolean; logo?: boolean; badge?: Record<string, number>; full?: ReactNode };
+const Cap = ({ cap, sub }: { cap: string; sub: string }) => <><b className="block text-[18px] leading-tight">{cap}</b><i className="mb-2 mt-0.5 block h-5 text-[14px] not-italic text-[#46525e]">{sub}</i></>;
+const Phone = (p: P) => {
+    const y = p.y ?? 44;
+    const tabs: [string, LucideIcon][] = [["Questions", CircleHelp], p.hider ? ["Hideout", House] : ["Stations", TrainFront], ["Game", Gamepad2], ["Settings", Settings]];
+    return (
+        <div className="w-[375px]"><Cap {...p} />
+            <div className={cn("relative h-[740px] overflow-hidden border-border bg-background text-foreground leading-normal", p.light ? "light" : "dark")} style={p.img ? { backgroundImage: `url(../shots/out/${p.img}.png)`, backgroundSize: "375px auto", backgroundRepeat: "no-repeat" } : {}}>
+                <div className="absolute inset-x-0 top-0 z-10 flex h-11 border-b bg-card">{p.top ?? <Clock />}</div>
+                <aside className="absolute inset-x-0 bottom-14 flex flex-col border-t bg-background" style={{ top: y }}>
+                    <header className="relative flex min-h-11 shrink-0 items-center gap-1 border-b bg-card pl-4 pr-1">
+                        {y > 60 && <span className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-input" />}
+                        {p.back && <ArrowLeft className="mr-2 size-5" />}{p.logo && <img src="logo.svg" className="mr-1.5 size-6 rounded" />}
+                        <h2 className="min-w-0 flex-1 text-[15px] font-semibold">{p.title}</h2>
+                        {!p.norule && <span className="flex size-10 items-center justify-center"><BookOpen className="size-5" /></span>}
+                        <span className="flex size-10 items-center justify-center"><X className="size-5" /></span>
+                    </header>
+                    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden py-2">{p.body}</div>
+                    {p.foot && <div className="shrink-0 border-t bg-card">{p.foot}</div>}
+                </aside>
+                <nav className="absolute inset-x-0 bottom-0 border-t bg-card"><ul className="flex h-14">{tabs.map(([t, Icon]) => (
+                    <li key={t} className={cn("flex flex-1 flex-col items-center justify-center gap-0.5 text-xs tracking-tight", t === p.on ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                        <span className={cn("relative flex h-7 w-11 items-center justify-center rounded-md", t === p.on && "bg-primary text-primary-foreground")}><Icon className="size-5" />
+                            {!!p.badge?.[t] && <span className="absolute -right-1 -top-1 min-w-4 rounded-full border border-card bg-foreground px-1 text-center text-xs font-semibold leading-4 text-card">{p.badge[t]}</span>}
+                        </span>{t}</li>))}</ul></nav>
+                {p.full}
+            </div></div>
+    );
+};
+const Img = ({ n, cap, sub }: { n: string; cap: string; sub: string }) => <div className="w-[375px]"><Cap cap={cap} sub={sub} /><img src={`t/${n}.png`} className="block w-[375px]" /></div>;
+
+const RoundSign = ({ quiet }: { quiet?: boolean }) => (
+    <Sign disc={<SignDisc>H</SignDisc>} title="Hal hides" sub="Ann and Ben seek" right={<span className="pr-1.5"><Markers who="AB" /></span>}>
+        <Pair><span className={action}><CirclePause className="size-4" />Pause</span><span className={quiet ? action : primary}><Flag className="size-4" />Found them</span></Pair>
+    </Sign>
+);
+const GameBody = ({ ask }: { ask?: boolean }) => <>
+    <RoundSign quiet={ask} />
+    <Table last={<Facts />}>
+        <Cell i={0} Icon={Users} title="Players" value="3, all live" /><Cell i={1} Icon={ClipboardCheck} title="Check answers" value="4 answers" />
+        <Cell i={2} Icon={Trophy} title="Results" value="Ben 1:12:40" /><Cell i={3} Icon={Flag} title="Round notes" value="1 note" />
+    </Table>
+    <Tiles cols={3} items={[[BookOpen, "Rulebook"], [Share2, "Share or save map"], [LogOut, "End or leave"]]} />
+</>;
+const Line = ({ c, n, name, left, on, open }: { c: string; n: string; name: string; left: number; on?: boolean; open?: boolean }) => (
+    <div className="flex min-h-[52px] items-center gap-3 border-t py-1 pl-4 pr-2 first:border-t-0">
+        <LineBadge line={{ ref: n, color: c } as any} />
+        <span className="min-w-0 flex-1 leading-tight"><span className="block truncate text-[13px] font-semibold">{name}</span><span className="block text-xs text-muted-foreground">{left} possible</span></span>
+        {open ? <ChevronUp className="size-5 text-muted-foreground" /> : <ChevronDown className="size-5 text-muted-foreground" />}
+        <span className={cn(BUTTON, "w-14", on && SELECTED)}><Route className="size-5" />{on && <Check className="size-4" />}</span>
+    </div>
+);
+const Stop = ({ n, out, c, i, last }: { n: string; out?: string; c: string; i: number; last?: boolean }) => (
+    <div className={cn("relative flex min-h-10 items-center pl-[60px] pr-4 text-[13px]", out && "text-muted-foreground")}>
+        <span className="absolute left-[31px] w-1.5" style={{ background: c, top: i ? 0 : "50%", bottom: last ? "50%" : 0 }} />
+        <span className="absolute left-[27px] size-3.5 rounded-full border-[3px]" style={{ borderColor: out ? "hsl(var(--input))" : "#14202b", background: out ? "hsl(var(--background))" : "#fff", boxShadow: out ? "" : "0 0 0 1px #fff" }} />
+        <span className={cn("flex-1", !out && "font-semibold")}>{n}</span>{out ? <span>{out}</span> : <ChevronRight className="size-4 text-muted-foreground" />}
+    </div>
+);
+const StationsBody = ({ open }: { open?: boolean }) => <>
+    <div className="mx-2 flex shrink-0 gap-1">
+        <div className="flex flex-1 gap-0.5 rounded-md border border-input bg-card p-0.5">{([[CircleDot, "Zones"], [Blend, "Merged"], [Grip, "Points"], [CircleSlash, "None"]] as [LucideIcon, string][]).map(([I, t], i) => <span key={t} className={cn("flex h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded text-xs", !i && "bg-primary font-semibold text-primary-foreground")}><I className="size-5" />{t}</span>)}</div>
+        <span className={cn(BUTTON, SELECTED, "relative w-[72px] flex-col gap-0.5 text-xs")}><Route className="size-5" />Lines<span className="absolute right-1.5 top-1 min-w-4 rounded-full bg-primary-foreground px-1 text-center leading-4 text-primary">1</span></span>
+    </div>
+    <div className="flex shrink-0 items-center px-4"><h3 className="flex-1 text-[17px] font-semibold tabular-nums">12 of 66 still possible</h3><span className="flex items-center gap-1 text-[13px] text-muted-foreground">54 out<ChevronRight className="size-4" /></span></div>
+    <div className="mx-2 flex shrink-0 gap-1"><span className="flex min-h-11 flex-1 items-center gap-2 rounded-md border border-input bg-background px-3 text-base text-muted-foreground"><Search className="size-4" />Name or line</span><span className={cn(BUTTON, "px-3")}>By line<ChevronDown className="size-4" /></span></div>
+    <div className="shrink-0 border-y bg-card">
+        {open ? <><Line c="#0072a8" n="T1" name="Troisvierges to Luxembourg" left={3} on open /><div className="border-t bg-background py-1">{([["Dommeldange"], ["Pfaffenthal-Kirchberg"], ["Luxembourg", "Question 2"], ["Howald"]] as [string, string?][]).map(([n, o], i) => <Stop key={n} n={n} out={o} c="#0072a8" i={i} last={i === 3} />)}</div>
+            <Line c="#c2410c" n="T6" name="Kleinbettingen to Luxembourg" left={3} /><Line c="#4d7c0f" n="RB" name="Wiltz to Luxembourg" left={2} /></>
+            : <><Line c="#c2410c" n="T6" name="Kleinbettingen to Luxembourg" left={3} on /><Line c="#0072a8" n="T1" name="Troisvierges to Luxembourg" left={5} /></>}
+    </div>
+</>;
+const Sw = ({ on }: { on?: boolean }) => <span className={cn("flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5", on ? "border-primary bg-primary" : "border-input bg-muted")}><span className={cn("flex size-5 items-center justify-center rounded-full", on ? "translate-x-5 bg-primary-foreground text-primary" : "bg-muted-foreground")}>{on && <Check className="size-3.5" />}</span></span>;
+const Row = ({ Icon, who, label, hint, end, arrow }: { Icon?: LucideIcon; who?: string; label: string; hint?: string; end?: ReactNode; arrow?: string }) => (
+    <div className="flex min-h-[52px] items-center gap-3 px-4 py-1.5">{who ? <Marker who={who} /> : Icon && <Icon className="size-5 shrink-0" />}
+        <span className="min-w-0 flex-1 leading-tight"><span className="block text-[15px]">{label}</span>{hint && <span className="mt-0.5 block text-[13px] text-muted-foreground">{hint}</span>}</span>
+        {end}{arrow !== undefined && <span className="flex items-center gap-1 text-[13px] text-muted-foreground">{arrow}<ChevronRight className="size-4" /></span>}</div>
+);
+const Rows = ({ children }: { children: ReactNode }) => <div className="shrink-0 divide-y border-y bg-card">{children}</div>;
+const Big = ({ children }: { children: ReactNode }) => <h3 className="shrink-0 px-4 pt-1 text-[17px] font-semibold">{children}</h3>;
+const SettingsBody = () => <>
+    <Big>Notifications and screen</Big>
+    <Rows><Row Icon={BellRing} label="Notify me" hint="Answers, and when a question is sent" end={<Sw on />} /><Row Icon={Volume2} label="Sound and vibration" arrow="On" /><Row Icon={Smartphone} label="Keep screen on" end={<Sw on />} /></Rows>
+    <Big>Map and look</Big>
+    <Rows><div className="flex min-h-[52px] items-center gap-3 px-4 py-1"><SunMoon className="size-5" /><Segmented className="flex-1" label="" value="s" onChange={() => 0} options={[{ value: "s", label: "System" }, { value: "l", label: "Light" }, { value: "d", label: "Dark" }]} /></div>
+        <Row Icon={Crosshair} label="Show me on the map" end={<Sw on />} /><Row Icon={MapIcon} label="Map style" arrow="Transport" /><Row Icon={Eye} label="Colorblind mode" hint="Patterns as well as colors" end={<Sw />} /></Rows>
+    <Tiles cols={3} items={[[GraduationCap, "Tutorial"], [Settings, "Advanced"], [RotateCcw, "Reset this phone"]]} />
+    <p className="px-4 text-[13px] text-muted-foreground">Rules and size are in Game, under Set-up.</p>
+</>;
+const PlayersBody = () => <>
+    <div className="mx-2 grid shrink-0 grid-cols-2 gap-1"><span className={primary}><Share2 className="size-4" />Invite players</span><span className={action}><EyeOff className="size-4" />Change my role</span></div>
+    <Rows><Row who="A" label="Ann (you)" hint="Seeker, shares location" end={<Sw on />} /><Row who="B" label="Ben" hint="Seeker, live" end={<MapPin className="mr-3 size-5" />} /><Row who="H" label="Hal" hint="Hider, never shared" end={<MapPinOff className="mr-3 size-5 text-muted-foreground" />} /></Rows>
+    <Rows><Row Icon={Smartphone} label="Somebody’s phone does not work" arrow="" /></Rows>
+</>;
+const SetupBody = () => <>
+    <H>Who hides?</H>
+    <div className="-mt-1 mx-2 grid shrink-0 grid-cols-3 gap-1">{[["H", "Hal", "Hides"], ["A", "Ann", "Seeks"], ["B", "Ben", "Seeks"]].map(([l, n, s], i) => <span key={l} className={cn(BUTTON, "min-h-[52px] justify-start gap-2", !i && SELECTED)}><Marker who={l} /><span className="text-left leading-tight"><span className="block text-[15px] font-semibold">{n}</span><span className="block text-xs font-normal">{s}</span></span></span>)}</div>
+    <H>The game</H>
+    <div className="-mt-1 shrink-0"><Table>{([[MapIcon, "Area", "Luxembourg (city)"], [Layers, "Size", "Medium, 500 m"], [TrainFront, "Stations", "66, trains only"], [Hourglass, "Hiding time", "60 min"], [Skull, "Hider cards", "Real cards"], [Users, "Team name", "Hal"]] as [LucideIcon, string, string][]).map(([I, t, v], i) => <Cell key={t} i={i} Icon={I} title={t} value={v} />)}</Table></div>
+    <H>House rules</H>
+    <Tiles className="-mt-1" items={[[Timer, "Answers 5 min"], [Dices, "Veto, random"], [Camera, "14 photos"], [Radar, "Sizes"], [Skull, "Curses"], [CirclePause, "No rests"], [Undo2, "Undo 30 s"], [Save, "Saved rules"]]} />
+</>;
+const Swatch = ({ c }: { c: string }) => <span className="size-3 shrink-0 rounded-sm border border-card" style={{ backgroundColor: c }} />;
+const Try = ({ type, name, answers, left, other }: { type: any; name: string; answers: [string, boolean, string][]; left: number; other: string }) => (
+    <section className="mx-2 shrink-0 overflow-hidden rounded-md border border-border bg-card">
+        <div className="flex items-center gap-1 bg-secondary px-1 py-0.5"><span className="flex size-11 items-center justify-center"><span className="flex size-9 items-center justify-center rounded-full border border-dashed border-input"><span className="flex size-7 items-center justify-center rounded-full bg-white text-[15px] font-semibold text-black">?</span></span></span>
+            <TypeIcon type={type} className="size-6" /><h2 className="flex-1 pl-1 text-[15px] font-semibold">{name}</h2><span className="flex size-10 items-center justify-center"><X className="size-5" /></span></div>
+        <div className="flex flex-col gap-1 p-1.5"><Pair>{answers.map(([a, on, c]) => <span key={a} className={cn(BUTTON, "border-2 text-[15px]", on ? SELECTED : "text-muted-foreground")}><Swatch c={c} />{a}{on && <Check className="size-4" />}</span>)}</Pair>
+            <div className="flex items-center justify-between px-1 pt-0.5 text-[13px] tabular-nums"><span className="flex items-center gap-1.5"><TrainFront className="size-4" />{left} of 12 stations would be left</span></div>
+            <div className="flex items-center gap-1.5 px-1 pb-0.5 text-[13px]"><GitCompare className="size-4" />At Hollerich: <b className="font-semibold">{other}</b></div></div>
+    </section>
+);
+const SeekAt = () => <div className="flex shrink-0 items-center gap-2 px-2"><span className="pl-2 text-[13px] font-semibold">Seekers at</span><Segmented className="flex-1" label="" value="n" onChange={() => 0} options={[{ value: "n", label: "Ann, now", icon: MapPin }, { value: "t", label: "Tap the map", icon: MapIcon }]} /></div>;
+const TryBody = () => <><SeekAt />
+    <div className="mx-2 flex shrink-0 gap-1"><span className={cn(primary, "flex-1")}><Plus className="size-4" />Try a question</span><span className={action}><GitCompare className="size-4" />Compare</span></div>
+    <Try type="radius" name="Radar 1 km" answers={[["Inside", false, "#0072B2"], ["Outside", true, "#D55E00"]]} left={9} other="Inside" />
+    <Try type="matching" name="Matching: park" answers={[["Same", true, "#0072B2"], ["Different", false, "#D55E00"]]} left={4} other="Different" />
+    <p className="flex items-center gap-1.5 px-4 text-[13px] text-muted-foreground"><EyeOff className="size-4" />Only on this phone. Nothing is sent.</p></>;
+const TryFoot = <div className="flex items-center px-4 py-2.5"><span className="flex-1 leading-tight"><span className="block text-[15px] font-semibold">All together</span><span className="block text-[13px] text-muted-foreground">3 of 12 stations left</span></span><span className="flex gap-1">{Array.from({ length: 12 }, (_, i) => <span key={i} className={cn("size-2.5 rounded-full border-2", i < 3 ? "border-foreground bg-foreground" : "border-input")} />)}</span></div>;
+const TryPick = () => <><SeekAt /><div className="mx-2 grid shrink-0 grid-cols-2 gap-1">{([["radius", "Radar"], ["thermometer", "Thermometer"], ["matching", "Matching"], ["measuring", "Measuring"], ["tentacles", "Tentacles"]] as [any, string][]).map(([t, n]) => <span key={t} className={cn(BUTTON, "min-h-20 flex-col py-1")}><TypeIcon type={t} /><span className="text-[15px] font-semibold">{n}</span></span>)}</div></>;
+const Asked = () => <Sign style={{ background: "#CB2B3E", color: "#fff" }} disc={<span className="flex size-11 items-center justify-center"><Disc number={3} color="red" /></span>} icon={<TypeIcon type="radius" className="size-6" />} title="Radar 2 km" sub={<><Timer className="size-3.5" />4:12 left</>} right={<span className="mr-1 inline-flex min-h-11 items-center rounded-md bg-white px-4 text-[15px] font-semibold text-[#14202b]">Answer</span>} />;
+const Give = () => <section className="mx-2 shrink-0 overflow-hidden rounded-md border-2 border-primary bg-card"><div className="flex items-center gap-3 px-3 py-2"><Scale className="size-6" /><span className="flex-1 leading-tight"><span className="block text-[15px] font-semibold">Give the hiders 30 min?</span><span className="block text-[13px] text-muted-foreground">Hal asks: Water Weight failed</span></span></div><div className="p-1.5 pt-0"><Pair><span className={action}>Decline</span><span className={primary}><Check className="size-4" />Agree</span></Pair></div></section>;
+const CurseRow = () => <section className="mx-2 shrink-0 overflow-hidden rounded-md border border-border bg-card"><div className="flex min-h-11 items-center gap-2 bg-curse px-3 text-curse-foreground"><Skull className="size-5" /><h2 className="flex-1 text-[15px] font-semibold">Water Weight</h2><span className="text-[13px]">All round</span><ChevronRight className="size-4" /></div></section>;
+
+const hideout = { title: "Hideout", on: "Hideout", hider: true, img: "hider-place", y: 332 };
+const STAT = { title: "Stations", on: "Stations", img: "settings", y: 332, body: <StationsBody /> };
+const Game = (o: Partial<P>) => <Phone cap="Game" sub="" title="Game" on="Game" logo body={<GameBody />} {...o} />;
+const HReal = (o: Partial<P> & { g?: Group[] }) => <Phone cap="Hideout, real cards" sub="" {...hideout} body={<><Place groups={o.g ?? TOGETHER} end={!!o.top} /><Real /><HTools end={!!o.top} /></>} {...o} />;
+const HApp = (o: Partial<P>) => <Phone cap="Hideout, cards in the app" sub="" {...hideout} y={290} body={<><Place groups={TOGETHER} /><Cards /><HTools /></>} {...o} />;
+const Extra = ({ cap, g }: { cap: string; g: Group[] }) => <div className="w-[375px]"><b className="mb-1.5 block text-[15px]">{cap}</b><div className="dark border-border bg-background py-2 text-foreground leading-normal"><Place groups={g} /></div></div>;
+const HeldFull = <div className="absolute inset-0 z-20 flex flex-col bg-background"><header className="flex min-h-11 items-center gap-1 border-b bg-card pl-4 pr-1"><ArrowLeft className="mr-2 size-5" /><h2 className="flex-1 text-[15px] font-semibold">Your cards, 4 of 6</h2><span className="flex size-10 items-center justify-center"><BookOpen className="size-5" /></span></header>
+    <div className="flex flex-1 items-center justify-center"><div className="w-[290px]"><GameCard full kind={K.curse} /></div></div><Hand sel={2} /><div className="grid grid-cols-2 gap-1 p-2"><span className={action}>Discard</span><span className={curse}><Skull className="size-4" />Play this curse</span></div></div>;
+
+const PAGES: Record<string, [string, ReactNode, ReactNode?]> = {
+    "1a-before-after-game-hideout": ["Before and after: Game and Hideout", <><Img n="game" cap="Game, before" sub="The approved picture" /><Game cap="Game, new look" sub="A blue sign for the round, ruled rows below" /><Img n="hide" cap="Hideout, before" sub="The approved picture" /><HReal cap="Hideout, new look" sub="A station sign, seekers as on the map" /></>],
+    "1b-before-after-stations": ["Before and after: Stations, next to the Questions tab", <><Img n="stat" cap="Stations, before" sub="The approved picture" /><Phone cap="Stations, new look" sub="Lines as a ruled list" {...STAT} /><Img n="q" cap="Questions tab today" sub="Not changed, for comparison" /></>],
+    "2-main-screens": ["The main screens", <><Game sub="The round, then everything else" /><Phone cap="Stations" sub="Map views and lines first" {...STAT} /><HReal sub="Your station, and how near they are" /><HApp sub="The same page with your hand" /></>],
+    "3-seekers-distance": ["How far the seekers are", <><HReal cap="Together" sub="The usual case: one distance for both" /><HReal g={SPLIT} cap="Split up" sub="The nearest one comes first" /><HReal g={ZONE} cap="One in your zone" sub="Framed like the zone on the map, with a flag" img="top-hider" top={<Quiet Icon={Flag} text="Endgame" />} /><HReal g={MISSING} cap="Old or no location" sub="Dashed, like an old marker on the map" /></>,
+        <><Extra cap="Both in your zone" g={[{ who: "AB", dist: "74 m", note: "Ann and Ben", state: "zone" }]} /><Extra cap="One shares no location" g={[{ who: "A", dist: "2.1 km", note: "Ann, live" }, { who: "B", note: "Ben, no location", state: "none" }]} /><Extra cap="Three seekers, two together" g={[{ who: "AB", dist: "2.1 km", note: "Ann and Ben" }, { who: "C", dist: "5.8 km", note: "Cleo" }]} /><Extra cap="All locations old" g={[{ who: "AB", dist: "2.1 km", note: "Ann and Ben, 12 min ago", state: "old" }]} /></>],
+    "4-setup-players-settings-try": ["Set-up, Players, Settings, Try questions", <><Phone cap="Set-up and house rules" sub="Tap a person to make them hide" title="Set-up and house rules" back on="Game" top={<span className="flex flex-1 items-center justify-center text-[15px] font-semibold">Round 1 has not started</span>} body={<SetupBody />} foot={<div className="p-2"><p className="px-2 pb-1.5 text-[13px] text-muted-foreground">Ben has not agreed yet</p><Pair><span className={primary}><Check className="size-4" />Agree, I seek</span><span className={action}>Start round</span></Pair></div>} /><Phone cap="Players" sub="Marked as on the map" title="Players" back on="Game" body={<PlayersBody />} /><Phone cap="Settings" sub="The app’s own rows and switches" title="Settings" norule on="Settings" body={<SettingsBody />} /><Phone cap="Try questions" sub="Built like the question cards" title="Try questions" back hider on="Hideout" body={<TryBody />} foot={TryFoot} /></>],
+    "5-light": ["The light theme", <><Game light sub="The same blue sign" /><HApp light cap="Hideout, cards in the app" sub="With a question to answer" img={undefined} y={44} badge={{ Questions: 1 }} top={<Lead Icon={CircleHelp} text="Answer 3" end="4:12" cls="bg-primary text-primary-foreground" />} body={<><Asked /><Place groups={TOGETHER} /><Cards /><HTools /></>} /><Phone cap="Stations" sub="One line opened" light title="Stations" on="Stations" body={<StationsBody open />} /><Phone cap="Settings" sub="The same rows on white" light title="Settings" norule on="Settings" body={<SettingsBody />} /></>],
+    "6-moments-and-cards": ["When something happens, and the cards", <><Game cap="It needs you" sub="A frame, and a filled top row" top={<Lead Icon={Scale} text="Give 30 min?" cls="bg-primary text-primary-foreground" />} badge={{ Game: 1 }} body={<><Give /><GameBody ask /></>} /><Game cap="A curse is running" sub="Its name in normal bold. Only curses are purple" top={<Lead Icon={Skull} text="Water Weight" end="All round" cls="bg-curse text-curse-foreground" />} body={<><CurseRow /><GameBody /></>} /><Phone cap="Try questions: pick one" sub="The question picker’s own tiles" title="Try questions" back on="Hideout" hider img="hider-place" y={250} body={<TryPick />} /><Phone cap="A card in your hand" sub="The real card face from the hider deck" title="" on="" body={null} full={HeldFull} /></>],
+};
+const n = new URLSearchParams(location.search).get("p")!;
+const [title, phones, extra] = PAGES[n];
+document.body.className = "sheet";
+createRoot(document.getElementById("r")!).render(<><h1 className="mb-3 text-[28px] font-semibold">{title}</h1><div className="flex gap-[26px]">{phones}</div>{extra && <div className="mt-6 flex gap-[26px]">{extra}</div>}</>);

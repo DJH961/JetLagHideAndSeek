@@ -1,0 +1,7 @@
+.jl-sign { background-color: #0b3c78; color: #fff; }
+/* the map's own marker, at 7/8 of its size */
+.mk { display: inline-flex; flex: none; zoom: .875; margin: 2px; }
+.mk + .mk { margin-left: -8px; }
+.mk .jl-point-person span { box-shadow: 0 0 0 1px hsl(var(--input)); border-color: #14202b }
+body.sheet { overflow: visible; background: #e8ecf0; color: #14202b; width: max-content; height: auto; padding: 24px }
+html { height: auto !important; width: auto !important }
