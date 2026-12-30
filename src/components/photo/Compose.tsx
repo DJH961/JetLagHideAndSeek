@@ -226,7 +226,7 @@ export const Compose = ({
                                   ? "Upload failed"
                                   : "Uploading"
                               : alone
-                                ? "This is my answer"
+                                ? "My answer"
                                 : "Send now"}
                     </button>
                     {later && (

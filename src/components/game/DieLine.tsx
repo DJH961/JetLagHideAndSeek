@@ -1,6 +1,7 @@
 /** What the die of a curse did to a question; a real die can say otherwise. */
 import { useStore } from "@nanostores/react";
 import { useState } from "react";
+import { toast } from "react-toastify";
 
 import { DieInput, Face } from "@/components/curses/Die";
 import { actionClass } from "@/components/hider/styles";
@@ -45,6 +46,8 @@ export const DieLine = ({ askKey }: { askKey: number }) => {
                     onPick={(picked) => {
                         setDie(askKey, curse.id, picked, room.get()?.name);
                         setEntering(null);
+                        // It said what the app had rolled
+                        toast.dismiss(`roll-${curse.id}-${askKey}`);
                     }}
                 />
             )}

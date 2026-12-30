@@ -1211,7 +1211,8 @@ const announcePhotos = () => {
         const before = seen;
         seen = new Set(photoAsks.get().map((a) => a.key));
         for (const key of seen) {
-            if (!before.has(key) && hiding) {
+            // Without a room it was entered here
+            if (!before.has(key) && hiding && room.get()) {
                 gameEvent.set({ type: "submitted", key });
             }
         }

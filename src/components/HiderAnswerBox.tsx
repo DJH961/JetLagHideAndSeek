@@ -1009,9 +1009,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                                 />
                             )}
                             <span className="flex min-w-0 flex-col text-left leading-tight">
-                                <span>
-                                    {inRoom ? "Send now" : "This is my answer"}
-                                </span>
+                                <span>{inRoom ? "Send now" : "My answer"}</span>
                                 <span className="truncate text-[13px] font-normal">
                                     {answer.label}
                                 </span>
