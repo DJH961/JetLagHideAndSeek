@@ -164,7 +164,7 @@
 .jl-pick[data-for="discard"][aria-pressed="true"] .jl-card {
     filter: grayscale(1) brightness(0.72);
 }
-.jl-pick[data-for="discard"][aria-pressed="true"] .jl-card::after {
+.jl-pick[data-for="discard"][aria-pressed="true"]::after {
     content: "";
     position: absolute;
     inset: 0;

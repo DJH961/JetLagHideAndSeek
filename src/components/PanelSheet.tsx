@@ -27,8 +27,8 @@ const TITLES: Record<SheetPanel, string> = {
 export const headerSlot = atom<HTMLElement | null>(null);
 const setHeaderSlot = (element: HTMLElement | null) => headerSlot.set(element);
 
-/** Height of the half sheet, set in globals.css: more with a hand of cards. */
-const HALF = "var(--half)";
+/** Height of the half sheet; globals.css lifts the map's credits by it. */
+const HALF = "55%";
 const DRAG_THRESHOLD = 50;
 /** A short pull or a flick is enough to leave the full height. */
 const PULL = 24;

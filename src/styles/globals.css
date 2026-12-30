@@ -73,19 +73,10 @@ main.fullscreen div.leaflet-control-easyPrint {
     display: none;
 }
 
-/* How much of the screen a half-open panel takes. With the hider's hand in it
-   the map gets 40 and the panel 60, so that all cards are in sight */
-[data-sheet] {
-    --half: 55%;
-}
-[data-sheet][data-hand] {
-    --half: 60%;
-}
-
 /* Keep the map's credits and tools above the half-height panel */
 @media (max-width: 767px) {
     [data-sheet="half"] main:not(.fullscreen) .leaflet-bottom {
-        bottom: var(--half);
+        bottom: 55%;
     }
 }
 
@@ -168,7 +159,7 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
    a full panel there is one slim line, beside its close button */
 @media (max-width: 767px) {
     [data-sheet="half"] main .Toastify .Toastify__toast-container {
-        max-height: calc(100% - var(--half) - 8px);
+        max-height: calc(45% - 8px);
         overflow: hidden;
     }
     [data-sheet="full"] main .Toastify .Toastify__toast-container {

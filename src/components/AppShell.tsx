@@ -17,7 +17,6 @@ import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
 import { raiseFlag } from "@/lib/game/flags";
-import { usesDeck } from "@/lib/game/hiderDeck";
 import { gameClock, startLedger } from "@/lib/game/ledger";
 import { blockedBy } from "@/lib/game/passenger";
 import { startPlaces } from "@/lib/game/places";
@@ -194,7 +193,6 @@ export const AppShell = () => {
     const [typing, setTyping] = useState(false);
     const keyboard = useKeyboardViewport();
     const hiding = useStore(hider).enabled;
-    const dealt = useStore(usesDeck);
     // This seeker may not use the app: only the clock, alerts and a notice
     const blocked = !!useStore(blockedBy);
 
@@ -238,7 +236,6 @@ export const AppShell = () => {
             <div
                 className="relative min-h-0 flex-1 md:flex"
                 data-sheet={$panel === "map" ? "closed" : $size}
-                data-hand={$panel === "hider" && dealt ? "" : undefined}
             >
                 <main className="group relative h-full w-full min-w-0 md:flex-1">
                     {blocked ? (
