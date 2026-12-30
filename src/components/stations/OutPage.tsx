@@ -12,8 +12,7 @@ import { curseTitle } from "@/lib/questionStyle";
 import { questionTitle } from "@/lib/share/send";
 import type { StationPlace } from "@/maps/api";
 
-import { byName, idOf, nameOf, useData } from "./stationData";
-import { toggleDisregard } from "./StationPage";
+import { byName, idOf, useData } from "./stationData";
 import { Folding, Paged, StationRow } from "./StationRows";
 
 const count = (n: number) => `${n} ${n === 1 ? "station" : "stations"}`;
@@ -152,25 +151,7 @@ export const OutPage = () => {
                     <Rows label="Disregarded">
                         <Paged items={_.sortBy(disregarded, byName)}>
                             {(place) => (
-                                <StationRow
-                                    key={idOf(place)}
-                                    place={place}
-                                    end={
-                                        <button
-                                            type="button"
-                                            aria-label={`Bring back ${nameOf(place)}`}
-                                            className={`${actionClass} -mr-2 text-[13px]`}
-                                            onClick={() =>
-                                                toggleDisregard(
-                                                    idOf(place),
-                                                    false,
-                                                )
-                                            }
-                                        >
-                                            Bring back
-                                        </button>
-                                    }
-                                />
+                                <StationRow key={idOf(place)} place={place} />
                             )}
                         </Paged>
                     </Rows>

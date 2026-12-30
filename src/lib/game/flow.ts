@@ -869,6 +869,7 @@ export const STORED_KEYS = [
     "mapBackup",
     "mapGeoLocation",
     "mapStyle",
+    "mapStyleBefore",
     "mergeStops",
     "minutePushes",
     "noticesRung",

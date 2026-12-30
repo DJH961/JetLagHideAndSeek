@@ -9,6 +9,7 @@ import {
     type OverlayArea,
     type OverlayPoint,
 } from "@/lib/mapOverlays";
+import { onSatellite } from "@/lib/mapStyle";
 import { PATTERN_SVG } from "@/lib/patterns";
 import type { Pattern } from "@/lib/questionStyle";
 import type { SeekerPoint } from "@/lib/seekersOnMap";
@@ -43,7 +44,7 @@ const signatureOf = (overlay: Overlay) => {
         ]);
     }
     if (overlay.type === "split")
-        return JSON.stringify([overlay, isDark.get()]);
+        return JSON.stringify([overlay, isDark.get(), onSatellite.get()]);
     if (!areaIds.has(overlay.area)) areaIds.set(overlay.area, ++nextAreaId);
     const { fill, fillOpacity, stroke, dashed, strong, pattern, label, short } =
         overlay;
@@ -165,14 +166,17 @@ export const attachOverlays = (
 
     const createArea = (record: Drawn, overlay: OverlayArea) => {
         const interactive = !!(overlay.onTap || overlay.popup || overlay.label);
-        if (overlay.strong) {
+        if (
+            overlay.strong ||
+            (onSatellite.get() && overlay.stroke !== "none")
+        ) {
             // Seen on light and dark tiles alike
             record.layers.push(
                 L.geoJSON(overlay.area, {
                     style: {
                         renderer,
                         color: "#fff",
-                        weight: 8,
+                        weight: overlay.strong ? 8 : 4,
                         fill: false,
                         interactive: false,
                     } as L.PathOptions,
@@ -502,6 +506,7 @@ export const attachOverlays = (
     const stops = [
         source.listen(draw),
         isDark.listen(draw),
+        onSatellite.listen(draw),
         panel.listen(relabel),
         panelSize.listen(relabel),
         questions.listen(relabel),

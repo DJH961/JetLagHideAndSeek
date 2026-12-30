@@ -335,8 +335,11 @@ export const setSpot = (
     lockedAway.set(0);
     // Where GPS sees me while I say that I am there
     const seen = whereSeen.get();
+    // A warning which is on ends only by "My GPS is wrong", with its note
+    const warned = awayFromSpot.get() > 0 || !!awayWarning.get();
     const wrong =
         accuracy === undefined &&
+        !warned &&
         seen &&
         Date.now() - seen.at < SEEN_MS &&
         metres(seen, { lat, lng }) > SPOT_TOLERANCE;
@@ -1584,11 +1587,20 @@ const checkPlace = (here: LatLng, accuracy: number) => {
 
 /**
  * "My GPS is wrong": the hider is where they should be. What GPS says now
- * counts as being there, but any other place is warned of again.
+ * counts as being there, but any other place is warned of again. Both sides
+ * find in the round notes that it was said, and nothing else. The words are the
+ * same for the zone and the spot.
  */
 export const gpsIsWrong = () => {
     const seen = whereSeen.get();
     if (!seen) return;
+    if (awayFromSpot.get() > 0 || awayFromZone.get() > 0 || awayWarning.get()) {
+        raiseFlag(`gps-${Math.round(gameNow())}`, {
+            title: "The hiders said their GPS was wrong",
+            side: "hiders",
+            by: "",
+        });
+    }
     update({ gpsWrong: { lat: seen.lat, lng: seen.lng, zone: true } });
     leftLock = null;
     lockedAway.set(0);

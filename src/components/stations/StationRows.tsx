@@ -1,6 +1,14 @@
 /** Stations and lines as rows, as the Stations tab shows them everywhere. */
 import { useStore } from "@nanostores/react";
-import { Check, ChevronRight, Route } from "lucide-react";
+import {
+    Check,
+    ChevronRight,
+    EyeOff,
+    type LucideIcon,
+    Route,
+    ScanSearch,
+    Undo2,
+} from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { shownStation } from "@/components/hider/stationsController";
@@ -8,11 +16,13 @@ import { actionClass } from "@/components/hider/styles";
 import { LineBadge } from "@/components/LineBadge";
 import { shownLines, switched } from "@/components/map/lineOverlay";
 import { Row } from "@/components/tabs/parts";
+import { hider } from "@/lib/hider";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
 import { type Line, type LineMode, loadStopOrder } from "@/maps/lines";
 import type { Badge } from "@/maps/stopLines";
 
+import { searchZone, toggleDisregard } from "./stationActions";
 import { alongLine, idOf, nameOf, openStation, useData } from "./stationData";
 import { LineBadges } from "./StopLines";
 
@@ -52,20 +62,93 @@ export function Paged<T>({
     );
 }
 
+const RowButton = ({
+    icon: Icon,
+    label,
+    about,
+    main,
+    onClick,
+}: {
+    icon: LucideIcon;
+    label: string;
+    /** For screen readers. */
+    about: string;
+    main?: boolean;
+    onClick: () => void;
+}) => (
+    <button
+        type="button"
+        aria-label={about}
+        onClick={onClick}
+        className={cn(
+            "flex min-h-11 min-w-11 flex-col items-center justify-center gap-1 rounded-md px-1 text-xs leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            main
+                ? "bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
+                : "border border-input bg-background text-foreground hover:bg-accent",
+        )}
+    >
+        <Icon className="size-4" aria-hidden />
+        {label}
+    </button>
+);
+
+/** Close to the edge, which leaves more room for the name. */
+const Actions = ({ children }: { children: ReactNode }) => (
+    <span className="-mr-2 flex shrink-0 items-center gap-1">{children}</span>
+);
+
+/** What a station still possible, or disregarded, offers in every list. */
+const useRowActions = (place: StationPlace) => {
+    const { out, possible, controls } = useData();
+    const hiding = useStore(hider).enabled;
+    const id = idOf(place);
+    const name = nameOf(place);
+    if (out.get(id)?.disregarded)
+        return controls ? (
+            <RowButton
+                icon={Undo2}
+                label="Bring back"
+                about={`Bring back ${name}`}
+                onClick={() => toggleDisregard(id, false)}
+            />
+        ) : null;
+    if (!possible.has(id) || (hiding && !controls)) return null;
+    return (
+        <>
+            {!hiding && (
+                <RowButton
+                    main
+                    icon={ScanSearch}
+                    label="Search"
+                    about={`Search the zone of ${name}`}
+                    onClick={() => searchZone(id)}
+                />
+            )}
+            {controls && (
+                <RowButton
+                    icon={EyeOff}
+                    label="Skip"
+                    about={`Skip ${name}: disregard it`}
+                    onClick={() => toggleDisregard(id, true)}
+                />
+            )}
+        </>
+    );
+};
+
 /** One station with its lines, or why it is out. */
 export const StationRow = ({
     place,
     hint,
     quiet,
-    end,
 }: {
     place: StationPlace;
     hint?: ReactNode;
     /** Where the list itself says why they are out. */
     quiet?: boolean;
-    end?: ReactNode;
 }) => {
     const { badgesOf, out } = useData();
+    const actions = useRowActions(place);
     const marked = useStore(shownStation)?.id === idOf(place);
     const why = out.get(idOf(place))?.why;
     const badges = badgesOf(place);
@@ -81,15 +164,19 @@ export const StationRow = ({
                 hint || badges.length > 0 ? (
                     <>
                         {hint}
-                        <LineBadges badges={badges} className="pt-0.5" />
+                        <LineBadges
+                            badges={badges}
+                            buttons={!!actions}
+                            className="pt-0.5"
+                        />
                     </>
                 ) : undefined
             }
-            value={end || quiet ? undefined : why}
-            arrow={end ? undefined : "right"}
+            value={actions || quiet ? undefined : why}
+            arrow={actions ? undefined : "right"}
             selected={marked || undefined}
             onClick={() => openStation(place)}
-            end={end}
+            end={actions && <Actions>{actions}</Actions>}
         />
     );
 };
@@ -152,21 +239,19 @@ const Stop = ({
     const why = out.get(idOf(place))?.why;
     // Without a reason it is not said to be out before all is worked out
     const isOut = !!why || (known && !possible.has(idOf(place)));
+    const actions = useRowActions(place);
     return (
-        <button
-            type="button"
-            aria-pressed={marked}
-            onClick={() => openStation(place)}
+        <div
             className={cn(
-                "relative flex min-h-11 w-full items-center gap-2 py-1 pl-[60px] pr-4 text-left text-[15px] leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                isOut && "text-muted-foreground",
+                "relative flex items-center",
                 marked && "bg-accent",
+                actions && "min-h-[52px]",
             )}
         >
             {(rail.above || rail.below) && (
                 <span
                     aria-hidden
-                    className="absolute left-[31px] w-1.5"
+                    className="pointer-events-none absolute left-[31px] z-[1] w-1.5"
                     style={{
                         background: color,
                         top: rail.above ? 0 : "50%",
@@ -177,31 +262,49 @@ const Stop = ({
             <span
                 aria-hidden
                 className={cn(
-                    "absolute left-[27px] size-3.5 rounded-full border-[3px]",
+                    "pointer-events-none absolute left-[27px] z-[1] size-3.5 rounded-full border-[3px]",
                     isOut
                         ? "border-muted-foreground bg-background"
                         : "border-[#14202b] bg-white shadow-[0_0_0_1px_#fff]",
                 )}
             />
-            <span
+            <button
+                type="button"
+                aria-pressed={marked}
+                onClick={() => openStation(place)}
                 className={cn(
-                    "min-w-0 flex-1 break-words",
-                    !isOut && "font-semibold",
+                    "flex min-h-11 min-w-0 flex-1 items-center gap-2 self-stretch py-1 pl-[60px] text-left text-[15px] leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    actions ? "pr-2" : "pr-4",
+                    isOut && "text-muted-foreground",
                 )}
             >
-                {nameOf(place)}
-            </span>
-            {isOut ? (
-                <span className="max-w-[50%] shrink-0 text-right text-[13px] tabular-nums">
-                    {why ?? "Out"}
+                <span
+                    className={cn(
+                        "min-w-0 flex-1 break-words",
+                        !isOut && "font-semibold",
+                    )}
+                >
+                    {nameOf(place)}
                 </span>
-            ) : (
-                <ChevronRight
-                    aria-hidden
-                    className="size-4 shrink-0 text-muted-foreground"
-                />
+                {isOut ? (
+                    <span className="max-w-[50%] shrink-0 text-right text-[13px] tabular-nums">
+                        {why ?? "Out"}
+                    </span>
+                ) : (
+                    !actions && (
+                        <ChevronRight
+                            aria-hidden
+                            className="size-4 shrink-0 text-muted-foreground"
+                        />
+                    )
+                )}
+            </button>
+            {actions && (
+                <span className="flex shrink-0 py-1 pr-4">
+                    <Actions>{actions}</Actions>
+                </span>
             )}
-        </button>
+        </div>
     );
 };
 

@@ -11,7 +11,7 @@ import { panel, panelSize } from "@/lib/appearance";
 import { followMe } from "@/lib/context";
 import { hidesLocation } from "@/lib/hider";
 
-/** A button and its gap, in pixels. */
+/** The height of a button and its gap, in pixels. */
 const STEP = 52;
 /** Where the column starts, as in globals.css. */
 const COLUMN_TOP = 60;
@@ -23,7 +23,7 @@ const fitCorner = (map: L.Map, corner: HTMLElement) => {
         ?.parentElement?.parentElement;
     const fit = () => {
         // Without the row itself, which counts as covering the map
-        corner.classList.remove("jl-corner-row");
+        corner.classList.remove("jl-corner-row", "jl-corner-tight");
         const { top, bottom } = coversOf(map);
         const buttons = [
             ...corner.querySelectorAll<HTMLElement>("a, button"),
@@ -31,9 +31,10 @@ const fitCorner = (map: L.Map, corner: HTMLElement) => {
             (x) =>
                 x.getClientRects().length > 0 &&
                 !x.closest(".leaflet-control-easyPrint, .jl-views"),
-        ).length;
+        );
+        const width = buttons.reduce((sum, x) => sum + x.offsetWidth + 8, 8);
         const free = map.getSize().y - bottom - COLUMN_TOP;
-        const row = buttons * STEP > free;
+        const row = buttons.length * STEP > free;
         const right = Math.max(
             0,
             ...[...(bar?.children ?? [])].map(
@@ -41,9 +42,12 @@ const fitCorner = (map: L.Map, corner: HTMLElement) => {
             ),
         );
         const beside =
-            map.getContainer().getBoundingClientRect().right - right >
-            buttons * STEP + 8;
+            map.getContainer().getBoundingClientRect().right - right > width;
         corner.classList.toggle("jl-corner-row", row);
+        corner.classList.toggle(
+            "jl-corner-tight",
+            row && width > map.getSize().x,
+        );
         corner.style.setProperty(
             "--jl-corner-top",
             `${(beside ? 0 : top) + 8}px`,

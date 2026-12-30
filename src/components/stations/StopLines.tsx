@@ -1,6 +1,6 @@
 /** The lines of a stop as badges, wherever one stop is shown. */
 import { useStore } from "@nanostores/react";
-import { X } from "lucide-react";
+import { ScanSearch, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { hideAt } from "@/components/hider/stationChoice";
@@ -8,14 +8,14 @@ import {
     selectedStation,
     shownStation,
 } from "@/components/hider/stationsController";
-import { actionClass } from "@/components/hider/styles";
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import { useLines } from "@/components/hider/useLines";
 import { useAllStations } from "@/components/hider/useStationList";
 import { LineBadge } from "@/components/LineBadge";
 import { panel, showColourWords } from "@/lib/appearance";
 import { packAt } from "@/lib/areas";
 import { colourName } from "@/lib/colourName";
-import { disabledStations } from "@/lib/context";
+import { disabledStations, trainStations } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { zoneState } from "@/lib/hiderController";
 import { openPage, pageOf, panelPages } from "@/lib/panelPages";
@@ -37,8 +37,19 @@ import {
     stopBadges,
 } from "@/maps/stopLines";
 
+import { searchZone } from "./stationActions";
+
 /** Room for badges beside a switch or a button, on the narrowest phone. */
 const ROW_WIDTH = 190;
+/** Two buttons and the edges of the row, at the usual size of the text. */
+const BESIDE = 136;
+/** Badges grow with the text, so the room for them is in its size. */
+const roomFor = (buttons: boolean) => {
+    if (!buttons) return ROW_WIDTH;
+    const { fontSize } = getComputedStyle(document.documentElement);
+    const scale = parseFloat(fontSize) / 16 || 1;
+    return Math.min(ROW_WIDTH, window.innerWidth / scale - BESIDE);
+};
 
 const isoToday = () => new Date().toLocaleDateString("sv-SE");
 
@@ -125,10 +136,13 @@ export const useHideHere = (station: StationPlace | undefined) => {
 export function LineBadges({
     badges,
     all,
+    buttons = false,
     onPick,
     className,
 }: {
     badges: Badge[];
+    /** Whether the row also has buttons, which take some of the room. */
+    buttons?: boolean;
     /** Every line, also over several rows and those not running. */
     all?: boolean;
     onPick?: (badge: Badge) => void;
@@ -143,7 +157,7 @@ export function LineBadges({
         ? running.length
         : fitting(
               running,
-              ROW_WIDTH,
+              roomFor(buttons),
               words ? (x) => colourName(x.color, colors) : undefined,
           );
     if (!running.length) return null;
@@ -207,8 +221,17 @@ function Strip({ id, name }: { id: string; name: string }) {
     );
     const badges = station ? badgesOf(station) : [];
     const hideHere = useHideHere(station);
+    const possible = useStore(trainStations);
+    // On the free map the offer below it says the same
+    const canSearch =
+        useStore(panel) !== "map" &&
+        !hiding &&
+        !!station &&
+        possible.some(
+            (x) => x.properties.properties.id === station.properties.id,
+        );
     // For a hider this is the only way back on the map, so always there
-    if (!hiding && !badges.length) return null;
+    if (!hiding && !badges.length && !canSearch) return null;
     const close = () => {
         shownStation.set(null);
         if (hiding) selectedStation.set("");
@@ -228,6 +251,17 @@ function Strip({ id, name }: { id: string; name: string }) {
                     onPick={hiding ? undefined : openLine}
                 />
             </div>
+            {canSearch && (
+                <button
+                    type="button"
+                    aria-label={`Search the zone of ${extractStationLabel(station)}`}
+                    className={cn(primaryClass, "shrink-0")}
+                    onClick={() => searchZone(station.properties.id)}
+                >
+                    <ScanSearch className="size-4" aria-hidden />
+                    Search
+                </button>
+            )}
             {hideHere && (
                 <button
                     type="button"

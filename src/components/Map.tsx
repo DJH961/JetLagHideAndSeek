@@ -6,7 +6,7 @@ import "./map/map.css";
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
     MapContainer,
     ScaleControl,
@@ -40,6 +40,7 @@ import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { hider, hidesLocation } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
+import { onSatellite, toggleSatellite } from "@/lib/mapStyle";
 import { breathe, movingPin } from "@/lib/pinMove";
 import { isUntouchedArea } from "@/lib/prepareArea";
 import { colorOf } from "@/lib/questionStyle";
@@ -79,6 +80,7 @@ import { attachMeasure } from "./map/measure";
 import { attachOverlays } from "./map/overlayLayers";
 import { attachRoundOver } from "./map/roundOver";
 import { RoundOver } from "./map/RoundOverFrame";
+import { SatelliteButton } from "./map/SatelliteButton";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { attachWalk } from "./map/walkLayer";
@@ -88,14 +90,17 @@ import { MapViews } from "./stations/MapViews";
 import { SearchBar } from "./stations/SearchBar";
 import { Button } from "./ui/button";
 
-/** Shade over what is ruled out: unlike water, with a border of 3:1. */
 /** How long a change of the map may wait for the rest of it. */
 const LONGEST_WAIT = 2000;
 
+/** Shade over what is ruled out: unlike water, with a border of 3:1. */
 const ELIMINATED = {
     light: { color: "#1B2633", fillColor: "#34414F", fillOpacity: 0.45 },
     dark: { color: "#AFC3DA", fillColor: "#55677D", fillOpacity: 0.42 },
+    satellite: { color: "#fff", fillColor: "#0B1118", fillOpacity: 0.6 },
 };
+
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
 
 /** Reports a tile server which refuses everything, such as an empty quota. */
 const refusalHandlers = (onRefused: () => void) => {
@@ -120,6 +125,36 @@ const getTileLayer = (
         tileLayer = "osmcarto";
 
     switch (tileLayer) {
+        case "satellite":
+            // Closer up than it was photographed everywhere, it scales up
+            return (
+                <Fragment key={tileLayer}>
+                    <TileLayer
+                        url={`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`}
+                        attribution="Tiles &copy; Esri, Maxar, Earthstar Geographics, GIS User Community"
+                        maxNativeZoom={18}
+                        maxZoom={22}
+                        minZoom={2}
+                        noWrap
+                        eventHandlers={refusalHandlers(onRefused)}
+                    />
+                    {[
+                        "World_Transportation",
+                        "World_Boundaries_and_Places",
+                    ].map((names, i) => (
+                        <TileLayer
+                            key={names}
+                            url={`${ESRI}/Reference/${names}/MapServer/tile/{z}/{y}/{x}`}
+                            maxNativeZoom={18}
+                            maxZoom={22}
+                            minZoom={2}
+                            noWrap
+                            zIndex={i + 2}
+                        />
+                    ))}
+                </Fragment>
+            );
+
         case "light":
             return (
                 <TileLayer
@@ -196,7 +231,8 @@ export const Map = ({ className }: { className?: string }) => {
     const $additionalMapGeoLocations = useStore(additionalMapGeoLocations);
     const $isDark = useStore(isDark);
     const [refused, setRefused] = useState(false);
-    const layer = refused ? "voyager" : $baseTileLayer;
+    const layer =
+        refused && $baseTileLayer !== "satellite" ? "voyager" : $baseTileLayer;
     const tiles =
         $isDark && layer === "voyager"
             ? "dark"
@@ -238,15 +274,20 @@ export const Map = ({ className }: { className?: string }) => {
                 contextmenuWidth={200}
                 zoomControl={false}
             >
-                {getTileLayer(tiles, $thunderforestApiKey, () =>
-                    setRefused(true),
-                )}
+                {getTileLayer(tiles, $thunderforestApiKey, () => {
+                    if (!onSatellite.get()) return setRefused(true);
+                    toggleSatellite();
+                    toast.error("The satellite map cannot be loaded now", {
+                        toastId: "satellite",
+                    });
+                })}
                 <ZoomControl position="topright" />
                 <DraggableMarkers />
                 <CornerButtons>
                     <SyncButton />
                     <ShowMeButton />
                     <MapViews />
+                    <SatelliteButton />
                     <LeafletFullScreenButton />
                 </CornerButtons>
                 <PolygonDraw />
@@ -361,6 +402,7 @@ export const Map = ({ className }: { className?: string }) => {
         const view = attachView(map);
         const shadeStyle = () => {
             const layer = baseTileLayer.get();
+            if (layer === "satellite") return ELIMINATED.satellite;
             const dark =
                 layer === "dark" ||
                 (isDark.get() &&

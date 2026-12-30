@@ -37,6 +37,7 @@ import { houseRules } from "@/lib/game/ledger";
 import { hider, hidesLocation } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
 import { drawArea, mapPick } from "@/lib/mapOverlays";
+import { onSatellite } from "@/lib/mapStyle";
 import { openPage } from "@/lib/panelPages";
 import {
     searchState,
@@ -206,6 +207,14 @@ const removeHidingZones = (map: L.Map, keepOutline = false) => {
     if (!keepOutline) outlineLayer = null;
 };
 
+/** Bright on satellite images, also in light mode. */
+const markColor = (faint = false) =>
+    onSatellite.get()
+        ? faint
+            ? "#D5DCE3"
+            : "#8CC8FF"
+        : tokenColor(faint ? "--muted-foreground" : "--ring");
+
 /** Around many zones; stays until the next one is worked out. */
 let outlineLayer: L.Layer | null = null;
 
@@ -220,7 +229,7 @@ const showGeoJSON = (
     geoJSONData: any,
     options: L.GeoJSONOptions = {},
 ) => {
-    const color = tokenColor("--ring");
+    const color = markColor();
     const layer = L.geoJSON(geoJSONData, {
         style: { color, fillColor: color, fillOpacity: 0.08, weight: 1.5 },
         pointToLayer: (point, latlng) =>
@@ -275,7 +284,7 @@ const drawMarks = (
     circles: StationCircle[],
     { faint = false, tappable = true } = {},
 ) => {
-    const color = tokenColor(faint ? "--muted-foreground" : "--ring");
+    const color = markColor(faint);
     const base = {
         renderer: dotCanvas(map),
         pane: STATION_PANE,
@@ -398,15 +407,18 @@ const drawAll = (map: L.Map, circles: StationCircle[], style: string) => {
 
 let outline: { key: string; shape: Feature } | null = null;
 let outlineRequest: AbortController | null = null;
-let shownOutline: Feature | null = null;
+let shownOutline: { shape: Feature; color: string } | null = null;
 
 /** The edge around many zones follows once it is worked out. */
 const drawOutline = (map: L.Map, circles: StationCircle[]) => {
     const show = (shape: Feature) => {
         const old = outlineLayer;
-        if (old && shownOutline === shape && map.hasLayer(old)) return;
+        const color = markColor();
+        const same =
+            shownOutline?.shape === shape && shownOutline.color === color;
+        if (old && same && map.hasLayer(old)) return;
         outlineLayer = showGeoJSON(map, shape, { interactive: false });
-        shownOutline = shape;
+        shownOutline = { shape, color };
         fadeIn(outlineLayer);
         if (old) fadeOut(old);
     };
@@ -443,7 +455,7 @@ const drawDisregarded = (
 ) => {
     if (style === "no-display" || circles.length === 0) return;
     if (style === "zones" && circles.length <= MANY_ZONES) {
-        const color = tokenColor("--muted-foreground");
+        const color = markColor(true);
         showGeoJSON(map, turf.featureCollection(circles), {
             interactive: false,
             style: {
@@ -756,6 +768,7 @@ export const startStationsController = () => {
         selectedStation,
         trainStations,
         isDark,
+        onSatellite,
         stationSearch,
         searchState,
         showOtherStations,

@@ -300,6 +300,8 @@ export const startPlaces = () => {
                       kind: "place" as const,
                       color: "#0B7A5B",
                       permanent: true,
+                      // The seekers, who may stand here, have theirs beside
+                      side: "bottom" as const,
                       id: p.clientId,
                       lat: p.lat,
                       lng: p.lng,

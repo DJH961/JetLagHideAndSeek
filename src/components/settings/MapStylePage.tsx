@@ -4,9 +4,8 @@ import { Check } from "lucide-react";
 import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { lineColourWords, showColourWords } from "@/lib/appearance";
 import { animateMapMovements, autoZoom, baseTileLayer } from "@/lib/context";
+import { chooseMapStyle, type MapStyle } from "@/lib/mapStyle";
 import { CARTO_API_KEY } from "@/maps/api/constants";
-
-type MapStyle = ReturnType<typeof baseTileLayer.get>;
 
 const STYLES: { id: MapStyle; name: string; hint?: string }[] = [
     ...(CARTO_API_KEY
@@ -17,6 +16,11 @@ const STYLES: { id: MapStyle; name: string; hint?: string }[] = [
           ] as const)
         : []),
     { id: "transport", name: "Transport", hint: "The usual one" },
+    {
+        id: "satellite",
+        name: "Satellite",
+        hint: "Also one tap away, on the map",
+    },
     { id: "neighbourhood", name: "Neighborhood" },
     { id: "osmcarto", name: "OpenStreetMap" },
 ];
@@ -47,7 +51,7 @@ export const MapStylePage = () => {
                             )
                         }
                         arrow={null}
-                        onClick={() => baseTileLayer.set(id)}
+                        onClick={() => chooseMapStyle(id)}
                     />
                 ))}
             </Rows>

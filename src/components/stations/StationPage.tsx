@@ -24,19 +24,15 @@ import {
 } from "@/components/hider/stationsController";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Pair } from "@/components/tabs/parts";
-import { disregardedStations } from "@/lib/context";
-import { stopForRest } from "@/lib/game/resting";
 import { mapsPointUrl, mapsRouteUrl } from "@/lib/googleMaps";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
-import { scrollToId } from "@/lib/panelPages";
 import { curseTitle } from "@/lib/questionStyle";
-import { startSearch } from "@/lib/searchStation";
 import { cn } from "@/lib/utils";
 import { allStops } from "@/maps/geo-utils";
 import { serviceNotes } from "@/maps/service";
 
-import { SEARCH_SIGN } from "./SearchPage";
+import { searchZone, toggleDisregard } from "./stationActions";
 import { idOf, useData } from "./stationData";
 import { Notices, Status } from "./Status";
 import { LineBadges, openLine, useHideHere } from "./StopLines";
@@ -65,11 +61,6 @@ const LinkTile = ({
         <span className="max-w-full break-words">{label}</span>
     </a>
 );
-
-export const toggleDisregard = (id: string, off: boolean) => {
-    const others = disregardedStations.get().filter((x) => x !== id);
-    disregardedStations.set(off ? [...others, id] : others);
-};
 
 export const StationPage = ({ id }: { id: string }) => {
     const { places, badgesOf, possible, out, controls, known } = useData();
@@ -106,6 +97,43 @@ export const StationPage = ({ id }: { id: string }) => {
 
     return (
         <>
+            {/* First: what one came for */}
+            <Pair className="mx-2 empty:hidden">
+                {hideHere && (
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        onClick={hideHere}
+                    >
+                        <House aria-hidden className="size-4 shrink-0" />
+                        Hide here
+                    </button>
+                )}
+                {!hiding && isLeft && (
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        onClick={() => searchZone(own)}
+                    >
+                        <ScanSearch aria-hidden className="size-4 shrink-0" />
+                        Search this zone
+                    </button>
+                )}
+                {canDisregard && (
+                    <button
+                        type="button"
+                        className={cn(actionClass)}
+                        onClick={() => toggleDisregard(own, isLeft)}
+                    >
+                        {isLeft ? (
+                            <EyeOff aria-hidden className="size-4 shrink-0" />
+                        ) : (
+                            <Undo2 aria-hidden className="size-4 shrink-0" />
+                        )}
+                        {isLeft ? "Disregard" : "Bring back"}
+                    </button>
+                )}
+            </Pair>
             {(isLeft || why || known) && (
                 <p className="flex items-start gap-2 px-4 text-[15px]">
                     {isLeft ? (
@@ -159,46 +187,6 @@ export const StationPage = ({ id }: { id: string }) => {
                 onRetry={retrySelection}
             />
             <Notices list={notices} />
-            <Pair className="mx-2 empty:hidden">
-                {hideHere && (
-                    <button
-                        type="button"
-                        className={primaryClass}
-                        onClick={hideHere}
-                    >
-                        <House aria-hidden className="size-4 shrink-0" />
-                        Hide here
-                    </button>
-                )}
-                {!hiding && isLeft && (
-                    <button
-                        type="button"
-                        className={primaryClass}
-                        onClick={() => {
-                            if (stopForRest()) return;
-                            startSearch(own);
-                            scrollToId(SEARCH_SIGN);
-                        }}
-                    >
-                        <ScanSearch aria-hidden className="size-4 shrink-0" />
-                        Search this zone
-                    </button>
-                )}
-                {canDisregard && (
-                    <button
-                        type="button"
-                        className={cn(actionClass)}
-                        onClick={() => toggleDisregard(own, isLeft)}
-                    >
-                        {isLeft ? (
-                            <EyeOff aria-hidden className="size-4 shrink-0" />
-                        ) : (
-                            <Undo2 aria-hidden className="size-4 shrink-0" />
-                        )}
-                        {isLeft ? "Disregard" : "Bring back"}
-                    </button>
-                )}
-            </Pair>
             <div className="mx-2 grid grid-cols-3 gap-1">
                 <LinkTile
                     icon={MapPinned}

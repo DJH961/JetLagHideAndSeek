@@ -353,6 +353,17 @@
     border-radius: 6px;
 }
 
+/* As the ones beside it, but wide enough for its word */
+.leaflet-container .jl-satellite {
+    min-width: 60px;
+    height: 44px;
+    padding: 0 3px;
+}
+
+.leaflet-container .jl-satellite svg {
+    color: inherit;
+}
+
 /* A low map: the buttons side by side, below the bars at the top */
 .leaflet-control-container .leaflet-top.leaflet-right.jl-corner-row {
     top: var(--jl-corner-top);
@@ -370,6 +381,11 @@
 
 /* No room for what a phone on its side hardly needs */
 .leaflet-container .jl-corner-row > .leaflet-control-easyPrint {
+    display: none;
+}
+
+/* A second row would cover what is left of the map */
+.leaflet-container .jl-corner-tight .jl-fullscreen {
     display: none;
 }
 

@@ -1,6 +1,8 @@
 import { Maximize, Minimize } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { cn } from "@/lib/utils";
+
 export const LeafletFullScreenButton = () => {
     const [isFullScreen, setIsFullScreen] = useState(false);
 
@@ -19,7 +21,11 @@ export const LeafletFullScreenButton = () => {
         <button
             type="button"
             aria-label={isFullScreen ? "Leave fullscreen" : "Fullscreen map"}
-            className="leaflet-full-screen-specific-name flex size-11 cursor-pointer items-center justify-center rounded-md border border-input bg-card text-foreground shadow-md hover:bg-accent"
+            className={cn(
+                "leaflet-full-screen-specific-name flex size-11 cursor-pointer items-center justify-center rounded-md border border-input bg-card text-foreground shadow-md hover:bg-accent",
+                // The way out always stays
+                !isFullScreen && "jl-fullscreen",
+            )}
             onClick={() => {
                 if (document.fullscreenElement) {
                     document.exitFullscreen();

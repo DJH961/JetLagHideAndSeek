@@ -12,6 +12,7 @@ vi.mock("@/maps/stations", async (original) => ({
 }));
 
 import { hidingRadius, hidingRadiusUnits } from "@/lib/context";
+import { flags } from "@/lib/game/flags";
 import {
     hideWarningAt,
     putOffStation,
@@ -98,6 +99,9 @@ const fix = (m: number, accuracy = 8) => takeFix(north(m), accuracy);
 const inside = () => followSeekers(["s0"], new Set(["s0"]));
 const outside = () => followSeekers([], new Set(["s0"]));
 const spotAt = () => metres(hider.get().spot!, HOME);
+
+/** What the round notes hold of "My GPS is wrong". */
+const notes = () => flags.get().filter((f) => f.id.startsWith("gps-"));
 
 let stops: (() => void)[];
 beforeEach(() => {
@@ -347,12 +351,22 @@ describe("in the zone at 0:00", () => {
         };
         await see(700);
         expect(reminder.get()?.kind).toBe("left-zone");
+        // Setting the spot by hand does not silence it unnoticed
+        setSpot(north(100).lat, north(100).lng);
+        await see(700);
+        expect(reminder.get()?.kind).toBe("left-zone");
+        expect(notes()).toEqual([]);
         gpsIsWrong();
         await see(710);
         expect(reminder.get()).toBeNull();
         expect(awayWarning.get()).toBeNull();
+        // Said again without a warning, it is no news
+        gpsIsWrong();
+        expect(notes()).toHaveLength(1);
         await see(900);
         expect(reminder.get()?.kind).toBe("left-zone");
+        gpsIsWrong();
+        expect(notes()).toHaveLength(2);
     });
 
     it("does not take a spot planned by hand for being there", async () => {
@@ -459,6 +473,18 @@ describe("the endgame locks the spot", () => {
         fix(150);
         fix(150);
         expect(reminder.get()?.kind).toBe("left-spot");
+        gpsIsWrong();
+        expect(reminder.get()).toBeNull();
+        // Nothing of the endgame, a place or a distance
+        expect(notes()).toEqual([
+            {
+                id: `gps-${now()}`,
+                side: "hiders",
+                by: "",
+                at: now(),
+                title: "The hiders said their GPS was wrong",
+            },
+        ]);
         fix(100);
         outside();
         expect(followGps.get()).toBe(true);

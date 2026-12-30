@@ -1,7 +1,6 @@
 /** Draws where this phone has been in the zone, softly and without a rush. */
 import * as L from "leaflet";
 
-import { isDark } from "@/lib/appearance";
 import {
     endgameWalk,
     partsOf,
@@ -9,6 +8,7 @@ import {
     startEndgameWalk,
     type Step,
 } from "@/lib/endgameWalk";
+import { needsBright } from "@/lib/mapStyle";
 import { searchState, stationSearch } from "@/lib/searchStation";
 
 const PANE = "jl-walk";
@@ -50,7 +50,7 @@ export const attachWalk = (map: L.Map) => {
         return list.length === 1 ? [list[0], list[0]] : list;
     };
     const linesOf = (part: Step[]) => {
-        const color = isDark.get() ? "#7FDCE0" : "#0B6E78";
+        const color = needsBright.get() ? "#7FDCE0" : "#0B6E78";
         const width = widthNow();
         const line = (weight: number, opacity: number) =>
             L.polyline(points(part), {
@@ -150,7 +150,7 @@ export const attachWalk = (map: L.Map) => {
         showWalk.listen(draw),
         stationSearch.listen(draw),
         searchState.listen(draw),
-        isDark.listen(again),
+        needsBright.listen(again),
     ];
     map.on("zoomend", resize);
     draw();

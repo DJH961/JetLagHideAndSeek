@@ -20,10 +20,11 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
-import { Sheet } from "@/components/share/parts";
+import { Note, Sheet } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";
 import { agoText } from "@/components/tabs/seekerCells";
 import { hidingRadiusUnits } from "@/lib/context";
+import { takesFlags } from "@/lib/game/flags";
 import { putOffStation } from "@/lib/game/hideDeadline";
 import {
     closeReminder,
@@ -326,6 +327,14 @@ const IntoZone = (shown: Extract<Reminder, { kind: "zone" }>) => {
     );
 };
 
+const GpsNote = () =>
+    useStore(takesFlags) && (
+        <Note>
+            &ldquo;My GPS is wrong&rdquo; goes into Round notes. The seekers can
+            see it.
+        </Note>
+    );
+
 const LeftZone = ({ metres }: { metres: number }) => {
     const warning = useStore(awayWarning);
     useStore(second);
@@ -348,6 +357,7 @@ const LeftZone = ({ metres }: { metres: number }) => {
                     ? " The seekers were told."
                     : warning && " When this runs out, the seekers are told."}
             </Text>
+            <GpsNote />
             <Pair>
                 <Button onClick={gpsIsWrong}>My GPS is wrong</Button>
                 <Button
@@ -380,6 +390,7 @@ const LeftSpot = ({ metres }: { metres: number }) => {
                 you have to stay. Go back.
                 {told && " The seekers were told."}
             </Text>
+            <GpsNote />
             <Pair>
                 <Button onClick={gpsIsWrong}>My GPS is wrong</Button>
                 <Button main onClick={close}>

@@ -52,10 +52,8 @@ import {
     stationSearch,
 } from "@/lib/searchStation";
 
+import { SEARCH_SIGN } from "./stationActions";
 import { Notices } from "./Status";
-
-/** Where the sign is, to scroll to it. */
-export const SEARCH_SIGN = "search-sign";
 
 const BASES: { value: HiderBasis; label: string }[] = [
     { value: "station", label: "Station" },

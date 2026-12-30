@@ -41,20 +41,20 @@ export interface Flag {
 const PREFIX = "q:flag-";
 
 /** Outside of a running round nothing is against its rules. */
-const isRunning = () => {
-    const clock = gameClock.get();
-    return !!room.get() && !!clock && clock.foundAt === null;
-};
+export const takesFlags = computed(
+    [room, gameClock],
+    (session, clock) => !!session && !!clock && clock.foundAt === null,
+);
 
 /** One of the same id takes the place of the last, so that it counts once. */
 export const raiseFlag = (
     id: string,
     flag: Pick<Flag, "title" | "detail" | "key"> &
-        Partial<Pick<Flag, "at" | "side">>,
+        Partial<Pick<Flag, "at" | "side" | "by">>,
     /** Also after the round, as for a changed result. */
     { always = false }: { always?: boolean } = {},
 ) => {
-    if (!room.get() || !(always || isRunning())) return;
+    if (!room.get() || !(always || takesFlags.get())) return;
     writeRecords(
         {
             [PREFIX + id]: {
