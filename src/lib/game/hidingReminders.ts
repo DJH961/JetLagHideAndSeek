@@ -10,18 +10,26 @@ import {
     customStations,
     disabledStations,
     displayHidingZonesOptions,
+    hidingRadiusUnits,
     includeDefaultStations,
     mapGeoLocation,
     mergeDuplicates,
     polyGeoJSON,
     useCustomStations,
 } from "@/lib/context";
-import { hider, hidesLocation, runningEndgame } from "@/lib/hider";
+import { noGps } from "@/lib/gps";
+import {
+    hider,
+    type HiderState,
+    hidesLocation,
+    runningEndgame,
+} from "@/lib/hider";
 import {
     awayFromSpot,
     awayFromZone,
     gpsView,
     metres,
+    metresOutsideZone,
     placeNow,
     SEEN_MS,
     type SpotDoubt,
@@ -130,8 +138,13 @@ export const nearbyStations = computed(
 export type ZoneReminder =
     /** GPS says so; metres to the border. */
     | { state: "outside"; metres: number; left: number }
+    /** Played without GPS: the spot is missing, or outside of the zone. */
+    | { state: "spot"; left: number }
     /** GPS cannot tell, so the hider has to. */
     | { state: "ask"; left: number };
+
+const isOutside = (state: HiderState) =>
+    metresOutsideZone(state, zoneRadius.get(), hidingRadiusUnits.get()) > 0;
 
 /** How long GPS may take to tell. */
 const FIND_MS = 20_000;
@@ -143,8 +156,17 @@ let blindSince: number | null = null;
  * where nobody knows yet.
  */
 export const zoneReminder = computed(
-    [hider, hideEndNow, whereSeen, placeNow, gpsView, zoneRadius, second],
-    (state, end, seen, place, gps, radius): ZoneReminder | null => {
+    [
+        hider,
+        hideEndNow,
+        whereSeen,
+        placeNow,
+        gpsView,
+        zoneRadius,
+        noGps,
+        second,
+    ],
+    (state, end, seen, place, gps, radius, without): ZoneReminder | null => {
         const { enabled, station, zoneConfirmed, gpsWrong } = state;
         if (!enabled || !station || !end || !(radius > 0)) return null;
         if (end.left > stepsFor(end.total).popup) {
@@ -152,6 +174,11 @@ export const zoneReminder = computed(
             return null;
         }
         const left = Math.max(0, end.left);
+        if (without) {
+            return left > 0 && (!state.spot || isOutside(state))
+                ? { state: "spot", left }
+                : null;
+        }
         const now = Date.now();
         if (seen && now - seen.at < SEEN_MS && place?.state) {
             blindSince = null;
@@ -252,7 +279,14 @@ export const reminder = computed(
                 mine.state === "ask" &&
                 state.zoneConfirmed !== end?.key;
             const over = mine?.kind === "zone" && !(end && end.left > 0);
-            if (mine && !over && !("state" in mine && mine.state === "ask")) {
+            // Without GPS it goes once the spot is set
+            const set = mine?.kind === "zone" && mine.state === "spot" && !zone;
+            if (
+                mine &&
+                !over &&
+                !set &&
+                !("state" in mine && mine.state === "ask")
+            ) {
                 return mine;
             }
             const span = runningEndgame(state);

@@ -20,6 +20,7 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { crowdedOut } from "@/lib/game/crossing";
+import { noGps } from "@/lib/gps";
 import { hider, INITIAL_HIDER } from "@/lib/hider";
 import { questionHash } from "@/maps/hiderAnswer";
 import { type Question, questionSchema } from "@/maps/schema";
@@ -1369,6 +1370,11 @@ export function startRoomLoop() {
             if (value.enabled !== old?.enabled) onPresenceChoice();
         }),
         shareLocation.listen(onPresenceChoice),
+        // The others see whether it is GPS
+        noGps.listen(() => {
+            showPlayers();
+            syncPresence();
+        }),
         deps.onVisibilityChange(() => {
             updateTracking();
             if (deps.isVisible()) wake();

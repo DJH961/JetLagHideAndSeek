@@ -37,6 +37,7 @@ import {
 } from "@/lib/game/hidingReminders";
 import { second } from "@/lib/game/ledger";
 import { formatClock } from "@/lib/game/model";
+import { noGps } from "@/lib/gps";
 import { hider, runningEndgame } from "@/lib/hider";
 import {
     acceptSpot,
@@ -63,7 +64,7 @@ import { PlaceMark } from "./PlaceMark";
 import { choose, chooseStop, choosing, startChange } from "./stationChoice";
 import { StationSection } from "./StationSection";
 import { actionClass, primaryClass } from "./styles";
-import { nearestStation, pickOnMap, stopsOf } from "./useStationList";
+import { nearestStation, pickOnMap, stopsOf, tapSpot } from "./useStationList";
 import { Warning } from "./Warning";
 
 /** A tap on the map as it comes up must not close it unread. */
@@ -153,6 +154,7 @@ const hideHere = ({ place, name }: NearStation) => {
 /** The nearest stations with a button each. */
 const Nearest = () => {
     const { stations, state } = useStore(nearbyStations);
+    const without = useStore(noGps);
     const [problem, setProblem] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const look = async () => {
@@ -197,6 +199,7 @@ const Nearest = () => {
             </>
         );
     }
+    if (without) return <TapAnywhere main />;
     return (
         <>
             {problem && <Warning>{problem}</Warning>}
@@ -208,8 +211,9 @@ const Nearest = () => {
 };
 
 /** Without a list of stations, or for one which is not in it. */
-const TapAnywhere = () => (
+const TapAnywhere = ({ main }: { main?: boolean }) => (
     <Button
+        main={main}
         icon={MapPin}
         onClick={() =>
             pickOnMap("Tap your station", (lat, lng) =>
@@ -282,6 +286,7 @@ const IntoZone = (shown: Extract<Reminder, { kind: "zone" }>) => {
     const fixed = isFixed(useStore(zoneState));
     // Only the time goes on while it is open
     const left = Math.max(0, useStore(hideEndNow)?.left ?? 0);
+    const { spot } = useStore(hider);
     const outside = shown.state === "outside";
     const close = () => closeReminder("zone");
     const other = !fixed && (
@@ -292,12 +297,32 @@ const IntoZone = (shown: Extract<Reminder, { kind: "zone" }>) => {
     return (
         <Pop
             icon={Footprints}
-            title={outside ? "Get into your zone" : "Are you in your zone?"}
+            title={
+                outside
+                    ? "Get into your zone"
+                    : shown.state === "spot"
+                      ? "Set your spot"
+                      : "Are you in your zone?"
+            }
             time={left}
             onDismiss={close}
         >
             {!fixed && (changing || choice || near) ? (
                 <OtherStation />
+            ) : shown.state === "spot" ? (
+                <>
+                    <Text>
+                        {spot
+                            ? "Your spot is outside your zone. It has to be inside when the hiding time ends."
+                            : "Say where you hide before the hiding time ends."}
+                    </Text>
+                    <Pair>
+                        <Button onClick={close}>Later</Button>
+                        <Button main icon={MapPin} onClick={tapSpot}>
+                            Set on the map
+                        </Button>
+                    </Pair>
+                </>
             ) : outside ? (
                 <>
                     <Text>
@@ -425,6 +450,7 @@ const WhereAreYou = ({
     const { spot } = state;
     const away = useStore(spotAway);
     const mayBeNoted = useStore(handMayBeNoted);
+    const without = useStore(noGps);
     const [problem, setProblem] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     useStore(second);
@@ -458,27 +484,21 @@ const WhereAreYou = ({
             {mayBeNoted && <Note>{HAND_MAY_BE_NOTED}</Note>}
             {problem && <Warning>{problem}</Warning>}
             <Pair>
-                <Button
-                    main
-                    icon={LocateFixed}
-                    disabled={busy}
-                    onClick={async () => {
-                        setBusy(true);
-                        setProblem(await spotFromGps());
-                        setBusy(false);
-                    }}
-                >
-                    {busy ? "Finding…" : "Use GPS now"}
-                </Button>
-                <Button
-                    icon={MapPin}
-                    onClick={() =>
-                        pickOnMap(
-                            "Tap where you are",
-                            (lat, lng) => void setSpot(lat, lng),
-                        )
-                    }
-                >
+                {!without && (
+                    <Button
+                        main
+                        icon={LocateFixed}
+                        disabled={busy}
+                        onClick={async () => {
+                            setBusy(true);
+                            setProblem(await spotFromGps());
+                            setBusy(false);
+                        }}
+                    >
+                        {busy ? "Finding…" : "Use GPS now"}
+                    </Button>
+                )}
+                <Button main={without} icon={MapPin} onClick={tapSpot}>
                     Set on the map
                 </Button>
             </Pair>

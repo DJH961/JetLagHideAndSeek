@@ -9,7 +9,10 @@ import { toast } from "react-toastify";
 import { coversOf } from "@/components/map/view";
 import { panel, panelSize } from "@/lib/appearance";
 import { followMe } from "@/lib/context";
-import { hidesLocation } from "@/lib/hider";
+import { gps, handPlace, noGps } from "@/lib/gps";
+import { hider, hidesLocation } from "@/lib/hider";
+import { openPage } from "@/lib/panelPages";
+import { placeMe } from "@/lib/placeMe";
 
 import { MapButton } from "./MapButton";
 
@@ -111,12 +114,23 @@ export const ShowMeButton = () => {
     const hidden = useStore(hidesLocation);
 
     const show = () => {
+        if (noGps.get()) {
+            const { enabled, spot, station } = hider.get();
+            const me = enabled ? (spot ?? station) : handPlace.get();
+            if (me) {
+                map.setView([me.lat, me.lng], Math.max(map.getZoom(), 13));
+            }
+            if (!enabled) placeMe();
+            else if (!me) openPage("hider", "place");
+            return;
+        }
         followMe.set(true);
-        if (!navigator.geolocation) {
+        const geolocation = gps();
+        if (!geolocation) {
             toast.error("This browser has no location.");
             return;
         }
-        navigator.geolocation.getCurrentPosition(
+        geolocation.getCurrentPosition(
             ({ coords }) =>
                 map.setView(
                     [coords.latitude, coords.longitude],

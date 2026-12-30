@@ -22,6 +22,7 @@ import {
     savePlaceHere,
 } from "@/lib/game/places";
 import { timeText } from "@/lib/game/rests";
+import { gps, noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -62,7 +63,7 @@ const Places = ({
     const start = moment.what === "start";
     const saveHere = () => {
         setBusy(true);
-        navigator.geolocation?.getCurrentPosition(
+        gps()?.getCurrentPosition(
             ({ coords }) => {
                 savePlaceHere(moment.at, {
                     lat: coords.latitude,
@@ -70,8 +71,12 @@ const Places = ({
                 });
                 setBusy(false);
             },
-            () => {
-                toast.error("Your location was not found. Try again.");
+            (error) => {
+                toast.error(
+                    noGps.get()
+                        ? error.message
+                        : "Your location was not found. Try again.",
+                );
                 setBusy(false);
             },
             { enableHighAccuracy: true, timeout: 20_000 },

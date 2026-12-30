@@ -27,6 +27,7 @@ import {
     startHiderController,
     stopEndgame,
     stopFollowing,
+    unlockSpot,
     watchesGps,
 } from "@/lib/hiderController";
 import { spotLine } from "@/lib/spotGps";
@@ -331,6 +332,7 @@ const WAYS = {
     follow: followAgain,
     wrong: gpsIsWrong,
     lock: lockSpot,
+    unlock: unlockSpot,
     station: () => void setStation({ ...station, id: `node/${Date.now()}` }),
     endgame: startEndgame,
     over: stopEndgame,
@@ -346,11 +348,21 @@ const TABLE: Record<
     },
     hand: {
         reach: ["hand"],
-        next: { gps: "follows", follow: "follows", station: "follows" },
+        next: {
+            gps: "follows",
+            follow: "follows",
+            lock: "lock",
+            station: "follows",
+        },
     },
     off: {
         reach: ["off"],
-        next: { hand: "hand", follow: "follows", wrong: "ignored" },
+        next: {
+            hand: "hand",
+            follow: "follows",
+            wrong: "ignored",
+            lock: "lock",
+        },
     },
     ignored: {
         reach: ["wrong"],
@@ -358,12 +370,13 @@ const TABLE: Record<
             hand: "hand",
             gps: "follows",
             follow: "follows",
+            lock: "lock",
             station: "follows",
         },
     },
     lock: {
         reach: ["lock"],
-        next: { hand: "hand", follow: "follows", station: "follows" },
+        next: { unlock: "follows", follow: "follows", station: "follows" },
     },
 };
 
@@ -408,9 +421,28 @@ describe("the states of the spot", () => {
         }
     });
 
+    it("a lock gives back what was before it", async () => {
+        for (const [mode, { reach }] of Object.entries(TABLE)) {
+            if (mode === "lock") continue;
+            followAgain();
+            for (const step of reach) await WAYS[step]();
+            const before = spot();
+            lockSpot();
+            expect(spotMode.get()).toBe("lock");
+            expect(setSpot(north(90).lat, north(90).lng)).toBe(false);
+            expect(metres(spot(), before)).toBeLessThan(3);
+            unlockSpot();
+            expect(spotMode.get()).toBe(mode);
+        }
+    });
+
     it("nothing locks by itself, however long the hider stays", async () => {
-        await stay(20 * 60, 12);
+        await stay(4 * 60, 12);
         expect(lockAdvice.get()).toBeNull();
+        clock();
+        await stay(16 * 60, 12);
+        // Only the button lights up
+        expect(lockAdvice.get()).toEqual({});
         expect(spotMode.get()).toBe("follows");
     });
 

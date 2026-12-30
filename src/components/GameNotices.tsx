@@ -62,6 +62,7 @@ import {
 } from "@/lib/game/model";
 import { restDues, restNews } from "@/lib/game/rests";
 import { answerMinutes } from "@/lib/game/rules";
+import { handPlace, noGps } from "@/lib/gps";
 import { hider, hidesLocation } from "@/lib/hider";
 import {
     AWAY_TOO_LONG_MS,
@@ -73,6 +74,7 @@ import {
 } from "@/lib/hiderController";
 import { numbersOf, questionNumber } from "@/lib/numbering";
 import { openPage } from "@/lib/panelPages";
+import { placeMe } from "@/lib/placeMe";
 import { currentAreaKey } from "@/lib/prepareArea";
 import { alertVibrate, signal, unlockSound } from "@/lib/share/alerts";
 import { notifyRoom } from "@/lib/share/api";
@@ -143,10 +145,22 @@ export function LocationStrip() {
     const { state } = useStore(locationState);
     const hidden = useStore(stripHidden);
     const off = state === "off" || state === "failed";
+    const place = useStore(handPlace);
+    const nowhere = useStore(noGps) && !off && !place;
 
-    if (!$room || enabled || hidden || !(off || state === "blocked")) {
+    if (
+        !$room ||
+        enabled ||
+        hidden ||
+        !(off || nowhere || state === "blocked")
+    ) {
         return null;
     }
+    const title = off
+        ? "Location off"
+        : nowhere
+          ? "Set your place"
+          : "Location blocked";
 
     return (
         <>
@@ -154,16 +168,18 @@ export function LocationStrip() {
                 id="location"
                 rank={RANK.location}
                 Icon={MapPinOff}
-                text={off ? "Location off" : "Location blocked"}
+                text={title}
             />
             <Line
                 id="location"
                 Icon={MapPinOff}
-                title={off ? "Location off" : "Location blocked"}
+                title={title}
                 detail={
                     off
                         ? "Hiders get no endgame warning"
-                        : "The browser blocks it for this site"
+                        : nowhere
+                          ? "You play without GPS"
+                          : "The browser blocks it for this site"
                 }
                 action={
                     <span className="-mr-2 flex shrink-0 items-center">
@@ -175,11 +191,16 @@ export function LocationStrip() {
                                     void turnOnLocation();
                                     return;
                                 }
+                                if (nowhere) return placeMe();
                                 openPage("share", "players", "half");
                                 topOpen.set(false);
                             }}
                         >
-                            {off ? "Turn on" : "How to fix"}
+                            {off
+                                ? "Turn on"
+                                : nowhere
+                                  ? "On the map"
+                                  : "How to fix"}
                         </button>
                         <button
                             type="button"

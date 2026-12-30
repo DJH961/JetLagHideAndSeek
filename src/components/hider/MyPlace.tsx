@@ -5,6 +5,7 @@ import {
     Crosshair,
     LocateFixed,
     Lock,
+    LockOpen,
     MapPin,
     TrainFront,
     TriangleAlert,
@@ -12,7 +13,7 @@ import {
 import { useEffect, useState } from "react";
 
 import { formatCoordinates } from "@/components/LatLngPicker";
-import { SwitchMark } from "@/components/settingsParts";
+import { OwnBadges } from "@/components/stations/StopLines";
 import { Pair, Row, Rows, Sign, SIGN_BUTTON } from "@/components/tabs/parts";
 import {
     AlertDialog,
@@ -26,6 +27,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { hidingRadiusUnits } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
+import { noGps } from "@/lib/gps";
 import { hider, runningEndgame } from "@/lib/hider";
 import {
     followAgain,
@@ -36,9 +38,11 @@ import {
     lockSpot,
     setSpot,
     spotFromGps,
+    spotMode,
     spotState,
     stopFollowing,
     trustGps,
+    unlockSpot,
     watchesGps,
     zoneState,
 } from "@/lib/hiderController";
@@ -54,7 +58,12 @@ import { useSpotRow } from "./spotRow";
 import { choosing, spotWanted, stopChoosing } from "./stationChoice";
 import { changeStation, StationSection } from "./StationSection";
 import { actionClass, inputClass, primaryClass } from "./styles";
-import { cancelPick, pickOnMap, useStationList } from "./useStationList";
+import {
+    cancelPick,
+    pickOnMap,
+    tapSpot,
+    useStationList,
+} from "./useStationList";
 
 /** The spot is where GPS sees the hider now. */
 const useGpsNow = () => {
@@ -99,14 +108,20 @@ const useGpsNow = () => {
 const small =
     "whitespace-nowrap max-[359px]:gap-1 max-[359px]:px-1.5 max-[359px]:text-[13px]";
 
-/** Tapped straight from here; other ways are on the page `SpotByHand`. */
-const tapSpot = () =>
-    pickOnMap(
-        handMayBeNoted.get()
-            ? "Tap where you are. Far from GPS it goes into Round notes, which the seekers see"
-            : "Tap where you are",
-        (lat, lng) => void setSpot(lat, lng),
-    );
+/** The way which holds the spot now, of those side by side. */
+const chosenClass = cn(actionClass, "border-2 border-ring bg-accent");
+
+/** Where that is one of two ways; else it has its own row below. */
+const PasteButton = () => (
+    <button
+        type="button"
+        className={cn(actionClass, small)}
+        onClick={() => openPage("hider", "spot")}
+    >
+        <ClipboardPaste className="size-4" aria-hidden />
+        Paste
+    </button>
+);
 
 const Spot = () => {
     const { spot, gpsWrong } = useStore(hider);
@@ -125,6 +140,14 @@ const Spot = () => {
         !(spot && spot.updatedAt >= wanted);
     const Icon = gps.problem ? TriangleAlert : row.icon;
     const main = !spot || row.asks === "gps";
+    const without = useStore(noGps);
+    const follows = mode === "follows" && !!spot;
+    const follow = () => {
+        if (follows) return stopFollowing();
+        followAgain();
+        gps.start();
+    };
+    const locked = mode === "lock";
 
     return (
         <>
@@ -158,91 +181,110 @@ const Spot = () => {
                 {fixed ? (
                     <AskToMove what="spot" state={state} />
                 ) : (
-                    row.asks === "lock" && (
+                    spot &&
+                    mode !== "endgame" && (
                         <button
                             type="button"
-                            className={cn(primaryClass, "shrink-0")}
-                            onClick={lockSpot}
+                            className={cn(
+                                row.asks === "lock" || row.asks === "unlock"
+                                    ? primaryClass
+                                    : actionClass,
+                                "shrink-0",
+                            )}
+                            onClick={locked ? unlockSpot : lockSpot}
                         >
-                            <Lock className="size-4" aria-hidden />
-                            Lock
+                            {locked ? (
+                                <LockOpen className="size-4" aria-hidden />
+                            ) : (
+                                <Lock className="size-4" aria-hidden />
+                            )}
+                            {locked ? "Unlock" : "Lock"}
                         </button>
                     )
                 )}
             </div>
-            <div className="-mx-1.5 -mb-1.5 mt-1.5 flex flex-col gap-1.5 border-t px-2 py-1.5">
-                {!fixed && (
-                    <Pair>
-                        <button
-                            type="button"
-                            className={cn(
-                                main ? primaryClass : actionClass,
-                                small,
+            {!locked && (
+                <div className="-mx-1.5 -mb-1.5 mt-1.5 flex flex-col gap-1.5 border-t px-2 py-1.5">
+                    {!fixed && (
+                        <Pair>
+                            {!without && (
+                                <button
+                                    type="button"
+                                    aria-pressed={
+                                        mode === "endgame" ? undefined : follows
+                                    }
+                                    className={cn(
+                                        follows
+                                            ? chosenClass
+                                            : main || row.asks === "follow"
+                                              ? primaryClass
+                                              : actionClass,
+                                        small,
+                                    )}
+                                    disabled={gps.busy}
+                                    onClick={
+                                        mode === "endgame" ? gps.start : follow
+                                    }
+                                >
+                                    <LocateFixed
+                                        className="size-4"
+                                        aria-hidden
+                                    />
+                                    {gps.busy
+                                        ? "Finding…"
+                                        : mode === "endgame"
+                                          ? "Use GPS now"
+                                          : "Follow GPS"}
+                                </button>
                             )}
-                            disabled={gps.busy}
-                            onClick={gps.start}
-                        >
-                            <LocateFixed className="size-4" aria-hidden />
-                            {gps.busy ? "Finding…" : "Use GPS now"}
-                        </button>
-                        <button
-                            type="button"
-                            className={cn(actionClass, small)}
-                            onClick={tapSpot}
-                        >
-                            <MapPin className="size-4" aria-hidden />
-                            Tap on the map
-                        </button>
-                    </Pair>
-                )}
-                {mode === "endgame" ? (
-                    <div className="flex flex-col gap-1.5 px-1">
-                        <MoveStatus
-                            state={state}
-                            locked="Stay here until the endgame is over."
-                        />
-                        {watching && !gpsWrong ? (
-                            <p className="text-[13px] text-muted-foreground">
-                                GPS warns you when you leave it, while the app
-                                is open.
-                            </p>
-                        ) : (
                             <button
                                 type="button"
-                                className={actionClass}
-                                onClick={warnMe}
+                                aria-pressed={
+                                    mode === "endgame"
+                                        ? undefined
+                                        : mode === "hand" && !!spot
+                                }
+                                className={cn(
+                                    without && !spot
+                                        ? primaryClass
+                                        : mode === "hand" && spot
+                                          ? chosenClass
+                                          : actionClass,
+                                    small,
+                                )}
+                                onClick={tapSpot}
                             >
-                                <Crosshair className="size-4" aria-hidden />
-                                Warn me with GPS when I leave it
+                                <MapPin className="size-4" aria-hidden />
+                                Set on map
                             </button>
-                        )}
-                    </div>
-                ) : mode === "follows" || mode === "off" ? (
-                    <button
-                        type="button"
-                        role="switch"
-                        aria-checked={mode === "follows"}
-                        onClick={
-                            mode === "follows" ? stopFollowing : followAgain
-                        }
-                        className="flex min-h-11 items-center justify-between gap-2 rounded-md px-1 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                        Follow GPS
-                        <SwitchMark checked={mode === "follows"} />
-                    </button>
-                ) : (
-                    <button
-                        type="button"
-                        className={
-                            row.asks === "follow" ? primaryClass : actionClass
-                        }
-                        onClick={followAgain}
-                    >
-                        <Crosshair className="size-4" aria-hidden />
-                        Follow GPS again
-                    </button>
-                )}
-            </div>
+                            {without && <PasteButton />}
+                        </Pair>
+                    )}
+                    {mode === "endgame" && (
+                        <div className="flex flex-col gap-1.5 px-1">
+                            <MoveStatus
+                                state={state}
+                                locked="Stay here until the endgame is over."
+                            />
+                            {without ? null : watching && !gpsWrong ? (
+                                <p className="text-[13px] text-muted-foreground">
+                                    GPS warns you when you leave it, while the
+                                    app is open.
+                                </p>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className={actionClass}
+                                    onClick={warnMe}
+                                >
+                                    <Crosshair className="size-4" aria-hidden />
+                                    Warn me with GPS when I leave it
+                                </button>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
             {gps.confirm}
         </>
     );
@@ -259,6 +301,8 @@ export const MyPlace = () => {
     const inRoom = !!useStore(room);
     const zone = useStore(zoneState);
     const spot = useStore(spotState);
+    const mode = useStore(spotMode);
+    const without = useStore(noGps);
     const radius = useStore(zoneRadius);
     const unit = useStore(hidingRadiusUnits);
     const { choice, changing } = useStore(choosing);
@@ -285,6 +329,7 @@ export const MyPlace = () => {
                         ? `${station.detail}, ${around}`
                         : `Your zone, ${around}`
                 }
+                right={<OwnBadges id={station.id} />}
                 action={
                     !locked && (
                         <button
@@ -305,7 +350,7 @@ export const MyPlace = () => {
                 </div>
             )}
             <Rows>
-                {!isFixed(spot) && (
+                {!isFixed(spot) && mode !== "lock" && !without && (
                     <Row
                         icon={ClipboardPaste}
                         strong
@@ -406,8 +451,8 @@ export const SpotByHand = () => {
             )}
             <p className="px-4 text-[13px] text-muted-foreground">
                 In the endgame answers count from your spot. GPS does not move
-                it until you tap &ldquo;Follow GPS again&rdquo;. Only this phone
-                knows it.
+                it until you tap &ldquo;Follow GPS&rdquo;. Only this phone knows
+                it.
             </p>
         </>
     );

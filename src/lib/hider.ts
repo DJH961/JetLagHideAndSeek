@@ -47,8 +47,10 @@ export interface HiderState {
     /** Agreed requests for another zone which this phone has used up,
      *  for another zone or another spot. */
     usedZoneRequests?: string[];
-    /** Why GPS does not move the spot, other than in the endgame. */
-    hold?: "hand" | "lock";
+    /** Set by hand, so that GPS does not move the spot. */
+    hold?: "hand";
+    /** The hider locked the spot, until they unlock it. */
+    locked?: boolean;
     /** The endgame, by its start, whose spot the hider has looked at. */
     endgameSeen?: number;
     /** "My GPS is wrong": it neither moves nor warns, until the hider trusts

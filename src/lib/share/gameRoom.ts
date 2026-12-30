@@ -36,6 +36,8 @@ export interface Presence {
     location?: PlayerLocation;
     /** See `APP_LEVEL`; absent while it could not be read. */
     app?: number;
+    /** Plays without GPS: the location is one chosen on the map. */
+    noGps?: boolean;
 }
 
 export interface PlayerLocation {

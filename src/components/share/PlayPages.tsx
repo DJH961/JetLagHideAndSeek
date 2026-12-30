@@ -16,6 +16,7 @@ import { type FormEvent, useRef, useState } from "react";
 
 import { useRadiusText, useTeam } from "@/components/flow/SetupPage";
 import { primaryClass } from "@/components/hider/styles";
+import { NoGpsRow } from "@/components/settings/LocationRows";
 import {
     Cell,
     CellTable,
@@ -30,9 +31,11 @@ import { questions } from "@/lib/context";
 import { NO_NAME, startHiding } from "@/lib/game/clock";
 import { hidingMinutesOf } from "@/lib/game/flow";
 import { roundPlan, sizeNow, writeRecords } from "@/lib/game/ledger";
+import { handPlace, noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
 import { openPage, resetPages } from "@/lib/panelPages";
+import { placeMe } from "@/lib/placeMe";
 import { openText } from "@/lib/share/incoming";
 import { choose, forgetChoice, missingChoice } from "@/lib/share/roomChoice";
 import { startRoom } from "@/lib/share/roomSession";
@@ -160,6 +163,11 @@ export const StartRoom = () => {
                         checked={choice.share}
                         onChange={choice.setShare}
                     />
+                </Rows>
+            )}
+            {choice.role && (
+                <Rows>
+                    <NoGpsRow />
                 </Rows>
             )}
             {choice.role === "hider" && unanswered > 0 && (
@@ -305,6 +313,9 @@ export const PlayAlone = () => {
                     />
                 </Cell>
             </CellTable>
+            <Rows>
+                <NoGpsRow />
+            </Rows>
             <button
                 type="button"
                 className={cn(primaryClass, "mx-2")}
@@ -315,6 +326,9 @@ export const PlayAlone = () => {
                     choose({ role: undefined });
                     writeRecords({ "q:plan": null });
                     resetPages("share");
+                    if (role === "seeker" && noGps.get() && !handPlace.get()) {
+                        placeMe();
+                    }
                 }}
             >
                 <Play aria-hidden className="size-4" />
