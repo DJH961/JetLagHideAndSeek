@@ -263,7 +263,9 @@ export const ruleGroups = (
                 },
                 {
                     title: "No question twice",
-                    text: rules.xOnce ? "On" : "Off: again at 2x cost",
+                    text: rules.xOnce
+                        ? "On"
+                        : "Off. Asked again, a question costs 2x",
                     page: "asking",
                     own: rules.xOnce ? "no question twice" : undefined,
                 },

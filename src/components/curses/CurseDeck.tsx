@@ -405,13 +405,14 @@ const Numbered = () => {
                     />
                 </label>
             </div>
-            <div className="flex flex-wrap justify-center gap-x-4">
+            <div className="flex gap-x-2 [&>button]:flex-1 [&>button]:justify-center">
                 <button
                     type="button"
                     className={link}
+                    aria-label="Download template"
                     onClick={() => download("curses.csv", DECK_TEMPLATE)}
                 >
-                    Download template
+                    Template
                 </button>
                 {cards.length > 0 && (
                     <button
@@ -419,7 +420,7 @@ const Numbered = () => {
                         className={link}
                         onClick={() => download("curse-cards.csv", cards)}
                     >
-                        Download list
+                        Save list
                     </button>
                 )}
                 {cards.length > 0 && (

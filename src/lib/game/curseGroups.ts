@@ -91,7 +91,7 @@ export const curseGroupsOf = (
             "expert",
             CURSE_TITLES.expert,
             "of the expert expansion",
-            "Curses of the expansion for expert mode, such as Bermuda Triangle and Pocketwatch. You do not need the box, the app has them",
+            "For expert mode, such as Bermuda Triangle and Pocketwatch. No box needed",
         ),
         ...(local.length
             ? [
@@ -99,7 +99,7 @@ export const curseGroupsOf = (
                       "area",
                       CURSE_TITLES.area,
                       "regional",
-                      `Made for ${place}. Not in any box, the app has them`,
+                      `Made for ${place}. No box needed`,
                   ),
               ]
             : []),

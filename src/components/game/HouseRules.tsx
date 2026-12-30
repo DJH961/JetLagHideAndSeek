@@ -1069,7 +1069,7 @@ const CardRules = () => (
         <Heading>Curses</Heading>
         <Rows>
             <Row
-                title="Which curses are in play?"
+                title="Curses in play"
                 hint={cursesText(useStore(curseGroups))}
                 onClick={() => openPage("share", "setup-curses")}
             />
@@ -1160,12 +1160,12 @@ export const RULE_PAGES: Partial<
         content: <CardRules />,
     },
     curses: {
-        title: "Which curses are in play?",
+        title: "Curses in play",
         rules: "curses",
         content: <CurseChoice />,
     },
     numbers: {
-        title: "Own curses and card numbers",
+        title: "Own curse cards",
         rules: "curses",
         content: (
             <Card>
