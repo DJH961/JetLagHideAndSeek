@@ -34,6 +34,7 @@ import { room } from "@/lib/share/roomSession";
 import { TRAIN_STATIONS, WITH_SMALL_STOPS } from "@/lib/trainStops";
 import { determineMapBoundaries } from "@/maps/api";
 import type { MapArea } from "@/maps/engine";
+import { loadAllStations } from "@/maps/stations";
 
 /** "Paris and 2 more" for an area of several places. */
 export const areaTitle = ({
@@ -65,6 +66,8 @@ export interface ChosenArea {
     name: string;
     /** Only the first time an area is chosen on this phone. */
     suggest: boolean;
+    /** Those which count; the border is there already. */
+    stations: "loading" | "loaded" | "failed";
     undo: (() => void) | null;
 }
 
@@ -72,7 +75,7 @@ export const chosenArea = atom<ChosenArea | null>(null);
 
 export const dropChosenArea = () => chosenArea.set(null);
 
-/** Keys of the areas whose set-up was suggested; the name is an older one. */
+/** Keys of the areas which were chosen before; the name is an older one. */
 const suggestedFor = persistentAtom<string[]>("setupCardClosed", [], {
     encode: JSON.stringify,
     decode: JSON.parse,
@@ -91,6 +94,25 @@ const hasOwnStations = ({
     useCustomStations ||
     customStations.length > 0 ||
     disabledStations.length > 0;
+
+/** The map may show the stations too, and then its request serves both. */
+const MAP_FIRST_MS = 500;
+
+/** Also without zones on the map, so that nobody waits for them later. */
+const loadStations = async (key: string) => {
+    await new Promise((resolve) => setTimeout(resolve, MAP_FIRST_MS));
+    const current = () => {
+        const chosen = chosenArea.get();
+        return chosen?.key === key ? chosen : null;
+    };
+    if (!current()) return;
+    const stations = await loadAllStations(undefined, () => {}).then(
+        () => "loaded" as const,
+        () => "failed" as const,
+    );
+    const chosen = current();
+    if (chosen) chosenArea.set({ ...chosen, stations });
+};
 
 /**
  * Remembers the area as it is and changes it. What it says afterwards has an
@@ -150,9 +172,11 @@ export const withUndo = (change: () => void) => {
         key,
         name: areaTitle(readGameArea()),
         suggest: !known.includes(key),
+        stations: "loading",
         undo: matters && (!lost || onlyMine) ? undo : null,
     });
     suggestedFor.set([...known.filter((x) => x !== key), key].slice(-20));
+    void loadStations(key);
 };
 
 let request: AbortController | null = null;

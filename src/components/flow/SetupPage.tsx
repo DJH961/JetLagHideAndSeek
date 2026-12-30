@@ -30,7 +30,7 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
-import { PrepareRow } from "@/components/PrepareRow";
+import { PreloadRow } from "@/components/PreloadRow";
 import { Note, Sheet } from "@/components/share/parts";
 import { StationSetupPanel } from "@/components/stations/StationSetupPanel";
 import { ChoiceRow } from "@/components/tabs/ChoiceRow";
@@ -516,11 +516,6 @@ const Setup = () => {
                     )}
                 </CellTable>
             </div>
-            <div id={SETUP_SECTIONS.prepare}>
-                <Rows>
-                    <PrepareRow />
-                </Rows>
-            </div>
             <Heading
                 id={SETUP_SECTIONS.rules}
                 right={
@@ -543,6 +538,10 @@ const Setup = () => {
                     <Note>These apply to everybody in the room.</Note>
                 </div>
             )}
+            <Heading>Map data on this phone</Heading>
+            <Rows>
+                <PreloadRow />
+            </Rows>
         </>
     );
 };

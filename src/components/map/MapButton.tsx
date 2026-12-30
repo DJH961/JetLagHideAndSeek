@@ -43,7 +43,7 @@ export const MapButton = ({
             )}
         />
         {text && (
-            <span className="text-xs leading-tight tracking-tight tabular-nums">
+            <span className="text-[length:min(0.75rem,13px)] leading-tight tracking-tight tabular-nums">
                 {text}
             </span>
         )}

@@ -1,8 +1,13 @@
 import * as turf from "@turf/turf";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { determineMapBoundaries } = vi.hoisted(() => ({
+const { determineMapBoundaries, loadAllStations } = vi.hoisted(() => ({
     determineMapBoundaries: vi.fn(),
+    loadAllStations: vi.fn(async () => [] as unknown[]),
+}));
+vi.mock("@/maps/stations", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/maps/stations")>()),
+    loadAllStations,
 }));
 vi.mock("@/maps/api", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/maps/api")>()),
@@ -154,7 +159,22 @@ describe("the line about the chosen area", () => {
         return changeArea(place(name, id));
     };
 
-    it("suggests the set-up once for each area", async () => {
+    it("loads the stations by itself and says so", async () => {
+        await choose("Kiel", 30);
+        expect(chosenArea.get()!.stations).toBe("loading");
+        await vi.waitFor(
+            () => expect(chosenArea.get()!.stations).toBe("loaded"),
+            2000,
+        );
+        loadAllStations.mockRejectedValueOnce(new Error("offline"));
+        await choose("Bonn", 31);
+        await vi.waitFor(
+            () => expect(chosenArea.get()!.stations).toBe("failed"),
+            2000,
+        );
+    });
+
+    it("offers to preload once for each area", async () => {
         await choose("Lyon", 20);
         expect(chosenArea.get()).toMatchObject({ name: "Lyon", suggest: true });
         // Nothing hung on the old one

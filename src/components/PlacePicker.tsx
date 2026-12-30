@@ -70,7 +70,7 @@ import {
 } from "@/maps/api";
 
 import { AskBar } from "./game/AskBar";
-import { PrepareLine } from "./PrepareRow";
+import { PreloadLine } from "./PreloadRow";
 import { Button } from "./ui/button";
 
 export const PlacePicker = ({
@@ -550,7 +550,7 @@ export const PlacePicker = ({
                     </div>
                 )}
                 {!edited && !inputValue && !isUntouchedArea() && (
-                    <PrepareLine onOpen={() => setOpen(false)} />
+                    <PreloadLine />
                 )}
                 {!edited && <AskBar className="sticky bottom-0 m-1" />}
             </PopoverContent>

@@ -209,7 +209,7 @@ const query = ({ lat, lng }: Spot, range: number) =>
             `nwr["name"]["${key}"~"^(${values.join("|")})$"]["access"!~"^(private|no)$"](around:${range},${lat.toFixed(4)},${lng.toFixed(4)});`,
     ).join("")});out center tags 120;`;
 
-/** From the map server; when that fails, what "Prepare area" has kept. */
+/** From the map server; when that fails, what was preloaded. */
 export const findPublicPlaces = async (
     around: Spot,
     range: number,
