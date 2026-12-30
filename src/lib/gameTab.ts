@@ -88,11 +88,33 @@ export const gameParts = ({
     over: boolean;
 }) => ({
     ask: !inRoom && !clock,
-    // Without a room only a hider can check, and nobody else sees the notes
-    check: inRoom || (hiding && answers > 0),
-    results: inRoom || results > 0,
-    notes: inRoom || notes > 0,
+    // Without a room only a hider can check
+    check: (inRoom || hiding) && answers > 0,
+    results: results > 0,
+    notes: notes > 0,
     setup: inRoom || clock,
     together: !inRoom && clock,
-    end: inRoom || clock || over || results > 0 || questions > 0,
+    end: clock || over || results > 0 || questions > 0,
+    leave: inRoom,
 });
+
+export type GameParts = ReturnType<typeof gameParts>;
+
+/**
+ * While somebody looks at them, checks and notes neither come nor go, so that
+ * nothing moves under a finger. What needs an answer shows further up anyway.
+ */
+export const steadyParts = (
+    shown: GameParts,
+    now: GameParts,
+    looking: boolean,
+): GameParts => {
+    const moved = (Object.keys(now) as (keyof GameParts)[]).filter(
+        (part) => shown[part] !== now[part],
+    );
+    if (!moved.length) return shown;
+    // The rest changes only along with the round or the room
+    const big = moved.some((part) => !["check", "notes", "end"].includes(part));
+    if (big || !looking) return now;
+    return shown.end === now.end ? shown : { ...shown, end: now.end };
+};

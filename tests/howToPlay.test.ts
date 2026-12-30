@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { gameParts } from "@/lib/gameTab";
+import { gameParts, steadyParts } from "@/lib/gameTab";
 import { shareLocation } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
 import {
@@ -48,10 +48,55 @@ describe("the first screen of the Game tab", () => {
         expect(parts({ clock: true, notes: 1 })).toContain("notes");
     });
 
-    it("has everything in a room", () => {
-        const all = ["check", "results", "notes", "setup", "end"];
-        expect(parts({ inRoom: true })).toEqual(all);
-        expect(parts({ inRoom: true, clock: true })).toEqual(all);
+    it("has everything in a room which has everything", () => {
+        const more = { answers: 1, results: 1, notes: 1 };
+        expect(parts({ inRoom: true, clock: true, ...more })).toEqual([
+            "check",
+            "results",
+            "notes",
+            "setup",
+            "end",
+            "leave",
+        ]);
+    });
+
+    it("can always be left, with nothing empty next to it", () => {
+        expect(parts({ inRoom: true })).toEqual(["setup", "leave"]);
+        expect(parts({ inRoom: true, clock: true })).toEqual([
+            "setup",
+            "end",
+            "leave",
+        ]);
+    });
+
+    it("does not move while somebody looks", () => {
+        const base = {
+            inRoom: true,
+            clock: true,
+            hiding: false,
+            answers: 0,
+            results: 0,
+            notes: 0,
+            questions: 0,
+            over: false,
+        };
+        const before = gameParts(base);
+        const after = gameParts({ ...base, answers: 1, notes: 1 });
+        expect(steadyParts(before, { ...before }, false)).toBe(before);
+        expect(steadyParts(before, after, true)).toBe(before);
+        expect(steadyParts(before, after, false)).toBe(after);
+        // The round itself is another screen
+        const saved = gameParts({ ...base, answers: 1, results: 1 });
+        expect(steadyParts(before, saved, true)).toBe(saved);
+        // The way out keeps its place, only its name changes
+        const idle = gameParts({ ...base, clock: false });
+        const asked = gameParts({
+            ...base,
+            clock: false,
+            questions: 1,
+            answers: 1,
+        });
+        expect(steadyParts(idle, asked, true)).toEqual({ ...idle, end: true });
     });
 });
 
