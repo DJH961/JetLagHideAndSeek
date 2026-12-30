@@ -186,6 +186,7 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
     ],
     tentacles: [
+        category("Transit", "metro", "Metro lines", "Metro lines"),
         ...PLACES.filter(([, value]) => TENTACLE_TYPES.includes(value)).map(
             ([group, value, , plural]) =>
                 category(group, value, plural, plural),

@@ -42,7 +42,7 @@ const MODES: LineMode[] = ["tram", "bus", "train"];
 const modeOf = (route: string): LineMode =>
     route === "bus" ? "bus" : route === "tram" ? "tram" : "train";
 
-const refOf = (tags: Record<string, string>) =>
+export const refOf = (tags: Record<string, string>) =>
     tags.ref?.trim() || tags.name?.split(":")[0].trim() || "";
 
 const linesQuery = async (stops: StationPlace[], signal?: AbortSignal) => {

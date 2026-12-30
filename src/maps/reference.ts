@@ -18,6 +18,7 @@ import {
     throwIfAborted,
 } from "@/maps/api";
 import { allStops, arcDistance, extractStationName } from "@/maps/geo-utils";
+import { metroAround } from "@/maps/metro";
 import { findAdminZoneInfo } from "@/maps/questions/measuring";
 import type { APILocations, Question, Units } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
@@ -610,6 +611,19 @@ const tentacleZone = async (
     options: RequestOptions,
 ): Promise<PinZone> => {
     const reach = turf.convertLength(data.radius, data.unit, "meters");
+    if (data.locationType === "metro") {
+        const { near } = await metroAround(data, options);
+        return reachZone(
+            near.map(({ id, name, distance, point: [lng, lat] }) => ({
+                id,
+                name,
+                lat,
+                lng,
+                distance,
+            })),
+            reach,
+        );
+    }
     const features: any[] =
         data.locationType === "custom"
             ? featureList(data.places)
@@ -635,6 +649,13 @@ const tentacleZone = async (
         ),
         "id",
     );
+    return reachZone(places, reach);
+};
+
+const reachZone = (
+    places: (Place & { distance: number })[],
+    reach: number,
+): PinZone => {
     const members = _.sortBy(
         places.filter((x) => x.distance <= reach),
         "id",

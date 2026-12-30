@@ -9,7 +9,7 @@ import {
     formatDistance,
     type GameSize,
 } from "@/lib/edition";
-import type { APILocations, Question } from "@/maps/schema";
+import type { Question, TentacleKind } from "@/maps/schema";
 
 import type { HouseRules } from "./model";
 
@@ -149,8 +149,8 @@ type TentacleRules = Pick<
 
 const TENTACLE_KINDS = {
     near: ["museum", "library", "cinema", "hospital"],
-    far: ["theme_park", "zoo", "aquarium"],
-} satisfies Record<"near" | "far", APILocations[]>;
+    far: ["theme_park", "zoo", "aquarium", "metro"],
+} satisfies Record<"near" | "far", TentacleKind[]>;
 
 /** By the house rules, else as in the rulebook for this size. */
 export const tentacleLevel = (
@@ -171,7 +171,7 @@ export const hasTentacles = (
 export const tentacleKinds = (
     size: GameSize | undefined,
     rules: TentacleRules,
-): APILocations[] =>
+): TentacleKind[] =>
     ({
         none: [],
         near: TENTACLE_KINDS.near,
@@ -190,7 +190,7 @@ export const tentacleDistances = (
 /** How far a question about this kind of place reaches. */
 export const tentacleDistance = (
     chosen: Edition,
-    kind: APILocations | "custom",
+    kind: TentacleKind | "custom",
     size: GameSize | undefined,
     rules: TentacleRules,
 ): Distance => {
@@ -239,7 +239,7 @@ export const readRulesFrom = (read: () => RulesInForce) => {
 /** The same for the game of now. */
 export const tentacleDistanceNow = (
     chosen: Edition,
-    kind: APILocations | "custom",
+    kind: TentacleKind | "custom",
 ) => {
     const { size, rules } = readRules();
     return tentacleDistance(chosen, kind, size, rules);

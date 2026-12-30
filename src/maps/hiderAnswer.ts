@@ -6,7 +6,7 @@ import { defaultUnit } from "@/lib/context";
 import { edition, EDITIONS, formatDistance } from "@/lib/edition";
 import type { HiderBasis, HiderState } from "@/lib/hider";
 
-import { answerChoices } from "./answers";
+import { answerChoices, currentAnswerId } from "./answers";
 import { throwIfAborted } from "./api/abort";
 import {
     fetchCoastline,
@@ -18,6 +18,7 @@ import { findTentacleLocations, nearestToQuestion } from "./api/places";
 import { QuestionSpecificLocation } from "./api/types";
 import { allStops, arcDistance, extractStationName } from "./geo-utils";
 import { askedAbout, isLineQuestion, linesAt, lineText } from "./lines";
+import { incompleteIn, metroAround, nearestLines } from "./metro";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
@@ -285,6 +286,49 @@ const determineThermometer = (
     };
 };
 
+/** The metro line nearest to a hider who is within reach. */
+const determineMetro = async (
+    question: Question & { id: "tentacles" },
+    {
+        point,
+        nearEdge,
+        signal,
+    }: Pick<Context, "point" | "signal"> & { nearEdge: boolean },
+): Promise<Result> => {
+    const { radius, unit } = question.data;
+    const net = await metroAround(question.data, { signal });
+    const missing = incompleteIn(net);
+    if (missing.length) {
+        throw new Unanswerable(
+            `The map lacks part of the track of ${missing.join(", ")}. Check a transit map and answer by hand.`,
+        );
+    }
+    const nearest = nearestLines(net, point);
+    if (!nearest) {
+        return {
+            answerId: "none",
+            reason: `The map has no metro line within ${show(radius, unit)} of the seekers in the game area.`,
+            closeCall: false,
+        };
+    }
+    const { lines } = nearest;
+    const [away, next] = [nearest.metres, nearest.nextMetres].map((x) =>
+        turf.convertLength(x, "meters", unit),
+    );
+    // On shared track every one of its lines is right, so an answer stays
+    const standing = currentAnswerId(question);
+    const line = lines.find((x) => x.id === standing) ?? lines[0];
+    return {
+        answerId: line.id,
+        reason:
+            lines.length > 1
+                ? `${lines.map((x) => x.name).join(", ")} share the closest track, ${show(away, unit)} away. Each of them is right.`
+                : `${line.name} is closest at ${show(away, unit)}.`,
+        closeCall:
+            nearEdge || lines.length > 1 || isClose(next - away, away, unit),
+    };
+};
+
 const determineTentacles = async (
     question: Question & { id: "tentacles" },
     { point, basis, signal }: Context,
@@ -296,7 +340,13 @@ const determineTentacles = async (
         unit,
     );
     const nearEdge = isClose(fromSeekers - radius, radius, unit);
-    const { points } = await tentaclePartition(question.data, { signal });
+    if (question.data.locationType === "metro" && fromSeekers <= radius) {
+        return determineMetro(question, { point, nearEdge, signal });
+    }
+    const { points } =
+        question.data.locationType === "metro"
+            ? { points: turf.featureCollection([]) as any }
+            : await tentaclePartition(question.data, { signal });
 
     if (fromSeekers > radius || points.features.length === 0) {
         return {

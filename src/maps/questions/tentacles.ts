@@ -4,6 +4,7 @@ import _ from "lodash";
 import {
     findTentacleLocations,
     type RequestOptions,
+    type TentacleLocationQuery,
     throwIfAborted,
 } from "@/maps/api";
 import {
@@ -12,6 +13,8 @@ import {
     geoSpatialVoronoi,
     safeUnion,
 } from "@/maps/geo-utils";
+import { overlapOf } from "@/maps/geo-utils/overlap";
+import { metroAround, metroCells } from "@/maps/metro";
 import type { TentacleQuestion, Units } from "@/maps/schema";
 
 import { createMemo } from "./memo";
@@ -29,7 +32,11 @@ const loadPoints = async (
                   question.radius,
                   question.unit,
               )
-            : await findTentacleLocations(question, undefined, options);
+            : await findTentacleLocations(
+                  question as TentacleLocationQuery,
+                  undefined,
+                  options,
+              );
     throwIfAborted(options.signal);
     return points;
 };
@@ -42,6 +49,15 @@ export const tentaclePartition = async (
     options: RequestOptions = {},
 ) => {
     const { locationType, lat, lng, radius, unit } = question;
+    if (locationType === "metro") {
+        // Lines, each at its point closest to the seekers; see `metro.ts`
+        const { lines } = await metroAround(question, options);
+        throwIfAborted(options.signal);
+        const points = lines.map(({ id, name, point }) =>
+            turf.point(point, { id, name }),
+        );
+        return { points: turf.featureCollection(points) as any, cells: [] };
+    }
     const key = JSON.stringify([
         locationType,
         lat,
@@ -210,6 +226,26 @@ const filterPointsWithinRadius = async (
     );
 };
 
+/** The part of the map where the chosen line is the nearest one. */
+const adjustPerMetro = async (
+    question: TentacleQuestion,
+    mapData: any,
+    options: RequestOptions,
+) => {
+    const net = await metroAround(question, options);
+    const id = question.location && question.location.properties.id;
+    const line = net.lines.find((x) => x.id === id);
+    // Named by hand, or the map has changed since
+    if (!line) return mapData;
+    const reach = await reachableArea(question, mapData);
+    throwIfAborted(options.signal);
+    if (!reach.base) return null;
+    // Where a part of its track is missing, it may be the nearest anywhere
+    if (!line.complete) return reach.base;
+    const cell = metroCells(net).get(line.id);
+    return cell ? overlapOf(cell, reach.base) : null;
+};
+
 export const adjustPerTentacle = async (
     question: TentacleQuestion,
     mapData: any,
@@ -218,6 +254,10 @@ export const adjustPerTentacle = async (
     if (mapData === null) return;
     if (question.location === false) {
         throw new Error("Must have a location");
+    }
+
+    if (question.locationType === "metro") {
+        return adjustPerMetro(question, mapData, options);
     }
 
     const { points, cells } = await tentaclePartition(question, options);

@@ -6,7 +6,11 @@ import { useEffect, useState } from "react";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { PlaceIcon } from "@/components/PlaceIcon";
 import { answerPreviews, pickAnswer } from "@/lib/answerPreviews";
-import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
+import {
+    mapGeoJSON,
+    triggerLocalRefresh,
+    updateQuestionData,
+} from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import {
@@ -20,9 +24,10 @@ import {
     answerChoices,
     currentAnswerId,
 } from "@/maps/answers";
-import { findTentacleLocations } from "@/maps/api";
+import { findTentacleLocations, type TentacleLocationQuery } from "@/maps/api";
+import { incompleteIn, metroAround } from "@/maps/metro";
 import type {
-    APILocations,
+    TentacleKind,
     TentacleQuestion,
     TraditionalTentacleQuestion,
 } from "@/maps/schema";
@@ -78,7 +83,7 @@ export const TentacleQuestionComponent = ({
             cancelPrefill(questionKey);
             const reach = tentacleDistance(
                 chosen,
-                value as APILocations,
+                value as TentacleKind,
                 size,
                 rules,
             );
@@ -91,7 +96,19 @@ export const TentacleQuestionComponent = ({
             });
             return;
         }
-        const source = data as TraditionalTentacleQuestion;
+        if (data.locationType === "metro") {
+            // Lines are no points to start from
+            cancelPrefill(questionKey);
+            update({
+                locationType: "custom",
+                places: [],
+                location: false,
+                answered: false,
+            });
+            return;
+        }
+        const source = data as TraditionalTentacleQuestion &
+            TentacleLocationQuery;
         runPrefill(questionKey, async () => {
             const prior = await findTentacleLocations(source);
             return {
@@ -183,9 +200,48 @@ export const TentacleQuestionComponent = ({
                     />
                 </Held>
             )}
+            {data.locationType === "metro" && <MetroNote data={data} />}
             <EdgeWarning question={question} />
             <PlaceList question={question} disabled={!data.drag} />
         </QuestionCard>
+    );
+};
+
+/** What the map does not know about the metro here, before it costs cards. */
+const MetroNote = ({ data }: { data: TentacleQuestion }) => {
+    const { lat, lng, radius, unit } = data;
+    const area = useStore(mapGeoJSON);
+    const [note, setNote] = useState<string | null>(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        setNote(null);
+        metroAround({ lat, lng, radius, unit }, { signal }).then(
+            (net) => {
+                if (signal.aborted) return;
+                const missing = incompleteIn(net);
+                setNote(
+                    net.lines.length === 0
+                        ? "The map has no metro line within this reach in the game area."
+                        : missing.length
+                          ? `The map lacks part of the track of ${missing.join(", ")}. The hiders have to answer by hand.`
+                          : null,
+                );
+            },
+            () => {
+                if (!signal.aborted) {
+                    setNote("The metro lines could not be loaded.");
+                }
+            },
+        );
+        return () => controller.abort();
+    }, [lat, lng, radius, unit, area]);
+    return (
+        note && (
+            <p className="text-[13px] font-semibold" role="status">
+                {note}
+            </p>
+        )
     );
 };
 
@@ -199,6 +255,7 @@ const PlaceList = ({
     disabled: boolean;
 }) => {
     const { data, key } = question;
+    const area = useStore(mapGeoJSON);
     const previews = useStore(answerPreviews)[key];
     const { inRoom, infoOnly, unasked, isMarked } = useAnswerMode(question);
     const [attempt, setAttempt] = useState(0);
@@ -211,6 +268,8 @@ const PlaceList = ({
         data.radius,
         data.unit,
         data.locationType === "custom" ? data.places : null,
+        // Lines count only inside the game area
+        data.locationType === "metro" && !!area,
     ]);
     const [loaded, setLoaded] = useState<{
         request: string;

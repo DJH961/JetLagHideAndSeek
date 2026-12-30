@@ -21,6 +21,7 @@ import {
 } from "@/maps/api";
 import { hasRuntimeError } from "@/maps/api/request";
 import { prepareLines, storeStopOrders } from "@/maps/lines";
+import { prepareMetro } from "@/maps/metro";
 import { loadAllStations, loadStationSuperset } from "@/maps/stations";
 
 export type { PreparedItem };
@@ -240,6 +241,15 @@ export const prepareArea = async (only?: PrepareFailures) => {
                 fail("Boundary", error);
                 failures.boundary = true;
             }
+            signal.throwIfAborted();
+        }
+
+        if (bbox && (!only || only.boundary)) {
+            // One question only, which says so when it cannot load them
+            await prepareMetro(turf.bboxPolygon(bbox as any), {
+                signal,
+                onData,
+            }).catch(() => {});
             signal.throwIfAborted();
         }
 

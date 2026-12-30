@@ -1,6 +1,7 @@
 import * as units from "@arcgis/core/core/units.js";
 import * as geodesicBufferOperator from "@arcgis/core/geometry/operators/geodesicBufferOperator.js";
 import * as geodeticDistanceOperator from "@arcgis/core/geometry/operators/geodeticDistanceOperator.js";
+import * as unionOperator from "@arcgis/core/geometry/operators/unionOperator.js";
 import Point from "@arcgis/core/geometry/Point.js";
 import * as geometryJsonUtils from "@arcgis/core/geometry/support/jsonUtils.js";
 import * as unionTypes from "@arcgis/core/unionTypes.js";
@@ -16,7 +17,9 @@ import type {
 
 import { BLANK_GEOJSON } from "@/maps/api";
 
+import type { Position } from "./plane";
 import { cutHoles } from "./rings";
+import { signedArea } from "./shrink";
 
 export { geoSpatialVoronoi } from "@/maps/geo-utils/voronoi";
 
@@ -60,6 +63,37 @@ export const quickMask = ({
             polygons.map((rings) => rings[0]),
         ),
     );
+};
+
+/**
+ * One area out of many polygons on a flat map in metres, each given without its
+ * last corner. Far faster than `turf.union` for thousands which touch.
+ */
+export const flatUnion = (polygons: Position[][]): Position[][][] => {
+    const joined = unionOperator.executeMany(
+        polygons.map((ring) =>
+            geometryJsonUtils.fromJSON({
+                rings: [[...ring, ring[0]]],
+                spatialReference: { wkid: 3857 },
+            }),
+        ) as unionTypes.GeometryUnion[],
+    ) as { rings?: Position[][] } | null;
+    // Slivers between two neighbors are no gaps
+    const rings = (joined?.rings ?? []).filter(
+        (ring) => ring.length > 3 && Math.abs(signedArea(ring as any)) > 1,
+    );
+    // Holes run the other way round than outlines, of which the largest is one
+    const area = (ring: Position[]) => signedArea(ring as any);
+    const largest = rings.reduce(
+        (max, ring) =>
+            Math.abs(area(ring)) > Math.abs(max) ? area(ring) : max,
+        0,
+    );
+    const isOutline = (ring: Position[]) => area(ring) > 0 === largest > 0;
+    return cutHoles(
+        rings.filter(isOutline) as any,
+        rings.filter((x) => !isOutline(x)) as any,
+    ) as Position[][][];
 };
 
 export const modifyMapData = (

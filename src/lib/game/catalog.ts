@@ -16,7 +16,7 @@ import {
     type GameSize,
 } from "@/lib/edition";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
-import type { APILocations } from "@/maps/schema";
+import type { TentacleKind } from "@/maps/schema";
 
 import { bannedBy } from "./curseEffects";
 import { pickIndex, randomSeed } from "./drawPick";
@@ -115,11 +115,11 @@ const tentacles = (
 ): Entry[] => {
     const kinds = tentacleKinds(size, rules);
     return CATEGORIES.tentacles
-        .filter((c) => kinds.includes(c.value as APILocations))
+        .filter((c) => kinds.includes(c.value as TentacleKind))
         .map((c) => {
             const reach = tentacleDistance(
                 edition,
-                c.value as APILocations,
+                c.value as TentacleKind,
                 size,
                 rules,
             );

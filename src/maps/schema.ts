@@ -78,7 +78,7 @@ const defaultDistanceUnit = () => {
     return chosen ? EDITIONS[chosen].defaultUnit : getDefaultUnit();
 };
 
-const defaultTentacle = (locationType: APILocations | "custom") =>
+const defaultTentacle = (locationType: TentacleKind | "custom") =>
     tentacleDistanceNow(
         getEdition() ?? (getDefaultUnit() === "miles" ? "imperial" : "metric"),
         locationType,
@@ -203,6 +203,9 @@ const tentacleLocationsFifteen = z.union([
     z.literal("aquarium").describe("Aquariums"),
 ]);
 
+/** Lines, not places: see `metro.ts`. */
+const metroSchema = z.literal("metro").describe("Metro Lines");
+
 const tentacleLocationsOne = z.union([
     z.literal("museum").describe("Museums"),
     z.literal("hospital").describe("Hospitals"),
@@ -241,7 +244,9 @@ const baseTentacleQuestionSchema = ordinaryBaseQuestionSchema.extend({
 });
 const tentacleQuestionSpecificSchemaFifteen = baseTentacleQuestionSchema.extend(
     {
-        locationType: tentacleLocationsFifteen.default("theme_park"),
+        locationType: z
+            .union([tentacleLocationsFifteen, metroSchema])
+            .default("theme_park"),
         places: z.array(z.any()).optional(),
     },
 );
@@ -542,6 +547,8 @@ export type RadiusQuestion = z.infer<typeof radiusQuestionSchema>;
 export type ThermometerQuestion = z.infer<typeof thermometerQuestionSchema>;
 export type TentacleQuestion = z.infer<typeof tentacleQuestionSchema>;
 export type APILocations = z.infer<typeof apiLocationSchema>;
+/** What tentacles can be about, besides custom places. */
+export type TentacleKind = APILocations | z.infer<typeof metroSchema>;
 export type MatchingQuestion = z.infer<typeof matchingQuestionSchema>;
 export type HomeGameMatchingQuestions = z.infer<
     typeof homeGameMatchingQuestionsSchema

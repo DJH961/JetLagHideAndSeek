@@ -244,6 +244,9 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                         "Aquariums",
                         "Amusement parks",
                     ],
+                    text: [
+                        "Metro lines are subway and light rail lines, not trams or trains. Only their track inside the game area counts. Where lines share a track, any of them is right.",
+                    ],
                 },
             ],
         },

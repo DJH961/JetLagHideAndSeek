@@ -24,6 +24,7 @@ import {
     safeUnion,
     type Steps,
 } from "./geo-utils";
+import { metroAround } from "./metro";
 import { adjustPerMatching } from "./questions/matching";
 import { adjustPerMeasuring } from "./questions/measuring";
 import { adjustPerRadius } from "./questions/radius";
@@ -32,6 +33,16 @@ import { adjustPerThermometer } from "./questions/thermometer";
 
 export type Area = Feature<Polygon | MultiPolygon>;
 export type MapArea = FeatureCollection<Polygon | MultiPolygon>;
+
+const hasNoMetro = async (data: any, options: RequestOptions) => {
+    if (data.locationType !== "metro") return false;
+    try {
+        return (await metroAround(data, options)).lines.length === 0;
+    } catch {
+        throwIfAborted(options.signal);
+        return false;
+    }
+};
 
 export async function adjustMapGeoDataForQuestion(
     question: any,
@@ -50,6 +61,8 @@ export async function adjustMapGeoDataForQuestion(
             return adjustPerThermometer(question.data, mapGeoData);
         case "tentacles":
             if (question.data.location === false) {
+                // With no line to name, that answer tells nothing
+                if (await hasNoMetro(question.data, options)) return mapGeoData;
                 return adjustPerRadius(
                     { ...question.data, within: false },
                     mapGeoData,

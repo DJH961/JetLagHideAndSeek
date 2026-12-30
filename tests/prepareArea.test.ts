@@ -17,6 +17,7 @@ vi.mock("@/maps/api", async (importOriginal) => ({
     determineMapBoundaries,
     preparePlaces,
 }));
+vi.mock("@/maps/metro", () => ({ prepareMetro: async () => {} }));
 vi.mock("@/maps/stations", () => ({
     loadAllStations,
     loadStationSuperset,

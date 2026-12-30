@@ -120,7 +120,7 @@ describe("catalogue", () => {
     });
 
     const near = ["cinema", "hospital", "library", "museum"];
-    const all = [...near, "aquarium", "theme_park", "zoo"].sort();
+    const all = [...near, "aquarium", "metro", "theme_park", "zoo"].sort();
     const offered = (
         chosen: Edition,
         size: "small" | "medium" | "large",

@@ -26,7 +26,7 @@ import {
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import { tentacleKinds } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
-import type { APILocations } from "@/maps/schema";
+import type { TentacleKind } from "@/maps/schema";
 
 import {
     CATEGORIES,
@@ -114,7 +114,7 @@ export const CategoryGrid = ({
                 x.group === "Custom" ||
                 // Asked or drafted before the rule changed
                 x.value === value ||
-                kinds.includes(x.value as APILocations)),
+                kinds.includes(x.value as TentacleKind)),
     );
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])

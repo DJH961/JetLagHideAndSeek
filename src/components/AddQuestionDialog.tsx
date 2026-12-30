@@ -70,7 +70,7 @@ import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { currentFix } from "@/lib/share/seekerLocation";
-import type { APILocations, Question, Units } from "@/maps/schema";
+import type { TentacleKind, Question, Units } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
 import { CategoryGrid, ConfirmAgain } from "./cards/CategoryGrid";
@@ -196,7 +196,7 @@ export const startEntry = (entry: Entry, key?: number) => {
         rememberCategory(type, value!);
         const reach = tentacleDistance(
             edition.get() ?? "metric",
-            value as APILocations | "custom",
+            value as TentacleKind | "custom",
             sizeNow.get(),
             houseRules.get(),
         );
@@ -516,7 +516,7 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                         rememberCategory(view, value);
                         const reach = tentacleDistance(
                             chosen,
-                            value as APILocations | "custom",
+                            value as TentacleKind | "custom",
                             size,
                             rules,
                         );
