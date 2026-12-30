@@ -7,6 +7,7 @@ import { z } from "zod";
 import { hider } from "@/lib/hider";
 
 import {
+    APP_LEVEL,
     LOCATION_FRESH_MS,
     locationState,
     type Presence,
@@ -169,6 +170,7 @@ export function buildPresence(
     const presence: Presence = {
         name: name.slice(0, MAX_NAME_LENGTH),
         role: isHider ? "hider" : "seeker",
+        app: APP_LEVEL,
     };
     if (!isHider && sharing && position && offset !== null) {
         presence.location = {
@@ -192,19 +194,26 @@ const presenceSchema = z.object({
     name: z.string(),
     role: z.enum(["seeker", "hider"]),
     location: locationSchema.optional().catch(undefined),
+    // Versions from before the number
+    app: z.number().catch(0),
 });
 
 /** Reads what another phone sent; older versions sent only the name. */
 export function parsePresence(value: unknown): Presence {
     if (typeof value === "string") {
-        return { name: value.slice(0, MAX_NAME_LENGTH), role: "seeker" };
+        return {
+            name: value.slice(0, MAX_NAME_LENGTH),
+            role: "seeker",
+            app: 0,
+        };
     }
     const result = presenceSchema.safeParse(value);
     if (!result.success) return { name: "", role: "seeker" };
-    const { name, role, location } = result.data;
+    const { name, role, location, app } = result.data;
     const presence: Presence = {
         name: name.slice(0, MAX_NAME_LENGTH),
         role,
+        app,
     };
     if (role === "seeker" && location) {
         presence.location = location as Presence["location"];

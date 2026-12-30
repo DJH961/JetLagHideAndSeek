@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import {
     BookOpen,
     CircleAlert,
+    CircleArrowUp,
     CircleDot,
     ClipboardCheck,
     ClipboardList,
@@ -70,6 +71,7 @@ import { answerMinutes } from "@/lib/game/rules";
 import { type GameParts, gameParts, steadyParts } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
 import { openPage, pageOf, panelPages } from "@/lib/panelPages";
+import { updateLine } from "@/lib/share/appLevel";
 import { comparedMap } from "@/lib/share/compareSession";
 import { clockTick } from "@/lib/share/endgame";
 import { players } from "@/lib/share/gameRoom";
@@ -132,6 +134,22 @@ const Problems = () => {
                 }
             />
         </Rows>
+    );
+};
+
+/** Until the hiders are found: who misses part of the game. */
+const OldApps = () => {
+    useStore(clockTick);
+    const now = gameNow();
+    const line = updateLine(useStore(players), useStore(houseRules), now);
+    const phase = phaseOf(useStore(gameClock), now);
+    if (!line || phase === "found") return null;
+    return (
+        <NeedsYou
+            icon={CircleArrowUp}
+            title={line}
+            text="Close it fully and open it again. Until then new questions can be missing."
+        />
     );
 };
 
@@ -268,6 +286,7 @@ const Main = () => {
         <>
             {inRoom && <Problems />}
             <NeedsYouList />
+            {inRoom && <OldApps />}
             <CurseRow />
             <GamePanel />
             {parts.ask && <HowToPlay />}

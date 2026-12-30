@@ -1,6 +1,7 @@
 /** The page "Players": who is on which side, how others get in, my location. */
 import { useStore } from "@nanostores/react";
 import {
+    CircleArrowUp,
     EyeOff,
     MapPin,
     MapPinOff,
@@ -22,6 +23,7 @@ import { gameNow, requests, solo, writeRecords } from "@/lib/game/ledger";
 import { agreeRequest } from "@/lib/game/requests";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";
+import { olderPlayers } from "@/lib/share/appLevel";
 import { continueAlone } from "@/lib/share/continueAlone";
 import { clockTick } from "@/lib/share/endgame";
 import {
@@ -199,12 +201,27 @@ export const Players = () => {
     const [changing, setChanging] = useState(false);
     const inviting = !gone && (chosen ?? all.length <= 1);
     const apart = splitOff(all, now);
+    const older = olderPlayers(all, now);
     // Myself first, so that my switch is at hand
     const sorted = [...all].sort((a, b) => +!!b.isMe - +!!a.isMe);
     const seekers = sorted.filter((p) => p.role !== "hider");
     const hiders = sorted.filter((p) => p.role === "hider");
     const rows = (list: Player[]) =>
-        list.map((p) => <PlayerRow key={p.clientId} player={p} now={now} />);
+        list.map((p) => (
+            <div key={p.clientId}>
+                <PlayerRow player={p} now={now} />
+                {older.includes(p) && (
+                    <p className="flex items-start gap-2 px-4 pb-2 text-[13px]">
+                        <CircleArrowUp
+                            aria-hidden
+                            className="mt-0.5 size-4 shrink-0"
+                        />
+                        {p.isMe ? "You need" : "Needs"} to update the app: close
+                        it fully and open it again
+                    </p>
+                )}
+            </div>
+        ));
     if (!session) return null;
     return (
         <>
