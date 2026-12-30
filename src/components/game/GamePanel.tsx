@@ -192,6 +192,57 @@ const PauseButton = () => {
     );
 };
 
+const EndHidingTime = () => {
+    const [asking, setAsking] = useState(false);
+    const close = () => setAsking(false);
+    return (
+        <>
+            <button
+                type="button"
+                className={actionClass}
+                onClick={() => setAsking(true)}
+            >
+                <FastForward aria-hidden className="size-4" />
+                End hiding time
+            </button>
+            {asking && (
+                <Sheet label="End hiding time" onDismiss={close}>
+                    <h2 className="text-[17px] font-semibold">
+                        End the hiding time now?
+                    </h2>
+                    <p className="text-[15px]">
+                        {room.get() ? "It ends for everybody. " : ""}The seekers
+                        can ask questions at once.
+                    </p>
+                    <Pair>
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={close}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={() => {
+                                close();
+                                if (startSeekingNow()) {
+                                    raiseFlag("seek", {
+                                        title: "Hiding time ended early",
+                                    });
+                                }
+                            }}
+                        >
+                            End hiding time
+                        </button>
+                    </Pair>
+                </Sheet>
+            )}
+        </>
+    );
+};
+
 const HidingButtons = ({ clock }: { clock: GameClock }) => (
     <>
         <button
@@ -209,18 +260,7 @@ const HidingButtons = ({ clock }: { clock: GameClock }) => (
             <Plus aria-hidden className="size-4" />
             10 min
         </button>
-        <button
-            type="button"
-            className={actionClass}
-            onClick={() => {
-                if (startSeekingNow()) {
-                    raiseFlag("seek", { title: "Hiding time ended early" });
-                }
-            }}
-        >
-            <FastForward aria-hidden className="size-4" />
-            Seek now
-        </button>
+        <EndHidingTime />
     </>
 );
 
