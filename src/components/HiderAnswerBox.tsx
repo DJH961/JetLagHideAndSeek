@@ -7,6 +7,7 @@ import {
     Lock,
     RotateCw,
     Send,
+    Timer,
     TriangleAlert,
     Undo2,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import { hidingRadiusUnits, questions } from "@/lib/context";
 import { divisions, isDivisionQuestion } from "@/lib/divisions";
 import { formatDistance } from "@/lib/edition";
 import { cardEffect, freeRadars } from "@/lib/game/curseEffects";
+import { draws } from "@/lib/game/draw";
 import {
     asks,
     confirmEntered,
@@ -28,7 +30,9 @@ import {
     gameClock,
     gameNow,
     houseRules,
+    isAskedAlone,
     isSentReply,
+    markAsked,
     replies,
     replyOf,
     second,
@@ -66,6 +70,7 @@ import {
     setBasis,
     showNow,
 } from "@/lib/hiderController";
+import { commitPinMove } from "@/lib/pinMove";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
@@ -569,6 +574,36 @@ function DivisionNames({ question }: { question: Question }) {
     );
 }
 
+/** Without a room: a question which was prepared, or drawn, is asked now. */
+function AskedAlone({ questionKey }: { questionKey: number }) {
+    const [last] = useStore(originals)(questionKey);
+    const todo = useStore(draws).get(last?.key ?? NaN)?.todo;
+    return (
+        <div className="flex flex-col gap-1 border-t border-border pt-1.5">
+            <p className="text-[13px]">
+                {todo
+                    ? "Drawn at random. Tell the seekers, and set it up as they ask it."
+                    : "Your time to answer starts once they ask it."}
+            </p>
+            <button
+                type="button"
+                className={actionClass}
+                onClick={() => {
+                    commitPinMove();
+                    if (!markAsked(questionKey)) {
+                        toast.error("Load the weather first.", {
+                            toastId: "asked-alone",
+                        });
+                    }
+                }}
+            >
+                <Timer className="size-4" aria-hidden />
+                They asked it now
+            </button>
+        </div>
+    );
+}
+
 export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const state = useStore(hider);
     const hidden = useStore(hidesLocation);
@@ -579,6 +614,8 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const inRoom = !!useStore(room);
     const ask = useStore(asks).find((a) => a.key === questionKey);
     const clock = useStore(gameClock);
+    /** Replies are kept, on this phone alone too. */
+    const inGame = inRoom || !!clock;
     const told = useStore(replies).find(
         (r) => r.key === questionKey && isSentReply(r.key),
     );
@@ -601,16 +638,16 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const sent = state.sent[questionKey];
 
     const current = !!sent && isSentCurrent(question, state);
-    // In a room, "sent" means that the question holds an answer
-    const holds = !inRoom || currentAnswerId(question) !== null;
+    // In a game, "sent" means that the question holds an answer
+    const holds = !inGame || currentAnswerId(question) !== null;
 
     // An answer the seekers don't have yet, and why it is so, narrow the place
     // down. What they have stands on the question itself; a veto tells nothing
-    if (hidden && !(inRoom && told && told.outcome !== "answered")) {
+    if (hidden && !(inGame && told && told.outcome !== "answered")) {
         if (currentAnswerId(question) !== null) return null;
         return (
             <div className={box}>
-                {inRoom && ask && stageOf(question) === "submitted" && (
+                {inGame && ask && stageOf(question) === "submitted" && (
                     <OpenHead ask={ask} clock={clock} now={now} />
                 )}
                 <div className="flex items-center gap-2">
@@ -641,7 +678,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     }
 
     if (
-        inRoom &&
+        inGame &&
         told &&
         !correcting &&
         (told.outcome !== "answered" ||
@@ -657,11 +694,18 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         );
     }
 
-    const open = inRoom && stageOf(question) === "submitted";
+    const open = inGame && stageOf(question) === "submitted";
     const head = open && ask && <OpenHead ask={ask} clock={clock} now={now} />;
-    const actions = <ReplyActions askKey={questionKey} />;
+    const unasked =
+        !inRoom && stageOf(question) === "draft" && isAskedAlone(now);
+    const actions = unasked ? (
+        <AskedAlone questionKey={questionKey} />
+    ) : (
+        <ReplyActions askKey={questionKey} />
+    );
     const short = open && !told && <TooShort question={question} />;
-    const deadline = open ? holdUntil(ask, clock, now) : null;
+    // Alone nobody waits for this phone to show it
+    const deadline = open && inRoom ? holdUntil(ask, clock, now) : null;
 
     if (sent && current && holds && !correcting) {
         return (

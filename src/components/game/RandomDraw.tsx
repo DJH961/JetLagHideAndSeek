@@ -16,7 +16,7 @@ import { showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { type Draw, type DrawOption, draws, makeDraw } from "@/lib/game/draw";
 import { DRAW_MS, reelRows } from "@/lib/game/drawPick";
-import { asks, gameNow, replies } from "@/lib/game/ledger";
+import { asks, gameNow, hidesAlone, replies } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { cn } from "@/lib/utils";
@@ -41,6 +41,7 @@ const REPLAY_MS = 30_000;
 export const DrawnLine = ({ askKey }: { askKey: number }) => {
     const draw = useStore(draws).get(askKey);
     const hiding = useStore(hider).enabled;
+    const alone = useStore(hidesAlone);
     const made = useStore(questions).find((q) => q.key === draw?.key);
     if (!draw) return null;
     const waits =
@@ -52,7 +53,11 @@ export const DrawnLine = ({ askKey }: { askKey: number }) => {
                 Drawn: {draw.options[draw.index].label}
             </span>
             {waits &&
-                (hiding ? ". Waiting for the seekers" : `. ${draw.todo}`)}
+                (alone
+                    ? ". Tell the seekers"
+                    : hiding
+                      ? ". Waiting for the seekers"
+                      : `. ${draw.todo}`)}
         </p>
     );
 };
@@ -113,7 +118,9 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
     );
     const [told, setTold] = useState("");
     const strip = useRef<HTMLDivElement>(null);
-    const hiding = useStore(hider).enabled;
+    const single = useStore(hidesAlone);
+    // Without a room the hider sees to the drawn question too
+    const hiding = useStore(hider).enabled && !single;
     const made = useStore(questions).some((q) => q.key === draw.key);
     const asked = useStore(asks).some((a) => a.key === draw.key);
     const drawn = options[index];
@@ -199,9 +206,13 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
                 <p role="status" className="sr-only">
                     {told}
                 </p>
-                {done && draw.todo && (
+                {done && (draw.todo || single) && (
                     <p className="text-[15px] font-semibold">
-                        {hiding ? "Waiting for the seekers" : draw.todo}
+                        {single
+                            ? "Tell the seekers what was drawn"
+                            : hiding
+                              ? "Waiting for the seekers"
+                              : draw.todo}
                     </p>
                 )}
                 <div className="flex gap-2">

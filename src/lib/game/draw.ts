@@ -8,8 +8,13 @@
  */
 import { computed } from "nanostores";
 
-import { addQuestion, questions, updateQuestionData } from "@/lib/context";
-import { type Edition, formatDistance } from "@/lib/edition";
+import {
+    addQuestion,
+    defaultUnit,
+    questions,
+    updateQuestionData,
+} from "@/lib/context";
+import { type Edition, edition, formatDistance } from "@/lib/edition";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { weatherField } from "@/lib/weather";
@@ -25,11 +30,13 @@ import {
 } from "./catalog";
 import { DRAW_MS } from "./drawPick";
 import {
+    aloneHooks,
     askOf,
     asks,
     dueHooks,
     gameClock,
     gameNow,
+    hidesAlone,
     houseRules,
     records,
     replies,
@@ -40,7 +47,7 @@ import {
     undone,
     writeRecords,
 } from "./ledger";
-import { type Ask, type DrawMark, overlap } from "./model";
+import { type Ask, type DrawMark, isBeforeRound, overlap } from "./model";
 import { degreeStep, lengthStart, MINUTE, subjectOf } from "./rules";
 
 export type DrawOption = Pick<
@@ -296,8 +303,13 @@ const askDrawn = (draw: Draw, now: number) => {
         if (!questionOf(draw.from)) return;
         if (!questionOf(draw.key)) addDrawn(draw);
         const question = questionOf(draw.key)!;
-        if (!draw.todo && room.get() && stageOf(question) === "draft") {
-            updateQuestionData(draw.key, { submittedAt: at, drag: false });
+        const asks = !!room.get() || hidesAlone.get();
+        if (!draw.todo && asks && stageOf(question) === "draft") {
+            updateQuestionData(draw.key, {
+                submittedAt: at,
+                // Alone nothing is locked, as the hider set the pin
+                ...(room.get() && { drag: false }),
+            });
         }
     }
     writeRecords(
@@ -360,3 +372,23 @@ export const askDue = (now = gameNow()) => {
 };
 
 dueHooks.push(askDue);
+
+/** Where the seekers have no app, the hider's phone draws for them. */
+const drawAlone = () => {
+    for (const { key, outcome, at } of sentReplies.get()) {
+        const ask = askOf(key);
+        if (outcome !== "randomize" || !ask) continue;
+        if (isBeforeRound(ask, gameClock.get()) || draws.get().has(key)) {
+            continue;
+        }
+        const mark = records.get()[`q:drawdone-${key}`] as DrawMark | undefined;
+        if (mark?.reply === at) continue;
+        makeDraw(
+            key,
+            edition.get() ??
+                (defaultUnit.get() === "miles" ? "imperial" : "metric"),
+        );
+    }
+};
+
+aloneHooks.push(drawAlone, askDue);
