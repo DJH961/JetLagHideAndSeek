@@ -169,6 +169,7 @@ const TOO_SOON_MS = 400;
 export const CastConfirm = ({
     cost,
     warning,
+    paying,
     disabled,
     onBack,
     onSend,
@@ -176,6 +177,8 @@ export const CastConfirm = ({
     cost?: CastCost | null;
     /** What else is against it. */
     warning?: string;
+    /** Cards of the deck in the app which go with it, by name. */
+    paying?: string[];
     disabled: boolean;
     onBack: () => void;
     onSend: () => void;
@@ -186,7 +189,11 @@ export const CastConfirm = ({
         ? "Send it like this?"
         : unmet
           ? "Cost not met"
-          : words.ask;
+          : paying
+            ? paying.length === 1
+                ? "Pay with this card?"
+                : "Pay with these cards?"
+            : words.ask;
     const [opened] = useState(() => performance.now());
     const [before] = useState(() => document.activeElement);
     const unlessTooSoon = (act: () => void) => () => {
@@ -203,7 +210,13 @@ export const CastConfirm = ({
         <Sheet label={title} onDismiss={unlessTooSoon(onBack)}>
             <CurseHead title={title} />
             {warning && <p className="text-[15px]">{warning}</p>}
-            {cost && <CostBox cost={cost} />}
+            {paying ? (
+                <p className="text-[17px] font-semibold">
+                    {paying.join(", ") || "Your hand is empty, so it is free."}
+                </p>
+            ) : (
+                cost && <CostBox cost={cost} />
+            )}
             {(unmet || warning) && (
                 <p className="text-[15px]">
                     The seekers see that you were warned, but not why.
@@ -223,7 +236,11 @@ export const CastConfirm = ({
                     disabled={disabled}
                     onClick={unlessTooSoon(onSend)}
                 >
-                    {unmet || warning ? "Send anyway" : words.yes}
+                    {unmet || warning
+                        ? "Send anyway"
+                        : paying
+                          ? "Pay and send"
+                          : words.yes}
                 </button>
             </div>
         </Sheet>

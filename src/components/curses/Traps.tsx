@@ -186,7 +186,13 @@ export const TrapLine = () => {
     );
 };
 
-export const LayTrap = ({ onClose }: { onClose: () => void }) => {
+export const LayTrap = ({
+    onClose,
+    onLaid,
+}: {
+    onClose: () => void;
+    onLaid?: (id: string) => void;
+}) => {
     const { stations, error, reload } = useStationList();
     const [query, setQuery] = useState("");
     const [chosen, setChosen] = useState<Trap["station"] | null>(null);
@@ -227,7 +233,7 @@ export const LayTrap = ({ onClose }: { onClose: () => void }) => {
                             type="button"
                             className={primaryClass}
                             onClick={() => {
-                                layTrap(chosen);
+                                onLaid?.(layTrap(chosen));
                                 onClose();
                             }}
                         >

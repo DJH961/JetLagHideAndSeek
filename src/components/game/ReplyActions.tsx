@@ -14,11 +14,23 @@ import { useState } from "react";
 import { RulesIcon } from "@/components/cards/RulesIcon";
 import { useEdition } from "@/components/cards/shared";
 import { ProofPicker } from "@/components/curses/ProofPicker";
-import { actionClass, primaryClass } from "@/components/hider/styles";
+import {
+    actionClass,
+    boxClass,
+    checkClass,
+    primaryClass,
+} from "@/components/hider/styles";
 import { Sheet } from "@/components/share/parts";
 import { gildedFor } from "@/lib/game/curseEffects";
 import { lift } from "@/lib/game/curses";
 import { poolFor } from "@/lib/game/draw";
+import {
+    cardFor,
+    dealtBy,
+    deckNow,
+    spend,
+    usesDeck,
+} from "@/lib/game/hiderDeck";
 import { asks, gameClock, houseRules, replies, reply } from "@/lib/game/ledger";
 import type { HouseRules, Outcome, PhotoRef } from "@/lib/game/model";
 import { playWithProof, type Upload } from "@/lib/game/proof";
@@ -103,6 +115,11 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
     const [proof, setProof] = useState<PhotoRef>();
     const [upload, setUpload] = useState<Upload>();
     const edition = useEdition();
+    const dealt = useStore(usesDeck);
+    const elsewhere = useStore(dealtBy) !== null;
+    const hand = useStore(deckNow)?.hand ?? [];
+    const copy = cardFor(hand, "duplicate");
+    const [asCopy, setAsCopy] = useState(false);
     const stopped = useStore(standstill);
     if (!enabled || !(inRoom || clock) || !ask || replied) return null;
     if (stopped) {
@@ -128,6 +145,7 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
     const open = (action: Action | null) => {
         setProof(undefined);
         setUpload(undefined);
+        setAsCopy(false);
         setWanted(action);
     };
     const play = (action: Action) => {
@@ -142,6 +160,10 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
             card ? proof : undefined,
             card ? upload : undefined,
         );
+        const spent = asCopy ? copy : cardFor(hand, action);
+        if (dealt && card && spent) {
+            spend(`q:reply-${askKey}`, action, [spent]);
+        }
     };
 
     const gilded = gildedFor(askKey);
@@ -175,6 +197,10 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
                         actionClass,
                         "min-h-10 min-w-0 flex-auto border-border px-2 py-1 text-[13px] font-medium leading-tight",
                     )}
+                    disabled={
+                        action !== "cannot" &&
+                        (elsewhere || (dealt && !cardFor(hand, action)))
+                    }
                     onClick={() => open(action)}
                 >
                     {action !== "cannot" && <Icon action={action} />}
@@ -228,7 +254,18 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
                             )}
                         </div>
                     )}
-                    {wanted !== "cannot" && inRoom && (
+                    {dealt && copy && wanted !== "cannot" && (
+                        <label className={checkClass}>
+                            <input
+                                type="checkbox"
+                                className={boxClass}
+                                checked={asCopy}
+                                onChange={(e) => setAsCopy(e.target.checked)}
+                            />
+                            Play your Duplicate as a copy, keep this card
+                        </label>
+                    )}
+                    {wanted !== "cannot" && inRoom && !dealt && (
                         <ProofPicker onPhoto={setProof} onUpload={setUpload} />
                     )}
                     <div className="flex gap-2">

@@ -4,6 +4,7 @@ import { useStore } from "@nanostores/react";
 import { Ban, Dices, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { CardPick, useCardName } from "@/components/deck/CardTile";
 import {
     actionClass,
     boxClass,
@@ -30,6 +31,7 @@ import {
     saveOwnCurse,
 } from "@/lib/game/curses";
 import { forSize, specOf } from "@/lib/game/curseSpecs";
+import { canPay, isPaid, type Price } from "@/lib/game/hiderDeck";
 import {
     asks,
     curseDeck,
@@ -254,17 +256,33 @@ const CastWatch = ({
     );
 };
 
+/** With the deck in the app: what is paid from the hand. */
+export interface Pay {
+    price: Price | null;
+    /** The hand without the curse itself. */
+    others: string[];
+    /** The die said that it has no effect: the card is spent all the same. */
+    /** The die decided; without effect the card is lost, however they leave. */
+    onRoll: (works: boolean) => void;
+    onDud: () => void;
+}
+
 export const Compose = ({
     draft,
     onBack,
     onSent,
     hide,
+    pay,
 }: {
     draft: CurseDraft;
     onBack: () => void;
-    onSent: () => void;
+    /** `paid`: cards of the deck in the app; `id`: of the curse. */
+    onSent: (paid: string[], id: string, waits: boolean) => void;
     hide: CustomShown;
+    pay?: Pay;
 }) => {
+    const nameOf = useCardName();
+    const [chosen, setChosen] = useState<string[]>([]);
     const found = curseCard(draft.card);
     // What a card says is not up to the hiders, only an own curse is
     const fixed = !!found || !!draft.number;
@@ -318,7 +336,10 @@ export const Compose = ({
     const [ran, setRan] = useState(0);
     const since = useStore(casting)[draft.card ?? ""] ?? 0;
     const facts = useCastFacts([draft.card]);
-    const cost = castCost(draft.card, {
+    const all = pay?.price?.count === "hand" && !chosen.length;
+    const paid = all ? pay!.others : chosen;
+    const owing = !!pay?.price && !isPaid(pay.price, paid, pay.others, size);
+    const checked = castCost(draft.card, {
         ...facts,
         works,
         watch: {
@@ -329,6 +350,10 @@ export const Compose = ({
         chosen: long ? shot?.lat !== undefined : !!place,
         problem,
     });
+    // The app knows the hand, so nobody has to say that they paid
+    const cost: CastCost | null =
+        checked && pay?.price ? { text: checked.text, status: "met" } : checked;
+    const dud = !!pay && works === false;
     const unmet = cost?.status === "unmet";
     const warned = unmet || !!warning;
     const [confirm, setConfirm] = useState<{ after?: number } | null>(null);
@@ -380,13 +405,13 @@ export const Compose = ({
             setSecret(first, hidden);
         }
         if (since) casting.set({ ...casting.get(), [draft.card!]: 0 });
-        onSent();
+        onSent(paid, id, after !== undefined);
     };
     /** What costs something or is not allowed asks first. */
     const trySend = (after?: number) =>
         cost || warning ? setConfirm({ after }) : send(after);
 
-    const off = busy || sending;
+    const off = busy || sending || owing;
     // Where the seekers are matters at the moment it is played
     const atOnce = travel || long || turn || !!spec.far;
 
@@ -430,12 +455,34 @@ export const Compose = ({
                 </>
             )}
             {cost && <CostBox cost={cost} />}
+            {pay?.price && (
+                <CardPick
+                    cards={pay.others.filter((c) =>
+                        canPay(c, pay.price!, size),
+                    )}
+                    chosen={chosen}
+                    onChange={setChosen}
+                    empty={
+                        pay.price.count === "hand"
+                            ? undefined
+                            : "You have no cards to pay with."
+                    }
+                />
+            )}
             {spec.far && <SeekersFar far={spec.far} />}
             {spec.far && (
                 <FarPreview far={spec.far} onChange={setInfo} hide={hide} />
             )}
             {turn && <NextStation onChange={setInfo} hide={hide} />}
-            {spec.cast && <CastDie works={spec.cast} onDone={setWorks} />}
+            {spec.cast && (
+                <CastDie
+                    works={spec.cast}
+                    onDone={(done) => {
+                        setWorks(done);
+                        pay?.onRoll(done);
+                    }}
+                />
+            )}
             {spec.castWatch && (
                 <CastWatch
                     card={draft.card!}
@@ -572,7 +619,7 @@ export const Compose = ({
                     onBusy={setSending}
                 />
             )}
-            <ProofPicker onPhoto={setPhoto} onBusy={setBusy} />
+            {!pay && <ProofPicker onPhoto={setPhoto} onBusy={setBusy} />}
             {spec.needsSubject && !subject && (
                 <Note>
                     The seekers need the {spec.subject!.toLowerCase()}. You can
@@ -591,11 +638,27 @@ export const Compose = ({
             )}
             {!tooLate && warning && <Note>{warning}</Note>}
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2">
-                <button type="button" className={actionClass} onClick={onBack}>
-                    Back
-                </button>
+                {!dud && (
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={onBack}
+                    >
+                        Back
+                    </button>
+                )}
+                {dud && (
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        onClick={pay.onDud}
+                    >
+                        Discard it
+                    </button>
+                )}
                 <button
                     type="button"
+                    hidden={dud}
                     className={cn(
                         openAsk && !atOnce ? actionClass : curseClass,
                         warned && warnedClass,
@@ -615,11 +678,11 @@ export const Compose = ({
                             : "Play now"
                         : warned
                           ? "Send anyway…"
-                          : photo || subject || atOnce
+                          : photo || subject || atOnce || pay
                             ? "Send"
                             : "Send without photo"}
                 </button>
-                {openAsk && !atOnce && (
+                {openAsk && !atOnce && !dud && (
                     <button
                         type="button"
                         className={cn(curseClass, warned && warnedClass)}
@@ -634,6 +697,7 @@ export const Compose = ({
                 <CastConfirm
                     cost={cost}
                     warning={warning}
+                    paying={pay?.price ? paid.map(nameOf) : undefined}
                     disabled={off}
                     onBack={() => setConfirm(null)}
                     onSend={() => send(confirm.after)}

@@ -374,7 +374,7 @@ export const SPECS: Record<string, CurseSpec> = {
     },
     "empty-mind": {
         details: [
-            "The three cards never come into the hand: each is played the moment it is chosen.",
+            "The three cards go into the hand. The curse itself is played the moment it is drawn.",
             "Choose them before the next question.",
         ],
         tools: [{ type: "list", items: ["Card 1", "Card 2", "Card 3"] }],

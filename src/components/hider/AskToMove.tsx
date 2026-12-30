@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import { type ReactNode, useState } from "react";
 
 import { Move } from "@/components/curses/Powerups";
+import { held } from "@/components/deck/held";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -14,6 +15,13 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+    cardFor,
+    dealtBy,
+    deckNow,
+    kindOf,
+    usesDeck,
+} from "@/lib/game/hiderDeck";
 import { gameClock } from "@/lib/game/ledger";
 import { playMove, requestZone, withdrawRequest } from "@/lib/game/requests";
 import { hider, runningEndgame } from "@/lib/hider";
@@ -113,7 +121,30 @@ export function AskToMove({
     );
 }
 
-export const PlayMove = () => (
+/** With the deck in the app, the card has to be in the hand. */
+const FromHand = () => {
+    const card = cardFor(useStore(deckNow)?.hand ?? [], "move");
+    if (!card) return null;
+    return (
+        <button
+            type="button"
+            className={cn(actionClass, "shrink-0")}
+            onClick={() => held.set({ card, as: kindOf(card) })}
+        >
+            Play Move card
+        </button>
+    );
+};
+
+export const PlayMove = () => {
+    const dealt = useStore(usesDeck);
+    const other = useStore(dealtBy);
+    // On the phone which has the cards
+    if (other !== null) return null;
+    return dealt ? <FromHand /> : <AskedMove />;
+};
+
+const AskedMove = () => (
     <Confirm
         trigger="Play Move card"
         title="Play your Move card?"
@@ -132,7 +163,9 @@ export const MoveCard = () => {
     const clock = useStore(gameClock);
     const endgame = !!runningEndgame(useStore(hider));
     const [open, setOpen] = useState(false);
-    if (!clock || endgame) return <PlayMove />;
+    const dealt = useStore(usesDeck);
+    const other = useStore(dealtBy);
+    if (dealt || other !== null || !clock || endgame) return <PlayMove />;
     const close = () => setOpen(false);
     return (
         <>

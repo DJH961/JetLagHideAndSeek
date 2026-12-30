@@ -43,9 +43,11 @@ const Head = ({ title, onClose }: { title: string; onClose: () => void }) => (
 export const Move = ({
     onBack,
     onClose,
+    onPlayed,
 }: {
     onBack: () => void;
     onClose: () => void;
+    onPlayed?: () => void;
 }) => {
     useStore(second);
     useStore(gameClock);
@@ -110,6 +112,7 @@ export const Move = ({
                         disabled={!(minutes > 0)}
                         onClick={() => {
                             if (!playMove(minutes)) return setRefused(true);
+                            onPlayed?.();
                             panelSize.set("half");
                             panel.set("hider");
                             onClose();

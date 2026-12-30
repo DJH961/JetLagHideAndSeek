@@ -50,6 +50,7 @@ import { room } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
 import { CARTO_API_KEY, OVERPASS_HOSTS } from "@/maps/api/constants";
 
+import { DeckSettings } from "./deck/DeckSettings";
 import { Resets } from "./flow/Resets";
 import { NotificationSettings } from "./game/NotificationSettings";
 import { KeepScreenOn } from "./KeepScreenOn";
@@ -270,6 +271,8 @@ export const SettingsPanel = () => {
                 </Row>
                 <HiderStations />
             </Section>
+
+            <DeckSettings />
 
             <Section title="Appearance">
                 <Row label="Theme">

@@ -346,7 +346,7 @@ export const CURSES: CurseCard[] = [
         "Empty Mind",
         "No more draws this round",
         false,
-        "The hiders pick 3 cards and play them at once.",
+        "The hiders choose any 3 cards from the deck and take them into the hand.",
         lifted,
     ),
     extra(

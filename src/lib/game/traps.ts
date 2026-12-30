@@ -91,7 +91,13 @@ export const springTrap = (id: string) => {
     if (gameClock.get()?.foundAt != null) return;
     const at = Math.round(gameNow());
     const gained = trapWorth(trap, at).minutes;
-    if (gained <= 0) return removeTrap(id);
+    if (gained <= 0) {
+        // With cards in the app it stays known that the card was used up
+        if (!records.get()["q:dealer"]) return removeTrap(id);
+        const used = { ...trap, sprungAt: at, gained: 0 };
+        writeRecords({ [`q:trap-${id}`]: used }, { soon: true });
+        return;
+    }
     writeRecords(
         {
             [`q:trap-${id}`]: { ...trap, sprungAt: at, gained },
