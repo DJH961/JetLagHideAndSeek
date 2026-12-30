@@ -9,21 +9,15 @@ import {
     formatDistance,
     type GameSize,
 } from "@/lib/edition";
-import {
-    EXPERT_PARTS,
-    expertNames,
-    type ExpertRules,
-    isSingleOn,
-    pickCodes,
-    SINGLES,
-} from "@/lib/game/expertParts";
 import { DEFAULT_RULES, type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
 import { bookPhotos, PHOTO_GENERAL } from "@/lib/game/photoRules";
+import { PRESET_NAMES, presetOf } from "@/lib/game/ruleChoices";
 import {
     answerMinutes,
     type AskType,
     CARDS,
     cardsOf,
+    hasWeather,
     HIDING_MINUTES,
     PLANNING_MINUTES,
 } from "@/lib/game/rules";
@@ -83,75 +77,44 @@ const photoParts = ({ xPhotos, photos }: HouseRules): Part[] =>
         text: rule.note ? [rule.note] : undefined,
     }));
 
-const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
+/** What the two sets of house rules are, and what the added rules mean. */
+const houseSection = (
+    edition: Edition,
+    rules: HouseRules,
+    size: GameSize,
+): RuleSection => {
     const list = EXPERT_DISTANCES[edition];
     const names = (kind: "radius" | "thermometer") =>
         SIZES.map(
-            (size) =>
-                `${SIZE_NAMES[size]}: ${list[kind][size].map(formatDistance).join(", ")}`,
+            (x) =>
+                `${SIZE_NAMES[x]}: ${list[kind][x].map(formatDistance).join(", ")}`,
         );
     const yes = cardsOf("radius", true);
     const no = cardsOf("radius", true, true);
+    const preset = presetOf(rules, size);
     return {
-        id: "expert",
-        title: "Expert mode",
+        id: "house",
+        title: "House rules, Standard and Expert",
         parts: [
             {
                 text: [
-                    expertNames(rules).length
-                        ? "Each part is a house rule of its own. Where one is on and another section differs, this one is right."
-                        : "Off in this game. Expert mode in the house rules turns on all of it; each part is also a house rule of its own.",
-                    "From what players and viewers of the expert pack wrote down; check it against the real rule book.",
+                    `Under Game, Set-up you choose Standard or Expert, or set each rule by itself. This game: ${preset ? PRESET_NAMES[preset] : "rules of your own"}.`,
+                    "Where a house rule is on and another section differs, the house rule is right. All in words, in the set-up, lists them.",
                 ],
             },
             {
-                heading: "In this game",
+                heading: "What Expert sets",
                 list: [
-                    ...EXPERT_PARTS.map(
-                        ({ id, name }) =>
-                            `${name}: ${rules[id] ? "on" : "off"}`,
-                    ),
-                    // Single questions, picked or left out
-                    ...SINGLES.filter(({ subject }) =>
-                        pickCodes(rules).some((x) => x.slice(1) === subject),
-                    ).map(
-                        ({ subject, name }) =>
-                            `${name}: ${isSingleOn(subject, rules) ? "on" : "off"}`,
-                    ),
+                    "Questions: other matching questions, no measuring, no tentacles, short lists for radar and thermometer, 20 other photos, and weather.",
+                    "Asking and answering: no question twice until all others of its category were asked. Then the category starts afresh. A vetoed or randomized question does not count as asked.",
+                    `Cards and curses: 12 more curses, a veto to start with, and more cards for a "no".`,
+                    "The rules of Expert come from what players and viewers of the expert pack wrote down; check them against the real rule book.",
                 ],
             },
             {
-                heading: "Questions",
+                heading: "Added matching questions",
                 list: [
-                    "No measuring and no tentacles. Weather is new.",
-                    "No question twice until all others of its category were asked. Then the category starts afresh.",
-                    "A vetoed or randomized question does not count as asked.",
-                    "Only the listed distances. House rules can allow more.",
-                ],
-            },
-            {
-                heading: "Cards",
-                list: [
-                    `Matching, radar, thermometer: draw ${yes.draw}, keep ${yes.keep}`,
-                    `The same with a "no" (outside, colder, different): draw ${no.draw}, keep ${no.keep}`,
-                    `Weather: draw ${CARDS.weather.draw}, keep ${CARDS.weather.keep}`,
-                    `Photo: draw ${CARDS.photo.draw}, keep ${CARDS.photo.keep}`,
-                    "The hiders start each round with a Veto.",
-                ],
-            },
-            {
-                heading: "Weather",
-                list: [
-                    "Is it higher or lower at your place than at mine? Temperature, humidity, wind speed, chance of rain and air quality.",
-                    "Chance of rain is for the whole day. A higher air quality number is worse air.",
-                    "With the same value on both sides the hiders choose the answer, so the map keeps those places either way.",
-                    "The values come from a weather model with points some kilometers apart. Both phones use the map sent with the question, whatever a thermometer says.",
-                ],
-            },
-            {
-                heading: "Matching",
-                list: [
-                    "New: the same degree of latitude or longitude. Small and medium games compare the first decimal too, without rounding: 49.69 and 49.61 are the same.",
+                    "The same degree of latitude or longitude. Small and medium games compare the first decimal too, without rounding: 49.69 and 49.61 are the same.",
                     "Zoo or aquarium is one question.",
                     "Foreign country: the nearest one you are not in. The app reads it so; the exact wording is not known.",
                     "Elevation: the same if the hiders are at most 30% higher or lower than the seekers, and always within 5 m. From a height map, not from your phone.",
@@ -159,28 +122,59 @@ const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
                     "Borders and coasts in the app can be off by up to a kilometer. It warns the hiders when it is close.",
                 ],
             },
-            { heading: "Radar", list: names("radius") },
-            { heading: "Thermometer", list: names("thermometer") },
+            { heading: "Short radar list", list: names("radius") },
+            { heading: "Short thermometer list", list: names("thermometer") },
             {
-                heading: "Photos",
+                heading: "The other photos",
                 list: [
                     "The sky for 5 minutes is a timelapse: send it in your group chat and tap that you did.",
                     "A random place: the app rolls the spot and the direction for the hiders. The dice of the book are not known, so every place in the zone is equally likely.",
                 ],
             },
             {
-                heading: "Curses",
+                heading: "More cards for a “no”",
+                list: [
+                    `Matching, radar, thermometer: draw ${yes.draw}, keep ${yes.keep}`,
+                    `The same with a "no" (outside, colder, different): draw ${no.draw}, keep ${no.keep}`,
+                ],
+            },
+            {
+                heading: "Curses and the first veto",
                 text: [
-                    "The list of curses has a group for those of the expert pack known so far. With cards in the app, one copy of each is in the deck. Which cards of the standard deck stay in play is for you to agree on.",
+                    "The 12 more curses are a group of their own in the list. With cards in the app, one of each is in the deck, and the first veto comes out of it. No other card leaves the deck.",
                 ],
             },
         ],
     };
 };
 
+const weatherSection = (rules: HouseRules): RuleSection => ({
+    id: "weather",
+    title: "Weather",
+    parts: [
+        {
+            text: [
+                hasWeather(rules)
+                    ? "By house rule."
+                    : "Only by house rule, off in this game.",
+            ],
+        },
+        {
+            list: [
+                "Is it higher or lower at your place than at mine? Temperature, humidity, wind speed, chance of rain and air quality.",
+                cards("weather"),
+                "Chance of rain is for the whole day. A higher air quality number is worse air.",
+                "With the same value on both sides the hiders choose the answer, so the map keeps those places either way.",
+                "The values come from a weather model with points some kilometers apart. Both phones use the map sent with the question, whatever a thermometer says.",
+            ],
+        },
+    ],
+});
+
 export const ruleSections = (
     edition: Edition,
     rules: HouseRules = DEFAULT_RULES,
+    size: GameSize = "medium",
 ): RuleSection[] => {
     const chosen = EDITIONS[edition];
     const metric = edition === "metric";
@@ -246,7 +240,8 @@ export const ruleSections = (
                 },
             ],
         },
-        expertSection(edition, rules),
+        houseSection(edition, rules, size),
+        weatherSection(rules),
         {
             id: "asking",
             title: "Asking and time limits",
@@ -391,7 +386,7 @@ export const ruleSections = (
                 {
                     text: [
                         "Distances to places go to their icon on the map, not to their edge.",
-                        "Questions of the show, on unless a house rule leaves them out: major city, first letter of a division or station, transit type, and shorter or longer for a station's name. Measuring has major city, McDonald's and 7-Eleven.",
+                        "More questions than in the rulebook, on unless a house rule leaves them out: major city, first letter of a division or station, transit type, and shorter or longer for a station's name. Measuring has major city, McDonald's and 7-Eleven.",
                         "An island in a lake counts to the land around it. Honorary consulates do not count.",
                     ],
                 },
@@ -664,9 +659,11 @@ export const ruleSections = (
             ],
         },
     ];
-    return rules.xBook
-        ? sections.filter((s) => s.id !== "tentacles" && s.id !== "measuring")
-        : sections;
+    return sections.filter(
+        ({ id }) =>
+            (id !== "tentacles" || rules.tentacles !== "none") &&
+            (id !== "measuring" || rules.measuring !== false),
+    );
 };
 
 const textOf = (section: RuleSection) =>

@@ -2,14 +2,15 @@ import * as turf from "@turf/turf";
 import * as L from "leaflet";
 import { LocateFixed, MapPin } from "lucide-react";
 
+import { categoriesOf } from "@/components/cards/categories";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { measureFrom } from "@/components/map/measure";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { copyCoordinates } from "@/lib/copyCoordinates";
 import { edition, EDITIONS, EXPERT_DISTANCES } from "@/lib/edition";
-import { isSingleOn } from "@/lib/game/expertParts";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
+import { hasShortList, isAsked } from "@/lib/game/rules";
 import { tentacleDistance, tentacleKinds } from "@/lib/game/rules";
 import { mapsPointUrl } from "@/lib/googleMaps";
 import { hider, hidesLocation } from "@/lib/hider";
@@ -34,9 +35,15 @@ const editionNow = () =>
     edition.get() ?? (defaultUnit.get() === "miles" ? "imperial" : "metric");
 
 const listed = (type: "radius" | "thermometer") =>
-    houseRules.get().xDistances
+    hasShortList(type, houseRules.get())
         ? EXPERT_DISTANCES[editionNow()][type][sizeNow.get()]
         : EDITIONS[editionNow()][type === "radius" ? "radar" : "thermometer"];
+
+/** The first one in play, as the usual one may be left out. */
+const firstOf = (kind: "matching" | "measuring") => {
+    const [first] = categoriesOf(kind, houseRules.get());
+    return first && { type: first.value };
+};
 
 /** Asks at the place itself, as the finger may just have rested there. */
 const confirmAt = (
@@ -155,19 +162,25 @@ export const fillContextMenu = (map: L.Map) => {
             });
         }
         addPlan("Add matching", (spot) =>
-            addQuestion({ id: "matching", data: spot }),
+            addQuestion({
+                id: "matching",
+                data: { ...spot, ...firstOf("matching") },
+            } as any),
         );
         const metric = METRIC_IDS.find((id) =>
-            isSingleOn(`weather:${id}`, houseRules.get()),
+            isAsked(`weather:${id}`, houseRules.get()),
         );
         if (metric) {
             addPlan("Add weather", (spot) =>
                 addQuestion({ id: "weather", data: { ...spot, metric } }),
             );
         }
-        if (!houseRules.get().xBook) {
+        if (houseRules.get().measuring !== false) {
             addPlan("Add measuring", (spot) =>
-                addQuestion({ id: "measuring", data: spot }),
+                addQuestion({
+                    id: "measuring",
+                    data: { ...spot, ...firstOf("measuring") },
+                } as any),
             );
         }
     }

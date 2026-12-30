@@ -9,7 +9,6 @@ import { categoriesOf } from "@/components/cards/categories";
 import { catalog } from "@/lib/game/catalog";
 import { setHouseRules } from "@/lib/game/clock";
 import { curseCard, CURSES } from "@/lib/game/curses";
-import { wholeExpert } from "@/lib/game/expertParts";
 import {
     canKeep,
     cardsOf,
@@ -29,6 +28,7 @@ import {
 import { records, writeRecords } from "@/lib/game/ledger";
 import { curseChoice } from "@/lib/game/localCurses";
 import { DEFAULT_RULES } from "@/lib/game/model";
+import { withPreset } from "@/lib/game/ruleChoices";
 import { askTypes, isNo } from "@/lib/game/rules";
 
 const EXPERT = CURSES.filter((c) => c.set === "expert");
@@ -102,17 +102,12 @@ describe("a game without expert rules", () => {
     it("is the same again after expert mode was on and off", () => {
         setHouseRules({ ...DEFAULT_RULES, appCards: {} });
         const before = deckCards.get();
-        setHouseRules({
-            ...DEFAULT_RULES,
-            appCards: {},
-            ...wholeExpert(true),
-        });
+        const usual = { ...DEFAULT_RULES, appCards: {} };
+        const expert = withPreset(usual, "expert");
+        setHouseRules(expert);
         expect(deckCards.get()).not.toEqual(before);
-        setHouseRules({
-            ...DEFAULT_RULES,
-            appCards: {},
-            ...wholeExpert(false),
-        });
+        expect(withPreset(expert, "standard")).toEqual(usual);
+        setHouseRules(withPreset(expert, "standard"));
         expect(deckCards.get()).toEqual(before);
     });
 });

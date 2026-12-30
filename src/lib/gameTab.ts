@@ -40,21 +40,38 @@ export type SetupPage =
     | "team"
     | "cards"
     | "all"
-    | "answers"
-    | "veto"
-    | "photos"
-    | "sizes"
-    | "curses"
-    | "rests"
-    | "undo"
     | "saved"
-    | "extras"
-    | "expert"
-    | "local";
+    | "questions"
+    | "matching"
+    | "measuring"
+    | "radar"
+    | "thermometer"
+    | "tentacles"
+    | "photos"
+    | "weather"
+    | "asking"
+    | "curses"
+    | "local"
+    | "map";
 
-/** One of them, with a way back to the set-up. */
+/** What lies between a page and the set-up. */
+const BEHIND: Partial<Record<SetupPage, SetupPage>> = {
+    matching: "questions",
+    measuring: "questions",
+    radar: "questions",
+    thermometer: "questions",
+    tentacles: "questions",
+    photos: "questions",
+    weather: "questions",
+    curses: "cards",
+    local: "cards",
+};
+
+/** One of them, with a way back to the set-up, one step at a time. */
 export const openSetupPage = (page: SetupPage) => {
     openPage("share", "setup", "full");
+    const between = BEHIND[page];
+    if (between) openPage("share", `setup-${between}`);
     openPage("share", `setup-${page}`);
 };
 

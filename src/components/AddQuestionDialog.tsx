@@ -46,7 +46,6 @@ import {
     useAsked,
     withAsked,
 } from "@/lib/game/catalog";
-import { hasWeather } from "@/lib/game/expertParts";
 import {
     blockedNow,
     gameClock,
@@ -64,6 +63,7 @@ import {
     cardsOf,
     degreeStep,
     freeDistance,
+    hasWeather,
     lengthStart,
     measure,
     tentacleDistance,

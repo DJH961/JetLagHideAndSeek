@@ -7,8 +7,8 @@ import {
     ChevronUp,
     ExternalLink,
     Flag,
-    GraduationCap,
     Layers,
+    ListChecks,
     type LucideIcon,
     MapPin,
     MessageCircleQuestion,
@@ -25,7 +25,7 @@ import { useEdition } from "@/components/cards/shared";
 import { PlayingCards } from "@/components/game/CardCount";
 import { actionClass, inputClass } from "@/components/hider/styles";
 import { TYPE_ICONS } from "@/components/TypeIcon";
-import { houseRules } from "@/lib/game/ledger";
+import { houseRules, sizeNow } from "@/lib/game/ledger";
 import { type AskType, CARDS, cardsOf } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 
@@ -59,7 +59,7 @@ const ICONS: Record<string, LucideIcon> = {
     ...TYPE_ICONS,
     round: Route,
     hiding: MapPin,
-    expert: GraduationCap,
+    house: ListChecks,
     asking: MessageCircleQuestion,
     photo: Camera,
     cards: Layers,
@@ -145,7 +145,11 @@ const Entry = ({
 
 const Book = ({ at }: { at: string }) => {
     const dialog = useRef<HTMLDialogElement>(null);
-    const sections = ruleSections(useEdition(), useStore(houseRules));
+    const sections = ruleSections(
+        useEdition(),
+        useStore(houseRules),
+        useStore(sizeNow),
+    );
     const [open, setOpen] = useState<string[]>([]);
     const [query, setQuery] = useState("");
     const found = searchSections(sections, query);

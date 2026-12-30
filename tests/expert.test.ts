@@ -8,14 +8,6 @@ import { bannedBy, cardEffect, isSpent } from "@/lib/game/curseEffects";
 import { CURSES, draftOf } from "@/lib/game/curses";
 import { answerProblem, SPECS } from "@/lib/game/curseSpecs";
 import { usedUp } from "@/lib/game/expert";
-import {
-    EXPERT_PARTS,
-    expertNames,
-    expertState,
-    isFullExpert,
-    pickSingle,
-    wholeExpert,
-} from "@/lib/game/expertParts";
 import { setupNow } from "@/lib/game/flow";
 import { HAND_LIMIT, realHandLimit } from "@/lib/game/hand";
 import {
@@ -38,6 +30,12 @@ import {
     windName,
 } from "@/lib/game/randomSpot";
 import {
+    pickQuestions,
+    presetOf,
+    SWITCHES,
+    withPreset,
+} from "@/lib/game/ruleChoices";
+import {
     askTypes,
     degreeStep,
     freeDistance,
@@ -48,7 +46,16 @@ import { rulesSchema } from "@/lib/game/ruleSets";
 import { hider, INITIAL_HIDER, locationHidden } from "@/lib/hider";
 import { degreeBand } from "@/maps/questions/matching";
 
-const EXPERT = { ...DEFAULT_RULES, ...wholeExpert(true) };
+const EXPERT = withPreset(DEFAULT_RULES, "expert");
+const WEATHER = pickQuestions(
+    ["temperature", "humidity", "wind", "rain", "air"].map(
+        (x) => `weather:${x}`,
+    ),
+    true,
+    {},
+);
+const pickSingle = (subject: string, on: boolean, rules: object) =>
+    pickQuestions([subject], on, rules);
 const AT = 1_000_000;
 
 const put = (records: Record<string, unknown>) => writeRecords(records);
@@ -130,9 +137,7 @@ describe("what changes", () => {
             return JSON.stringify(setupNow.get());
         };
         expect(text(DEFAULT_RULES)).not.toMatch(/expert/i);
-        expect(text({ ...DEFAULT_RULES, ...wholeExpert(false) })).toBe(
-            text(DEFAULT_RULES),
-        );
+        expect(text(withPreset(EXPERT, "standard"))).toBe(text(DEFAULT_RULES));
         expect(text(EXPERT)).not.toBe(text(DEFAULT_RULES));
     });
 
@@ -141,8 +146,9 @@ describe("what changes", () => {
             ruleSections("metric", on ? EXPERT : DEFAULT_RULES).map(
                 (s) => s.id,
             );
-        expect(ids(true)).toContain("expert");
+        expect(ids(true)).toContain("house");
         expect(ids(true)).not.toContain("tentacles");
+        expect(ids(true)).not.toContain("measuring");
         expect(ids(false)).toContain("tentacles");
     });
 });
@@ -343,7 +349,7 @@ describe("each part on its own", () => {
     const only = (id: string) => ({ ...DEFAULT_RULES, [id]: true });
 
     it("weather and double cards for a no, the rest as usual", () => {
-        const rules = { ...only("xWeather"), xNo: true };
+        const rules = { ...DEFAULT_RULES, ...WEATHER, xNo: true };
         put({ "q:rules": rules });
         expect(askTypes("large", rules)).toEqual([
             "radius",
@@ -368,23 +374,28 @@ describe("each part on its own", () => {
         expect(cards(2)).toMatchObject({ draw: 3, keep: 1 });
         expect(isOut("matching:airport")).toBe(false);
         expect(curseChoice.get().some((c) => c.set === "expert")).toBe(false);
-        expect(expertNames(rules)).toEqual([
-            "Weather questions",
-            "Double cards for a “no”",
-        ]);
-        expect(expertState(rules)).toBe("2 of 8 parts on");
+        expect(presetOf(rules, "large")).toBeNull();
     });
 
     it("changes the set-up text and survives a saved rule set", () => {
+        const rules = [
+            ...Object.keys(SWITCHES),
+            "xRadar",
+            "xThermometer",
+            "xPhotos",
+        ];
         const seen = new Set<string>();
-        for (const { id } of EXPERT_PARTS) {
+        for (const id of rules) {
             put({ "q:rules": only(id) });
             seen.add(JSON.stringify(setupNow.get()));
             expect(rulesSchema.parse(only(id))).toHaveProperty(id, true);
         }
-        expect(seen.size).toBe(EXPERT_PARTS.length);
-        expect(expertState(EXPERT)).toBe("On");
-        expect(expertState(DEFAULT_RULES)).toBe("Off");
+        put({ "q:rules": { ...DEFAULT_RULES, measuring: false } });
+        seen.add(JSON.stringify(setupNow.get()));
+        put({ "q:rules": DEFAULT_RULES });
+        seen.add(JSON.stringify(setupNow.get()));
+        expect(seen.size).toBe(rules.length + 2);
+        expect(rulesSchema.parse(EXPERT)).toEqual(EXPERT);
     });
 
     it("curses come with their own switch", () => {
@@ -428,9 +439,9 @@ describe("single questions in a normal game", () => {
             ...EXPERT,
             ...pickSingle("weather:air", false, EXPERT),
         };
-        expect(isFullExpert(EXPERT)).toBe(true);
-        expect(isFullExpert(rules)).toBe(false);
-        expect(isFullExpert({ ...rules, ...wholeExpert(true) })).toBe(true);
+        expect(presetOf(EXPERT, "medium")).toBe("expert");
+        expect(presetOf(rules, "medium")).toBeNull();
+        expect(withPreset(rules, "expert")).toEqual(EXPERT);
         expect(
             subjects(rules).filter((x) => x.startsWith("weather:")),
         ).toHaveLength(4);

@@ -4,34 +4,26 @@
  */
 import { useStore } from "@nanostores/react";
 import {
-    Camera,
     Check,
     CirclePause,
-    Clapperboard,
     ClipboardCheck,
-    Dices,
-    GraduationCap,
     Hourglass,
     Layers,
+    type LucideIcon,
     Map as MapIcon,
-    MapPin,
+    MessageCircleQuestion,
     Play,
-    Radar,
     Save,
     Skull,
     Timer,
     TrainFront,
-    Undo2,
     Users,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
-import { useDeckRulesText } from "@/components/deck/DeckRules";
 import { useAskBar } from "@/components/game/AskBar";
-import { RULE_PAGES } from "@/components/game/HouseRules";
-import { useLocalCardsText } from "@/components/game/LocalCards";
+import { RULE_PAGES, useRuleGroups } from "@/components/game/HouseRules";
 import { Minutes } from "@/components/game/ProposePenalty";
-import { restsText } from "@/components/game/Rests";
 import { useRulesInUse } from "@/components/game/SavedRules";
 import {
     actionClass,
@@ -39,7 +31,7 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { PrepareAreaButton } from "@/components/PrepareAreaButton";
-import { Note } from "@/components/share/parts";
+import { Note, Sheet } from "@/components/share/parts";
 import { StationSetupPanel } from "@/components/stations/StationSetupPanel";
 import { ChoiceRow } from "@/components/tabs/ChoiceRow";
 import { PlayerMarker } from "@/components/tabs/markers";
@@ -51,8 +43,6 @@ import {
     Pair,
     Row,
     Rows,
-    Tile,
-    Tiles,
 } from "@/components/tabs/parts";
 import type { TabPage } from "@/components/tabs/TabPages";
 import { RawInput } from "@/components/ui/input";
@@ -73,7 +63,6 @@ import {
 } from "@/lib/context";
 import { type Edition, edition, EDITIONS, type GameSize } from "@/lib/edition";
 import { defaultTeam, hidersNow } from "@/lib/game/clock";
-import { expertNames, expertState, isFullExpert } from "@/lib/game/expertParts";
 import {
     agree,
     agreementState,
@@ -98,15 +87,10 @@ import {
     roundPlan,
     sizeNow,
 } from "@/lib/game/ledger";
-import { type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
-import { photosInPlay } from "@/lib/game/photoRules";
 import { dropProposal, proposals, propose } from "@/lib/game/proposals";
-import {
-    answerMinutes,
-    freeDistance,
-    hasExtras,
-    tentacleText,
-} from "@/lib/game/rules";
+import { type Preset, PRESET_NAMES, presetOf } from "@/lib/game/ruleChoices";
+import { applyPreset } from "@/lib/game/ruleSets";
+import { groupSummary, type RuleGroupId } from "@/lib/game/ruleSummary";
 import { radiusText } from "@/lib/game/setupChange";
 import { seeSetup, setupOnMap } from "@/lib/game/setupPage";
 import { SETUP_SECTIONS, type SetupPage } from "@/lib/gameTab";
@@ -154,100 +138,126 @@ export const useRadiusText = () =>
         unit: useStore(hidingRadiusUnits),
     });
 
-/** Every rule in words, and where it is changed. */
-const ruleRows = (
-    rules: HouseRules,
-    size: GameSize,
-    chosen: Edition,
-    cards: string,
-): [string, string, SetupPage][] => {
-    const tentacles = tentacleText(chosen, size, rules);
-    const own = [
-        rules.distances?.radius &&
-            `Radar ${rules.distances.radius.map(distanceText).join(", ")}`,
-        rules.distances?.thermometer &&
-            `Thermometer ${rules.distances.thermometer.map(distanceText).join(", ")}`,
-        freeDistance("radius", rules)
-            ? "Any radar distance"
-            : "Listed radars only",
-        rules.longRadars && "Wide radars allowed",
-        rules.freeThermometer && "Any thermometer distance",
-        tentacles === "none" ? "No tentacles" : `Tentacles ${tentacles}`,
-    ].filter(Boolean);
-    const late = [
-        rules.clockStops !== false && "Clock stops",
-        rules.noCards !== false && "No cards",
-    ].filter(Boolean);
-    const undo = rules.undoSeconds ?? UNDO_SECONDS;
-    return [
-        [
-            "Time to answer",
-            `${answerMinutes("radius", size, rules)} min, photos ${answerMinutes("photo", size, rules)} min`,
-            "answers",
-        ],
-        ["Late answers", late.join(", ") || "No consequence", "answers"],
-        [
-            "After a veto",
-            rules.xOnce
-                ? "May be asked again"
-                : rules.veto === "block"
-                  ? "Blocked"
-                  : "Again, 2x cost",
-            "veto",
-        ],
-        [
-            "Randomize",
-            `${rules.randomizeSame !== false ? "Can repeat" : "Never the same"}, ${rules.randomizeTime === "rest" ? "rest of the time" : "new time"}`,
-            "veto",
-        ],
-        [
-            "Photos",
-            `${photosInPlay(size, rules.photos, rules.xPhotos).length} questions`,
-            "photos",
-        ],
-        ["Distances", own.join("; "), "sizes"],
-        [
-            "Questions of the show",
-            hasExtras(rules) && !rules.xBook ? "In play" : "Left out",
-            "extras",
-        ],
-        [
-            "Expert mode",
-            isFullExpert(rules)
-                ? "On"
-                : upper(expertNames(rules).join(", ")) || "Off",
-            "expert",
-        ],
-        ["Hider cards", cards, "cards"],
-        ["Rest times", restsText(rules), "rests"],
-        ["Undo", undo ? `${undo} s` : "Off", "undo"],
-        [
-            "Map edge",
-            rules.edge === "zone" ? "Full zone, also outside" : "Only inside",
-            "undo",
-        ],
-    ];
+const AllRules = () =>
+    useRuleGroups().map(({ id, title, lines }) => (
+        <Fragment key={id}>
+            <Heading>{title}</Heading>
+            <Rows label={title}>
+                {lines.map((x) => (
+                    <Row
+                        key={x.title}
+                        title={x.title}
+                        hint={x.text}
+                        onClick={open(x.page)}
+                    />
+                ))}
+            </Rows>
+        </Fragment>
+    ));
+
+const GROUP_ICONS: Record<RuleGroupId, LucideIcon> = {
+    questions: MessageCircleQuestion,
+    asking: Timer,
+    cards: Skull,
+    map: CirclePause,
 };
 
-const AllRules = () => {
-    const rows = ruleRows(
-        useStore(houseRules),
-        useStore(sizeNow),
-        useStore(edition) ?? "metric",
-        useDeckRulesText(),
-    );
-    const local = useLocalCardsText();
-    if (local) rows.push([local.title, local.text, "local"]);
+const PRESET_HINTS: Record<Preset, string> = {
+    standard: "The usual game",
+    expert: "Harder: other questions, short lists, more curses",
+};
+
+const PresetSheet = ({
+    preset,
+    onClose,
+}: {
+    preset: Preset;
+    onClose: () => void;
+}) => {
+    const groups = useRuleGroups();
+    const locked = useStore(isLocked);
+    const others = useStore(hider).enabled ? "seekers" : "hiders";
     return (
-        <Rows>
-            {rows.map(([title, text, page]) => (
+        <Sheet label={`Change to ${PRESET_NAMES[preset]}`} onDismiss={onClose}>
+            <h2 className="text-[17px] font-semibold">
+                Change to {PRESET_NAMES[preset]}?
+            </h2>
+            <p className="text-[15px]">
+                Your own choices of questions, asking and cards go. Rests, map
+                edge, undo and what cards you play with stay. To get your rules
+                back later, save them first under Saved rules.
+            </p>
+            <ul className="flex list-disc flex-col gap-1 pl-5 text-[15px]">
+                {groups
+                    .filter(({ id }) => id !== "map")
+                    .map((group) => (
+                        <li key={group.id} className="break-words">
+                            {group.title}: {groupSummary(group)}
+                        </li>
+                    ))}
+            </ul>
+            <Pair>
+                <button type="button" className={actionClass} onClick={onClose}>
+                    Keep mine
+                </button>
+                <button
+                    type="button"
+                    className={primaryClass}
+                    onClick={() => {
+                        applyPreset(preset);
+                        onClose();
+                    }}
+                >
+                    {locked ? `Ask the ${others}` : "Change"}
+                </button>
+            </Pair>
+        </Sheet>
+    );
+};
+
+const RuleGroups = () => {
+    const now = presetOf(useStore(houseRules), useStore(sizeNow));
+    const [inUse] = useRulesInUse();
+    const [wanted, setWanted] = useState<Preset | null>(null);
+    return (
+        <Rows label="House rules">
+            <ChoiceRow
+                title="Rules"
+                hint={now ? PRESET_HINTS[now] : "Own rules, neither of the two"}
+                value={now}
+                options={[
+                    { value: "standard", label: PRESET_NAMES.standard },
+                    { value: "expert", label: PRESET_NAMES.expert },
+                ]}
+                onChange={(next) => {
+                    if (next === now) return;
+                    // Nothing of your own to lose
+                    if (now) applyPreset(next);
+                    else setWanted(next);
+                }}
+            />
+            {useRuleGroups().map((group) => (
                 <Row
-                    key={title}
-                    title={title}
-                    hint={text}
-                    onClick={open(page)}
+                    key={group.id}
+                    icon={GROUP_ICONS[group.id]}
+                    title={group.title}
+                    hint={groupSummary(group)}
+                    onClick={open(group.id)}
                 />
             ))}
+            <Row
+                icon={Save}
+                title="Saved rules"
+                hint={
+                    inUse
+                        ? `“${inUse.name}” is in use`
+                        : "Keep these rules, or use others"
+                }
+                onClick={open("saved")}
+            />
+            {wanted && (
+                <PresetSheet preset={wanted} onClose={() => setWanted(null)} />
+            )}
         </Rows>
     );
 };
@@ -449,16 +459,10 @@ const Setup = () => {
     const clock = useStore(gameClock);
     const plan = useStore(roundPlan);
     const size = useStore(sizeNow);
-    const rules = useStore(houseRules);
     const area = useAreaText();
     const stations = useStationsText();
     const radius = useRadiusText();
-    const cards = useDeckRulesText();
     const { name } = useTeam();
-    const local = useLocalCardsText();
-    const [inUse] = useRulesInUse();
-    const undo = rules.undoSeconds ?? UNDO_SECONDS;
-    const rests = rules.rests?.length ?? 0;
     return (
         <>
             {locked && (
@@ -499,14 +503,9 @@ const Setup = () => {
                             onClick={open("time")}
                         />
                     )}
-                    <Cell
-                        icon={Skull}
-                        title="Hider cards"
-                        value={cards}
-                        onClick={open("cards")}
-                    />
                     {!clock && (
                         <Cell
+                            wide
                             icon={Users}
                             title="Team name"
                             value={name}
@@ -529,78 +528,12 @@ const Setup = () => {
             >
                 House rules
             </Heading>
-            <Tiles className="-mt-1">
-                <Tile
-                    icon={Timer}
-                    label={`Answers ${answerMinutes("radius", size, rules)} min`}
-                    onClick={open("answers")}
-                />
-                <Tile
-                    icon={Dices}
-                    label="Veto, random"
-                    onClick={open("veto")}
-                />
-                <Tile
-                    icon={Camera}
-                    label={`${photosInPlay(size, rules.photos, rules.xPhotos).length} photos`}
-                    onClick={open("photos")}
-                />
-                <Tile icon={Radar} label="Sizes" onClick={open("sizes")} />
-                <Tile icon={Skull} label="Curses" onClick={open("curses")} />
-                <Tile
-                    icon={CirclePause}
-                    label={
-                        rests
-                            ? `${rests} ${rests === 1 ? "rest" : "rests"}`
-                            : "No rests"
-                    }
-                    onClick={open("rests")}
-                />
-                <Tile
-                    icon={Undo2}
-                    label={undo ? `Undo ${undo} s` : "No undo"}
-                    onClick={open("undo")}
-                />
-                <Tile
-                    icon={Clapperboard}
-                    label={
-                        hasExtras(rules) && !rules.xBook
-                            ? "With show questions"
-                            : "No show questions"
-                    }
-                    onClick={open("extras")}
-                />
-                <Tile
-                    icon={GraduationCap}
-                    label={
-                        {
-                            Off: "No expert rules",
-                            On: "Expert mode on",
-                        }[expertState(rules)] ?? "Some expert rules"
-                    }
-                    onClick={open("expert")}
-                />
-                <Tile icon={Save} label="Saved rules" onClick={open("saved")} />
-                {local && (
-                    <Tile
-                        icon={MapPin}
-                        label={
-                            local.text === "Off"
-                                ? "No local curses"
-                                : "Local curses"
-                        }
-                        onClick={open("local")}
-                    />
-                )}
-            </Tiles>
-            {(inUse || (inRoom && !locked)) && (
+            <div className="-mt-1">
+                <RuleGroups />
+            </div>
+            {inRoom && !locked && (
                 <div className="px-4">
-                    <Note>
-                        {inUse && `“${inUse.name}” is in use. `}
-                        {inRoom &&
-                            !locked &&
-                            "These apply to everybody in the room."}
-                    </Note>
+                    <Note>These apply to everybody in the room.</Note>
                 </div>
             )}
         </>
