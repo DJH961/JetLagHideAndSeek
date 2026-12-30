@@ -70,7 +70,7 @@ import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { currentFix } from "@/lib/share/seekerLocation";
-import type { TentacleKind, Question, Units } from "@/maps/schema";
+import type { Question, TentacleKind, Units } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
 import { CategoryGrid, ConfirmAgain } from "./cards/CategoryGrid";
