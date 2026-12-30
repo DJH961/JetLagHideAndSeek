@@ -26,7 +26,8 @@
     "defaultLevel": 4,
     "lineData": { "version": "2026-12-29", "modes": ["train"] },
     "ready": {
-        "icon": "waves",
+        "aliases": ["Bodensee", "Lac de Constance", "Lago di Costanza"],
+        "detail": "Germany, Switzerland, Austria",
         "legacyStationEdits": true,
         "outline": [
             [8.5223, 47.698],

@@ -1,6 +1,6 @@
 /** Players whose app is too old for what is played; never stops anything. */
-import { isSingleOn, SINGLES } from "@/lib/game/expertParts";
 import type { HouseRules } from "@/lib/game/model";
+import { isNewQuestion } from "@/lib/game/rules";
 import { teamText } from "@/lib/team";
 
 import { APP_LEVEL, type Player } from "./gameRoom";
@@ -9,7 +9,11 @@ import { APP_LEVEL, type Player } from "./gameRoom";
 export const AWAY_MS = 60 * 60_000;
 
 export const levelNeeded = (rules: HouseRules) =>
-    SINGLES.some(({ subject }) => isSingleOn(subject, rules)) ? 1 : 0;
+    Object.entries(rules.picks ?? {}).some(
+        ([subject, on]) => on && isNewQuestion(subject),
+    )
+        ? 1
+        : 0;
 
 /** Those behind the newest app in the room. An unknown level is no reason. */
 export const olderPlayers = (all: readonly Player[], now: number) => {

@@ -14,6 +14,7 @@ import { zoneStatus } from "@/components/hider/stationsController";
 import { fadeIn, fadeOut, openSoftly } from "@/components/map/fade";
 import { answerPreviews, startAnswerPreviews } from "@/lib/answerPreviews";
 import { colorblindMode, isDark } from "@/lib/appearance";
+import { areaSwitches, areaTitle } from "@/lib/areaChange";
 import {
     additionalMapGeoLocations,
     animateMapMovements,
@@ -48,6 +49,7 @@ import {
     zoneLeft,
 } from "@/lib/searchStation";
 import { incoming } from "@/lib/share/incoming";
+import { readGameArea } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
 import { startTravelPreview } from "@/lib/travelPreview";
 import { cn } from "@/lib/utils";
@@ -235,6 +237,8 @@ export const Map = ({ className }: { className?: string }) => {
         null,
     );
     const zoomWhenSettled = useRef(false);
+    /** Another area was chosen: the map goes there, also without auto zoom. */
+    const goThere = useRef(false);
     const [boundaryAttempt, setBoundaryAttempt] = useState(0);
 
     const displayMap = useMemo(
@@ -311,7 +315,7 @@ export const Map = ({ className }: { className?: string }) => {
         // Usually it is there at once
         const slow = setTimeout(
             () =>
-                toast.loading("Loading game area…", {
+                toast.loading(`Loading ${areaTitle(readGameArea())}…`, {
                     toastId: loadingToast,
                     // What is below stays usable, such as another area
                     style: { pointerEvents: "none" },
@@ -323,7 +327,7 @@ export const Map = ({ className }: { className?: string }) => {
             toast.dismiss(loadingToast);
         };
 
-        determineMapBoundaries({ signal, priority: "core" })
+        determineMapBoundaries({ signal, priority: "core", quiet: true })
             .then((boundary) => {
                 if (turf.coordAll(boundary).length === 0)
                     throw new Error("Empty boundary");
@@ -334,7 +338,7 @@ export const Map = ({ className }: { className?: string }) => {
                 console.log(error);
                 toast.error(
                     <div className="flex items-center justify-between gap-2">
-                        <span>Could not load the game area.</span>
+                        <span>Could not load {areaTitle(readGameArea())}.</span>
                         <Button
                             variant="outline"
                             className="h-10"
@@ -343,7 +347,7 @@ export const Map = ({ className }: { className?: string }) => {
                                 setBoundaryAttempt((x) => x + 1);
                             }}
                         >
-                            Retry
+                            Try again
                         </Button>
                     </div>,
                     {
@@ -556,7 +560,9 @@ export const Map = ({ className }: { className?: string }) => {
 
             if (pending === 0 && zoomWhenSettled.current) {
                 zoomWhenSettled.current = false;
-                if (area && autoZoom.get() && !search) {
+                const chosen = goThere.current;
+                goThere.current = false;
+                if (area && (autoZoom.get() || chosen) && !search) {
                     const bbox = turf.bbox(area);
                     const bounds = [
                         [bbox[1], bbox[0]],
@@ -613,6 +619,20 @@ export const Map = ({ className }: { className?: string }) => {
         const stopSearchMode = stationSearch.listen((mode) => {
             if (!mode) drawSearch();
         });
+        const stopSwitches = areaSwitches.listen(() => {
+            goThere.current = true;
+        });
+        // Another area was agreed on: nothing of the old one stays until its
+        // border is here
+        const stopBoundary = mapGeoJSON.listen((area) => {
+            if (area) return;
+            if (shade) fadeOut(shade);
+            shade = null;
+            drawnRevision = null;
+            drawnState = "";
+            questionFinishedMapData.set(null);
+            goThere.current = true;
+        });
         const stopDark = isDark.listen(restyle);
         const stopTiles = baseTileLayer.listen(restyle);
         map.attributionControl?.setPrefix(false);
@@ -666,6 +686,8 @@ export const Map = ({ className }: { className?: string }) => {
             detachWalk();
             stopPhotoSpots();
             detachRoundOver();
+            stopSwitches();
+            stopBoundary();
             stopDark();
             stopTiles();
             stopSearchState();

@@ -30,7 +30,7 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
-import { PrepareAreaButton } from "@/components/PrepareAreaButton";
+import { PrepareRow } from "@/components/PrepareRow";
 import { Note, Sheet } from "@/components/share/parts";
 import { StationSetupPanel } from "@/components/stations/StationSetupPanel";
 import { ChoiceRow } from "@/components/tabs/ChoiceRow";
@@ -516,6 +516,9 @@ const Setup = () => {
                     )}
                 </CellTable>
             </div>
+            <Rows>
+                <PrepareRow />
+            </Rows>
             <Heading
                 id={SETUP_SECTIONS.rules}
                 right={
@@ -559,10 +562,8 @@ const Area = () => (
                     </button>
                 }
             />
+            <PrepareRow details />
         </Rows>
-        <div className="shrink-0 border-y bg-card px-4">
-            <PrepareAreaButton />
-        </div>
     </>
 );
 

@@ -14,6 +14,7 @@ import { fadeIn, fadeOut } from "@/components/map/fade";
 import { STATION_PANE, stationPane } from "@/components/map/lineOverlay";
 import { bringIntoView } from "@/components/map/view";
 import { isDark } from "@/lib/appearance";
+import { areaSwitches } from "@/lib/areaChange";
 import { startAskedNear } from "@/lib/askedNear";
 import {
     autoZoom,
@@ -59,6 +60,7 @@ import {
     hasKept,
     keepZones,
     keptZones,
+    mapKey,
     onMap,
     zoneKey,
 } from "./zoneCache";
@@ -487,6 +489,16 @@ const ANSWERS_WAIT_MS = 8000;
 let waitingSince: number | null = null;
 let waiting: ReturnType<typeof setTimeout> | undefined;
 
+/** Those of the area before are nowhere in the new one. */
+const dropZones = () => {
+    zoneRequest?.abort();
+    shownKey = null;
+    waitingSince = null;
+    selectedStation.set("");
+    shownStation.set(null);
+    trainStations.set([]);
+};
+
 const loadZones = () => {
     zoneRequest?.abort();
     clearTimeout(waiting);
@@ -510,12 +522,12 @@ const loadZones = () => {
     }
     if (!mapData) {
         // Not worked out yet, or nothing is left
-        const coming = mapGeoJSON.get() && onMap.get()?.key !== key;
+        const coming = mapGeoJSON.get() && onMap.get()?.key !== mapKey();
         zoneStatus.set(coming ? LOADING : IDLE);
         return;
     }
     // Each answer which arrives would start it all over
-    if (onMap.get()?.key !== key) {
+    if (onMap.get()?.key !== mapKey()) {
         waitingSince ??= Date.now();
         const left = waitingSince + ANSWERS_WAIT_MS - Date.now();
         if (left > 0) {
@@ -527,7 +539,7 @@ const loadZones = () => {
     waitingSince = null;
     // Only a list with every answer is worth remembering
     const shown = onMap.get();
-    const allOnMap = shown?.key === key && !shown.failed;
+    const allOnMap = shown?.key === mapKey() && !shown.failed;
 
     const controller = new AbortController();
     const { signal } = controller;
@@ -751,6 +763,13 @@ export const startStationsController = () => {
     ].forEach((store) =>
         (store as { listen: (run: () => void) => () => void }).listen(reload),
     );
+    const left = () => {
+        dropZones();
+        reload();
+    };
+    areaSwitches.listen(left);
+    // Another area was agreed on, and its border is on its way
+    mapGeoJSON.listen((area) => !area && left());
     let edge = houseRules.get().edge;
     houseRules.listen((rules) => {
         if (rules.edge !== edge) reload();

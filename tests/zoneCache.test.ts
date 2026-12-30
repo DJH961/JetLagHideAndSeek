@@ -6,6 +6,7 @@ import {
     keepZones,
     keptZones,
     mapDrawn,
+    mapKey,
     onMap,
     zoneKey,
 } from "@/components/hider/zoneCache";
@@ -98,14 +99,17 @@ describe("the remembered list of stations", () => {
         mapDrawn(snapshot(before, [1]));
         expect(onMap.get()).toBeNull();
         mapDrawn(snapshot(before));
-        expect(onMap.get()).toEqual({ key: zoneKey(), failed: false });
+        expect(onMap.get()).toEqual({ key: mapKey(), failed: false });
         // A map drawn before the newest answer does not stand for it
         questions.set([radar(1), radar(2)]);
         mapDrawn(snapshot(before));
-        expect(onMap.get()!.key).not.toBe(zoneKey());
+        expect(onMap.get()!.key).not.toBe(mapKey());
         setQuestionStatus(2, { state: "error", message: "" });
         mapDrawn(snapshot(questions.get()));
-        expect(onMap.get()).toEqual({ key: zoneKey(), failed: true });
+        expect(onMap.get()).toEqual({ key: mapKey(), failed: true });
+        // Other stations are not drawn anew, so nothing waits for that
+        hidingRadius.set(700);
+        expect(onMap.get()!.key).toBe(mapKey());
     });
 });
 

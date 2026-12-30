@@ -57,7 +57,7 @@ const STEPS: TutorialStep[] = [
     {
         title: "Set the game area",
         content:
-            "Tap the place name at the top to search and add places, or leave some out. For your own shape, use the polygon tool on the map.",
+            "Tap the place name at the top and search for a place. You can add more places, leave some out, or draw your own shape. Prepare game area loads the map ahead.",
         panel: "map",
         target: byId("place-picker-content"),
         place: "bottom",
