@@ -21,10 +21,11 @@ export default defineConfig({
                 maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
             },
             manifest: {
-                name: "Jet Lag Hide and Seek Map Generator",
-                short_name: "Map Generator",
+                name: "Hide & Seek Game Manager",
+                // Under the icon there is room for about 12 characters
+                short_name: "H&S GM",
                 description:
-                    "Automatically generate maps for Jet Lag The Game: Hide and Seek with ease! Simply name the questions and watch the map eliminate hundreds of possibilities in seconds.",
+                    "Run a game of Jet Lag The Game: Hide and Seek on your phones: ask questions, watch the map rule out where the hiders can be, and keep the clock, curses and cards in one place.",
                 icons: [
                     {
                         src: "icon-192.png",

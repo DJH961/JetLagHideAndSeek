@@ -47,7 +47,7 @@ const sampleQuestion = (
 /** The place picker opens itself in step 1. */
 const STEPS: TutorialStep[] = [
     {
-        title: "Hide and Seek map",
+        title: "Hide & Seek Game Manager",
         content:
             "Set the game area, add the questions you ask, enter the answers. The map crosses out where the hider cannot be.",
         panel: "map",
