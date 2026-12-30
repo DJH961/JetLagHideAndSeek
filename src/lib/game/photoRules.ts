@@ -222,7 +222,7 @@ export const EXPERT_PHOTOS: PhotoRule[] = [
     },
     {
         id: "x-tall-building",
-        name: "The tallest building above three storeys seen from the station",
+        name: "The tallest building above three stories seen from the station",
         sizes: ALL,
         must: [FROM_ENTRANCE, "Roof and full width visible", TOP_UP],
     },
@@ -239,7 +239,7 @@ export const EXPERT_PHOTOS: PhotoRule[] = [
         id: "x-building",
         name: "Any building seen from the station",
         sizes: ALL,
-        must: [FROM_ENTRANCE, "Bottom and full width, up to four storeys"],
+        must: [FROM_ENTRANCE, "Bottom and full width, up to four stories"],
     },
     {
         id: "x-widest",
@@ -275,7 +275,7 @@ export const EXPERT_PHOTOS: PhotoRule[] = [
         id: "x-three-buildings",
         name: "Three buildings seen from the station",
         sizes: BIGGER,
-        must: [FROM_ENTRANCE, "Bottom and full width, up to four storeys"],
+        must: [FROM_ENTRANCE, "Bottom and full width, up to four stories"],
     },
     {
         id: "x-interior",

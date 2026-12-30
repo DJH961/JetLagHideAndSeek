@@ -43,7 +43,7 @@ export const EXPERT_PARTS = [
     {
         id: "xVeto",
         name: "Hiders start with a veto",
-        hint: "A reminder during the hiding time",
+        hint: "The app's deck puts it in their hand, else you are reminded",
     },
 ] as const satisfies { id: keyof HouseRules; name: string; hint: string }[];
 

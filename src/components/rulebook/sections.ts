@@ -100,7 +100,7 @@ const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
                 text: [
                     expertNames(rules).length
                         ? "Each part is a house rule of its own. Where one is on and another section differs, this one is right."
-                        : "Off in this game. The switch in the settings turns on all of it; each part is also a house rule of its own.",
+                        : "Off in this game. Expert mode in the house rules turns on all of it; each part is also a house rule of its own.",
                     "From what players and viewers of the expert pack wrote down; check it against the real rule book.",
                 ],
             },
@@ -156,7 +156,7 @@ const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
                     "Foreign country: the nearest one you are not in. The app reads it so; the exact wording is not known.",
                     "Elevation: the same if the hiders are at most 30% higher or lower than the seekers, and always within 5 m. From a height map, not from your phone.",
                     "Ecoregion: by the map RESOLVE 2017. Nearest sea: of the seas and oceans the IHO lists.",
-                    "Borders and coasts in the app can be off by up to a kilometre. It warns the hiders when it is close.",
+                    "Borders and coasts in the app can be off by up to a kilometer. It warns the hiders when it is close.",
                 ],
             },
             { heading: "Radar", list: names("radius") },
@@ -171,7 +171,7 @@ const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
             {
                 heading: "Curses",
                 text: [
-                    "The curses of the expert pack known so far stand on top of the list. Which cards of the standard deck stay in play is for you to agree on.",
+                    "The list of curses has a group for those of the expert pack known so far. With cards in the app, one copy of each is in the deck. Which cards of the standard deck stay in play is for you to agree on.",
                 ],
             },
         ],

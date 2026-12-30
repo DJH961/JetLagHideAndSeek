@@ -7,6 +7,7 @@ import { useDisplayUnit } from "@/components/cards/shared";
 import { PreviewMap } from "@/components/curses/PreviewMap";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { pickOnMap } from "@/components/hider/useStationList";
+import { Pair } from "@/components/tabs/parts";
 import { panel, showQuestion } from "@/lib/appearance";
 import { leafletMapContext } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
@@ -20,8 +21,6 @@ import {
 import { mapsPointUrl } from "@/lib/googleMaps";
 import { hider, hidesLocation } from "@/lib/hider";
 import type { Overlay } from "@/lib/mapOverlays";
-
-const small = "px-1 text-[13px]";
 
 /** For the hiders: where to take the photo of a random place. */
 export const RandomSpot = ({ askKey }: { askKey: number }) => {
@@ -128,30 +127,30 @@ export const RandomSpot = ({ askKey }: { askKey: number }) => {
                 overlays={overlays}
                 onOpen={showLarge}
             />
-            <div className="flex gap-2 [&>*]:min-w-0 [&>*]:flex-1">
+            <Pair>
                 <button
                     type="button"
-                    className={`${actionClass} ${small}`}
+                    className={actionClass}
                     onClick={showLarge}
                 >
                     Full map
+                </button>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => drawSpotFor(askKey)}
+                >
+                    Cannot get there
                 </button>
                 <a
                     href={mapsPointUrl(place)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`${actionClass} ${small}`}
+                    className={actionClass}
                 >
                     Google Maps
                 </a>
-                <button
-                    type="button"
-                    className={`${actionClass} ${small}`}
-                    onClick={() => drawSpotFor(askKey)}
-                >
-                    Cannot get there
-                </button>
-            </div>
+            </Pair>
             <p className="text-[13px] text-muted-foreground">
                 “Cannot get there” rolls another place. Only this phone shows
                 it, until the photo is sent.
