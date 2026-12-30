@@ -238,10 +238,12 @@ describe("presence", () => {
         expect(buildPresence("Hal", true, true, fix, 0)).toEqual({
             name: "Hal",
             role: "hider",
+            app: expect.any(Number),
         });
         expect(buildPresence("A".repeat(60), false, true, fix, 5)).toEqual({
             name: "A".repeat(40),
             role: "seeker",
+            app: expect.any(Number),
             location: { lat: 49.12346, lng: 6.1, accuracy: 7, at: 15 },
         });
         expect(buildPresence("Ann", false, false, fix, 0).location).toBe(
@@ -251,7 +253,11 @@ describe("presence", () => {
 
     it("reads old and broken ones", async () => {
         const { parsePresence } = await newPhone();
-        expect(parsePresence("Old")).toEqual({ name: "Old", role: "seeker" });
+        expect(parsePresence("Old")).toEqual({
+            name: "Old",
+            role: "seeker",
+            app: 0,
+        });
         for (const bad of [null, 5, {}, { name: 1, role: "seeker" }]) {
             expect(parsePresence(bad).name).toBe("");
         }

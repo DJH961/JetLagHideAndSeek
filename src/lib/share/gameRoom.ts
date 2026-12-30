@@ -18,12 +18,24 @@ import type { Question } from "@/maps/schema";
 
 export type Role = "seeker" | "hider";
 
+/**
+ * What this version understands, told with every presence. Raise it by one when
+ * a room holds something which older versions drop, and add it to `levelNeeded`
+ * in `appLevel.ts`.
+ * Versions from before the number count as 0.
+ *
+ * 1: weather, and the matching questions of the expert pack
+ */
+export const APP_LEVEL = 1;
+
 /** What a phone tells the room about itself, encrypted, with every sync. */
 export interface Presence {
     name: string;
     role: Role;
     /** Seekers only, and only while they share it. */
     location?: PlayerLocation;
+    /** See `APP_LEVEL`; absent while it could not be read. */
+    app?: number;
 }
 
 export interface PlayerLocation {
