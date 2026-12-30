@@ -49,7 +49,7 @@ export const CardTile = ({
     /** Absent where cards are not chosen but opened. */
     chosen?: boolean;
     purpose?: Purpose;
-    /** Its place in an order, from 1. */
+    /** Its place in an order, from 1; 0 while it has none. */
     place?: number;
     /** When it is dealt. */
     nth?: number;
@@ -84,18 +84,20 @@ export const CardTile = ({
             style={{ "--nth": nth } as CSSProperties}
         >
             <GameCard kind={kindOf(card)} mini={mini} />
-            {chosen && (
-                <span aria-hidden className="jl-pick-word">
-                    <Icon className="size-3.5" />
-                    {word}
-                </span>
-            )}
-            {place && (
+            {/* Below the card, as all of it has to be read. Its place is kept
+                free, so that nothing moves with a tap */}
+            {(chosen !== undefined || place !== undefined) && (
                 <span
                     aria-hidden
-                    className="absolute -right-1 -top-1 flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#1f2f3f] text-[13px] font-bold text-white"
+                    className="jl-pick-word"
+                    data-off={chosen || place ? undefined : ""}
                 >
-                    {place}
+                    {place ?? (
+                        <>
+                            <Icon className="size-3.5 shrink-0" />
+                            {word}
+                        </>
+                    )}
                 </span>
             )}
         </button>

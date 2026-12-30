@@ -21,7 +21,14 @@ import {
     OFF_STATION,
 } from "@/lib/game/castCost";
 import type { Spot } from "@/lib/game/cursePlace";
-import { asks, gameClock, gameNow, second, sizeNow } from "@/lib/game/ledger";
+import {
+    asks,
+    gameClock,
+    gameNow,
+    hidesAlone,
+    second,
+    sizeNow,
+} from "@/lib/game/ledger";
 import { isBeforeRound } from "@/lib/game/model";
 import { hider, hidesLocation } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
@@ -183,10 +190,13 @@ export const CastConfirm = ({
     onBack: () => void;
     onSend: () => void;
 }) => {
+    const alone = useStore(hidesAlone);
     const unmet = cost?.status === "unmet";
     const words = WORDS[cost ? costKind(cost) : "deed"];
     const title = warning
-        ? "Send it like this?"
+        ? alone
+            ? "Play it like this?"
+            : "Send it like this?"
         : unmet
           ? "Cost not met"
           : paying
@@ -217,7 +227,7 @@ export const CastConfirm = ({
             ) : (
                 cost && <CostBox cost={cost} />
             )}
-            {(unmet || warning) && (
+            {(unmet || warning) && !alone && (
                 <p className="text-[15px]">
                     The seekers see that you were warned, but not why.
                 </p>
@@ -237,9 +247,13 @@ export const CastConfirm = ({
                     onClick={unlessTooSoon(onSend)}
                 >
                     {unmet || warning
-                        ? "Send anyway"
+                        ? alone
+                            ? "Play anyway"
+                            : "Send anyway"
                         : paying
-                          ? "Pay and send"
+                          ? alone
+                              ? "Pay and play"
+                              : "Pay and send"
                           : words.yes}
                 </button>
             </div>

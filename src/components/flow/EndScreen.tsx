@@ -55,6 +55,7 @@ import {
     type Result,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
+import { openPage } from "@/lib/panelPages";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
@@ -103,7 +104,10 @@ const useRound = (clock: GameClock) => {
     const inRoom = !!useStore(room);
     const enabled = useStore(hider).enabled;
     const count = askedInRound(useStore(asks), useStore(replies), clock);
-    const iHid = inRoom && isMyRound(clock.hiders.map((h) => h.clientId));
+    // Without a room only this phone plays, so the role tells
+    const iHid = inRoom
+        ? isMyRound(clock.hiders.map((h) => h.clientId))
+        : enabled;
     return {
         inRoom,
         enabled,
@@ -137,9 +141,14 @@ const Count = ({ clock }: { clock: GameClock }) => {
     const bonus = typed?.round === clock.hidingFrom ? typed.minutes : 0;
     const percent =
         (typed?.round === clock.hidingFrom ? typed.percent : 0) ?? 0;
-    const write = (minutes: number, percent: number) =>
+    const write = (minutes: number, percent: number, hand = false) =>
         writeRecords({
-            "q:bonus": { round: clock.hidingFrom, minutes, percent },
+            "q:bonus": {
+                round: clock.hidingFrom,
+                minutes,
+                percent,
+                ...(hand && { hand }),
+            },
         });
     const [skip, setSkip] = useState(false);
     const [here, setHere] = useState(false);
@@ -161,9 +170,15 @@ const Count = ({ clock }: { clock: GameClock }) => {
             ? handWorth(deck.hand, size, result.hidden)
             : null;
     const entered = typed?.round === clock.hidingFrom;
+    // Follows cards which are only drawn or discarded now, until typed over
+    const follows = !entered || !!typed?.hand;
     useEffect(() => {
-        if (fromHand && !entered) write(fromHand.minutes, fromHand.percent);
-    }, [!!fromHand, entered]);
+        if (!fromHand || !follows) return;
+        const same = fromHand.minutes === bonus && fromHand.percent === percent;
+        if (!entered || !same) {
+            write(fromHand.minutes, fromHand.percent, true);
+        }
+    }, [fromHand?.minutes, fromHand?.percent, entered, follows]);
 
     const lines = [
         ...$asks
@@ -602,6 +617,7 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                             if (inRoom) return setPicking(true);
                             endScreen.set("off");
                             nextRound(null);
+                            openPage("share", "alone");
                         }}
                     >
                         Next round

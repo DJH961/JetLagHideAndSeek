@@ -26,7 +26,7 @@ import { weatherField } from "@/lib/weather";
 import { isOut } from "./catalog";
 import { crowdedOut } from "./crossing";
 import { bannedBy, rolledReplies, toldProphecies } from "./curseEffects";
-import { DRAW_MS, randomSeed } from "./drawPick";
+import { drawTime, randomSeed } from "./drawPick";
 import {
     type Agreement,
     type Ask,
@@ -52,6 +52,7 @@ import {
     type Outcome,
     pauseAt,
     type Penalty,
+    phaseOf,
     type Queue,
     type Reply,
     type Request,
@@ -221,6 +222,8 @@ export const bonusEntry = single<{
     minutes: number;
     /** Of the hiding time alone, without any other bonus. */
     percent?: number;
+    /** Worked out from the cards in the app, not typed. */
+    hand?: boolean;
 } | null>("q:bonus", null);
 export const results = list<Result>("q:result-");
 /** Settled ones too. */
@@ -722,6 +725,47 @@ export const ask = (wanted: Queue): "asked" | "queued" | "failed" => {
 export const askPhoto = (subject: string, label: string) =>
     ask({ key: Math.random(), photo: { subject, label } });
 
+/* A hider whose seekers do not have the app */
+
+/** Plays on this phone only, as hider: what the seekers ask is typed in here. */
+export const hidesAlone = computed(
+    [room, hider],
+    (session, { enabled }) => !session && enabled,
+);
+
+/** Whether a question typed in now was asked now. */
+export const isAskedAlone = (now = gameNow()) => {
+    const clock = gameClock.get();
+    return (
+        hidesAlone.get() &&
+        phaseOf(clock, now) === "seeking" &&
+        !isPaused(clock, now)
+    );
+};
+
+/**
+ * Says that the seekers asked this question, which starts the time to answer.
+ * In a room their own phone does that.
+ */
+export const markAsked = (key: number, at = Math.round(gameNow())) => {
+    const question = questions.get().find((q) => q.key === key);
+    if (!isAskedAlone(at) || !question || isOfCurse(question)) return false;
+    if (stageOf(question) !== "draft") return false;
+    const change: Record<string, unknown> = { submittedAt: at };
+    if (question.id === "weather") {
+        // As of now, not of when it was written
+        const field = weatherField(question.data.metric) ?? question.data.field;
+        if (!field) return false;
+        change.field = field;
+    }
+    return updateQuestionData(key, change);
+};
+
+/** For a question just added. The seekers first have to travel for some. */
+export const enterAsked = (key: number) =>
+    questions.get().find((q) => q.key === key)?.id !== "thermometer" &&
+    markAsked(key);
+
 /* Replying */
 
 export const askOf = (key: number) => asks.get().find((a) => a.key === key);
@@ -755,6 +799,13 @@ export const reply = (
 ) => {
     const at = Math.round(gameNow());
     if (standsStill(at)) return;
+    const entered = hidesAlone.get()
+        ? questions.get().find((q) => q.key === key)
+        : undefined;
+    // Answered before anybody said that it was asked: both were just now
+    if (entered && !(entered.data as { submittedAt?: number }).submittedAt) {
+        updateQuestionData(key, { submittedAt: at });
+    }
     const asked = askOf(key);
     const deadline = asked ? deadlineOf(asked, gameClock.get()) : at;
     const wait = atDeadline && Number.isFinite(deadline) && deadline > at;
@@ -1052,6 +1103,8 @@ const announceMoved = () => {
 
 /** What else is due, for seekers who know the latest news. */
 export const dueHooks: ((now: number) => void)[] = [];
+/** What a hider does for seekers who do not have the app. */
+export const aloneHooks: ((now: number) => void)[] = [];
 
 /** The end of a thermometer which was sent before, and only has to go again. */
 const isEnd = (next: Waiting | null) =>
@@ -1106,6 +1159,9 @@ const settle = () => {
             if (isEnd(queue.get())) sendWaiting(now);
             dueHooks.forEach((hook) => hook(now));
         }
+        if (hidesAlone.get() && gameClock.get()?.foundAt === null) {
+            aloneHooks.forEach((hook) => hook(now));
+        }
         if (seeking && isUpToDate()) {
             sendWaiting(now);
             tidyWaiting();
@@ -1127,7 +1183,10 @@ const plan = () => {
         ...sentReplies.get().map((r) => r.revealAt),
         ...Object.entries(records.get())
             .filter(([key]) => key.startsWith("q:draw-"))
-            .map(([, draw]) => (draw as { at: number }).at + DRAW_MS),
+            .map(([, value]) => {
+                const draw = value as { at: number; typed?: boolean };
+                return draw.at + drawTime(draw);
+            }),
         ...(blocked && "until" in blocked && blocked.until
             ? [blocked.until]
             : []),
@@ -1152,7 +1211,8 @@ const announcePhotos = () => {
         const before = seen;
         seen = new Set(photoAsks.get().map((a) => a.key));
         for (const key of seen) {
-            if (!before.has(key) && hiding) {
+            // Without a room it was entered here
+            if (!before.has(key) && hiding && room.get()) {
                 gameEvent.set({ type: "submitted", key });
             }
         }

@@ -17,6 +17,7 @@ import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
 import { gameClock, startLedger } from "@/lib/game/ledger";
+import { startOwnPhotos } from "@/lib/game/ownPhotos";
 import { blockedBy } from "@/lib/game/passenger";
 import { startPlaces } from "@/lib/game/places";
 import { hider, hidesLocation } from "@/lib/hider";
@@ -159,6 +160,7 @@ export const AppShell = () => {
     useEffect(startWakeLock, []);
     useEffect(startRoomPrepare, []);
     useEffect(startLedger, []);
+    useEffect(startOwnPhotos, []);
 
     // Leaflet only notices window resizes by itself
     useEffect(() => {

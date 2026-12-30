@@ -18,6 +18,7 @@ import {
     asks,
     gameClock,
     gameNow,
+    hidesAlone,
     replies,
     second,
     sizeNow,
@@ -67,6 +68,7 @@ export const Move = ({
     useStore(asks);
     useStore(replies);
     const me = useStore(hider);
+    const alone = useStore(hidesAlone);
     const { station } = me;
     const secret = useStore(hidesLocation);
     const near = useStore(endgame).length > 0 || !!runningEndgame(me);
@@ -84,7 +86,9 @@ export const Move = ({
             ) : (
                 <>
                     <p className="text-[17px]">
-                        The seekers are told that you were at{" "}
+                        {alone
+                            ? "Tell the seekers that you were at"
+                            : "The seekers are told that you were at"}{" "}
                         <b>{secret ? "your station" : station!.name}</b>. You
                         then have {minutes || "…"} min to hide in another zone.
                     </p>

@@ -8,7 +8,7 @@ import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { copyCoordinates } from "@/lib/copyCoordinates";
 import { edition, EDITIONS, EXPERT_DISTANCES } from "@/lib/edition";
 import { isSingleOn } from "@/lib/game/expertParts";
-import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
+import { enterAsked, gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
 import { tentacleDistance, tentacleKinds } from "@/lib/game/rules";
 import { mapsPointUrl } from "@/lib/googleMaps";
@@ -96,6 +96,10 @@ const setStation = ({ lat, lng }: Spot) => {
     });
 };
 
+/** Without the app of the seekers, a hider adds what they ask right now. */
+const enter = (question: Parameters<typeof addQuestion>[0]) =>
+    enterAsked(addQuestion(question));
+
 /** The long press menu; rebuilt when the role or room changes. */
 export const fillContextMenu = (map: L.Map) => {
     const menu = (map as any).contextmenu;
@@ -119,7 +123,7 @@ export const fillContextMenu = (map: L.Map) => {
     if (!answering) {
         addPlan("Add radar", (spot) => {
             const { value, unit } = listed("radius")[3];
-            addQuestion({
+            enter({
                 id: "radius",
                 data: { ...spot, radius: value, unit },
             });
@@ -129,7 +133,7 @@ export const fillContextMenu = (map: L.Map) => {
             const [lngB, latB] = turf.destination([lng, lat], value, 90, {
                 units: unit,
             }).geometry.coordinates;
-            addQuestion({
+            enter({
                 id: "thermometer",
                 data: { latA: lat, lngA: lng, latB, lngB },
             });
@@ -143,7 +147,7 @@ export const fillContextMenu = (map: L.Map) => {
                     sizeNow.get(),
                     houseRules.get(),
                 );
-                addQuestion({
+                enter({
                     id: "tentacles",
                     data: {
                         ...spot,
@@ -155,19 +159,19 @@ export const fillContextMenu = (map: L.Map) => {
             });
         }
         addPlan("Add matching", (spot) =>
-            addQuestion({ id: "matching", data: spot }),
+            enter({ id: "matching", data: spot }),
         );
         const metric = METRIC_IDS.find((id) =>
             isSingleOn(`weather:${id}`, houseRules.get()),
         );
         if (metric) {
             addPlan("Add weather", (spot) =>
-                addQuestion({ id: "weather", data: { ...spot, metric } }),
+                enter({ id: "weather", data: { ...spot, metric } }),
             );
         }
         if (!houseRules.get().xBook) {
             addPlan("Add measuring", (spot) =>
-                addQuestion({ id: "measuring", data: spot }),
+                enter({ id: "measuring", data: spot }),
             );
         }
     }
@@ -228,7 +232,7 @@ export const fillContextMenu = (map: L.Map) => {
                 () => {
                     // A game may have begun meanwhile
                     if (!excludesCountry()) return;
-                    addQuestion({
+                    enter({
                         id: "matching",
                         data: {
                             ...spot,

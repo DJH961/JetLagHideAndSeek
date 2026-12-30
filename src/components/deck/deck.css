@@ -132,23 +132,23 @@
     font-weight: 600;
 }
 .jl-pick-word {
-    position: absolute;
-    inset-inline: 0;
-    bottom: 0;
-    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 0.25rem;
-    padding-block: 0.2rem;
+    margin-top: 0.375rem;
+    padding: 0.2rem 0.125rem;
+    border-radius: 0.25rem;
     font-size: 13px;
     font-weight: 700;
     line-height: 1.2;
 }
-.jl-pick[data-for="keep"] .jl-pick-word {
+.jl-pick-word[data-off] {
+    visibility: hidden;
+}
+.jl-pick:not([data-for="discard"]) .jl-pick-word {
     background: #fff;
     color: #1f2f3f;
-    border-top: 2px solid #1f2f3f;
 }
 .jl-pick[data-for="discard"] .jl-pick-word {
     background: #a81f18;
@@ -179,9 +179,11 @@
     filter: grayscale(1) brightness(0.72);
 }
 .jl-pick[data-for="discard"][aria-pressed="true"]::after {
+    /* Over the picture only: the name and the minutes stay readable */
     content: "";
     position: absolute;
-    inset: 0;
+    inset: 0 0 auto;
+    aspect-ratio: 5 / 4;
     background: linear-gradient(
         to top right,
         transparent calc(50% - 2px),

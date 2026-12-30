@@ -13,7 +13,7 @@ import {
 } from "@/components/hider/styles";
 import { stationOf, useStationList } from "@/components/hider/useStationList";
 import { Note, Sheet } from "@/components/share/parts";
-import { gameClock, gameNow, second } from "@/lib/game/ledger";
+import { gameClock, gameNow, hidesAlone, second } from "@/lib/game/ledger";
 import { formatClock, type Trap } from "@/lib/game/model";
 import {
     layTrap,
@@ -220,7 +220,11 @@ export const LayTrap = ({
             </div>
             {chosen ? (
                 <>
-                    <Note>The seekers are told this station.</Note>
+                    <Note>
+                        {hidesAlone.get()
+                            ? "Tell the seekers this station."
+                            : "The seekers are told this station."}
+                    </Note>
                     <div className="flex gap-2 [&>button]:flex-1">
                         <button
                             type="button"
