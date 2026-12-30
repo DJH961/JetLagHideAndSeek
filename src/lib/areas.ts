@@ -109,7 +109,10 @@ export const manifestSchema = z
         /** A game area ready to pick, with its own station list. */
         ready: z
             .object({
-                icon: z.enum(["waves"]).optional(),
+                /** Other names the search finds it by. */
+                aliases: z.array(z.string()).optional(),
+                /** Where it is, below the name in the search. */
+                detail: z.string().optional(),
                 outline: z.array(lngLat).min(4),
                 stations: z.array(readyStationSchema),
                 /** Owns station edits saved before there were several. */
@@ -241,6 +244,36 @@ export const readyPackOf = (area: Drawn) =>
               (x) => x.ready && x.name === area.features[0].properties?.name,
           )
         : undefined;
+
+const plain = (text: string) =>
+    text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+
+/** Ready-made areas a search is about; found like any other place. */
+export const findReady = (search: string) => {
+    const wanted = plain(search);
+    if (wanted.length < 3) return [];
+    return AREA_PACKS.filter((pack) =>
+        [pack.name, ...(pack.ready?.aliases ?? [])].some(
+            (name) =>
+                pack.ready &&
+                (plain(name).startsWith(wanted) ||
+                    plain(name)
+                        .split(" ")
+                        .some((word) => word.startsWith(wanted))),
+        ),
+    );
+};
+
+/** As `placeDetail`: "Germany, Austria · about 150 × 160 km". */
+export const readyDetail = (pack: AreaPack, unit: "kilometers" | "miles") => {
+    const [west, south, east, north] = turf.bbox(
+        turf.lineString(pack.ready!.outline),
+    );
+    const length = (to: [number, number]) =>
+        Math.round(turf.distance([west, south], to, { units: unit }));
+    const size = `about ${length([east, south])} × ${length([west, north])} ${unit === "miles" ? "mi" : "km"}`;
+    return [pack.ready!.detail, size].filter(Boolean).join(" · ");
+};
 
 export const areaLabel = (area: Drawn) => readyPackOf(area)?.name ?? DRAWN_AREA;
 

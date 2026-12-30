@@ -96,6 +96,8 @@ export interface RequestOptions {
     /** Receives each response used, so that it can be handed to other phones. */
     onData?: (item: PreparedItem) => void;
     priority?: Priority;
+    /** The caller shows a failure itself. */
+    quiet?: boolean;
 }
 
 /** An Overpass response as cached, without the address of the host. */

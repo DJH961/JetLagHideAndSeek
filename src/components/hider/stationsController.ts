@@ -14,6 +14,7 @@ import { fadeIn, fadeOut } from "@/components/map/fade";
 import { STATION_PANE, stationPane } from "@/components/map/lineOverlay";
 import { bringIntoView } from "@/components/map/view";
 import { isDark } from "@/lib/appearance";
+import { areaSwitches } from "@/lib/areaChange";
 import { startAskedNear } from "@/lib/askedNear";
 import {
     autoZoom,
@@ -487,6 +488,16 @@ const ANSWERS_WAIT_MS = 8000;
 let waitingSince: number | null = null;
 let waiting: ReturnType<typeof setTimeout> | undefined;
 
+/** Those of the area before are nowhere in the new one. */
+const dropZones = () => {
+    zoneRequest?.abort();
+    shownKey = null;
+    waitingSince = null;
+    selectedStation.set("");
+    shownStation.set(null);
+    trainStations.set([]);
+};
+
 const loadZones = () => {
     zoneRequest?.abort();
     clearTimeout(waiting);
@@ -751,6 +762,13 @@ export const startStationsController = () => {
     ].forEach((store) =>
         (store as { listen: (run: () => void) => () => void }).listen(reload),
     );
+    const left = () => {
+        dropZones();
+        reload();
+    };
+    areaSwitches.listen(left);
+    // Another area was agreed on, and its border is on its way
+    mapGeoJSON.listen((area) => !area && left());
     let edge = houseRules.get().edge;
     houseRules.listen((rules) => {
         if (rules.edge !== edge) reload();

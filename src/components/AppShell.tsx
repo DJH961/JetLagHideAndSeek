@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
 import { startWarmUp } from "@/lib/warmUp";
 
+import { AreaChangeBar } from "./AreaChangeBar";
 import { BottomBar } from "./BottomBar";
 import { CursePopup } from "./curses/Curses";
 import { PassengerScreen } from "./curses/Passenger";
@@ -126,6 +127,7 @@ const TopBar = () => {
                     </button>
                 </div>
             </div>
+            <AreaChangeBar />
             <PhotoChips />
             <EndgameSlot />
             <RoleDialog open={confirming} onOpenChange={setConfirming} />
