@@ -1,8 +1,9 @@
 import { useStore } from "@nanostores/react";
 import { CircleSlash, Dices } from "lucide-react";
 import { atom } from "nanostores";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { DieInput } from "@/components/curses/Die";
 import { RulesIcon } from "@/components/curses/RulesIcon";
 import { DeckDraw } from "@/components/deck/DeckDraw";
 import { noticeToast } from "@/components/game/NoticeToast";
@@ -182,38 +183,52 @@ const useNoCardsNotice = () => {
 };
 
 /** Twice the cards for 4 to 6, else none; a real die is fine too. */
-export const Fortuna = ({ askKey }: { askKey: number }) => (
-    <div className="flex flex-col gap-2">
-        <p className="text-[15px]">
-            Fortuna: roll before you draw? 4 to 6 gives twice the cards, 1 to 3
-            none.
-        </p>
-        <Pair>
-            <button
-                type="button"
-                className={primaryClass}
-                onClick={() => {
-                    const die = 1 + Math.floor(Math.random() * 6);
-                    rollFortuna(askKey, die);
-                    noticeToast(Dices, `You rolled ${die}`, {
-                        detail: die > 3 ? "twice the cards" : "no cards",
-                        toastId: `fortuna-${askKey}`,
-                    });
-                }}
-            >
-                <Dices aria-hidden className="size-4" />
-                Roll
-            </button>
-            <button
-                type="button"
-                className={actionClass}
-                onClick={() => rollFortuna(askKey, 0)}
-            >
-                Do not roll
-            </button>
-        </Pair>
-    </div>
-);
+export const Fortuna = ({ askKey }: { askKey: number }) => {
+    const [real, setReal] = useState(false);
+    const rolled = (die: number) => {
+        rollFortuna(askKey, die);
+        noticeToast(Dices, `You rolled ${die}`, {
+            detail: die > 3 ? "twice the cards" : "no cards",
+            toastId: `fortuna-${askKey}`,
+        });
+    };
+    return (
+        <div className="flex flex-col gap-2">
+            <p className="text-[15px]">
+                Fortuna: roll before you draw? 4 to 6 gives twice the cards, 1
+                to 3 none.
+            </p>
+            <Pair>
+                <button
+                    type="button"
+                    className={primaryClass}
+                    onClick={() => rolled(1 + Math.floor(Math.random() * 6))}
+                >
+                    <Dices aria-hidden className="size-4" />
+                    Roll
+                </button>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => rollFortuna(askKey, 0)}
+                >
+                    Do not roll
+                </button>
+            </Pair>
+            {real ? (
+                <DieInput label="Your die showed" onPick={rolled} />
+            ) : (
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => setReal(true)}
+                >
+                    Enter a real roll
+                </button>
+            )}
+        </div>
+    );
+};
 
 function DrawSheet() {
     const due = useCardsDue();

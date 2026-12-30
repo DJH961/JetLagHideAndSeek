@@ -50,6 +50,7 @@ import {
     asks,
     gameClock,
     gameNow,
+    hidesAlone,
     replies,
     second,
     sizeNow,
@@ -500,6 +501,7 @@ const Details = ({
     const [sent, setSent] = useState(false);
     const offline = useStore(roomStatus).state === "offline";
     const inRoom = !!useStore(room);
+    const alone = useStore(hidesAlone);
     const done = canBeDone(curse);
     // Long enough to read "Sent"
     useEffect(() => {
@@ -552,9 +554,11 @@ const Details = ({
                         aria-hidden
                         className="mt-0.5 size-4 shrink-0"
                     />
-                    {hiding
-                        ? "You sent this despite a warning. The seekers see that, but not why."
-                        : "The hiders sent this despite a warning."}
+                    {alone
+                        ? "You played this despite a warning."
+                        : hiding
+                          ? "You sent this despite a warning. The seekers see that, but not why."
+                          : "The hiders sent this despite a warning."}
                 </p>
             )}
             {!hiding && <ZoneChange curse={curse} />}
@@ -668,7 +672,11 @@ const Details = ({
                             className={primaryClass}
                             onClick={() => lift(curse.id)}
                         >
-                            {onlyUnblocks(curse) ? "Unblock" : "Lift"}
+                            {!inRoom && done
+                                ? "They did it"
+                                : onlyUnblocks(curse)
+                                  ? "Unblock"
+                                  : "Lift"}
                         </button>
                     )}
                 </div>

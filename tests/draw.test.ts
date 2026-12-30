@@ -755,7 +755,7 @@ describe("either side, at random or by hand", () => {
         expect(hal.draw.drawFixLeft(1)).toBe(0);
 
         // The house rules say how long
-        ann.changeHouseRules({ undoSeconds: 300 }, "Time to undo: 5 min");
+        ann.changeHouseRules({ undoSeconds: 300 });
         await all(ann, hal, bob);
         expect(hal.draw.drawFixLeft(1)).toBeGreaterThan(0);
         hal.draw.makeDraw(1, "metric", pool[2]);
@@ -770,7 +770,7 @@ describe("either side, at random or by hand", () => {
 
     it("keeps one which is answered", async () => {
         const { ann, bob, hal } = await randomized();
-        ann.changeHouseRules({ undoSeconds: 300 }, "Time to undo: 5 min");
+        ann.changeHouseRules({ undoSeconds: 300 });
         const pool = ann.draw.poolFor(1, "metric").map((x) => x.subject);
         ann.draw.makeDraw(1, "metric", pool[0]);
         await reel(ann, hal, bob);

@@ -8,6 +8,7 @@ import { TrickMark } from "@/components/curses/TrickMark";
 import { CardsLine } from "@/components/game/CardReminder";
 import { Countdown } from "@/components/game/Countdown";
 import { DeleteQuestion } from "@/components/game/DeleteQuestion";
+import { DieLine } from "@/components/game/DieLine";
 import { PhotoEndgameFlag } from "@/components/game/EndgameFlag";
 import { Instead, RandomizedFlag } from "@/components/game/Instead";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
@@ -165,7 +166,7 @@ const KeptPhotos = ({ askKey }: { askKey: number }) => {
                 ))}
             </ul>
             <p className="text-[13px] text-muted-foreground">
-                Not sent in the app. Only on this phone.
+                Saved on this phone only.
             </p>
         </div>
     );
@@ -445,6 +446,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                             musts={!hiding || !!reply}
                         />
                     )}
+                    <DieLine askKey={askKey} />
                     {hiding ? (
                         <Hiders ask={ask} reply={reply} revealed={revealed} />
                     ) : (

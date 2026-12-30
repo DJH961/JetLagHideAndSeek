@@ -24,7 +24,7 @@ import {
     entryProblem,
     listQuestions,
 } from "./catalog";
-import { DRAW_MS } from "./drawPick";
+import { drawTime } from "./drawPick";
 import {
     aloneHooks,
     askOf,
@@ -76,11 +76,6 @@ export interface Draw {
 
 /** A phone which wakes up later than this asks as of now, not of then. */
 const LATE_MS = 30_000;
-
-/** Nothing spins for one entered by hand; two at once still meet in time. */
-const TYPED_MS = 1500;
-export const drawTime = (draw: Pick<Draw, "typed">) =>
-    draw.typed ? TYPED_MS : DRAW_MS;
 
 const markOf = (all: Record<string, unknown>, from: number) =>
     all[`q:drawdone-${from}`] as DrawMark | undefined;
@@ -386,6 +381,15 @@ const removeDrawn = (key: number) => {
     return true;
 };
 
+/** Phones which had not heard of each other may have asked one each. */
+const removeOthers = ({ from, reply, key }: Draw) => {
+    for (const [name, value] of Object.entries(records.get())) {
+        if (!name.startsWith(`q:draw-${from}_`)) continue;
+        const other = value as Draw;
+        if (other.reply === reply && other.key !== key) removeDrawn(other.key);
+    }
+};
+
 /** A reply which was taken back after all: its drawn question goes too. */
 const dropCrossed = () => {
     for (const [name, value] of Object.entries(records.get())) {
@@ -408,7 +412,11 @@ export const askDue = (now = gameNow()) => {
         if (now < draw.at + drawTime(draw) || !askOf(draw.from)) continue;
         const mark = markOf(records.get(), draw.from);
         if (mark?.reply === draw.reply) {
-            if (mark.key === undefined || mark.key === draw.key) continue;
+            if (mark.key === undefined) continue;
+            if (mark.key === draw.key) {
+                removeOthers(draw);
+                continue;
+            }
             // Corrected after it was asked
             if (!removeDrawn(mark.key)) continue;
         }

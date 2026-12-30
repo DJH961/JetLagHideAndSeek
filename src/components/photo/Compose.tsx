@@ -256,7 +256,9 @@ export const Compose = ({
                         onClick={() => void sendOutside()}
                     >
                         <Share2 aria-hidden className="size-4" />
-                        {alone ? "Send with another app" : "Send another way"}
+                        {alone
+                            ? "Share it with another app"
+                            : "Send another way"}
                     </button>
                 </>
             )}

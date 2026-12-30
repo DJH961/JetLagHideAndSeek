@@ -855,7 +855,6 @@ export const STORED_KEYS = [
     "colorblindMode",
     "curseCasting",
     "cursePopups",
-    "curseRolls",
     "curseSecrets",
     "curseStarts",
     "curseTold",

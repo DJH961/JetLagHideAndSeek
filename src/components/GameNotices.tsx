@@ -633,7 +633,11 @@ const watchRecords = () => {
     return () => stops.forEach((stop) => stop());
 };
 
-const AWAY_DETAIL = `Go back within ${AWAY_TOO_LONG_MS / 60_000} min, or the seekers are told`;
+/** Without a room nobody is told. */
+const awayDetail = () =>
+    room.get()
+        ? `Go back within ${AWAY_TOO_LONG_MS / 60_000} min, or the seekers are told`
+        : "Go back";
 
 /** The endgame, and pushes which arrive while the page is still alive. */
 const watchSignals = () => {
@@ -652,7 +656,7 @@ const watchSignals = () => {
         signal("warning");
         if (!hidesLocation.get()) return;
         noticeToast(Footprints, "You left your spot", {
-            detail: AWAY_DETAIL,
+            detail: awayDetail(),
             tone: "warn",
             toastId: "left-spot",
             autoClose: 15_000,
@@ -678,7 +682,7 @@ const watchSignals = () => {
         signal("warning");
         if (!hidesLocation.get()) return;
         noticeToast(Footprints, "You left your hiding zone", {
-            detail: AWAY_DETAIL,
+            detail: awayDetail(),
             tone: "warn",
             toastId: "left-zone",
             autoClose: 15_000,

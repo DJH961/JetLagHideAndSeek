@@ -277,7 +277,7 @@ function Mismatch({
                     aria-hidden
                 />
                 <span>
-                    {inRoom ? "Sent" : "The card says"}{" "}
+                    {inRoom ? "Sent" : "You answered"}{" "}
                     <b>{savedLabel(question, saved)}</b>, your answer is{" "}
                     <b>{label}</b>.
                 </span>
@@ -286,12 +286,12 @@ function Mismatch({
                 type="button"
                 className={cn(actionClass, "min-w-0 max-w-[45%] break-words")}
                 onClick={() =>
-                    inRoom && replyOf(question.key)
+                    replyOf(question.key)
                         ? correct(question.key, answerId, label)
                         : attempt(() => pickAnswer(question.key, answerId))
                 }
             >
-                {inRoom ? "Send" : "Set card to"} {label}
+                {inRoom ? "Send" : "Change to"} {label}
             </button>
         </div>
     );
@@ -436,7 +436,8 @@ function Replied({
     now: number;
 }) {
     const held = told.revealAt > now;
-    const who = mine ? "Sent" : "Another hider sent it";
+    const alone = !useStore(room);
+    const who = alone ? "Answered" : mine ? "Sent" : "Another hider sent it";
     const undo = useReplyUndo(told.key);
     const undoButton = undo > 0 && (
         <UndoReply
@@ -453,7 +454,7 @@ function Replied({
                     done
                     heading={
                         told.outcome === "cannot"
-                            ? "Sent"
+                            ? who
                             : told.outcome === "randomize"
                               ? "Cards come with the new question"
                               : "No cards for this one"
@@ -715,10 +716,12 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                         done={delivery === "sent"}
                         heading={
                             delivery === "sent"
-                                ? `Sent ${new Date(sent.at).toLocaleTimeString(
-                                      [],
-                                      { hour: "2-digit", minute: "2-digit" },
-                                  )}`
+                                ? `${inRoom ? "Sent" : "Answered"} ${new Date(
+                                      sent.at,
+                                  ).toLocaleTimeString([], {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                  })}`
                                 : "Your answer"
                         }
                         label={sent.label}
@@ -872,8 +875,9 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             {correcting && (
                 <div className="flex items-center justify-between gap-2">
                     <p className="min-w-0 break-words text-[13px]">
-                        Sent: <b>{told.label}</b>. It counts until you send a
-                        new answer.
+                        {inRoom ? "Sent" : "Answered"}: <b>{told.label}</b>. It
+                        counts until you {inRoom ? "send" : "choose"} a new
+                        answer.
                     </p>
                     <button
                         type="button"
@@ -886,8 +890,9 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             )}
             {sent && !current && !correcting && (
                 <p className="text-[13px] font-semibold">
-                    This question changed since you sent &quot;{sent.label}
-                    &quot;. Check the new answer and send it again.
+                    This question changed since you{" "}
+                    {inRoom ? "sent" : "answered"} &quot;{sent.label}&quot;.
+                    Check the new answer{inRoom && " and send it again"}.
                 </p>
             )}
 
@@ -907,7 +912,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                             />
                             <span className="min-w-0 break-words">
                                 No answer yet. {answer.message}
-                                {inRoom && " You can tap an answer below."}
+                                {inGame && " You can tap an answer below."}
                             </span>
                         </p>
                     </div>
@@ -1005,7 +1010,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                             )}
                             <span className="flex min-w-0 flex-col text-left leading-tight">
                                 <span>
-                                    {inRoom ? "Send now" : "Mark as sent"}
+                                    {inRoom ? "Send now" : "This is my answer"}
                                 </span>
                                 <span className="truncate text-[13px] font-normal">
                                     {answer.label}

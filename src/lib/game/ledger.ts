@@ -26,7 +26,7 @@ import { weatherField } from "@/lib/weather";
 import { isOut } from "./catalog";
 import { crowdedOut } from "./crossing";
 import { bannedBy, rolledReplies, toldProphecies } from "./curseEffects";
-import { DRAW_MS, randomSeed } from "./drawPick";
+import { drawTime, randomSeed } from "./drawPick";
 import {
     type Agreement,
     type Ask,
@@ -1183,7 +1183,10 @@ const plan = () => {
         ...sentReplies.get().map((r) => r.revealAt),
         ...Object.entries(records.get())
             .filter(([key]) => key.startsWith("q:draw-"))
-            .map(([, draw]) => (draw as { at: number }).at + DRAW_MS),
+            .map(([, value]) => {
+                const draw = value as { at: number; typed?: boolean };
+                return draw.at + drawTime(draw);
+            }),
         ...(blocked && "until" in blocked && blocked.until
             ? [blocked.until]
             : []),

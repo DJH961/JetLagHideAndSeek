@@ -19,6 +19,7 @@ import { SPECS } from "@/lib/game/curseSpecs";
 import { records as stored, second } from "@/lib/game/ledger";
 import type { Curse } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
+import { room } from "@/lib/share/roomSession";
 
 // Written straight, without a room; read from here on, so that it stays
 const records = stored as WritableAtom<Record<string, unknown>>;
@@ -103,7 +104,7 @@ describe("the sheet of a curse", () => {
             for (const { label } of spec.give ?? []) {
                 expect(html).toContain(label);
             }
-            if (spec.cast) expect(html).toContain("Rolled, it works");
+            if (spec.cast) expect(html).toContain("Enter a real roll");
         }
     });
 
@@ -149,9 +150,12 @@ describe("the sheet of a curse", () => {
         const note = "The hiders sent this despite a warning.";
         expect(show(curse)).not.toContain(note);
         expect(show({ ...curse, despite: true })).toContain(note);
-        expect(show({ ...curse, despite: true }, true)).toContain(
-            "The seekers see that, but not why.",
-        );
+        const why = "The seekers see that, but not why.";
+        // Without a room there is nobody who sees it
+        expect(show({ ...curse, despite: true }, true)).not.toContain(why);
+        room.set({ state: { records: {} } } as any);
+        expect(show({ ...curse, despite: true }, true)).toContain(why);
+        room.set(null);
     });
 
     it("counts the photos of a holiday", () => {

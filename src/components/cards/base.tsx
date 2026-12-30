@@ -20,6 +20,7 @@ import { TrickMark } from "@/components/curses/TrickMark";
 import { askOrExplain, objectToBlock } from "@/components/game/AskSheet";
 import { Countdown } from "@/components/game/Countdown";
 import { DeleteQuestion, trashDraft } from "@/components/game/DeleteQuestion";
+import { DieLine } from "@/components/game/DieLine";
 import { EndgameFlag } from "@/components/game/EndgameFlag";
 import { DrawnTodo, Instead, RandomizedFlag } from "@/components/game/Instead";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
@@ -1138,6 +1139,7 @@ export const QuestionCard = ({
                         {!$hider.enabled && <ProofThumb askKey={questionKey} />}
                     </div>
                 )}
+                {question && <DieLine askKey={questionKey} />}
                 {closed === "randomize" && question && (
                     <RandomDraw askKey={questionKey} />
                 )}
