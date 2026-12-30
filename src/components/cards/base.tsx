@@ -25,7 +25,7 @@ import { DrawnTodo, Instead, RandomizedFlag } from "@/components/game/Instead";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
-import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
+import { RandomDraw } from "@/components/game/RandomDraw";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
@@ -1138,10 +1138,7 @@ export const QuestionCard = ({
                         {!$hider.enabled && <ProofThumb askKey={questionKey} />}
                     </div>
                 )}
-                {$hider.enabled && closed === "randomize" && (
-                    <DrawnLine askKey={questionKey} />
-                )}
-                {!$hider.enabled && closed === "randomize" && question && (
+                {closed === "randomize" && question && (
                     <RandomDraw askKey={questionKey} />
                 )}
                 {!$hider.enabled && stage === "submitted" && !closed && (

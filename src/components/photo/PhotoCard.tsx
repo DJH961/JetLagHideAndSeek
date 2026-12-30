@@ -13,7 +13,7 @@ import { Instead, RandomizedFlag } from "@/components/game/Instead";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { LateProof, ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
-import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
+import { RandomDraw } from "@/components/game/RandomDraw";
 import { ReplyActions } from "@/components/game/ReplyActions";
 import { UndoReply, useReplyUndo } from "@/components/game/Undo";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
@@ -239,7 +239,7 @@ const Hiders = ({
                           randomize: "You played randomize",
                       }[reply.outcome]}
             </p>
-            {reply.outcome === "randomize" && <DrawnLine askKey={ask.key} />}
+            {reply.outcome === "randomize" && <RandomDraw askKey={ask.key} />}
             <ProofThumb askKey={ask.key} />
             <LateProof askKey={ask.key} />
             <NotSent keys={[`q:reply-${ask.key}`]} />
