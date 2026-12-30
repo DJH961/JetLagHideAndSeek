@@ -360,7 +360,7 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
                 <p role="status" className="sr-only">
                     {told}
                 </p>
-                {done && (draw.todo || single) && (
+                {done && (single ? !draw.typed : draw.todo) && (
                     <p className="text-[15px] font-semibold">
                         {single
                             ? "Tell the seekers what was drawn"

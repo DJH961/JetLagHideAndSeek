@@ -512,6 +512,7 @@ export const ruleSections = (
                     text: [
                         "Played instead of answering: a random open question of the same category is asked instead. It keeps the number of the original.",
                         "The printed rules draw a different one. House rules: whether the same one may be drawn again (usually yes), and whether the time to answer starts anew (usual) or only the rest runs on.",
+                        "Either side draws it: the app picks one at random, or you enter the one you drew yourselves. A mistake can be changed for a short time.",
                         "The original question does not count as asked. You draw cards once, for the answer to the new question.",
                     ],
                 },
@@ -526,7 +527,7 @@ export const ruleSections = (
                     list: [
                         "Hiders pick the curse from the searchable list, or type its name or the number on the card.",
                         "Add a photo of the card as proof. It can be sent without one. Some cards ask for a second picture, such as the car or the animal.",
-                        "Where a card is played on a die, you can roll it in the app.",
+                        "Where a card needs a die or a coin, use the one in the app, or enter what a real one showed.",
                         "Own curses can be saved before a game or typed during it.",
                         'While a question is open, "After the answer" plays it the moment the seekers see the answer, before their waiting question goes out.',
                         "Numbered cards: in the set-up, say what each number stands for, by hand or from a file.",

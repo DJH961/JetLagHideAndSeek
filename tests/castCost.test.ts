@@ -1,7 +1,7 @@
 import type { WritableAtom } from "nanostores";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CastConfirm } from "@/components/curses/CastConfirm";
 import { Compose, PlayCurse } from "@/components/curses/PlayCurse";
@@ -16,6 +16,7 @@ import { SPECS } from "@/lib/game/curseSpecs";
 import { records as stored, second } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { type Player, players } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
 
 const records = stored as WritableAtom<Record<string, unknown>>;
 records.listen(() => {});
@@ -235,10 +236,12 @@ describe("on the screen", () => {
     beforeEach(() => {
         vi.spyOn(Date, "now").mockReturnValue(NOW);
         second.set(NOW);
+        room.set({ state: { records: {} } } as any);
         records.set({});
         hider.set({ ...hider.get(), ...facts().me, enabled: true });
         players.set([seeker(6)]);
     });
+    afterEach(() => room.set(null));
     const compose = (id: string) =>
         renderToStaticMarkup(
             createElement(Compose, {
@@ -260,6 +263,16 @@ describe("on the screen", () => {
         // It must not look switched off
         expect(sendButton(html)).not.toMatch(/disabled=|dashed|text-muted/);
         expect(sendButton(compose("oracle"))).not.toContain("anyway");
+    });
+
+    it("sends nothing without a room", () => {
+        room.set(null);
+        records.set({});
+        for (const { id } of CURSES) {
+            const html = compose(id);
+            expect(html, id).toMatch(/Play (it|anyway…|now)</);
+            expect(html, id).not.toMatch(/>Send( anyway…| without photo)?</);
+        }
     });
 
     it("refuses no card at all, whatever is missing", () => {
