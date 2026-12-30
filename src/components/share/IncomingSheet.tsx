@@ -13,6 +13,7 @@ import type { Role } from "@/lib/share/gameRoom";
 import { dismissIncoming, incoming } from "@/lib/share/incoming";
 import type { AnswerLinkData, OpenedLink } from "@/lib/share/links";
 import { type MapState, replaceMap } from "@/lib/share/mapState";
+import { forgetChoice } from "@/lib/share/roomChoice";
 import { joinRoom, room, roomStatus } from "@/lib/share/roomSession";
 import { questionTitle } from "@/lib/share/send";
 import { answerChoices } from "@/maps/answers";
@@ -20,7 +21,7 @@ import { questionHash } from "@/maps/hiderAnswer";
 import type { Question } from "@/maps/schema";
 
 import { Note, Problem, Sheet } from "./parts";
-import { LocationField, NameField, useRoomChoice } from "./RoomSection";
+import { LocationField, NameField, useRoomChoice } from "./RoomChoice";
 
 /** A join under way changes the map, so it can't be dismissed. */
 let joining = false;
@@ -235,6 +236,7 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
         const undo = choice.apply(role);
         try {
             await joinRoom(id, roomKey, choice.name.trim());
+            forgetChoice();
             joining = false;
             // Whoever was invited wants to play now; Settings has the tour
             showTutorial.set(false);

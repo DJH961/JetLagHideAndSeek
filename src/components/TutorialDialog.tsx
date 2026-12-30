@@ -86,7 +86,7 @@ const STEPS: TutorialStep[] = [
     {
         title: "Stations",
         content:
-            "Choose at the top how the zones look on the map. Below are the stations which are still possible, by line. Which stations count is set in the Game tab, under Set-up.",
+            "Choose at the top how the zones look on the map. Below are the stations which are still possible, by line. Which stations count is part of the set-up of a game, in the Game tab.",
         panel: "stations",
         target: byId("panel-sheet"),
         place: "top",

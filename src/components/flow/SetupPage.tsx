@@ -71,7 +71,7 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { type Edition, edition, EDITIONS, type GameSize } from "@/lib/edition";
-import { defaultTeam, hidersNow, startHiding } from "@/lib/game/clock";
+import { defaultTeam, hidersNow } from "@/lib/game/clock";
 import {
     agree,
     agreementState,
@@ -95,7 +95,6 @@ import {
     results,
     roundPlan,
     sizeNow,
-    writeRecords,
 } from "@/lib/game/ledger";
 import { type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
 import { photosInPlay } from "@/lib/game/photoRules";
@@ -106,7 +105,7 @@ import { radiusText } from "@/lib/game/setupChange";
 import { seeSetup, setupOnMap } from "@/lib/game/setupPage";
 import { SETUP_SECTIONS, type SetupPage } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
-import { openPage, resetPages } from "@/lib/panelPages";
+import { openPage } from "@/lib/panelPages";
 import { type Player, players, type Role } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
 import { room } from "@/lib/share/roomSession";
@@ -143,7 +142,7 @@ const useStationsText = () => {
         .join(", ");
 };
 
-const useRadiusText = () =>
+export const useRadiusText = () =>
     distanceText({
         value: useStore(hidingRadius),
         unit: useStore(hidingRadiusUnits),
@@ -410,9 +409,8 @@ const AgreeBar = () => {
     );
 };
 
-/* The clock of this phone alone */
-
-const useTeam = () => {
+/** The name for the result of the round. */
+export const useTeam = () => {
     useStore(roomName);
     const plan = useStore(roundPlan);
     const done = useStore(results);
@@ -422,30 +420,6 @@ const useTeam = () => {
         : hidersNow();
     const usual = defaultTeam(hiders, done);
     return { usual, name: plan?.team || usual, typed: plan?.team ?? "" };
-};
-
-const StartAlone = () => {
-    const minutes = hidingMinutesOf(useStore(roundPlan), useStore(sizeNow));
-    const { name } = useTeam();
-    return (
-        <div className="flex flex-col p-2">
-            <p className="px-2 pb-1.5 text-[13px] text-muted-foreground">
-                Without a room the clock is only on this phone.
-            </p>
-            <button
-                type="button"
-                className={primaryClass}
-                onClick={() => {
-                    if (!startHiding({ minutes, team: name })) return;
-                    writeRecords({ "q:plan": null });
-                    resetPages("share");
-                }}
-            >
-                <Play aria-hidden className="size-4" />
-                Start hiding time
-            </button>
-        </div>
-    );
 };
 
 /* The page itself */
@@ -829,9 +803,7 @@ export const useSetupPages = (): Record<string, TabPage | false> => {
             title: "Set-up and house rules",
             rules: "round",
             content: <Setup />,
-            foot:
-                asking ??
-                (clock ? undefined : inRoom ? <AgreeBar /> : <StartAlone />),
+            foot: asking ?? (inRoom && !clock ? <AgreeBar /> : undefined),
         },
         ...Object.fromEntries(
             Object.entries(pages).map(([id, page]) => [
