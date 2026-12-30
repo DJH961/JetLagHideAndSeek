@@ -12,7 +12,7 @@ import * as turf from "@turf/turf";
 import type { Feature, MultiPolygon, Polygon } from "geojson";
 
 import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
-import { isSingleOn } from "@/lib/game/expertParts";
+import { isAsked } from "@/lib/game/rules";
 
 import type { RequestOptions } from "./api/types";
 import { gameBox, loadFile, type Spot } from "./gameBox";
@@ -29,7 +29,7 @@ export const NATURE_TYPES = [
 ] as const;
 export type NatureType = (typeof NATURE_TYPES)[number];
 
-type Rules = Parameters<typeof isSingleOn>[1];
+type Rules = Parameters<typeof isAsked>[1];
 
 export const isNatureType = (type: string): type is NatureType =>
     (NATURE_TYPES as readonly string[]).includes(type);
@@ -132,7 +132,7 @@ export const natureName = async (
 const wanted = (rules: Rules) =>
     NATURE_TYPES.filter(
         // Heights come with `lib/warmUp.ts` in every game
-        (type) => type !== "elevation" && isSingleOn(`matching:${type}`, rules),
+        (type) => type !== "elevation" && isAsked(`matching:${type}`, rules),
     );
 
 export const hasNature = (rules: Rules) => wanted(rules).length > 0;

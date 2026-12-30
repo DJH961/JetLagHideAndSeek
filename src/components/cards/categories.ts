@@ -2,9 +2,8 @@ import { persistentAtom } from "@nanostores/persistent";
 
 import type { PlaceValue } from "@/components/PlaceIcon";
 import { zoneNoun } from "@/lib/areas";
-import { isSingleOn, SINGLES } from "@/lib/game/expertParts";
 import type { HouseRules } from "@/lib/game/model";
-import { hasExtras, isExtra } from "@/lib/game/rules";
+import { isAsked, subjectOfPlace } from "@/lib/game/rules";
 
 export type CategoryKind = "matching" | "measuring" | "tentacles";
 
@@ -240,47 +239,17 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
     ],
 };
 
-/** The matching questions of expert mode. */
-const EXPERT = new Set<string>([
-    "elevation",
-    "landmass",
-    "ecoregion",
-    "sea",
-    "foreign-country",
-    "airport",
-    "same-line",
-    "zone",
-    "degree-lat",
-    "degree-lng",
-    "major-city",
-    "park-full",
-    "zoo-aquarium-full",
-    "golf_course-full",
-    "museum-full",
-    "cinema-full",
-    "hospital-full",
-    "library-full",
-]);
-
-type CategoryRules = Pick<
-    HouseRules,
-    "xBook" | "xWeather" | "picks" | "extras"
->;
+type CategoryRules = Pick<HouseRules, "picks" | "extras">;
 
 /** What can be asked of a kind; old doubles and what is not in play left out. */
 export const categoriesOf = (kind: CategoryKind, rules: CategoryRules = {}) =>
-    CATEGORIES[kind].filter(({ group, value }) => {
-        if (group === "Old") return false;
-        if (kind === "matching") {
-            const subject = `matching:${value}`;
-            if (SINGLES.some((x) => x.subject === subject)) {
-                return isSingleOn(subject, rules);
-            }
-            // The expert list is complete, whatever the show asks besides
-            if (rules.xBook) return group === "Custom" || EXPERT.has(value);
-        }
-        return hasExtras(rules) || !isExtra(kind, value);
-    });
+    CATEGORIES[kind].filter(
+        ({ group, value }) =>
+            group !== "Old" &&
+            (group === "Custom" ||
+                kind === "tentacles" ||
+                isAsked(subjectOfPlace(kind, value), rules)),
+    );
 
 export const findCategory = (kind: CategoryKind, value: string) =>
     CATEGORIES[kind].find((x) => x.value === value)!;

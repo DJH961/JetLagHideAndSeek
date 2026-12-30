@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { panelSize } from "@/lib/appearance";
 import {
+    additionalMapGeoLocations,
     customStations,
     disabledStations,
     displayHidingZonesOptions,
@@ -105,6 +106,7 @@ const useStations = (
         useStore(hidingRadiusUnits),
         useStore(polyGeoJSON),
         useStore(mapGeoLocation),
+        useStore(additionalMapGeoLocations),
         disabled,
     ];
     const [stations, setStations] = useState<StationPlace[] | null>(null);

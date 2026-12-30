@@ -40,7 +40,9 @@ export interface PrepareFailures {
 export interface PrepareRun {
     key: string;
     state: "loading" | "done" | "cancelled";
+    /** What is loaded right now, such as "stations". */
     progress: string;
+    percent: number;
     failures?: PrepareFailures;
 }
 
@@ -96,21 +98,6 @@ export const preparedData = atom<PreparedData | null>(null);
  * prepared all the same: `warmUp.ts` tries again, and so does each question.
  */
 export const missingAhead = atom<string | null>(null);
-
-/** Raised to ask the set-up to unfold the kinds of stations. */
-export const stationSetupRequest = atom(0);
-
-/** Keys of the areas whose stations have been chosen. */
-export const stationsChosen = persistentAtom<string[]>("stationsChosen", [], {
-    encode: JSON.stringify,
-    decode: JSON.parse,
-});
-
-export const markStationsChosen = () => {
-    const key = currentAreaKey.get();
-    const others = stationsChosen.get().filter((x) => x !== key);
-    stationsChosen.set([...others, key].slice(-20));
-};
 
 const MAX_ITEMS = 200;
 const MAX_QUERY_LENGTH = 2_000_000;
@@ -194,6 +181,12 @@ export const cancelPrepare = () => {
     }
 };
 
+// The rest would be loaded for the new area, and mixed with the old one
+currentAreaKey.listen((key) => {
+    const run = prepareRun.get();
+    if (run?.state === "loading" && run.key !== key) cancelPrepare();
+});
+
 /**
  * Downloads boundary, stations, lines and places for the current game area. With
  * `only`, just the parts that failed before are downloaded again.
@@ -222,9 +215,9 @@ export const prepareArea = async (only?: PrepareFailures) => {
     const onData = (item: PreparedItem) =>
         items.set(`${item.cacheType} ${item.query}`, item);
 
-    const report = (progress: string) => {
+    const report = (progress: string, percent: number) => {
         if (!signal.aborted) {
-            prepareRun.set({ key, state: "loading", progress });
+            prepareRun.set({ key, state: "loading", progress, percent });
         }
     };
     const fail = (what: string, error: unknown) => {
@@ -238,7 +231,7 @@ export const prepareArea = async (only?: PrepareFailures) => {
         // The places box needs the boundary; it is cached after the first time
         let bbox: number[] | undefined;
         if (!only || only.boundary || only.places.length > 0) {
-            report("Downloading the boundary...");
+            report("border", 0);
             try {
                 const boundary =
                     polyGeoJSON.get() ??
@@ -252,14 +245,14 @@ export const prepareArea = async (only?: PrepareFailures) => {
         }
 
         if (bbox && (!only || only.boundary)) {
-            report("Downloading water, heights and metro lines...");
+            report("water, heights and metro lines", 10);
             // They say so themselves when they cannot load it
             const complete = await loadAhead(bbox, { signal, onData });
             missingAhead.set(complete ? null : key);
         }
 
         if (!only || only.stations) {
-            report("Downloading stations...");
+            report("stations", 30);
             try {
                 // All types may be too much at once; then the chosen ones do
                 // A list of its own needs none of them
@@ -269,7 +262,7 @@ export const prepareArea = async (only?: PrepareFailures) => {
                     );
                 }
                 const stations = await loadAllStations(signal, onData);
-                report("Downloading lines...");
+                report("lines", 50);
                 // Only groups the list of stations, so it may fail
                 await prepareLines(stations, signal, onData).catch(() => {});
             } catch (error) {
@@ -280,7 +273,7 @@ export const prepareArea = async (only?: PrepareFailures) => {
         }
 
         if (types.length > 0) {
-            report("Downloading places...");
+            report("places", 60);
             if (!bbox) {
                 failures.places = types;
             } else {
@@ -293,7 +286,8 @@ export const prepareArea = async (only?: PrepareFailures) => {
                             onData,
                             onProgress: (done: number, total: number) =>
                                 report(
-                                    `Downloading places (${done} of ${total})...`,
+                                    "places",
+                                    60 + Math.floor((39 * done) / (total || 1)),
                                 ),
                         },
                     ));
@@ -328,6 +322,7 @@ export const prepareArea = async (only?: PrepareFailures) => {
         key,
         state: "done",
         progress: "",
+        percent: 100,
         failures: failed ? failures : undefined,
     });
     request = null;

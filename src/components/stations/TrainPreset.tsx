@@ -4,7 +4,7 @@ import _ from "lodash";
 import { Check, TrainFront } from "lucide-react";
 import { useState } from "react";
 
-import { actionClass, primaryClass } from "@/components/hider/styles";
+import { actionClass } from "@/components/hider/styles";
 import { type AreaPack, packAt } from "@/lib/areas";
 import {
     disabledStations,
@@ -17,7 +17,6 @@ import { askStationsAndFilter } from "@/lib/game/askedFilter";
 import { isLocked } from "@/lib/game/ledger";
 import { packsHere } from "@/lib/game/localCurses";
 import { proposeStations } from "@/lib/game/proposals";
-import { markStationsChosen } from "@/lib/prepareArea";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
 import { loadService } from "@/maps/service";
@@ -52,12 +51,25 @@ export const chooseTrains = async (packs: AreaPack[] = packsHere.get()) => {
     for (const pack of packs.filter((x) => x.timetable)) {
         await loadService(pack.id);
     }
+    const before = {
+        zoneOptions: displayHidingZonesOptions.get(),
+        useCustomStations: useCustomStations.get(),
+    };
+    const merged = mergeDuplicates.get();
     proposeStations({ zoneOptions: TRAIN_FILTERS, useCustomStations: false });
     mergeDuplicates.set(true);
-    const stations = await loadAllStations();
-    const wanted = await withTrains(stations);
-    // Never leaves a game without stations
-    if (!wanted.size) throw new Error("No train stations were found.");
+    let stations: StationPlace[];
+    let wanted: Set<string>;
+    try {
+        stations = await loadAllStations();
+        wanted = await withTrains(stations);
+        // Never leaves a game without stations
+        if (!wanted.size) throw new Error("No train stations were found.");
+    } catch (error) {
+        proposeStations(before);
+        mergeDuplicates.set(merged);
+        throw error;
+    }
     const disabled = disabledStations.get();
     const [on, off] = _.partition(
         stations.map((x) => x.properties.id),
@@ -72,7 +84,6 @@ export const chooseTrains = async (packs: AreaPack[] = packsHere.get()) => {
         { kind: "reset" },
     );
     displayHidingZones.set(true);
-    markStationsChosen();
     return wanted.size;
 };
 
@@ -86,14 +97,15 @@ export const TrainPreset = () => {
         | { is: "done"; count: number }
         | { is: "failed"; why: string }
     >({ is: "idle" });
-    if (locked) return null;
+    // Elsewhere the kinds of stations say the same
+    if (locked || !pack?.timetable) return null;
     const chosen = !custom && _.xor(types, TRAIN_FILTERS).length === 0;
 
     return (
         <section className="flex flex-col gap-1">
             <button
                 type="button"
-                className={cn(chosen ? actionClass : primaryClass, "mx-2")}
+                className={cn(actionClass, "mx-2")}
                 disabled={state.is === "busy"}
                 onClick={() => {
                     setState({ is: "busy" });
@@ -115,7 +127,7 @@ export const TrainPreset = () => {
                 ) : (
                     <TrainFront aria-hidden className="size-4 shrink-0" />
                 )}
-                All train stations{pack ? ` of ${pack.name}` : ""}
+                All stations with trains
             </button>
             <p role="status" className="px-4 text-[13px] text-muted-foreground">
                 {state.is === "busy"
@@ -124,9 +136,7 @@ export const TrainPreset = () => {
                       ? `${state.count} stations in the game.`
                       : state.is === "failed"
                         ? `That did not work. ${state.why}`
-                        : pack?.timetable
-                          ? "Trains only. No bus, tram, funicular or museum railway."
-                          : "Train stations and halts of the map. No bus or tram stops."}
+                        : "Trains only. No bus, tram, funicular or museum railway."}
             </p>
         </section>
     );

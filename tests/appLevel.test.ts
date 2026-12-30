@@ -41,7 +41,12 @@ describe("an older app in the room", () => {
     it("matters once the rules have new questions", () => {
         expect(levelNeeded(usual)).toBe(0);
         expect(levelNeeded(weather)).toBe(1);
-        expect(levelNeeded({ ...usual, xBook: true })).toBe(1);
+        expect(levelNeeded({ ...usual, picks: { "matching:sea": true } })).toBe(
+            1,
+        );
+        expect(
+            levelNeeded({ ...usual, picks: { "matching:park": false } }),
+        ).toBe(0);
         const all = [me, player("Ann", 0), player("Ben", APP_LEVEL)];
         expect(olderPlayers(all, now).map((p) => p.name)).toEqual(["Ann"]);
         expect(updateLine(all, usual, now)).toBeNull();

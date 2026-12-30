@@ -15,6 +15,12 @@ import { FeatureGroup, Marker, Polygon, Polyline } from "react-leaflet";
 import { EditControl } from "react-leaflet-draw";
 
 import {
+    areaSwitches,
+    dropAreaChange,
+    stationsAfter,
+    withUndo,
+} from "@/lib/areaChange";
+import {
     autoSave,
     drawingQuestionKey,
     mapGeoJSON,
@@ -371,12 +377,20 @@ export const PolygonDraw = () => {
                 return;
             }
 
-            const stations = stationsForArea(polyGeoJSON.get(), geoJSON);
-            mapGeoJSON.set(geoJSON);
-            polyGeoJSON.set(geoJSON);
-            if (stations) applyStations(stations);
-            clearForNewArea();
-            clearCache(CacheType.ZONE_CACHE);
+            const place = () => {
+                const stations = geoJSONs.length
+                    ? stationsAfter(polyGeoJSON.get(), geoJSON, geoJSON as any)
+                    : stationsForArea(polyGeoJSON.get(), geoJSON);
+                dropAreaChange();
+                mapGeoJSON.set(geoJSON);
+                polyGeoJSON.set(geoJSON);
+                if (stations) applyStations(stations);
+                clearForNewArea();
+                clearCache(CacheType.ZONE_CACHE);
+                areaSwitches.set(areaSwitches.get() + 1);
+            };
+            if (geoJSONs.length) withUndo(place);
+            else place();
         } else if (
             question?.id === "tentacles" &&
             question.data.locationType === "custom"

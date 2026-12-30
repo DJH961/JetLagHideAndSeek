@@ -10,6 +10,7 @@ import {
     includeDefaultStations,
     useCustomStations,
 } from "@/lib/context";
+import { hasSmallStops } from "@/maps/stationKinds";
 
 import { stationKinds } from "./flow";
 import { houseRules, isLocked } from "./ledger";
@@ -62,6 +63,14 @@ const pendingStations = () =>
     (proposals.get().stationSettings?.change.records?.stationSettings ??
         {}) as StationDelta;
 
+/** Undefined when they stay as they are. */
+const smallStopsChange = (filters: string[]) => {
+    const on = hasSmallStops(filters);
+    return on === hasSmallStops(displayHidingZonesOptions.get())
+        ? undefined
+        : on;
+};
+
 const stationText = (delta: StationDelta) => {
     const own = customStations.get();
     const some = (verb: string, names: string[]) =>
@@ -75,6 +84,8 @@ const stationText = (delta: StationDelta) => {
     return [
         delta.zoneOptions &&
             `Station types: ${stationKinds(delta.zoneOptions) || "none"}`,
+        delta.zoneOptions &&
+            onOff(smallStopsChange(delta.zoneOptions), "Small train stops"),
         onOff(delta.useCustomStations, "Custom station list"),
         onOff(delta.includeDefaultStations, "The map's stations"),
         some(

@@ -18,6 +18,7 @@ import { type HouseRules, type SetupChange, UNDO_SECONDS } from "./model";
 import { MAX_CUSTOM_PHOTOS } from "./photoRules";
 import { requestSetup } from "./requests";
 import { isRest, MAX_RESTS } from "./rests";
+import { type Preset, PRESET_NAMES, withPreset } from "./ruleChoices";
 import { byNumber, deckDelta, photoDelta } from "./setupChange";
 
 const units = z.enum(["meters", "kilometers", "miles"]);
@@ -31,14 +32,15 @@ const flag = z.boolean().optional();
 
 export const rulesSchema = z.object({
     veto: z.enum(["block", "again"]),
-    xWeather: flag,
-    xNo: flag,
-    xOnce: flag,
-    xBook: flag,
-    xDistances: flag,
+    measuring: flag,
+    xLevels: flag,
+    xRadar: flag,
+    xThermometer: flag,
     xPhotos: flag,
-    xCurses: flag,
+    xOnce: flag,
+    xNo: flag,
     xVeto: flag,
+    xCurses: flag,
     picks: z.record(z.boolean()).optional(),
     photos: z
         .object({
@@ -290,14 +292,15 @@ export const ruleSetChanges = (set: RuleContent, now = rulesNow.get()) => {
 /** What holds where a rule is absent. */
 const USUAL = {
     veto: "block",
-    xWeather: undefined,
-    xNo: undefined,
-    xOnce: undefined,
-    xBook: undefined,
-    xDistances: undefined,
+    measuring: true,
+    xLevels: undefined,
+    xRadar: undefined,
+    xThermometer: undefined,
     xPhotos: undefined,
-    xCurses: undefined,
+    xOnce: undefined,
+    xNo: undefined,
     xVeto: undefined,
+    xCurses: undefined,
     picks: undefined,
     undoSeconds: UNDO_SECONDS,
     minutes: undefined,
@@ -320,7 +323,9 @@ const USUAL = {
     appCards: undefined,
 } satisfies Omit<HouseRules, "photos" | "distances">;
 
-const changeTo = (set: RuleContent): SetupChange => {
+const changeTo = (
+    set: Omit<RuleContent, "rules"> & { rules: HouseRules },
+): SetupChange => {
     const now = rulesNow.get();
     const records: Record<string, unknown> = {};
     const sized = set.size !== now.size || set.edition !== now.edition;
@@ -350,7 +355,17 @@ const changeTo = (set: RuleContent): SetupChange => {
     return { records };
 };
 
-const SHOWN = 5;
+/** Standard or Expert at once, or asks the other side during a game. */
+export const applyPreset = (preset: Preset) =>
+    requestSetup(
+        changeTo({
+            ...rulesNow.get(),
+            rules: withPreset(rulesNow.get().rules, preset),
+        }),
+        `Rules: ${PRESET_NAMES[preset]}`,
+    );
+
+const SHOWN = 6;
 
 /** Puts it into effect, or asks the other side during a game. */
 export const applyRuleSet = (set: RuleSet): "changed" | "asked" | "same" => {

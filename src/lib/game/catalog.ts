@@ -24,7 +24,6 @@ import { METRIC_IDS, METRICS } from "@/maps/weather";
 import { bannedBy, freeRadars } from "./curseEffects";
 import { pickIndex, randomSeed } from "./drawPick";
 import { usedUp } from "./expert";
-import { isSingleOn } from "./expertParts";
 import {
     asks,
     curses,
@@ -52,9 +51,11 @@ import {
     distanceProblem,
     type DistanceType,
     DIVISIONS,
+    isAsked,
     measure,
     offeredDistances,
     sortedDistances,
+    subjectOfPlace,
     tentacleDistance,
     tentacleKinds,
 } from "./rules";
@@ -147,7 +148,7 @@ const places = (
     categoriesOf(kind, rules)
         .filter((c) => c.group !== "Custom")
         .flatMap((c) => {
-            const base = `${kind}:${c.value.replace(/-full$/, "")}`;
+            const base = subjectOfPlace(kind, c.value);
             const entry = (subject: string, name: string, level?: number) => ({
                 type: kind,
                 value: c.value as string,
@@ -157,8 +158,8 @@ const places = (
                 name,
             });
             if (!DIVISIONS.includes(c.value)) return [entry(base, c.name)];
-            // The expert book asks about the first four levels
-            const levels = levelsAt(at).slice(0, rules.xBook ? 4 : undefined);
+            // By house rule only the first four
+            const levels = levelsAt(at).slice(0, rules.xLevels ? 4 : undefined);
             return levels.map((level) =>
                 entry(
                     `${base}:${level}`,
@@ -197,8 +198,8 @@ export const catalog = (
     ),
     ...tentacles(edition, size, rules),
     ...places("matching", at, rules),
-    ...(rules.xBook ? [] : places("measuring", at, rules)),
-    ...weather().filter((x) => isSingleOn(x.subject, rules)),
+    ...(rules.measuring === false ? [] : places("measuring", at, rules)),
+    ...weather().filter((x) => isAsked(x.subject, rules)),
     ...photosInPlay(size, photos, rules.xPhotos).map(
         (rule): Entry => ({
             type: "photo",

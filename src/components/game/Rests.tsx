@@ -6,15 +6,12 @@ import { type FormEvent, useState } from "react";
 import { inputClass, primaryClass } from "@/components/hider/styles";
 import { houseRules } from "@/lib/game/ledger";
 import { packsHere } from "@/lib/game/localCurses";
-import type { HouseRules, Rest } from "@/lib/game/model";
+import type { Rest } from "@/lib/game/model";
 import { requestRules } from "@/lib/game/requests";
 import { isRest, MAX_RESTS, REST_ZONE, restText } from "@/lib/game/rests";
 import { cn } from "@/lib/utils";
 
 /** "12:30 to 13:15, 18:00 to 19:00". */
-export const restsText = ({ rests }: HouseRules) =>
-    rests?.map(restText).join(", ") || "None planned";
-
 const here = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export const Rests = () => {

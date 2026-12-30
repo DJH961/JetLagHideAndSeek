@@ -785,7 +785,7 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
     );
     const sets = [
         ...areaCardSets(found),
-        { title: "Expert mode", list: found.filter((c) => c.set === "expert") },
+        { title: "More curses", list: found.filter((c) => c.set === "expert") },
         { title: "Base game", list: found.filter((c) => c.set === "base") },
         {
             title: "Expansion",

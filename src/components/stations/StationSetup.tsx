@@ -7,7 +7,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { shownStation } from "@/components/hider/stationsController";
 import { actionClass, inputClass } from "@/components/hider/styles";
 import { useLines } from "@/components/hider/useLines";
-import { useAllStations } from "@/components/hider/useStationList";
+import type { useAllStations } from "@/components/hider/useStationList";
 import { SwitchMark } from "@/components/settingsParts";
 import { SearchField } from "@/components/stations/SearchField";
 import {
@@ -63,7 +63,7 @@ export const addStation = (name: string, lat: number, lng: number) => {
     ]);
 };
 
-function AddStation() {
+export function AddStation() {
     const [name, setName] = useState("");
     const locked = useStore(isLocked);
     const hiding = useStore(hider).enabled;
@@ -110,8 +110,10 @@ function AddStation() {
     );
 }
 
-export function StationSetup() {
-    const { stations, error, reload } = useAllStations();
+export function StationSetup({
+    stations,
+    error,
+}: Pick<ReturnType<typeof useAllStations>, "stations" | "error">) {
     const disabled = useStore(disabledStations);
     const [search, setSearch] = useState("");
     const [shown, setShown] = useState(PAGE);
@@ -253,7 +255,6 @@ export function StationSetup() {
 
     return (
         <section className="flex flex-col gap-2">
-            <AddStation />
             {locked && (
                 <p role="status" className="px-4 text-[13px]">
                     {waiting.length > 0
@@ -261,20 +262,7 @@ export function StationSetup() {
                         : "A game is running: the other side has to agree to a change."}
                 </p>
             )}
-            {error ? (
-                <div className="flex items-center justify-between gap-2 px-4">
-                    <p className="text-[13px] text-destructive">
-                        Could not load the stations. {error}
-                    </p>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={reload}
-                    >
-                        Retry
-                    </button>
-                </div>
-            ) : !stations ? (
+            {error ? null : !stations ? (
                 <p role="status" className="px-4 text-[13px]">
                     Loading stations…
                 </p>
@@ -294,7 +282,7 @@ export function StationSetup() {
                                 });
                             }}
                         >
-                            Enable all
+                            Use all
                         </button>
                         <button
                             type="button"
@@ -310,7 +298,7 @@ export function StationSetup() {
                                 );
                             }}
                         >
-                            Disable all
+                            Use none
                         </button>
                     </div>
                     <ServiceFilter

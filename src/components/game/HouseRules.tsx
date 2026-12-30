@@ -1,5 +1,17 @@
 import { useStore } from "@nanostores/react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import {
+    Blend,
+    Camera,
+    CloudSun,
+    type LucideIcon,
+    Pencil,
+    Plus,
+    Radar as RadarIcon,
+    Ruler,
+    Thermometer as ThermometerIcon,
+    Trash2,
+    Waypoints,
+} from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
 import { CurseDeckSetup } from "@/components/curses/CurseDeck";
@@ -12,20 +24,9 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { ChoiceRow } from "@/components/tabs/ChoiceRow";
-import { Heading, Rows, SwitchRow } from "@/components/tabs/parts";
+import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { Segmented } from "@/components/ui/segmented";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
-import {
-    EXPERT_PARTS,
-    type ExpertPart,
-    isFullExpert,
-    isSingleOn,
-    MATCHING_SINGLES,
-    pickSingle,
-    type SINGLES,
-    WEATHER_SINGLES,
-    wholeExpert,
-} from "@/lib/game/expertParts";
 import {
     type DistanceKind,
     distancesChange,
@@ -34,7 +35,7 @@ import {
     sortDistances,
     standardDistances,
 } from "@/lib/game/flow";
-import { houseRules, sizeNow } from "@/lib/game/ledger";
+import { curseDeck, houseRules, sizeNow } from "@/lib/game/ledger";
 import { type HouseRules as Rules, UNDO_SECONDS } from "@/lib/game/model";
 import {
     bookPhotos,
@@ -47,19 +48,33 @@ import {
 import { proposals, proposePhotos } from "@/lib/game/proposals";
 import { requestRules, requestSetup } from "@/lib/game/requests";
 import {
+    changedChoices,
+    choicesOf,
+    LENGTH_COMPARE,
+    type ListId,
+    pickQuestions,
+    type QuestionKind,
+    standardQuestions,
+    SWITCHES,
+    type SwitchId,
+} from "@/lib/game/ruleChoices";
+import {
     answerMinutes,
     freeDistance,
-    hasExtras,
+    hasShortList,
+    isAsked,
     tentacleDistances,
     type TentacleLevel,
     tentacleLevel,
     tentacleText,
 } from "@/lib/game/rules";
+import { RULE_GROUPS, ruleGroups } from "@/lib/game/ruleSummary";
 import { applyPhotoDelta } from "@/lib/game/setupChange";
 import { openSetupPage, type SetupPage } from "@/lib/gameTab";
+import { openPage } from "@/lib/panelPages";
 import { cn } from "@/lib/utils";
 
-import { LocalCards } from "./LocalCards";
+import { LocalCards, useLocalCardsText } from "./LocalCards";
 import { Rests } from "./Rests";
 import { SavedRules } from "./SavedRules";
 
@@ -163,7 +178,7 @@ const PhotoChoice = () => {
                     className={actionClass}
                     onClick={() => save({ picked: {} })}
                 >
-                    As in the rulebook
+                    The usual ones
                 </button>
             </div>
             <div>
@@ -249,8 +264,8 @@ const PhotoChoice = () => {
             <div>
                 <h4 className="text-[13px] font-semibold text-muted-foreground">
                     {rules.xPhotos
-                        ? "More, from the usual book"
-                        : "More, from the expert pack"}
+                        ? "More, from the usual list"
+                        : "More, from the other list"}
                 </h4>
                 {bookPhotos(!rules.xPhotos).map(box)}
             </div>
@@ -361,7 +376,7 @@ const Distances = ({ kind, title }: { kind: DistanceKind; title: string }) => {
         kind,
         chosenEdition,
         size,
-        rules.xDistances,
+        hasShortList(kind, rules),
     );
     const list = rules.distances?.[kind] ?? standard;
     const has = (d: Distance) => list.some((x) => metres(x) === metres(d));
@@ -391,77 +406,94 @@ const Distances = ({ kind, title }: { kind: DistanceKind; title: string }) => {
         save([...list, added], `add ${distanceText(added)}`);
         setValue("");
     };
+    const listRule = kind === "radius" ? "xRadar" : "xThermometer";
+    const own = !!rules.distances?.[kind];
     return (
-        <div className="flex flex-col gap-2 px-4 py-3">
-            <div className="flex flex-wrap gap-1.5">
-                {all.map((d) => (
-                    <button
-                        key={metres(d)}
-                        type="button"
-                        aria-pressed={has(d)}
-                        className={cn(
-                            chipClass,
-                            has(d)
-                                ? "border-primary bg-primary font-semibold text-primary-foreground"
-                                : "border-input",
-                        )}
-                        onClick={() =>
-                            save(
+        <>
+            <ChoiceRow
+                title="Sizes to choose from"
+                hint={own ? "Now your own list" : undefined}
+                value={own ? null : rules[listRule] ? "short" : "usual"}
+                options={[
+                    { value: "usual", label: "Usual" },
+                    { value: "short", label: "Short" },
+                ]}
+                onChange={(value) =>
+                    requestSetup(
+                        {
+                            records: {
+                                rules: {
+                                    [listRule]: value === "short" || null,
+                                },
+                                distances: { [kind]: null },
+                            },
+                        },
+                        `${title}: the ${value} list`,
+                    )
+                }
+            />
+            <div className="flex flex-col gap-2 px-4 py-3">
+                <div className="flex flex-wrap gap-1.5">
+                    {all.map((d) => (
+                        <button
+                            key={metres(d)}
+                            type="button"
+                            aria-pressed={has(d)}
+                            className={cn(
+                                chipClass,
                                 has(d)
-                                    ? list.filter(
-                                          (x) => metres(x) !== metres(d),
-                                      )
-                                    : [...list, d],
-                                `${distanceText(d)} ${onOff(!has(d))}`,
-                            )
+                                    ? "border-primary bg-primary font-semibold text-primary-foreground"
+                                    : "border-input",
+                            )}
+                            onClick={() =>
+                                save(
+                                    has(d)
+                                        ? list.filter(
+                                              (x) => metres(x) !== metres(d),
+                                          )
+                                        : [...list, d],
+                                    `${distanceText(d)} ${onOff(!has(d))}`,
+                                )
+                            }
+                        >
+                            {distanceText(d)}
+                        </button>
+                    ))}
+                </div>
+                <form className="flex gap-2" onSubmit={add}>
+                    <input
+                        className={inputClass}
+                        aria-label={`Own distance for ${title}`}
+                        placeholder="Own distance"
+                        inputMode="decimal"
+                        value={value}
+                        onChange={(e) => setValue(e.target.value)}
+                    />
+                    <select
+                        aria-label="Unit"
+                        className={cn(inputClass, "w-20 shrink-0")}
+                        value={unit}
+                        onChange={(e) =>
+                            setUnit(e.target.value as Distance["unit"])
                         }
                     >
-                        {distanceText(d)}
+                        {Object.entries(UNIT_NAMES).map(([id, name]) => (
+                            <option key={id} value={id}>
+                                {name}
+                            </option>
+                        ))}
+                    </select>
+                    <button
+                        type="submit"
+                        aria-label="Add distance"
+                        className={cn(primaryClass, "shrink-0")}
+                        disabled={!value.trim()}
+                    >
+                        <Plus aria-hidden className="size-4" />
                     </button>
-                ))}
+                </form>
             </div>
-            <form className="flex gap-2" onSubmit={add}>
-                <input
-                    className={inputClass}
-                    aria-label={`Own distance for ${title}`}
-                    placeholder="Own distance"
-                    inputMode="decimal"
-                    value={value}
-                    onChange={(e) => setValue(e.target.value)}
-                />
-                <select
-                    aria-label="Unit"
-                    className={cn(inputClass, "w-20 shrink-0")}
-                    value={unit}
-                    onChange={(e) =>
-                        setUnit(e.target.value as Distance["unit"])
-                    }
-                >
-                    {Object.entries(UNIT_NAMES).map(([id, name]) => (
-                        <option key={id} value={id}>
-                            {name}
-                        </option>
-                    ))}
-                </select>
-                <button
-                    type="submit"
-                    aria-label="Add distance"
-                    className={cn(primaryClass, "shrink-0")}
-                    disabled={!value.trim()}
-                >
-                    <Plus aria-hidden className="size-4" />
-                </button>
-            </form>
-            {rules.distances?.[kind] && (
-                <button
-                    type="button"
-                    className={cn(actionClass, "self-start")}
-                    onClick={() => save(standard, "as in the rulebook")}
-                >
-                    Rulebook
-                </button>
-            )}
-        </div>
+        </>
     );
 };
 
@@ -537,10 +569,9 @@ const DistanceInput = ({
     );
 };
 
-/** One rule of the expert pack, on the page where it belongs. */
-export const PartSwitch = ({ id }: { id: ExpertPart }) => {
+const RuleSwitch = ({ id }: { id: SwitchId }) => {
     const rules = useStore(houseRules);
-    const { name, hint } = EXPERT_PARTS.find((x) => x.id === id)!;
+    const { name, hint } = SWITCHES[id];
     return (
         <SwitchRow
             title={name}
@@ -553,18 +584,17 @@ export const PartSwitch = ({ id }: { id: ExpertPart }) => {
     );
 };
 
-/** Questions of the expert pack one by one, for any game. */
-const Singles = ({ list }: { list: typeof SINGLES }) => {
+const Checks = ({ list }: { list: ReturnType<typeof choicesOf> }) => {
     const rules = useStore(houseRules);
     return list.map(({ subject, name }) => (
         <label key={subject} className={cn(checkClass, "px-4")}>
             <input
                 type="checkbox"
                 className={boxClass}
-                checked={isSingleOn(subject, rules)}
+                checked={isAsked(subject, rules)}
                 onChange={(e) =>
                     requestRules(
-                        pickSingle(subject, e.target.checked, rules),
+                        pickQuestions([subject], e.target.checked, rules),
                         `${name}: ${onOff(e.target.checked)}`,
                     )
                 }
@@ -574,35 +604,148 @@ const Singles = ({ list }: { list: typeof SINGLES }) => {
     ));
 };
 
-const Expert = () => (
-    <>
+/** The questions of one kind, those of the rulebook first. */
+const QuestionList = ({ kind }: { kind: QuestionKind }) => {
+    const rules = useStore(houseRules);
+    const list = choicesOf(kind);
+    const changed = changedChoices(rules).some((x) => x.kind === kind);
+    return (
+        <>
+            {kind !== "weather" && (
+                <>
+                    <Heading>In the rulebook</Heading>
+                    <Rows label="In the rulebook">
+                        <Checks list={list.filter((x) => !x.added)} />
+                    </Rows>
+                    <Heading>More questions</Heading>
+                </>
+            )}
+            <Rows label="More questions">
+                <Checks list={list.filter((x) => x.added)} />
+            </Rows>
+            {changed && kind !== "weather" && (
+                <button
+                    type="button"
+                    className={cn(actionClass, "mx-2")}
+                    onClick={() =>
+                        requestRules(
+                            standardQuestions(kind, rules),
+                            `${KINDS[kind]} questions: the usual ones`,
+                        )
+                    }
+                >
+                    Back to the usual ones
+                </button>
+            )}
+        </>
+    );
+};
+
+const KINDS = {
+    matching: "Matching",
+    measuring: "Measuring",
+    weather: "Weather",
+};
+
+const Matching = () => {
+    const rules = useStore(houseRules);
+    return (
+        <>
+            <QuestionList kind="matching" />
+            <Heading>How they are asked</Heading>
+            <Rows label="How they are asked">
+                <RuleSwitch id="xLevels" />
+                <SwitchRow
+                    title="Shorter or longer for station names"
+                    hint="Else only whether the names are equally long"
+                    disabled={!isAsked("matching:same-length-station", rules)}
+                    checked={isAsked(LENGTH_COMPARE, rules)}
+                    onChange={(on) =>
+                        requestRules(
+                            pickQuestions([LENGTH_COMPARE], on, rules),
+                            `Shorter or longer for station names: ${onOff(on)}`,
+                        )
+                    }
+                />
+            </Rows>
+        </>
+    );
+};
+
+const Measuring = () => {
+    const on = useStore(houseRules).measuring !== false;
+    return (
+        <>
+            <Rows>
+                <SwitchRow
+                    strong
+                    title="Measuring questions"
+                    hint="Are you closer to it than we are?"
+                    checked={on}
+                    onChange={(next) =>
+                        requestRules(
+                            { measuring: next ? undefined : false },
+                            `Measuring questions: ${onOff(next)}`,
+                        )
+                    }
+                />
+            </Rows>
+            {on && <QuestionList kind="measuring" />}
+        </>
+    );
+};
+
+const Weather = () => {
+    const rules = useStore(houseRules);
+    const all = choicesOf("weather").map((x) => x.subject);
+    const on = all.filter((x) => isAsked(x, rules)).length;
+    return (
+        <>
+            <Rows>
+                <SwitchRow
+                    strong
+                    title="All weather questions"
+                    hint="Is it higher or lower at your place than at ours? Needs a connection"
+                    checked={on === all.length}
+                    onChange={(next) =>
+                        requestRules(
+                            pickQuestions(all, next, rules),
+                            `Weather questions: ${onOff(next)}`,
+                        )
+                    }
+                />
+            </Rows>
+            <QuestionList kind="weather" />
+        </>
+    );
+};
+
+const PhotoList = ({ id }: { id: ListId & "xPhotos" }) => {
+    const other = useStore(houseRules)[id] === true;
+    return (
         <Rows>
-            <SwitchRow
-                strong
-                title="Expert mode"
-                hint="Turns on all the rules of the expert pack together"
-                checked={isFullExpert(useStore(houseRules))}
-                onChange={(on) =>
-                    requestRules(wholeExpert(on), `Expert mode: ${onOff(on)}`)
+            <ChoiceRow
+                title="List"
+                hint={
+                    other
+                        ? "20 others, such as a random place in the zone"
+                        : "Those of the rulebook"
+                }
+                value={other ? "other" : "usual"}
+                options={[
+                    { value: "usual", label: "Usual" },
+                    { value: "other", label: "Other 20" },
+                ]}
+                onChange={(value) =>
+                    requestRules(
+                        { [id]: value === "other" || undefined },
+                        `Photo questions: ${value === "other" ? "the other 20" : "the usual list"}`,
+                    )
                 }
             />
         </Rows>
-        <Heading>Or rule by rule</Heading>
-        <Rows label="Rules of the expert pack">
-            {EXPERT_PARTS.map(({ id }) => (
-                <PartSwitch key={id} id={id} />
-            ))}
-        </Rows>
-        <Heading>Single weather questions</Heading>
-        <Rows label="Single weather questions">
-            <Singles list={WEATHER_SINGLES} />
-        </Rows>
-        <Heading>Single matching questions</Heading>
-        <Rows label="Single matching questions">
-            <Singles list={MATCHING_SINGLES} />
-        </Rows>
-    </>
-);
+    );
+};
 
 const TENTACLE_FIELDS = [
     { reach: "near", rule: "tentacleNear", label: "Small" },
@@ -695,7 +838,7 @@ const Tentacles = () => {
 const Answers = () => {
     const rules = useStore(houseRules);
     return (
-        <Rows>
+        <Rows label="Time to answer">
             <AnswerTimeRow />
             <SwitchRow
                 title="Late: clock stops"
@@ -725,7 +868,8 @@ const Answers = () => {
 const Veto = () => {
     const rules = useStore(houseRules);
     return (
-        <Rows>
+        <Rows label="Asking again">
+            <RuleSwitch id="xOnce" />
             {!rules.xOnce && (
                 <ChoiceRow
                     title="After a veto"
@@ -773,86 +917,33 @@ const Veto = () => {
                     )
                 }
             />
-            <PartSwitch id="xOnce" />
         </Rows>
     );
 };
 
-const Sizes = () => {
-    const rules = useStore(houseRules);
-    return (
-        <>
-            <Rows>
-                <PartSwitch id="xDistances" />
-            </Rows>
-            <Heading>Radar sizes</Heading>
-            <Rows label="Radar sizes">
-                <Distances kind="radius" title="Radar sizes" />
-                <SwitchRow
-                    title="Any radar distance"
-                    hint="Seekers may also type their own"
-                    checked={freeDistance("radius", rules)}
-                    onChange={(freeRadar) =>
-                        requestRules(
-                            { freeRadar },
-                            `Any radar distance: ${onOff(freeRadar)}`,
-                        )
-                    }
-                />
-                <SwitchRow
-                    title="Radars wider than the map"
-                    checked={rules.longRadars === true}
-                    onChange={(longRadars) =>
-                        requestRules(
-                            { longRadars },
-                            `Radars wider than the map: ${onOff(longRadars)}`,
-                        )
-                    }
-                />
-            </Rows>
-            <Heading>Thermometer sizes</Heading>
-            <Rows label="Thermometer sizes">
-                <Distances kind="thermometer" title="Thermometer sizes" />
-                <SwitchRow
-                    title="Any thermometer distance"
-                    checked={rules.freeThermometer === true}
-                    onChange={(freeThermometer) =>
-                        requestRules(
-                            { freeThermometer },
-                            `Any thermometer distance: ${onOff(freeThermometer)}`,
-                        )
-                    }
-                />
-            </Rows>
-            {!rules.xBook && (
-                <>
-                    <Heading>Tentacles</Heading>
-                    <Rows label="Tentacles">
-                        <Tentacles />
-                    </Rows>
-                </>
-            )}
-        </>
-    );
-};
-
-const ShowQuestions = () => {
+const Radar = () => {
     const rules = useStore(houseRules);
     return (
         <Rows>
+            <Distances kind="radius" title="Radar sizes" />
             <SwitchRow
-                title="Questions of the show"
-                hint={
-                    rules.xBook
-                        ? "Your game has the expert question list, so they are left out"
-                        : "Not in the rulebook: major city, first letter of a division or station, transit type, McDonald's, 7-Eleven, and shorter or longer for station names"
-                }
-                disabled={rules.xBook}
-                checked={!rules.xBook && hasExtras(rules)}
-                onChange={(extras) =>
+                title="Any radar distance"
+                hint="Seekers may also type their own"
+                checked={freeDistance("radius", rules)}
+                onChange={(freeRadar) =>
                     requestRules(
-                        { extras },
-                        `Questions of the show: ${onOff(extras)}`,
+                        { freeRadar },
+                        `Any radar distance: ${onOff(freeRadar)}`,
+                    )
+                }
+            />
+            <SwitchRow
+                title="Radars wider than the map"
+                checked={rules.longRadars === true}
+                onChange={(longRadars) =>
+                    requestRules(
+                        { longRadars },
+                        `Radars wider than the map: ${onOff(longRadars)}`,
                     )
                 }
             />
@@ -860,7 +951,26 @@ const ShowQuestions = () => {
     );
 };
 
-const UndoAndEdge = () => {
+const Thermometer = () => {
+    const rules = useStore(houseRules);
+    return (
+        <Rows>
+            <Distances kind="thermometer" title="Thermometer sizes" />
+            <SwitchRow
+                title="Any thermometer distance"
+                checked={rules.freeThermometer === true}
+                onChange={(freeThermometer) =>
+                    requestRules(
+                        { freeThermometer },
+                        `Any thermometer distance: ${onOff(freeThermometer)}`,
+                    )
+                }
+            />
+        </Rows>
+    );
+};
+
+const Undo = () => {
     const rules = useStore(houseRules);
     return (
         <Rows>
@@ -880,6 +990,14 @@ const UndoAndEdge = () => {
                     )
                 }
             />
+        </Rows>
+    );
+};
+
+const MapEdge = () => {
+    const rules = useStore(houseRules);
+    return (
+        <Rows>
             <ChoiceRow
                 title="Edge of the map"
                 hint={
@@ -903,6 +1021,77 @@ const UndoAndEdge = () => {
     );
 };
 
+const ICONS: Partial<Record<SetupPage, LucideIcon>> = {
+    matching: Blend,
+    measuring: Ruler,
+    radar: RadarIcon,
+    thermometer: ThermometerIcon,
+    tentacles: Waypoints,
+    photos: Camera,
+    weather: CloudSun,
+};
+
+/** The four groups of rules as they are now. */
+export const useRuleGroups = () =>
+    ruleGroups(
+        useStore(houseRules),
+        useStore(sizeNow),
+        useStore(edition) ?? "metric",
+        useLocalCardsText(),
+        useStore(curseDeck)?.cards.length ?? 0,
+    );
+
+const Questions = () => (
+    <Rows>
+        {useRuleGroups()
+            .find((x) => x.id === "questions")!
+            .lines.map(({ title, text, page }) => (
+                <Row
+                    key={page}
+                    icon={ICONS[page]}
+                    title={title}
+                    hint={text}
+                    onClick={() => openPage("share", `setup-${page}`)}
+                />
+            ))}
+    </Rows>
+);
+
+const CardRules = () => {
+    const local = useLocalCardsText();
+    const numbered = useStore(curseDeck)?.cards.length ?? 0;
+    return (
+        <>
+            <DeckRules />
+            <Heading>Drawing</Heading>
+            <Rows label="Drawing">
+                <RuleSwitch id="xNo" />
+                <RuleSwitch id="xVeto" />
+            </Rows>
+            <Heading>Curses</Heading>
+            <Rows label="Curses">
+                <RuleSwitch id="xCurses" />
+                <Row
+                    title="Your curse cards"
+                    hint={
+                        numbered
+                            ? `${numbered} numbered`
+                            : "Number the printed ones, or write your own"
+                    }
+                    onClick={() => openPage("share", "setup-curses")}
+                />
+                {local && (
+                    <Row
+                        title={local.title}
+                        hint={local.text}
+                        onClick={() => openPage("share", "setup-local")}
+                    />
+                )}
+            </Rows>
+        </>
+    );
+};
+
 /** For what is not made of rows itself. */
 const Card = ({ children }: { children: ReactNode }) => (
     <div className="shrink-0 border-y bg-card px-4 py-2">{children}</div>
@@ -912,59 +1101,6 @@ const Card = ({ children }: { children: ReactNode }) => (
 export const RULE_PAGES: Partial<
     Record<SetupPage, { title: string; rules: string; content: ReactNode }>
 > = {
-    answers: {
-        title: "Time to answer",
-        rules: "asking",
-        content: <Answers />,
-    },
-    veto: { title: "Veto and randomize", rules: "veto", content: <Veto /> },
-    photos: {
-        title: "Photo questions",
-        rules: "photo",
-        content: (
-            <>
-                <Rows>
-                    <PartSwitch id="xPhotos" />
-                </Rows>
-                <div className="border-y bg-card">
-                    <PhotoChoice />
-                </div>
-            </>
-        ),
-    },
-    sizes: {
-        title: "Radar, thermometer, tentacles",
-        rules: "radius",
-        content: <Sizes />,
-    },
-    curses: {
-        title: "Curse cards",
-        rules: "curses",
-        content: (
-            <>
-                <Rows>
-                    <PartSwitch id="xCurses" />
-                </Rows>
-                <Card>
-                    <CurseDeckSetup />
-                </Card>
-            </>
-        ),
-    },
-    rests: {
-        title: "Rest times",
-        rules: "round",
-        content: (
-            <Card>
-                <Rests />
-            </Card>
-        ),
-    },
-    undo: {
-        title: "Undo and map edge",
-        rules: "hiding",
-        content: <UndoAndEdge />,
-    },
     saved: {
         title: "Saved rules",
         rules: "round",
@@ -974,24 +1110,77 @@ export const RULE_PAGES: Partial<
             </Card>
         ),
     },
-    extras: {
-        title: "Questions of the show",
+    questions: {
+        title: RULE_GROUPS.questions,
         rules: "asking",
-        content: <ShowQuestions />,
+        content: <Questions />,
     },
-    expert: { title: "Expert mode", rules: "expert", content: <Expert /> },
-    cards: {
-        title: "Hider cards",
-        rules: "cards",
+    matching: {
+        title: "Matching questions",
+        rules: "matching",
+        content: <Matching />,
+    },
+    measuring: {
+        title: "Measuring questions",
+        rules: "measuring",
+        content: <Measuring />,
+    },
+    radar: { title: "Radar", rules: "radius", content: <Radar /> },
+    thermometer: {
+        title: "Thermometer",
+        rules: "thermometer",
+        content: <Thermometer />,
+    },
+    tentacles: {
+        title: "Tentacles",
+        rules: "tentacles",
+        content: (
+            <Rows>
+                <Tentacles />
+            </Rows>
+        ),
+    },
+    photos: {
+        title: "Photo questions",
+        rules: "photo",
         content: (
             <>
-                <DeckRules />
-                <Heading>From the expert pack</Heading>
-                <Rows label="From the expert pack">
-                    <PartSwitch id="xNo" />
-                    <PartSwitch id="xVeto" />
-                </Rows>
+                <PhotoList id="xPhotos" />
+                <div className="border-y bg-card">
+                    <PhotoChoice />
+                </div>
             </>
+        ),
+    },
+    weather: {
+        title: "Weather questions",
+        rules: "house",
+        content: <Weather />,
+    },
+    asking: {
+        title: RULE_GROUPS.asking,
+        rules: "asking",
+        content: (
+            <>
+                <Answers />
+                <Heading>Asking again</Heading>
+                <Veto />
+                <Undo />
+            </>
+        ),
+    },
+    cards: {
+        title: RULE_GROUPS.cards,
+        rules: "cards",
+        content: <CardRules />,
+    },
+    curses: {
+        title: "Your curse cards",
+        rules: "curses",
+        content: (
+            <Card>
+                <CurseDeckSetup />
+            </Card>
         ),
     },
     local: {
@@ -1001,6 +1190,18 @@ export const RULE_PAGES: Partial<
             <Rows>
                 <LocalCards />
             </Rows>
+        ),
+    },
+    map: {
+        title: RULE_GROUPS.map,
+        rules: "round",
+        content: (
+            <>
+                <Card>
+                    <Rests />
+                </Card>
+                <MapEdge />
+            </>
         ),
     },
 };

@@ -503,17 +503,28 @@ export interface Queue {
 export interface HouseRules {
     /** "block": out for the round. "again": as in the rulebook, at extra cost. */
     veto: "block" | "again";
-    /* The rules of the expert pack, each of its own; see `expertParts.ts` */
-    xWeather?: boolean;
-    xNo?: boolean;
-    xOnce?: boolean;
-    xBook?: boolean;
-    xDistances?: boolean;
-    xPhotos?: boolean;
-    xCurses?: boolean;
-    xVeto?: boolean;
-    /** Single questions of the pack, by subject, whatever the rules above. */
+    /**
+     * Single questions switched on or off, by subject without the level of a
+     * division: "matching:sea", "weather:wind". See `isAsked` in `rules.ts`.
+     */
     picks?: Record<string, boolean>;
+    /** Only `false` leaves out all measuring questions. */
+    measuring?: boolean;
+    /** Only the first four levels of divisions. */
+    xLevels?: boolean;
+    /** Fewer sizes of each. */
+    xRadar?: boolean;
+    xThermometer?: boolean;
+    /** 20 other photo questions in place of the usual ones. */
+    xPhotos?: boolean;
+    /** No question again before all others of its category were asked. */
+    xOnce?: boolean;
+    /** More cards for a "no". */
+    xNo?: boolean;
+    /** The hiders start with a veto. */
+    xVeto?: boolean;
+    /** 12 more curses. */
+    xCurses?: boolean;
     /** Absent: the photo questions of the rulebook for the size of the game. */
     photos?: PhotoSettings;
     /** How long a misclick can be taken back alone; 0 for never. */
