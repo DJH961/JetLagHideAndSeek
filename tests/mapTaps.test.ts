@@ -58,6 +58,7 @@ import { houseRules, sizeNow, writeRecords } from "@/lib/game/ledger";
 import { hasTentacles } from "@/lib/game/rules";
 import { hider, INITIAL_HIDER } from "@/lib/hider";
 import { drawArea, mapPick } from "@/lib/mapOverlays";
+import { questionSchema } from "@/maps/schema";
 
 /** One pixel is a ten thousandth of a degree. */
 const pixel = 1e-4;
@@ -283,5 +284,38 @@ describe("the long press menu", () => {
                 expect(offered()).toBe(size !== "small" || smallTentacles);
             }
         }
+    });
+
+    it("adds a kind of place the game has, and keeps it when rules change", () => {
+        const play = (size: string, rules: object) =>
+            writeRecords({
+                "q:game": {
+                    size,
+                    hidingFrom: 0,
+                    foundAt: null,
+                    pauses: [],
+                    hiders: [],
+                },
+                "q:rules": { veto: "block", ...rules },
+            });
+        const last = () => questions.get().at(-1)!.data;
+        const own = { tentacleNear: { value: 3, unit: "miles" } };
+        play("medium", own);
+        press("Add tentacles");
+        const asked = { locationType: "museum", radius: 3, unit: "miles" };
+        expect(last()).toMatchObject(asked);
+        // Also what the schema fills in
+        const filled = questionSchema.parse({
+            id: "tentacles",
+            data: { lat: 1, lng: 1, locationType: "library" },
+        });
+        expect(filled.data).toMatchObject({ radius: 3, unit: "miles" });
+
+        play("medium", { tentacles: "none" });
+        expect(texts()).not.toContain("Add tentacles");
+        expect(last()).toMatchObject(asked);
+        expect(
+            questionSchema.parse(structuredClone(questions.get().at(-1))).data,
+        ).toMatchObject(asked);
     });
 });

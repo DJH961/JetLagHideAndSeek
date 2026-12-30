@@ -7,7 +7,13 @@ import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { PlaceIcon } from "@/components/PlaceIcon";
 import { answerPreviews, pickAnswer } from "@/lib/answerPreviews";
 import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
-import { EDITIONS, formatDistance, tentacleDistance } from "@/lib/edition";
+import { formatDistance } from "@/lib/edition";
+import { houseRules, sizeNow } from "@/lib/game/ledger";
+import {
+    offeredTentacles,
+    sortedDistances,
+    tentacleDistance,
+} from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 import {
     type AnswerChoice,
@@ -57,6 +63,8 @@ export const TentacleQuestionComponent = ({
 }) => {
     useStore(triggerLocalRefresh);
     const chosen = useEdition();
+    const size = useStore(sizeNow);
+    const rules = useStore(houseRules);
     const update = (patch: Record<string, unknown>) =>
         updateQuestionData(questionKey, patch);
     const question = { id: "tentacles", key: questionKey, data } as const;
@@ -68,7 +76,12 @@ export const TentacleQuestionComponent = ({
         if (value === data.locationType) return;
         if (value !== "custom") {
             cancelPrefill(questionKey);
-            const reach = tentacleDistance(chosen, value as APILocations);
+            const reach = tentacleDistance(
+                chosen,
+                value as APILocations,
+                size,
+                rules,
+            );
             update({
                 location: false,
                 answered: false,
@@ -126,10 +139,9 @@ export const TentacleQuestionComponent = ({
                     content: (close) => (
                         <DistancePicker
                             label="Reach"
-                            presets={[
-                                EDITIONS[chosen].tentacles.near,
-                                EDITIONS[chosen].tentacles.far,
-                            ]}
+                            presets={sortedDistances(
+                                offeredTentacles(chosen, size, rules),
+                            )}
                             current={distance}
                             onPick={({ value, unit }) =>
                                 update({ radius: value, unit })

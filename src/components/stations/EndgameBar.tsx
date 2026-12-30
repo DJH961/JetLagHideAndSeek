@@ -6,12 +6,21 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { BookOpen, Map as MapIcon, ScanSearch, X } from "lucide-react";
+import {
+    BookOpen,
+    Map as MapIcon,
+    MapPin,
+    ScanSearch,
+    TriangleAlert,
+    Users,
+    X,
+} from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { endgameNews } from "@/components/EndgameBanner";
+import { IconTile, Line, lineAction, lineMain } from "@/components/game/Line";
 import { Top } from "@/components/game/Top";
 import { selectedStation } from "@/components/hider/stationsController";
 import { openRulebook } from "@/components/rulebook/Rulebook";
@@ -144,11 +153,13 @@ function Offer({ offer, name }: { offer: Suggestion; name: string }) {
               : `Only ${name} is left`;
     return (
         <>
-            <span className="line-clamp-3 min-w-0 flex-1 break-words leading-tight">
+            <IconTile Icon={kind === "join" ? Users : MapPin} />
+            <span className="line-clamp-3 min-w-0 flex-1 break-words text-[15px] font-semibold leading-tight">
                 {text}
             </span>
-            <Button
-                className="h-11 shrink-0 px-3"
+            <button
+                type="button"
+                className={lineMain}
                 aria-label={
                     kind === "join"
                         ? `Also search ${name}`
@@ -156,9 +167,8 @@ function Offer({ offer, name }: { offer: Suggestion; name: string }) {
                 }
                 onClick={() => stopForRest() || startSearch(id, stopId)}
             >
-                <ScanSearch aria-hidden />
                 {kind === "join" ? "Join" : "Search zone"}
-            </Button>
+            </button>
             <HideButton
                 onClick={() =>
                     // A tapped station is offered again when tapped again
@@ -197,7 +207,7 @@ export const EndgameBar = () => {
     const inTop = !inMap && !!top && !!search && !search.hider && !offer;
     // Another station, or somebody starting anew, shows it again
     const event = search && `${search.stationId}:${shared?.id}:${shared?.at}`;
-    const folded = !inTop && !offer && !!search && hidden === event;
+    const folded = !offer && !!search && hidden === event;
 
     useEffect(() => {
         if (!ref.current) return;
@@ -208,7 +218,7 @@ export const EndgameBar = () => {
     if (!shown) return null;
 
     if (search?.hider) {
-        const back = (
+        const whole = (
             <div
                 ref={ref}
                 className={
@@ -223,16 +233,74 @@ export const EndgameBar = () => {
                 </button>
             </div>
         );
-        return inMap ? back : createPortal(back, target);
+        return inMap ? whole : createPortal(whole, target);
     }
 
     const ready = found?.state === "ready" ? found : null;
     const name = ready ? ready.name : "…";
-    const look = inTop
-        ? "flex min-h-11 items-center gap-2 pl-3 pr-1 text-[15px]"
-        : inMap
-          ? "jl-bar"
-          : "jl-endgame pointer-events-auto flex w-[calc(100%-3.5rem)] max-w-[420px] items-center gap-1 self-start rounded-md border border-input bg-card py-0.5 pl-3 pr-0.5 text-[15px] text-card-foreground shadow-md";
+    const left =
+        ready && shareText(turf.area(ready.remaining) / turf.area(ready.zone));
+    const problem = ready?.problems[0];
+    const detail = problem ? (
+        <span className="font-semibold text-foreground">{problem}</span>
+    ) : (
+        ready && `${left} left, ${areaText(turf.area(ready.remaining))}`
+    );
+    const rules = (
+        <Button
+            variant="ghost"
+            className="size-11 shrink-0 max-md:hidden"
+            aria-label="Rules"
+            onClick={() => openRulebook("endgame")}
+        >
+            <BookOpen aria-hidden />
+        </Button>
+    );
+    const back = (
+        <button
+            type="button"
+            className={lineAction}
+            aria-label="Back to the whole map"
+            onClick={() => {
+                endSearch();
+                topOpen.set(false);
+            }}
+        >
+            Whole map
+        </button>
+    );
+    if (inTop) {
+        return createPortal(
+            <div ref={ref}>
+                <Top
+                    id="search"
+                    rank={RANK.search}
+                    Icon={problem ? TriangleAlert : ScanSearch}
+                    text={name}
+                    end={left ?? undefined}
+                    tone={problem ? "warn" : undefined}
+                    about={[
+                        `search-${search.stationId}`,
+                        ...(problem ? ["problem"] : []),
+                    ]}
+                />
+                <Line
+                    id="search"
+                    Icon={problem ? TriangleAlert : ScanSearch}
+                    tone={problem ? "warn" : undefined}
+                    title={`Searching ${name}`}
+                    detail={detail}
+                    action={
+                        <>
+                            {back}
+                            {rules}
+                        </>
+                    }
+                />
+            </div>,
+            top,
+        );
+    }
 
     const bar = folded ? (
         <div
@@ -254,74 +322,37 @@ export const EndgameBar = () => {
             </button>
         </div>
     ) : (
-        <div ref={ref} className={look} role="status">
+        <div
+            ref={ref}
+            className={
+                inMap
+                    ? "jl-bar !gap-2 !rounded-xl !py-1.5 !pl-2 !pr-0"
+                    : "jl-endgame jl-appear pointer-events-auto flex w-[calc(100%-3.5rem)] max-w-[420px] self-start items-center gap-2 rounded-xl border border-border bg-card py-1.5 pl-2 text-card-foreground shadow-lg"
+            }
+            role="status"
+        >
             {offer ? (
                 // One row only; hiding it brings the running endgame back
                 <Offer key={offer.key} offer={offer} name={nameOf(offer.id)} />
             ) : (
                 <>
-                    {inTop && (
-                        <Top
-                            id="search"
-                            rank={RANK.search}
-                            Icon={ScanSearch}
-                            text={name}
-                            end={
-                                ready
-                                    ? shareText(
-                                          turf.area(ready.remaining) /
-                                              turf.area(ready.zone),
-                                      )
-                                    : undefined
-                            }
-                        />
-                    )}
+                    <IconTile Icon={ScanSearch} />
                     <span className="min-w-0 flex-1 leading-tight">
-                        <span className="block truncate">
-                            Searching <b>{name}</b>
+                        <span className="block truncate text-[15px] font-semibold">
+                            Searching {name}
                         </span>
-                        {ready && ready.problems.length > 0 ? (
-                            <span className="block truncate text-[13px] text-destructive">
-                                {ready.problems[0]}
+                        {detail && (
+                            <span className="block truncate text-[13px] tabular-nums text-muted-foreground">
+                                {detail}
                             </span>
-                        ) : (
-                            ready && (
-                                <span className="block truncate text-[13px] tabular-nums">
-                                    {shareText(
-                                        turf.area(ready.remaining) /
-                                            turf.area(ready.zone),
-                                    )}{" "}
-                                    left, {areaText(turf.area(ready.remaining))}
-                                </span>
-                            )
                         )}
                     </span>
-                    <Button
-                        variant="outline"
-                        className="h-11 shrink-0 px-3"
-                        aria-label="Back to the whole map"
-                        onClick={() => {
-                            endSearch();
-                            topOpen.set(false);
-                        }}
-                    >
-                        <MapIcon aria-hidden />
-                        Whole map
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        className="size-11 shrink-0 max-md:hidden"
-                        aria-label="Rules"
-                        onClick={() => openRulebook("endgame")}
-                    >
-                        <BookOpen aria-hidden />
-                    </Button>
-                    {!inTop && (
-                        <HideButton onClick={() => hiddenBar.set(event)} />
-                    )}
+                    {back}
+                    {rules}
+                    <HideButton onClick={() => hiddenBar.set(event)} />
                 </>
             )}
         </div>
     );
-    return inMap ? bar : createPortal(bar, inTop ? top : target);
+    return inMap ? bar : createPortal(bar, target);
 };

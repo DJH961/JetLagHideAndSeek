@@ -13,13 +13,14 @@ import {
     stateText,
     withAsked,
 } from "@/lib/game/catalog";
-import type { Ask, Reply } from "@/lib/game/model";
+import type { Ask, HouseRules, Reply } from "@/lib/game/model";
 import {
     distanceProblem,
     freeDistance,
     measure,
     offeredDistances,
     subjectOf,
+    tentacleText,
 } from "@/lib/game/rules";
 import { questionSchema } from "@/maps/schema";
 
@@ -116,6 +117,62 @@ describe("catalogue", () => {
             }).map((x) => x.type);
         expect(types(true)).toContain("tentacles");
         expect(types(false)).not.toContain("tentacles");
+    });
+
+    const near = ["cinema", "hospital", "library", "museum"];
+    const all = [...near, "aquarium", "theme_park", "zoo"].sort();
+    const offered = (
+        chosen: Edition,
+        size: "small" | "medium" | "large",
+        rules: Partial<HouseRules> = {},
+    ) =>
+        catalog(chosen, size, here, undefined, {
+            veto: "block",
+            ...rules,
+        }).filter((x) => x.type === "tentacles");
+    const kinds = (...args: Parameters<typeof offered>) =>
+        offered(...args)
+            .map((x) => x.value)
+            .sort();
+
+    it.each([
+        ["small", []],
+        ["medium", near],
+        ["large", all],
+    ] as const)("has the tentacles of the rulebook (%s)", (size, usual) => {
+        expect(kinds("metric", size)).toEqual(usual);
+        expect(kinds("metric", size, { tentacles: "none" })).toEqual([]);
+        expect(kinds("metric", size, { tentacles: "near" })).toEqual(near);
+        expect(kinds("metric", size, { tentacles: "both" })).toEqual(all);
+    });
+
+    it("reads the old rule in small games only, and the new one first", () => {
+        const old = { smallTentacles: true };
+        expect(kinds("metric", "small", old)).toEqual(all);
+        expect(kinds("metric", "medium", old)).toEqual(near);
+        expect(kinds("metric", "small", { ...old, tentacles: "none" })).toEqual(
+            [],
+        );
+    });
+
+    it("uses own tentacle distances, in either unit", () => {
+        const rules: Partial<HouseRules> = {
+            tentacles: "both",
+            tentacleNear: { value: 3, unit: "miles" },
+            tentacleFar: { value: 20, unit: "kilometers" },
+        };
+        for (const chosen of ["metric", "imperial"] as const) {
+            const names = offered(chosen, "small", rules).map((x) => x.name);
+            expect(names).toContain("Museums within 3 mi");
+            expect(names).toContain("Zoos within 20 km");
+        }
+        const text = (chosen: Edition, more: Partial<HouseRules>) =>
+            tentacleText(chosen, "large", more);
+        expect(text("metric", {})).toBe("2 + 25 km");
+        expect(text("imperial", {})).toBe("1 + 15 mi");
+        expect(text("metric", rules)).toBe("3 mi + 20 km");
+        expect(text("imperial", { tentacles: "near" })).toBe("1 mi");
+        expect(text("metric", { tentacles: "none" })).toBe("none");
     });
 });
 

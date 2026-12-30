@@ -445,6 +445,30 @@ describe("locked during a game", () => {
         }
     }, 30_000);
 
+    it("changes tentacles by agreement, and drops the old rule", async () => {
+        const { ann, bob, hal } = await game();
+        ann.rules.changeHouseRules({ smallTentacles: true });
+        await all(ann, bob, hal);
+        ann.rules.startHiding({ minutes: 1, team: "x" });
+        await all(ann, hal);
+        const change = {
+            tentacles: "near",
+            tentacleNear: { value: 3, unit: "kilometers" },
+            smallTentacles: undefined,
+        } as const;
+        expect(ann.asking.requestRules(change, "Tentacles")).toBe("asked");
+        await all(ann, hal);
+        expect(hal.ledger.houseRules.get().tentacles).toBeUndefined();
+        hal.asking.agreeRequest(hal.ledger.requests.get()[0].id);
+        await all(hal, ann);
+        const rules = ann.ledger.houseRules.get();
+        expect(rules).toMatchObject({
+            tentacles: "near",
+            tentacleNear: { value: 3, unit: "kilometers" },
+        });
+        expect(rules.smallTentacles).toBeUndefined();
+    }, 30_000);
+
     it("can go back to the rulebook by agreement", async () => {
         const { ann, bob, hal } = await game();
         expect(ann.asking.requestRules({ minutes: 9 }, "9 min")).toBe(
@@ -539,5 +563,8 @@ describe("what changed, in words", () => {
         expect(
             ruleChangeText(DEFAULT_RULES, { undoSeconds: 15 }, "medium"),
         ).toBe("undo time 30 > 15 s");
+        expect(
+            ruleChangeText(DEFAULT_RULES, { tentacles: "both" }, "medium"),
+        ).toBe("tentacles 2 km > 2 + 25 km");
     });
 });

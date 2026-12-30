@@ -41,7 +41,13 @@ import {
 } from "@/lib/game/photoRules";
 import { proposals, proposePhotos } from "@/lib/game/proposals";
 import { requestRules, requestSetup } from "@/lib/game/requests";
-import { answerMinutes } from "@/lib/game/rules";
+import {
+    answerMinutes,
+    tentacleDistances,
+    type TentacleLevel,
+    tentacleLevel,
+    tentacleText,
+} from "@/lib/game/rules";
 import { applyPhotoDelta } from "@/lib/game/setupChange";
 import { openGameSetup, SETUP_SECTIONS } from "@/lib/gameTab";
 import { room } from "@/lib/share/roomSession";
@@ -463,6 +469,167 @@ const Distances = ({
     );
 };
 
+/** The longest which saved rules can hold. */
+const MAX_DISTANCE = 100_000;
+
+/**
+ * One distance of its own unit. Saved when left, or with a new unit, so that
+ * both together are one change.
+ */
+const DistanceInput = ({
+    label,
+    name,
+    value,
+    onChange,
+}: {
+    label: string;
+    /** For screen readers, as the label alone is short. */
+    name: string;
+    value: Distance;
+    onChange: (value: Distance) => void;
+}) => {
+    const [text, setText] = useState(String(value.value));
+    const [unit, setUnit] = useState(value.unit);
+    const save = (nextUnit: Distance["unit"]) => {
+        const typed = Number(text.replace(",", "."));
+        const next = {
+            value: typed > 0 && typed <= MAX_DISTANCE ? typed : value.value,
+            unit: nextUnit,
+        };
+        // Stays until the change is made, or agreed to
+        setText(String(value.value));
+        setUnit(value.unit);
+        if (next.value !== value.value || next.unit !== value.unit) {
+            onChange(next);
+        }
+    };
+    return (
+        <div
+            role="group"
+            aria-label={name}
+            className="min-w-32 flex-1 text-[13px] text-muted-foreground"
+            onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) save(unit);
+            }}
+        >
+            {label}
+            <div className="flex gap-1">
+                <input
+                    className={inputClass}
+                    aria-label={`${name}, number`}
+                    inputMode="decimal"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) =>
+                        e.key === "Enter" && e.currentTarget.blur()
+                    }
+                />
+                <select
+                    aria-label={`${name}, unit`}
+                    className={cn(inputClass, "w-16 shrink-0 px-1")}
+                    value={unit}
+                    onChange={(e) => save(e.target.value as Distance["unit"])}
+                >
+                    {Object.entries(UNIT_NAMES).map(([id, short]) => (
+                        <option key={id} value={id}>
+                            {short}
+                        </option>
+                    ))}
+                </select>
+            </div>
+        </div>
+    );
+};
+
+const TENTACLE_FIELDS = [
+    { reach: "near", rule: "tentacleNear", label: "Small" },
+    { reach: "far", rule: "tentacleFar", label: "Large" },
+] as const;
+
+/** Which tentacles can be asked, and how far they reach. */
+const Tentacles = () => {
+    const rules = useStore(houseRules);
+    const size = useStore(sizeNow);
+    const chosen = useStore(edition) ?? "metric";
+    const level = tentacleLevel(size, rules);
+    const now = tentacleDistances(chosen, rules);
+    const usual = tentacleDistances(chosen, {});
+    const fields = TENTACLE_FIELDS.filter(
+        ({ reach }) => level === "both" || level === reach,
+    );
+    const textOf = (tentacles: TentacleLevel) =>
+        tentacleText(chosen, size, { ...rules, tentacles });
+    return (
+        <div className="flex flex-col gap-2 py-2">
+            <h4 className="text-[15px]">Tentacles</h4>
+            <Segmented
+                label="Tentacles"
+                value={level}
+                options={[
+                    { value: "none", label: "None" },
+                    { value: "near", label: "Small" },
+                    { value: "both", label: "Small & large" },
+                ]}
+                onChange={(next) => {
+                    if (next === level) return;
+                    requestRules(
+                        {
+                            // The one of the game size is the rulebook's
+                            tentacles:
+                                next === tentacleLevel(size, {})
+                                    ? undefined
+                                    : next,
+                            smallTentacles: undefined,
+                        },
+                        `Tentacles: ${textOf(next)}`,
+                    );
+                }}
+            />
+            {fields.length > 0 && (
+                <div className="flex flex-wrap items-end gap-2">
+                    {fields.map(({ reach, rule, label }) => (
+                        <DistanceInput
+                            key={`${reach} ${now[reach].value} ${now[reach].unit}`}
+                            label={label}
+                            name={`${label} tentacles`}
+                            value={now[reach]}
+                            onChange={(next) =>
+                                requestRules(
+                                    {
+                                        [rule]:
+                                            metres(next) ===
+                                            metres(usual[reach])
+                                                ? undefined
+                                                : next,
+                                    },
+                                    `${label} tentacles: ${distanceText(next)}`,
+                                )
+                            }
+                        />
+                    ))}
+                    {fields.some(({ rule }) => rules[rule]) && (
+                        <button
+                            type="button"
+                            className={cn(actionClass, "shrink-0")}
+                            onClick={() =>
+                                requestRules(
+                                    {
+                                        tentacleNear: undefined,
+                                        tentacleFar: undefined,
+                                    },
+                                    "Tentacle distances: as in the rulebook",
+                                )
+                            }
+                        >
+                            Rulebook
+                        </button>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
+
 /** A row with what holds now; a tap opens what can be changed about it. */
 const Group = ({
     topic,
@@ -537,6 +704,7 @@ export const HouseRules = () => {
     const count = photosInPlay(size, rules.photos).length;
     const undo = rules.undoSeconds ?? UNDO_SECONDS;
     const again = rules.veto === "again";
+    const tentacles = tentacleText(useStore(edition) ?? "metric", size, rules);
 
     return (
         <Section
@@ -676,9 +844,9 @@ export const HouseRules = () => {
                     rules.longRadars && "wide radars",
                     rules.distances?.thermometer && "own thermometer sizes",
                     rules.freeThermometer && "any thermometer distance",
-                    size === "small" &&
-                        rules.smallTentacles &&
-                        "tentacles allowed",
+                    tentacles === "none"
+                        ? "no tentacles"
+                        : `tentacles ${tentacles}`,
                 ])}
             >
                 <div className="divide-y">
@@ -717,21 +885,7 @@ export const HouseRules = () => {
                             }
                         />
                     </Distances>
-                    <Switch
-                        label="Tentacles in small games"
-                        hint={
-                            size === "small"
-                                ? undefined
-                                : "Your game is not small."
-                        }
-                        checked={rules.smallTentacles === true}
-                        onChange={(smallTentacles) =>
-                            requestRules(
-                                { smallTentacles },
-                                `Tentacles in small games: ${onOff(smallTentacles)}`,
-                            )
-                        }
-                    />
+                    <Tentacles />
                 </div>
             </Group>
             <Group

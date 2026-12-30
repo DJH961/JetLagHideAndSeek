@@ -1,9 +1,10 @@
 /** Time traps: laying them, the list both sides see, and going off. */
 import { useStore } from "@nanostores/react";
-import { ChevronRight, Timer, X } from "lucide-react";
+import { Timer, X } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useState } from "react";
 
+import { Line } from "@/components/game/Line";
 import { Top } from "@/components/game/Top";
 import {
     actionClass,
@@ -151,26 +152,24 @@ export const TrapLine = () => {
                         ? `Time trap: ${lying[0].station.name}`
                         : `${lying.length} time traps`
                 }
+                about={lying.map((t) => t.id)}
                 onTap={() => setOpen(true)}
             />
-            <button
-                type="button"
-                className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                onClick={() => setOpen(true)}
-            >
-                <Timer aria-hidden className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate font-semibold">
-                    {lying.length === 1
-                        ? `Time trap: ${lying[0].station.name}`
-                        : `${lying.length} time traps`}
-                </span>
-                {lying.length === 1 && (
-                    <span className="shrink-0 tabular-nums">
-                        {trapWorth(lying[0], now).minutes} min
-                    </span>
-                )}
-                <ChevronRight aria-hidden className="size-4 shrink-0" />
-            </button>
+            <Line
+                id="trap"
+                Icon={Timer}
+                title={
+                    lying.length === 1
+                        ? "Time trap"
+                        : `${lying.length} time traps`
+                }
+                detail={lying.map((t) => t.station.name).join(", ")}
+                end={
+                    lying.length === 1 &&
+                    `${trapWorth(lying[0], now).minutes} min`
+                }
+                onTap={() => setOpen(true)}
+            />
             {open && (
                 <Sheet label="Time traps" onDismiss={() => setOpen(false)}>
                     <TimeTraps />

@@ -107,6 +107,43 @@ describe("the sheet of a curse", () => {
         }
     });
 
+    it("puts the cost under the curse and its facts, as on the card", () => {
+        role(true);
+        records.set({});
+        const compose = (draft: ReturnType<typeof draftOf>) =>
+            renderToStaticMarkup(
+                createElement(Compose, {
+                    draft,
+                    onBack: () => {},
+                    onSent: () => {},
+                    hide: () => {},
+                }),
+            );
+        for (const card of CURSES) {
+            const html = compose({
+                ...draftOf(card, "medium"),
+                task: "THE TASK",
+            });
+            const task = html.indexOf("THE TASK");
+            const facts = html.search(/No questions|Questions allowed/);
+            const cost = html.indexOf('aria-label="Casting cost"');
+            expect(task).toBeGreaterThan(-1);
+            expect(html.lastIndexOf("THE TASK")).toBe(task);
+            // Long Shot says its time only after the guess
+            if (card.id === "long-shot") expect(facts).toBe(-1);
+            else expect(facts).toBeGreaterThan(task);
+            expect(cost).toBeGreaterThan(Math.max(task, facts));
+        }
+        const own = compose({
+            name: "Mine",
+            task: "THE TASK",
+            minutes: null,
+            blocks: true,
+        });
+        expect(own).toContain("THE TASK</textarea>");
+        expect(own).not.toContain("Casting cost");
+    });
+
     it("tells seekers of a warning, but not which", () => {
         const curse = curseFor("long-shot");
         const note = "The hiders sent this despite a warning.";

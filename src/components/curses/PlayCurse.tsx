@@ -55,6 +55,7 @@ import type { Player } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
 
 import { CastConfirm, CostBox, useCastFacts, warnedClass } from "./CastConfirm";
+import { CurseFacts } from "./CurseFacts";
 import { CurseHead } from "./CurseHead";
 import { Die } from "./Die";
 import { LongShotCast } from "./LongShot";
@@ -411,6 +412,23 @@ export const Compose = ({
             >
                 <RulesIcon section="curses" />
             </CurseHead>
+            {/* In the order of the printed card: the curse, then its cost */}
+            {fixed && (
+                <>
+                    <p className="break-words text-[17px]">{task}</p>
+                    {!long && (
+                        <CurseFacts
+                            blocks={blocks}
+                            time={minutes ? `${minutes} min` : "Until done"}
+                            bonus={
+                                failing
+                                    ? `You get ${failing} min if they fail`
+                                    : undefined
+                            }
+                        />
+                    )}
+                </>
+            )}
             {cost && <CostBox cost={cost} />}
             {spec.far && <SeekersFar far={spec.far} />}
             {spec.far && (
@@ -457,25 +475,7 @@ export const Compose = ({
                 />
             )}
             {tooLate && <Note>{TOO_LATE}</Note>}
-            {fixed ? (
-                <>
-                    <p className="break-words text-[15px]">{task}</p>
-                    {!long && (
-                        <p className="text-[15px] font-semibold">
-                            {[
-                                minutes ? `${minutes} min` : "Until done",
-                                blocks
-                                    ? "blocks questions"
-                                    : "questions allowed",
-                                failing &&
-                                    `you get ${failing} min if they fail`,
-                            ]
-                                .filter(Boolean)
-                                .join(", ")}
-                        </p>
-                    )}
-                </>
-            ) : (
+            {!fixed && (
                 <>
                     <textarea
                         className={cn(inputClass, "py-2")}

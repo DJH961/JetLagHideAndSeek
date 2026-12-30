@@ -60,7 +60,12 @@ import {
 } from "./model";
 import { ownPhotos, photosInPlay } from "./photoRules";
 import { restText } from "./rests";
-import { answerMinutes, HIDING_MINUTES, thermometerDistances } from "./rules";
+import {
+    answerMinutes,
+    HIDING_MINUTES,
+    tentacleText,
+    thermometerDistances,
+} from "./rules";
 
 const soon = { soon: true };
 const stamp = () => Math.round(gameNow());
@@ -172,6 +177,7 @@ export const SETUP_PARTS = {
     undo: "Undo",
     edge: "Edge of the map",
     distances: "Distances",
+    tentacles: "Tentacles",
     rests: "Rest times",
     cards: "Local curse cards",
     photos: "Photo questions",
@@ -190,8 +196,14 @@ export interface SetupSource {
     deck?: CurseDeck | null;
 }
 
+/** Absent from the text when as in the rulebook, as older phones have none. */
+const ownTentacles = (rules: HouseRules, size: GameSize, chosen: Edition) => {
+    const text = tentacleText(chosen, size, rules);
+    return text === tentacleText(chosen, size, {}) ? undefined : text;
+};
+
 /** The house rules as parts of the set-up. */
-const ruleParts = (rules: HouseRules, size: GameSize) => ({
+const ruleParts = (rules: HouseRules, size: GameSize, chosen: Edition) => ({
     veto: rules.veto,
     times: [
         answerMinutes("radius", size, rules),
@@ -206,10 +218,10 @@ const ruleParts = (rules: HouseRules, size: GameSize) => ({
         rules.distances?.thermometer?.map(metres) ?? null,
         rules.longRadars === true,
         rules.freeThermometer === true,
-        // Only when on, so that phones without this entry read the same text
-        ...(size === "small" && rules.smallTentacles === true ? [true] : []),
+        // Only when it differs, so that older phones read the same text
         ...(rules.freeRadar === false ? ["no free radar"] : []),
     ],
+    tentacles: ownTentacles(rules, size, chosen),
     rests: (rules.rests ?? []).map(restText).sort(),
     cards: [...(rules.cardsOff ?? [])].sort(),
     photos: print([
@@ -254,7 +266,7 @@ export const setupText = ({
         radius: `${stations.hidingRadius} ${stations.hidingRadiusUnits}`,
         size: `${size} ${chosen}`,
         hiding: hidingMinutes,
-        ...ruleParts(rules, size),
+        ...ruleParts(rules, size, chosen),
         // Not who uploaded it, or when
         deck: deck?.cards.length
             ? print(
@@ -333,14 +345,14 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     cards: (off) => [
         ["Local curse cards", off?.length ? `without ${off.length}` : "all"],
     ],
-    distances: ([radar, thermometer, long, free, tentacles, any]) => [
+    distances: ([radar, thermometer, long, free, listedOnly]) => [
         ["Radar list", lengths(radar)],
         ["Thermometer list", lengths(thermometer)],
         ["Wide radars", onOff(long)],
         ["Any thermometer distance", onOff(free)],
-        ["Tentacles", onOff(tentacles)],
-        ["Any radar distance", onOff(any !== false)],
+        ["Any radar distance", onOff(!listedOnly)],
     ],
+    tentacles: (text) => [["Tentacles", text ?? "as in the rulebook"]],
 };
 
 interface Difference {
@@ -388,7 +400,12 @@ export const ruleChangeText = (
     const next = Object.fromEntries(
         Object.entries({ ...rules, ...change }).filter(([, v]) => v !== null),
     ) as unknown as HouseRules;
-    return differences(ruleParts(rules, size), ruleParts(next, size))
+    const chosen = edition.get() ?? "metric";
+    const parts = (x: HouseRules) => ({
+        ...ruleParts(x, size, chosen),
+        tentacles: tentacleText(chosen, size, x),
+    });
+    return differences(parts(rules), parts(next))
         .map(({ name, was, now }) => {
             const label = name[0].toLowerCase() + name.slice(1);
             if (now === undefined) return `${label} changed`;
@@ -781,6 +798,7 @@ export const STORED_KEYS = [
     "checkSeen",
     "colorblindMode",
     "curseCasting",
+    "cursePopups",
     "curseRolls",
     "curseSecrets",
     "curseStarts",
@@ -861,6 +879,7 @@ export const STORED_KEYS = [
     "thunderforestApiKey",
     "useCustomStations",
     "tryQuestions",
+    "topKnown",
 ];
 
 /** Leaves the room and forgets all; `reload` then starts as on the first day. */

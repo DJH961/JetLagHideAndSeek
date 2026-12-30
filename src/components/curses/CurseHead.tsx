@@ -5,9 +5,6 @@
 import { Skull } from "lucide-react";
 import type { ReactNode } from "react";
 
-/** The name of a curse as on the printed cards. */
-export const CURSE_NAME = "font-black uppercase italic tracking-tight";
-
 export const CurseHead = ({
     title,
     number,
@@ -36,7 +33,7 @@ export const CurseHead = ({
             )}
             {typeof title === "string" ? (
                 <h2
-                    className={`break-words leading-tight ${large ? CURSE_NAME + " text-[22px]" : "text-[17px] font-bold"}`}
+                    className={`break-words font-bold leading-tight ${large ? "text-[19px]" : "text-[17px]"}`}
                 >
                     {title}
                 </h2>

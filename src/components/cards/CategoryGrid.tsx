@@ -24,7 +24,9 @@ import {
     useAsked,
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
+import { tentacleKinds } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
+import type { APILocations } from "@/maps/schema";
 
 import {
     CATEGORIES,
@@ -92,13 +94,11 @@ export const CategoryGrid = ({
     onPick: (value: string, level?: number) => void;
 }) => {
     const game = useAsked();
-    const entries = catalog(
-        useEdition(),
-        useStore(sizeNow),
-        at,
-        undefined,
-        useStore(houseRules),
-    ).filter((x) => x.type === kind);
+    const size = useStore(sizeNow);
+    const rules = useStore(houseRules);
+    const entries = catalog(useEdition(), size, at, undefined, rules).filter(
+        (x) => x.type === kind,
+    );
     const [again, setAgain] = useState<{
         value: string;
         level?: number;
@@ -106,7 +106,16 @@ export const CategoryGrid = ({
     } | null>(null);
     const recent = useStore(recentCategories)[kind] ?? [];
     const custom = useStore(defaultCustomQuestions);
-    const all = CATEGORIES[kind].filter((x) => x.group !== "Old");
+    const kinds = kind === "tentacles" ? tentacleKinds(size, rules) : null;
+    const all = CATEGORIES[kind].filter(
+        (x) =>
+            x.group !== "Old" &&
+            (!kinds ||
+                x.group === "Custom" ||
+                // Asked or drafted before the rule changed
+                x.value === value ||
+                kinds.includes(x.value as APILocations)),
+    );
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
         : GROUPS;

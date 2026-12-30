@@ -49,7 +49,7 @@ export const RulebookButton = ({
         onClick={() => openRulebook(section)}
     >
         <BookOpen aria-hidden className="size-4 shrink-0" />
-        Rules
+        Full rules
     </button>
 );
 

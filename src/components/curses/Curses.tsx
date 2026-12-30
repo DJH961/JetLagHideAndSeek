@@ -1,16 +1,9 @@
-/** What a curse shows on every phone: a pop-up once, then a line on top. */
+/** What a curse shows on every phone: its arrival, then a line on top. */
 import { useStore } from "@nanostores/react";
-import {
-    Ban,
-    Check,
-    ChevronRight,
-    Skull,
-    TriangleAlert,
-    X,
-} from "lucide-react";
+import { Ban, ChevronRight, Skull, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
-import { CurseBadge } from "@/components/game/CardCount";
+import { IconTile, Line } from "@/components/game/Line";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { Top } from "@/components/game/Top";
 import { actionClass, primaryClass } from "@/components/hider/styles";
@@ -75,12 +68,12 @@ import { provesItself, tooEarly } from "@/lib/game/tooEarly";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { room, roomStatus } from "@/lib/share/roomSession";
-import { RANK } from "@/lib/topItems";
-import { cn } from "@/lib/utils";
+import { markSeen, RANK } from "@/lib/topItems";
 import { zoneRadius } from "@/lib/zoneRadius";
 
-import { AnswerFirst } from "./AnswerFirst";
-import { CURSE_NAME, CurseHead } from "./CurseHead";
+import { CurseArrival } from "./CurseArrival";
+import { CurseFacts } from "./CurseFacts";
+import { CurseHead } from "./CurseHead";
 import { FreezeLine } from "./Freeze";
 import { LongShotStatus } from "./LongShot";
 import { OnMap } from "./MapInfo";
@@ -141,23 +134,21 @@ const timeText = (curse: Curse, now: number) => {
         : formatClock(timeLeft(endOf(curse, clock?.pauses), now, clock));
 };
 
-const small = "px-2 text-[13px] shrink-0";
-
 const Answer = ({ curse }: { curse: Curse }) => (
     <>
         <button
             type="button"
-            className={cn(primaryClass, small)}
-            onClick={() => lift(curse.id)}
-        >
-            {onlyUnblocks(curse) ? "Unblock" : "Lift"}
-        </button>
-        <button
-            type="button"
-            className={cn(actionClass, small)}
+            className={actionClass}
             onClick={() => notYet(curse.id)}
         >
             Not yet
+        </button>
+        <button
+            type="button"
+            className={primaryClass}
+            onClick={() => lift(curse.id)}
+        >
+            {onlyUnblocks(curse) ? "Unblock" : "Lift"}
         </button>
     </>
 );
@@ -200,14 +191,12 @@ const CurseLine = () => {
           : `${list.length} curses`;
     const end = lead?.until != null ? timeText(lead, now) : undefined;
     const blocks = urgent.some((c) => c.blocks);
-    const open = () =>
+    const open = () => {
+        markSeen("curse");
         openedCurse.set(list.length === 1 ? list[0].id : CURSE_LIST);
+    };
     return (
-        <button
-            type="button"
-            className="flex min-h-11 w-full min-w-0 items-center gap-2 bg-curse px-3 text-left text-[15px] text-curse-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            onClick={open}
-        >
+        <>
             <Top
                 id="curse"
                 rank={RANK.curse}
@@ -216,30 +205,29 @@ const CurseLine = () => {
                 end={end ?? (blocks ? "No questions" : undefined)}
                 tone="curse"
                 quiet={quiet}
+                about={list.map((c) => c.id)}
                 onTap={open}
             />
-            <Skull aria-hidden className="size-4 shrink-0" />
-            <span className={cn("min-w-0 flex-1 truncate", CURSE_NAME)}>
-                {name}
-            </span>
-            {blocks && (
-                <Ban
-                    role="img"
-                    aria-label="No questions"
-                    className="size-4 shrink-0"
-                />
-            )}
-            {quiet && <span className="shrink-0 text-[13px]">All round</span>}
-            {end && <span className="shrink-0 tabular-nums">{end}</span>}
-            {more > 0 ? (
-                <span className="shrink-0 text-[13px]">
-                    +{more}
-                    <span className="sr-only"> more</span>
-                </span>
-            ) : (
-                <ChevronRight aria-hidden className="size-4 shrink-0" />
-            )}
-        </button>
+            <Line
+                id="curse"
+                Icon={Skull}
+                tone="curse"
+                title={name}
+                detail={[
+                    blocks
+                        ? "No questions"
+                        : quiet
+                          ? "For the whole round"
+                          : "Questions allowed",
+                    more > 0 &&
+                        `${more} more ${more === 1 ? "curse" : "curses"}`,
+                ]
+                    .filter(Boolean)
+                    .join(", ")}
+                end={end}
+                onTap={open}
+            />
+        </>
     );
 };
 
@@ -266,37 +254,29 @@ const DoneBanner = () => {
                 Icon={Skull}
                 text={`Done? ${done.name}`}
                 tone="ask"
+                about={[`${done.id}-${done.doneAt}`]}
             />
-            <div>
-                <div className="mx-auto flex w-full max-w-2xl items-center gap-2 px-3">
-                    <button
-                        type="button"
-                        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                        onClick={() => openedCurse.set(done.id)}
-                    >
-                        <CurseBadge />
-                        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-                            <Numbered curse={done} />
-                            {done.name}
-                            {done.blocks && (
-                                <span className="sr-only">, no questions</span>
-                            )}
-                        </span>
-                        <span className="shrink-0 text-[15px]">Done?</span>
-                    </button>
-                    <Answer curse={done} />
-                    {list.length > 1 && (
-                        <button
-                            type="button"
-                            aria-label={`All ${list.length} curses`}
-                            className={cn(actionClass, small, "min-w-11")}
-                            onClick={() => openedCurse.set(CURSE_LIST)}
-                        >
-                            {list.length - 1} more
-                        </button>
-                    )}
-                </div>
-            </div>
+            <Line
+                id="done"
+                Icon={Skull}
+                tone="curse"
+                title={
+                    <>
+                        <Numbered curse={done} />
+                        {done.name}
+                    </>
+                }
+                detail={
+                    list.length > 1
+                        ? `The seekers say they are done. ${list.length - 1} more running`
+                        : "The seekers say they are done"
+                }
+                onTap={() =>
+                    openedCurse.set(list.length > 1 ? CURSE_LIST : done.id)
+                }
+            >
+                <Answer curse={done} />
+            </Line>
         </>
     );
 };
@@ -358,6 +338,76 @@ const Values = ({ rows }: { rows: ReturnType<typeof handedOver> }) => (
     </dl>
 );
 
+/** What a curse does to the game, as a few signs. */
+const Facts = ({
+    curse,
+    now,
+    hiding,
+}: {
+    curse: Curse;
+    now: number;
+    hiding: boolean;
+}) => {
+    const left = questionsLeft(curse);
+    const time = timeText(curse, now);
+    return (
+        <CurseFacts
+            blocks={curse.blocks}
+            stops={
+                curseCard(curse.card)?.stops ??
+                (specOf(curse.card).noTransit ? "No new transit" : undefined)
+            }
+            time={
+                curse.shot && shotState(curse, now) === "guessing"
+                    ? `${time} to guess`
+                    : left !== null
+                      ? `${left} of ${curse.questions} questions left`
+                      : /\d:\d/.test(time)
+                        ? `${time} left`
+                        : time
+            }
+            bonus={
+                curse.failMinutes
+                    ? hiding
+                        ? `You get ${curse.failMinutes} min if they fail`
+                        : `Hiders get ${curse.failMinutes} min if you fail`
+                    : undefined
+            }
+        />
+    );
+};
+
+/** What the hiders gave along with it: values and pictures. */
+const Handed = ({ curse }: { curse: Curse }) => {
+    const rows = handedOver(curse);
+    const { photo, subject } = curse;
+    return (
+        <>
+            {rows.length > 0 && <Values rows={rows} />}
+            {(photo || subject) && (
+                <div className="flex gap-2">
+                    {subject && (
+                        <Captioned
+                            photo={subject}
+                            label={specOf(curse.card).subject ?? "Photo"}
+                        />
+                    )}
+                    {photo && <Captioned photo={photo} label="Card" />}
+                </div>
+            )}
+        </>
+    );
+};
+
+const SubjectMissing = ({ curse }: { curse: Curse }) => {
+    const { needsSubject, subject } = specOf(curse.card);
+    return needsSubject && !curse.subject ? (
+        <p className="text-[15px] font-semibold">
+            The {subject!.toLowerCase()} is still missing. Ask the hiders.
+        </p>
+    ) : null;
+};
+
 /** What the seekers can say, or the question whether they mean it. */
 const SeekerButtons = ({
     ask,
@@ -407,14 +457,11 @@ const Details = ({
     curse,
     now,
     hiding,
-    fresh,
     onClose,
 }: {
     curse: Curse;
     now: number;
     hiding: boolean;
-    /** It has just arrived, maybe along with an answer. */
-    fresh: boolean;
     onClose: () => void;
 }) => {
     const [asking, setAsking] = useState<"fail" | "early" | null>(null);
@@ -429,14 +476,10 @@ const Details = ({
         return () => clearTimeout(timer);
     }, [sent]);
     const spec = specOf(curse.card);
-    const handed = handedOver(curse);
     // Several asked for: a tap by mistake is likely
     const wanted = shotsWanted(curse);
     const missing =
         wanted > 1 || spec.answer ? wanted - shotsOf(curse).length : 0;
-    const stops =
-        curseCard(curse.card)?.stops ??
-        (spec.noTransit ? "No new transit" : undefined);
     const chosen = useStore(secrets);
     // A Soothsayer guesses anew for each question
     const secretKey =
@@ -464,9 +507,13 @@ const Details = ({
     };
     return (
         <Sheet label={`Curse: ${curse.name}`} onDismiss={onClose}>
-            {fresh && <AnswerFirst curse={curse} />}
             <Head curse={curse} title={curse.name} onClose={onClose} />
-            {curse.task && <p className="text-[17px]">{curse.task}</p>}
+            {curse.task && (
+                <p className="break-words text-[17px] leading-snug">
+                    {curse.task}
+                </p>
+            )}
+            <Facts curse={curse} now={now} hiding={hiding} />
             {curse.despite && (
                 <p className="flex items-start gap-1.5 text-[15px] font-semibold">
                     <TriangleAlert
@@ -487,61 +534,19 @@ const Details = ({
                     onChange={(subject) => setSecret(secretKey, subject)}
                 />
             )}
-            {handed.length > 0 && <Values rows={handed} />}
-            {(curse.photo || curse.subject) && (
-                <div className="flex gap-2">
-                    {curse.subject && (
-                        <Captioned
-                            photo={curse.subject}
-                            label={spec.subject ?? "Photo"}
-                        />
-                    )}
-                    {curse.photo && (
-                        <Captioned photo={curse.photo} label="Card" />
-                    )}
-                </div>
-            )}
+            <Handed curse={curse} />
             {hiding && spec.subject && !curse.subject && (
                 <ProofPicker
                     label={spec.subject}
                     onPhoto={(photo) => photo && addSubject(curse.id, photo)}
                 />
             )}
-            {!hiding && spec.needsSubject && !curse.subject && (
-                <p className="text-[15px] font-semibold">
-                    The {spec.subject!.toLowerCase()} is still missing. Ask the
-                    hiders.
-                </p>
-            )}
+            {!hiding && <SubjectMissing curse={curse} />}
             {hiding && !curse.photo && curse.id !== "hold" && (
                 <ProofPicker
                     onPhoto={(photo) => photo && addProof(curse.id, photo)}
                 />
             )}
-            <div className="flex items-center justify-between gap-3">
-                <p
-                    className={cn(
-                        "flex items-center gap-2 rounded-md border px-2 py-1 text-[15px] font-semibold",
-                        curse.blocks
-                            ? "border-curse bg-curse text-curse-foreground"
-                            : "border-border",
-                    )}
-                >
-                    {curse.blocks || stops ? (
-                        <Ban aria-hidden className="size-5 shrink-0" />
-                    ) : (
-                        <Check aria-hidden className="size-5 shrink-0" />
-                    )}
-                    {curse.blocks
-                        ? spec.noTransit
-                            ? "No questions or new transit"
-                            : "No questions"
-                        : (stops ?? "Questions allowed")}
-                </p>
-                <p className="text-2xl font-bold tabular-nums">
-                    {timeText(curse, now)}
-                </p>
-            </div>
             {!hiding && done && curse.doneAt && (
                 <p role="status" className="text-[15px] font-semibold">
                     {inRoom && offline
@@ -649,6 +654,15 @@ const Details = ({
                         });
                     }}
                 >
+                    {!!curse.failMinutes && (
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={() => setAsking("fail")}
+                        >
+                            We failed
+                        </button>
+                    )}
                     {done && !curse.doneAt && (
                         <button
                             type="button"
@@ -660,15 +674,6 @@ const Details = ({
                             }
                         >
                             We are done
-                        </button>
-                    )}
-                    {!!curse.failMinutes && (
-                        <button
-                            type="button"
-                            className={actionClass}
-                            onClick={() => setAsking("fail")}
-                        >
-                            We failed
                         </button>
                     )}
                 </SeekerButtons>
@@ -687,11 +692,41 @@ const Popup = () => {
     const locked = !!useStore(blockedBy);
     const fresh =
         hiding || locked ? undefined : list.find((c) => arrived.includes(c.id));
-    const shown = fresh ?? list.find((c) => c.id === opened);
-    const close = () => {
-        if (fresh) popups.set(popups.get().filter((id) => id !== fresh.id));
-        openedCurse.set(null);
-    };
+    const shown = list.find((c) => c.id === opened);
+    const close = () => openedCurse.set(null);
+    if (fresh) {
+        const away = () =>
+            popups.set(popups.get().filter((id) => id !== fresh.id));
+        const read = () => {
+            away();
+            markSeen("curse");
+        };
+        return (
+            <CurseArrival
+                key={fresh.id}
+                curse={fresh}
+                now={now}
+                facts={
+                    <>
+                        <Facts curse={fresh} now={now} hiding={false} />
+                        <ZoneChange curse={fresh} />
+                    </>
+                }
+                handed={
+                    <>
+                        <Handed curse={fresh} />
+                        <SubjectMissing curse={fresh} />
+                    </>
+                }
+                onOkay={read}
+                onLater={away}
+                onOpen={() => {
+                    read();
+                    openedCurse.set(fresh.id);
+                }}
+            />
+        );
+    }
     if (shown) {
         return (
             <Details
@@ -699,7 +734,6 @@ const Popup = () => {
                 curse={shown}
                 now={now}
                 hiding={hiding}
-                fresh={!!fresh}
                 onClose={close}
             />
         );
@@ -713,10 +747,10 @@ const Popup = () => {
                     <li key={curse.id}>
                         <button
                             type="button"
-                            className="flex min-h-12 w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                            className="flex min-h-14 w-full items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                             onClick={() => openedCurse.set(curse.id)}
                         >
-                            <CurseBadge />
+                            <IconTile Icon={Skull} tone="curse" />
                             <span className="min-w-0 flex-1 truncate font-semibold">
                                 <Numbered curse={curse} />
                                 {curse.name}

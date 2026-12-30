@@ -33,7 +33,6 @@ import {
     edition,
     EDITIONS,
     formatDistance,
-    tentacleDistance,
 } from "@/lib/edition";
 import {
     cardLine,
@@ -59,7 +58,13 @@ import {
     solo,
 } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
-import { CARDS, freeDistance, hasTentacles, measure } from "@/lib/game/rules";
+import {
+    CARDS,
+    freeDistance,
+    hasTentacles,
+    measure,
+    tentacleDistance,
+} from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
@@ -192,6 +197,8 @@ export const startEntry = (entry: Entry, key?: number) => {
         const reach = tentacleDistance(
             edition.get() ?? "metric",
             value as APILocations | "custom",
+            sizeNow.get(),
+            houseRules.get(),
         );
         add(categoryData(type, value!, reach, centre, level));
     }
@@ -510,6 +517,8 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                         const reach = tentacleDistance(
                             chosen,
                             value as APILocations | "custom",
+                            size,
+                            rules,
                         );
                         added(
                             addQuestion({

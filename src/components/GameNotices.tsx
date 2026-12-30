@@ -18,11 +18,11 @@ import {
 } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect } from "react";
-import { toast } from "react-toastify";
 
 import { CATEGORIES } from "@/components/cards/categories";
 import { Die } from "@/components/curses/Die";
 import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
+import { Line, lineMain } from "@/components/game/Line";
 import { noticeToast, showNotice } from "@/components/game/NoticeToast";
 import { Top } from "@/components/game/Top";
 import { nearestStation } from "@/components/hider/useStationList";
@@ -103,8 +103,8 @@ import {
 } from "@/lib/share/seekerLocation";
 import { answerText, questionTitle } from "@/lib/share/send";
 import type { NotifyRequest } from "@/lib/share/types";
-import { keepWhile, startToastSweeper } from "@/lib/toasts";
-import { RANK } from "@/lib/topItems";
+import { dropToast, keepWhile, startToastSweeper } from "@/lib/toasts";
+import { RANK, topOpen } from "@/lib/topItems";
 import type { Question } from "@/maps/schema";
 
 const ring =
@@ -126,45 +126,60 @@ export function LocationStrip() {
     }
 
     return (
-        <div role="status" className="flex items-center gap-2 py-1 pl-3 pr-1">
+        <>
             <Top
                 id="location"
                 rank={RANK.location}
                 Icon={MapPinOff}
                 text={off ? "Location off" : "Location blocked"}
             />
-            <MapPinOff className="size-4 shrink-0" aria-hidden />
-            <p className="min-w-0 flex-1 text-[13px] leading-snug">
-                {off
-                    ? "Your location is off. Hiders get no endgame warning."
-                    : "Location is blocked for this site."}
-            </p>
-            <button
-                type="button"
-                className={`min-h-11 shrink-0 rounded-md bg-primary px-3 text-[13px] font-semibold text-primary-foreground ${ring}`}
-                onClick={() => {
-                    if (off) {
-                        void turnOnLocation();
-                        return;
-                    }
-                    panelSize.set("half");
-                    panel.set("share");
-                }}
-            >
-                {off ? "Turn on" : "How to fix"}
-            </button>
-            <button
-                type="button"
-                aria-label="Hide for 15 minutes"
-                className={`flex size-11 shrink-0 items-center justify-center rounded-md ${ring}`}
-                onClick={() => {
-                    stripHidden.set(true);
-                    setTimeout(() => stripHidden.set(false), HIDE_MS);
-                }}
-            >
-                <X className="size-4" aria-hidden />
-            </button>
-        </div>
+            <Line
+                id="location"
+                Icon={MapPinOff}
+                title={off ? "Location off" : "Location blocked"}
+                detail={
+                    off
+                        ? "Hiders get no endgame warning"
+                        : "The browser blocks it for this site"
+                }
+                action={
+                    <span className="-mr-2 flex shrink-0 items-center">
+                        <button
+                            type="button"
+                            className={lineMain}
+                            onClick={() => {
+                                if (off) {
+                                    void turnOnLocation();
+                                    return;
+                                }
+                                panelSize.set("half");
+                                panel.set("share");
+                                topOpen.set(false);
+                            }}
+                        >
+                            {off ? "Turn on" : "How to fix"}
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Hide for 15 minutes"
+                            className={`flex size-11 shrink-0 items-center justify-center rounded-md ${ring}`}
+                            onClick={() => {
+                                stripHidden.set(true);
+                                setTimeout(
+                                    () => stripHidden.set(false),
+                                    HIDE_MS,
+                                );
+                            }}
+                        >
+                            <X
+                                className="size-4 text-muted-foreground"
+                                aria-hidden
+                            />
+                        </button>
+                    </span>
+                }
+            />
+        </>
     );
 }
 
@@ -357,12 +372,12 @@ const watchUndos = () => {
             if (seen.has(id)) continue;
             seen.add(id);
             // What it undoes is no longer news
-            toast.dismiss(`game-submitted-${key}-${asked}`);
-            toast.dismiss(`game-minute-${key}-${asked}`);
-            toast.dismiss(`game-queued-${key}-${asked}`);
+            dropToast(`game-submitted-${key}-${asked}`);
+            dropToast(`game-minute-${key}-${asked}`);
+            dropToast(`game-queued-${key}-${asked}`);
             if ("reply" in item) {
-                toast.dismiss(`game-answered-${key}-${item.reply}`);
-                toast.dismiss(`no-cards-${key}`);
+                dropToast(`game-answered-${key}-${item.reply}`);
+                dropToast(`no-cards-${key}`);
                 // A held back answer they never saw stays unknown
                 if (!item.shown) continue;
             }
@@ -436,7 +451,7 @@ const tellCorrected = ({ key, at, label }: Reply) => {
         `corrected-${key}-${at}-${label}`,
     );
     if (!tellOnce(found.tag)) return;
-    toast.dismiss(`game-answered-${key}-${at}`);
+    dropToast(`game-answered-${key}-${at}`);
     tell(found, key);
     noticeToast(PencilLine, "Answer corrected", {
         detail: number ? `Question ${number}: ${label}` : label,
@@ -604,19 +619,21 @@ const watchSignals = () => {
         signal("warning");
         noticeToast(Footprints, "You left your spot", {
             detail: "Go back to it, or the seekers are told",
+            tone: "warn",
             toastId: "left-spot",
             autoClose: 15_000,
         });
     });
     const stopBack = awayFromSpot.listen((away) => {
-        if (away === 0) toast.dismiss("left-spot");
+        if (away === 0) dropToast("left-spot");
     });
     const stopZone = awayFromZone.listen((away, before) => {
-        if (away === 0) return toast.dismiss("left-zone");
+        if (away === 0) return dropToast("left-zone");
         if (before) return;
         signal("warning");
         noticeToast(Footprints, "You left your hiding zone", {
             detail: "Go back into it, or the seekers are told",
+            tone: "warn",
             toastId: "left-zone",
             autoClose: 15_000,
         });

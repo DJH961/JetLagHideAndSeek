@@ -1,6 +1,6 @@
 /** On the map of a hider: what is still to be answered, and by when. */
 import { useStore } from "@nanostores/react";
-import { Camera, Hourglass, MessageCircleQuestion, Timer } from "lucide-react";
+import { Camera, Hourglass, MessageCircleQuestion } from "lucide-react";
 
 import { panelSize, showQuestion } from "@/lib/appearance";
 import { asks, gameClock, replies, second } from "@/lib/game/ledger";
@@ -18,7 +18,10 @@ import { room } from "@/lib/share/roomSession";
 import { RANK, topOpen } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 
+import { Line } from "./Line";
 import { Top } from "./Top";
+
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** The deadline of a question as button text: when it is, and how soon. */
 export const DeadlineLabel = ({
@@ -77,7 +80,8 @@ export const AnswerTimer = ({
                           held: true,
                           short: "Sent, seen in",
                           end: formatClock(left),
-                          text: `Sent. Seekers see the ${nameOf(ask)} answer in ${formatClock(left)}`,
+                          title: "Answer sent",
+                          detail: `${sentence(nameOf(ask))}. Seekers see it in`,
                       },
                   ]
                 : [];
@@ -85,75 +89,79 @@ export const AnswerTimer = ({
         const left = timeLeft(deadlineOf(ask, clock), now, clock);
         const time =
             left === Infinity || (left > 0 && isPaused(clock, now))
-                ? "paused"
+                ? "Paused"
                 : left < 0
                   ? `${formatClock(-left)} late`
-                  : `${formatClock(left)} left`;
+                  : formatClock(left);
         return [
             {
                 ask,
                 late: left < 0,
                 held: false,
                 short: `Answer ${$numbers.get(ask.key) || ""}`.trim(),
-                end: time.replace(" left", ""),
-                text: `Answer ${nameOf(ask)}: ${time}`,
+                end: time,
+                title: `Answer ${nameOf(ask)}`,
+                detail: ask.label,
             },
         ];
     });
 
-    return shown.map(({ ask, late, held, text, short, end }) => {
-        const Icon = held ? Hourglass : Timer;
-        return top ? (
-            <button
-                key={ask.key}
-                type="button"
-                onClick={() => {
+    return shown.map(({ ask, late, held, title, detail, short, end }) => {
+        const Icon = held
+            ? Hourglass
+            : ask.type === "photo"
+              ? Camera
+              : MessageCircleQuestion;
+        const tone = held ? undefined : late ? "warn" : "ask";
+        const line = (
+            <Line
+                id={`answer-${ask.key}`}
+                Icon={Icon}
+                tone={tone}
+                title={title}
+                detail={
+                    <>
+                        {ask.type === "photo" && (
+                            <span className="sr-only">Photo question. </span>
+                        )}
+                        {detail}
+                    </>
+                }
+                end={<span role="timer">{end}</span>}
+                onTap={() => {
                     topOpen.set(false);
                     open(ask);
                 }}
-                className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
+            />
+        );
+        return top ? (
+            <div key={ask.key}>
                 <Top
                     id={`answer-${ask.key}`}
                     rank={held ? RANK.sent : RANK.answer}
-                    Icon={
-                        held
-                            ? Hourglass
-                            : ask.type === "photo"
-                              ? Camera
-                              : MessageCircleQuestion
-                    }
+                    Icon={Icon}
                     text={short}
                     end={end}
-                    tone={held ? undefined : late ? "warn" : "ask"}
+                    tone={tone}
+                    about={late ? ["late"] : undefined}
                     onTap={() => open(ask)}
                 />
-                <Icon aria-hidden className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1">{text}</span>
-            </button>
+                {line}
+            </div>
         ) : (
-            <button
+            <div
                 key={ask.key}
-                type="button"
-                onClick={() => open(ask)}
                 className={cn(
-                    "pointer-events-auto flex min-h-11 max-w-[calc(100%-3.5rem)] items-center gap-2 self-start rounded-md border px-3 text-left tabular-nums shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "rounded-xl border bg-card text-card-foreground",
                     held
-                        ? "border-border bg-card text-[13px] text-card-foreground"
+                        ? "border-border"
                         : late
-                          ? "border-destructive bg-destructive text-[17px] font-semibold text-destructive-foreground"
-                          : "border-primary bg-primary text-[17px] font-semibold text-primary-foreground",
+                          ? "border-destructive"
+                          : "border-primary",
                 )}
             >
-                <Icon aria-hidden className="size-5 shrink-0" />
-                {ask.type === "photo" && (
-                    <>
-                        <Camera aria-hidden className="size-5 shrink-0" />
-                        <span className="sr-only">Photo question.</span>
-                    </>
-                )}
-                <span role="timer">{text}</span>
-            </button>
+                {line}
+            </div>
         );
     });
 };

@@ -531,7 +531,15 @@ export interface HouseRules {
     longRadars?: boolean;
     /** Any thermometer distance, as for radars; off unless true. */
     freeThermometer?: boolean;
-    /** Tentacles in a small game too; the rulebook has none there. */
+    /**
+     * Which tentacles can be asked; absent: by the size of the game. Read all
+     * of it through `tentacleLevel` and its neighbors in `rules.ts`.
+     */
+    tentacles?: "none" | "near" | "both";
+    /** Their distances; absent: those of the edition. */
+    tentacleNear?: Distance;
+    tentacleFar?: Distance;
+    /** Older rules: all tentacles in a small game too. Not written any more. */
     smallTentacles?: boolean;
     /** Any radar distance besides those listed; only `false` forbids it. */
     freeRadar?: boolean;

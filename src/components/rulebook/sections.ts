@@ -229,7 +229,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 {
                     text: [
                         "Of all places of one kind within reach of the seekers: which one is nearest to you? The hiders name it. If the hider is not within that reach, they say so.",
-                        "Not in small games, unless a house rule allows it.",
+                        "Not in small games. A house rule can change this, and the distances.",
                     ],
                 },
                 {

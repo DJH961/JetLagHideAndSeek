@@ -3,7 +3,7 @@
  * it starts and stops. Silent, as sound gives away.
  */
 import { useStore } from "@nanostores/react";
-import { Flag, Map as MapIcon, ScanSearch, TriangleAlert } from "lucide-react";
+import { Flag, TriangleAlert } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect } from "react";
 
@@ -25,6 +25,7 @@ import { showMyZone, stationSearch, stopSearch } from "@/lib/searchStation";
 import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
 import { RANK, topOpen } from "@/lib/topItems";
 
+import { Line, lineAction, lineMain } from "./game/Line";
 import { Top } from "./game/Top";
 
 /** How long the banner says that the endgame is over. */
@@ -58,15 +59,12 @@ export const distanceText = (value: number) =>
         ? formatDistance({ value: Math.round(value), unit: "meters" })
         : formatDistance({ value: value / 1000, unit: "kilometers" });
 
-const bannerButton =
-    "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-input px-3 text-[13px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
 /** For a hider out of their zone. Where that is stays out of the row. */
 export function ZoneWarning() {
     const away = useStore(awayFromZone);
     if (useStore(hidesLocation) || !(away > 0)) return null;
     return (
-        <div className="flex min-h-11 items-center gap-2 px-3">
+        <>
             <Top
                 id="zone"
                 rank={RANK.away}
@@ -74,15 +72,14 @@ export function ZoneWarning() {
                 text="Back to your zone"
                 tone="warn"
             />
-            <TriangleAlert aria-hidden className="size-4 shrink-0" />
-            <p className="min-w-0 flex-1 text-[13px] leading-tight">
-                <span className="block text-[15px] font-semibold">
-                    You left your hiding zone
-                </span>
-                {distanceText(away)} outside. If you stay out, the seekers are
-                told that you may have moved, not where.
-            </p>
-        </div>
+            <Line
+                id="zone"
+                Icon={TriangleAlert}
+                tone="warn"
+                title="Go back to your zone"
+                detail={`${distanceText(away)} outside. If you stay out, the seekers are told that you may have moved, not where.`}
+            />
+        </>
     );
 }
 
@@ -100,28 +97,30 @@ export function EndgameBanner() {
 
     const fixed = isFixed(useStore(spotState));
     const zoneView = !!useStore(stationSearch)?.hider;
-    const since = span && `Since ${timeText(span.from)}`;
+    const since =
+        span &&
+        `Endgame since ${timeText(span.from)}${span.by === "hand" ? ", started by you" : ""}`;
     // First what to do, then why
     const title = span
         ? away > 0
             ? "Go back to your spot"
             : !state.spot
-              ? "Endgame: set your spot"
+              ? "Set your spot"
               : fixed
-                ? "Endgame: stay at your spot"
+                ? "Stay at your spot"
                 : state.spotFixed
                   ? "Endgame"
-                  : "Endgame: confirm your spot"
+                  : "Confirm your spot"
         : inside.length
           ? "Seekers in your zone"
-          : "Endgame over: you may move again";
+          : "Endgame over";
     const detail = span
         ? away > 0
-            ? `You are ${distanceText(away)} away from it.`
-            : `${since}, ${span.by === "hand" ? "started by you" : "seekers are in your zone"}`
+            ? `You are ${distanceText(away)} away from it`
+            : since
         : inside.length
           ? "No endgame: new questions are from your station"
-          : "Inside your zone. New questions are from your station";
+          : "You may move inside your zone. New questions are from your station";
 
     // For the row on top, where there is only room for what to do
     const short = span
@@ -146,48 +145,65 @@ export function EndgameBanner() {
 
     if (!news) return null;
     return (
-        <div className="flex items-center gap-2 py-1 pl-3 pr-1">
+        <>
             <Top
                 id="endgame"
                 rank={away > 0 ? RANK.away : RANK.endgame}
                 Icon={Flag}
                 text={short}
-                tone={away > 0 ? "warn" : span ? "ask" : undefined}
+                tone={away > 0 ? "warn" : unset ? "ask" : undefined}
+                about={
+                    span
+                        ? [
+                              "endgame",
+                              ...(away > 0 ? ["away"] : []),
+                              ...(unset ? ["spot"] : []),
+                          ]
+                        : [inside.length ? "inside" : "over"]
+                }
                 onTap={unset ? toSpot : undefined}
             />
-            <Flag aria-hidden className="size-4 shrink-0" />
-            <p className="min-w-0 flex-1 break-words text-[13px] leading-tight">
-                <span className="block text-[15px] font-semibold">{title}</span>
-                {detail}
-                {inside.map((s) => (
-                    <span key={s.clientId} className="block tabular-nums">
-                        {s.name}, {distanceText(s.metres)} from your station
-                    </span>
-                ))}
-            </p>
-            {unset ? (
-                <button type="button" className={bannerButton} onClick={toSpot}>
-                    {state.spot ? "Check spot" : "Set your spot"}
-                </button>
-            ) : (
-                (span || zoneView) && (
-                    <button
-                        type="button"
-                        className={bannerButton}
-                        onClick={() => {
-                            (zoneView ? stopSearch : showMyZone)();
-                            topOpen.set(false);
-                        }}
-                    >
-                        {zoneView ? (
-                            <MapIcon aria-hidden className="size-4" />
-                        ) : (
-                            <ScanSearch aria-hidden className="size-4" />
-                        )}
-                        {zoneView ? "Whole map" : "My zone"}
-                    </button>
-                )
-            )}
-        </div>
+            <Line
+                id="endgame"
+                Icon={Flag}
+                tone={away > 0 ? "warn" : unset ? "ask" : undefined}
+                title={title}
+                detail={
+                    <>
+                        {detail}
+                        {inside.map((s) => (
+                            <span key={s.clientId} className="block">
+                                {s.name}, {distanceText(s.metres)} from your
+                                station
+                            </span>
+                        ))}
+                    </>
+                }
+                action={
+                    unset ? (
+                        <button
+                            type="button"
+                            className={lineMain}
+                            onClick={toSpot}
+                        >
+                            {state.spot ? "Check spot" : "Set spot"}
+                        </button>
+                    ) : (
+                        (span || zoneView) && (
+                            <button
+                                type="button"
+                                className={lineAction}
+                                onClick={() => {
+                                    (zoneView ? stopSearch : showMyZone)();
+                                    topOpen.set(false);
+                                }}
+                            >
+                                {zoneView ? "Whole map" : "See my zone"}
+                            </button>
+                        )
+                    )
+                }
+            />
+        </>
     );
 }

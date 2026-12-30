@@ -3,7 +3,6 @@ import { useStore } from "@nanostores/react";
 import { CirclePause, Coffee } from "lucide-react";
 import { useState } from "react";
 
-import { actionClass } from "@/components/hider/styles";
 import { cutRest, extendRest, resumeGame } from "@/lib/game/clock";
 import { gameNow, second } from "@/lib/game/ledger";
 import {
@@ -15,8 +14,8 @@ import {
 import { nextRest, timeText } from "@/lib/game/rests";
 import { hider } from "@/lib/hider";
 import { RANK } from "@/lib/topItems";
-import { cn } from "@/lib/utils";
 
+import { Line, lineAction } from "./Line";
 import { Top } from "./Top";
 
 const SOON_MS = 15 * 60_000;
@@ -27,7 +26,7 @@ const Sure = ({ label, onSure }: { label: string; onSure: () => void }) => {
     return (
         <button
             type="button"
-            className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
+            className={lineAction}
             onClick={() => {
                 setSure(!sure);
                 if (sure) onSure();
@@ -39,12 +38,10 @@ const Sure = ({ label, onSure }: { label: string; onSure: () => void }) => {
     );
 };
 
-const lineOf = ({ kind, by, planned, to, from }: Span, now: number) => {
-    if (kind === "move") return `New zone, ${formatClock(to! - now)} left`;
-    const name = kind === "rest" ? "Rest" : "Paused";
-    if (planned && to) return `${name}, ${formatClock(to - now)} left`;
-    return `${name}${by ? ` by ${by}` : ""}, ${formatClock(now - from)}`;
-};
+const titleOf = ({ kind, by, planned }: Span) =>
+    kind === "move"
+        ? "New zone"
+        : `${kind === "rest" ? "Rest" : "Paused"}${by && !planned ? ` by ${by}` : ""}`;
 
 export const StandstillBar = ({ clock }: { clock: GameClock }) => {
     useStore(second);
@@ -59,41 +56,40 @@ export const StandstillBar = ({ clock }: { clock: GameClock }) => {
     if (!pause && !(next && next.from - now <= SOON_MS)) return null;
     const rest = !pause || pause.kind === "rest";
     const Icon = rest ? Coffee : CirclePause;
+    const text = pause
+        ? rest
+            ? "Rest"
+            : moving
+              ? "New zone"
+              : "Paused"
+        : "Rest soon";
+    // Up while it is open, else down to its end
+    const end = formatClock(
+        pause && !pause.to ? now - pause.from : (pause?.to ?? next!.from) - now,
+    );
+    const resume = pause && (
+        <Sure
+            key="resume"
+            label={rest ? "End rest" : moving ? "We are hidden" : "Go on"}
+            onSure={resumeGame}
+        />
+    );
     return (
-        <div
-            role="status"
-            className={cn(
-                "flex min-h-12 flex-wrap items-center gap-2 px-3 py-0.5",
-                pause && "bg-primary text-primary-foreground",
-            )}
-        >
+        <>
             <Top
                 id="standstill"
                 rank={pause ? RANK.standstill : RANK.restSoon}
                 Icon={Icon}
-                text={
-                    pause
-                        ? rest
-                            ? "Rest"
-                            : moving
-                              ? "New zone"
-                              : "Paused"
-                        : "Rest soon"
-                }
-                end={
-                    pause && !pause.to
-                        ? formatClock(now - pause.from)
-                        : formatClock((pause?.to ?? next!.from) - now)
-                }
-                tone={pause ? "ask" : undefined}
+                text={text}
+                end={end}
+                about={[text]}
             />
-            <Icon aria-hidden className="size-4 shrink-0" />
-            <p className="min-w-0 flex-1 basis-32 text-[15px] font-semibold leading-tight tabular-nums">
-                {pause
-                    ? lineOf(pause, now)
-                    : `Rest in ${formatClock(next!.from - now)}`}
-                <span className="block text-[13px] font-normal">
-                    {!pause
+            <Line
+                id="standstill"
+                Icon={Icon}
+                title={pause ? titleOf(pause) : "Rest soon"}
+                detail={
+                    !pause
                         ? `Until ${timeText(next!.to!)}, for everybody`
                         : rest
                           ? pause.planned
@@ -101,39 +97,34 @@ export const StandstillBar = ({ clock }: { clock: GameClock }) => {
                               : "No asking, answering or planning"
                           : moving
                             ? "Choose your new station"
-                            : "No asking or answering"}
-                </span>
-            </p>
-            <span className="ml-auto flex gap-2 text-foreground">
+                            : "No asking or answering"
+                }
+                end={end}
+                action={
+                    pause ? (
+                        !pause.planned && resume
+                    ) : (
+                        <Sure
+                            key={next!.id}
+                            label="Skip"
+                            onSure={() => cutRest(next!.id!)}
+                        />
+                    )
+                }
+            >
                 {pause?.planned && (
-                    <button
-                        type="button"
-                        className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
-                        onClick={() => extendRest(15)}
-                    >
-                        +15 min
-                    </button>
+                    <>
+                        <button
+                            type="button"
+                            className={lineAction}
+                            onClick={() => extendRest(15)}
+                        >
+                            15 min longer
+                        </button>
+                        {resume}
+                    </>
                 )}
-                {pause ? (
-                    <Sure
-                        key="resume"
-                        label={
-                            rest
-                                ? "End rest"
-                                : moving
-                                  ? "We are hidden"
-                                  : "Go on"
-                        }
-                        onSure={resumeGame}
-                    />
-                ) : (
-                    <Sure
-                        key={next!.id}
-                        label="Skip"
-                        onSure={() => cutRest(next!.id!)}
-                    />
-                )}
-            </span>
-        </div>
+            </Line>
+        </>
     );
 };

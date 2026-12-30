@@ -2,7 +2,8 @@ import * as turf from "@turf/turf";
 import { z } from "zod";
 
 import { defaultUnit } from "@/lib/context";
-import { edition, EDITIONS, tentacleDistance } from "@/lib/edition";
+import { edition, EDITIONS } from "@/lib/edition";
+import { tentacleDistanceNow } from "@/lib/game/rules";
 
 import { ICON_COLORS } from "./api/constants";
 
@@ -78,7 +79,7 @@ const defaultDistanceUnit = () => {
 };
 
 const defaultTentacle = (locationType: APILocations | "custom") =>
-    tentacleDistance(
+    tentacleDistanceNow(
         getEdition() ?? (getDefaultUnit() === "miles" ? "imperial" : "metric"),
         locationType,
     );

@@ -1174,7 +1174,10 @@ export const fail = (id: string, side: "seekers" | "hiders") => {
 /* News */
 
 /** Arrivals the seekers have not closed yet. */
-export const popups = atom<string[]>([]);
+export const popups = persistentAtom<string[]>("cursePopups", [], {
+    encode: JSON.stringify,
+    decode: JSON.parse,
+});
 /** The die which has just been rolled, for a question under a curse. */
 export const dieRoll = atom<(Roll & { key: number }) | null>(null);
 /** The curse whose details are open, or the list of all. */

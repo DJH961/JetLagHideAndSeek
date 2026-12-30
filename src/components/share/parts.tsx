@@ -101,7 +101,7 @@ export const Sheet = ({
             onClick={(event) => {
                 if (event.target === ref.current) onDismiss();
             }}
-            className="m-auto mb-0 max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-md border border-border bg-card p-0 text-foreground outline-none backdrop:bg-black/60 sm:mb-auto"
+            className="jl-sheet m-auto mb-0 max-h-[85dvh] w-full max-w-full overflow-y-auto overscroll-contain rounded-t-2xl border-t border-border bg-card p-0 pb-[env(safe-area-inset-bottom)] text-foreground shadow-2xl outline-none backdrop:bg-black/60 sm:mb-auto sm:max-w-md sm:rounded-2xl sm:border"
         >
             <div className={`${pairedClass} p-4`}>{children}</div>
         </dialog>

@@ -9,7 +9,7 @@ import { copyCoordinates } from "@/lib/copyCoordinates";
 import { edition, EDITIONS } from "@/lib/edition";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
-import { hasTentacles } from "@/lib/game/rules";
+import { tentacleDistance, tentacleKinds } from "@/lib/game/rules";
 import { mapsPointUrl } from "@/lib/googleMaps";
 import { hider, hidesLocation } from "@/lib/hider";
 import {
@@ -26,10 +26,9 @@ const STATION_REACH = 150;
 
 type Spot = { lat: number; lng: number };
 
-const presets = () =>
-    EDITIONS[
-        edition.get() ?? (defaultUnit.get() === "miles" ? "imperial" : "metric")
-    ];
+const editionNow = () =>
+    edition.get() ?? (defaultUnit.get() === "miles" ? "imperial" : "metric");
+const presets = () => EDITIONS[editionNow()];
 
 /** Asks at the place itself, as the finger may just have rested there. */
 const confirmAt = (
@@ -127,10 +126,25 @@ export const fillContextMenu = (map: L.Map) => {
                 data: { latA: lat, lngA: lng, latB, lngB },
             });
         });
-        if (hasTentacles(sizeNow.get(), houseRules.get())) {
-            addPlan("Add tentacles", (spot) =>
-                addQuestion({ id: "tentacles", data: spot }),
-            );
+        const [kind] = tentacleKinds(sizeNow.get(), houseRules.get());
+        if (kind) {
+            addPlan("Add tentacles", (spot) => {
+                const { value, unit } = tentacleDistance(
+                    editionNow(),
+                    kind,
+                    sizeNow.get(),
+                    houseRules.get(),
+                );
+                addQuestion({
+                    id: "tentacles",
+                    data: {
+                        ...spot,
+                        locationType: kind,
+                        radius: value,
+                        unit,
+                    } as any,
+                });
+            });
         }
         addPlan("Add matching", (spot) =>
             addQuestion({ id: "matching", data: spot }),

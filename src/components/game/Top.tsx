@@ -4,14 +4,25 @@
  * it, which lies over the map instead of pushing it down.
  */
 import { useStore } from "@nanostores/react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
-import { CURSE_NAME } from "@/components/curses/CurseHead";
-import { setTopItem, type TopItem, topItems, topOpen } from "@/lib/topItems";
+import {
+    leadOf,
+    markSeen,
+    setTopItem,
+    startTop,
+    type TopItem,
+    topItems,
+    topNews,
+    topOpen,
+    topUnseen,
+} from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 
-/** Put into a line of the list: what the row says of it. */
+import { IconTile, TONES } from "./Line";
+
+/** Put beside a line of the list: what the row says of it. */
 export const Top = ({
     id,
     rank,
@@ -20,6 +31,7 @@ export const Top = ({
     end,
     tone,
     quiet,
+    about,
     onTap,
 }: TopItem) => {
     const tap = useRef(onTap);
@@ -34,18 +46,29 @@ export const Top = ({
             end,
             tone,
             quiet,
+            about,
             onTap: taps ? () => tap.current?.() : undefined,
         });
-    }, [id, rank, Icon, text, end, tone, quiet, taps]);
+    }, [id, rank, Icon, text, end, tone, quiet, about?.join(), taps]);
     useEffect(() => () => setTopItem(id, null), [id]);
     return null;
 };
 
 /** Icons shown for the rest; the list has them all. */
 const MAX_ICONS = 2;
+/** A tap so soon after the words changed was meant for those before. */
+const CHANGED_MS = 400;
 
 const focus =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+/** Until somebody has looked. The label says it in words. */
+const NewDot = () => (
+    <span
+        aria-hidden
+        className="absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-card bg-ring"
+    />
+);
 
 export const TopRow = ({
     clock,
@@ -57,8 +80,13 @@ export const TopRow = ({
     children: ReactNode;
 }) => {
     const items = useStore(topItems);
+    const news = useStore(topNews);
+    const unseen = useStore(topUnseen);
     const open = useStore(topOpen);
     const ref = useRef<HTMLDivElement>(null);
+
+    // After those of the lines, which tell what is there from the start
+    useEffect(() => startTop(), []);
 
     useEffect(() => {
         if (!open) return;
@@ -74,12 +102,36 @@ export const TopRow = ({
         return () => document.removeEventListener("pointerdown", close);
     }, [open]);
 
-    const lead = items[0]?.quiet ? undefined : items[0];
-    const others = lead ? items.slice(1) : items;
+    const lead = leadOf(items, news);
+    const others = items.filter((x) => x !== lead);
     const toggle = () => topOpen.set(!topOpen.get());
     // Alone and with a way straight to it, there is nothing to list
     const list = others.length > 0 || (!!lead && !lead.onTap);
-    const Chevron = open ? ChevronUp : ChevronDown;
+    const more = others.slice(MAX_ICONS);
+    const isNew = (x: TopItem) => unseen.includes(x.id);
+
+    const changedAt = useRef(0);
+    const leadId = lead?.id;
+    useEffect(() => {
+        changedAt.current = Date.now();
+    }, [leadId]);
+
+    // Only the map is shown in fullscreen, which would hide the row
+    const calls = news.length > 0 && !!lead?.tone;
+    useEffect(() => {
+        if (calls && document.fullscreenElement) {
+            void document.exitFullscreen();
+        }
+    }, [calls]);
+
+    const tapLead = () => {
+        if (!lead?.onTap || Date.now() - changedAt.current < CHANGED_MS) {
+            return toggle();
+        }
+        markSeen(lead.id);
+        topOpen.set(false);
+        lead.onTap();
+    };
 
     return (
         <div ref={ref} className="relative">
@@ -87,34 +139,42 @@ export const TopRow = ({
                 {clock(!lead)}
                 {lead && (
                     <button
+                        key={lead.id}
                         type="button"
                         className={cn(
-                            "flex min-w-0 flex-1 items-center gap-2 px-3 text-left text-[15px] font-semibold",
-                            lead.tone === "ask" &&
-                                "bg-primary text-primary-foreground",
-                            lead.tone === "warn" &&
-                                "bg-destructive text-destructive-foreground",
-                            lead.tone === "curse" &&
-                                "border-b-2 border-curse-rim bg-curse text-curse-foreground",
+                            "jl-appear group/lead flex min-w-0 flex-1 items-center py-1 text-left",
+                            !list && "pr-1",
                             focus,
                         )}
                         aria-expanded={lead.onTap ? undefined : open}
-                        onClick={lead.onTap ?? toggle}
+                        onClick={tapLead}
                     >
-                        <lead.Icon aria-hidden className="size-4 shrink-0" />
                         <span
                             className={cn(
-                                "min-w-0 flex-1 truncate",
-                                lead.tone === "curse" && CURSE_NAME,
+                                "relative flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 text-[15px] font-semibold",
+                                lead.tone
+                                    ? TONES[lead.tone]
+                                    : "bg-secondary/60",
                             )}
                         >
-                            {lead.text}
-                        </span>
-                        {lead.end && (
-                            <span className="shrink-0 tabular-nums">
-                                {lead.end}
+                            <span className="relative shrink-0">
+                                <lead.Icon
+                                    aria-hidden
+                                    className="size-[18px]"
+                                />
+                                {isNew(lead) && !news.includes(lead.id) && (
+                                    <NewDot />
+                                )}
                             </span>
-                        )}
+                            <span className="min-w-0 flex-1 truncate">
+                                {lead.text}
+                            </span>
+                            {lead.end && (
+                                <span className="shrink-0 tabular-nums">
+                                    {lead.end}
+                                </span>
+                            )}
+                        </span>
                     </button>
                 )}
                 {list && (
@@ -123,38 +183,38 @@ export const TopRow = ({
                         aria-expanded={open}
                         aria-label={
                             others.length
-                                ? `Also: ${others.map((x) => x.text).join(", ")}`
+                                ? `Also: ${others.map((x) => x.text + (isNew(x) ? ", new" : "")).join(", ")}`
                                 : "Details"
                         }
                         className={cn(
                             "flex min-w-11 shrink-0 items-center justify-center gap-1.5 px-2",
-                            lead && "border-l border-border",
                             focus,
                         )}
                         onClick={toggle}
                     >
                         {others.slice(0, MAX_ICONS).map((x) => (
-                            <span
-                                key={x.id}
-                                className={cn(
-                                    "flex size-6 items-center justify-center rounded",
-                                    x.tone === "curse" &&
-                                        "bg-curse text-curse-foreground",
-                                    x.tone === "ask" &&
-                                        "bg-primary text-primary-foreground",
-                                    x.tone === "warn" &&
-                                        "bg-destructive text-destructive-foreground",
-                                )}
-                            >
-                                <x.Icon aria-hidden className="size-4" />
+                            <span key={x.id} className="relative">
+                                <IconTile
+                                    Icon={x.Icon}
+                                    tone={x.tone}
+                                    className="size-7 rounded-md [&>svg]:size-4"
+                                />
+                                {isNew(x) && <NewDot />}
                             </span>
                         ))}
-                        {others.length > MAX_ICONS && (
-                            <span className="text-[13px] font-semibold tabular-nums">
-                                +{others.length - MAX_ICONS}
+                        {more.length > 0 && (
+                            <span className="relative px-0.5 text-[13px] font-semibold tabular-nums">
+                                +{more.length}
+                                {more.some(isNew) && <NewDot />}
                             </span>
                         )}
-                        <Chevron aria-hidden className="size-4" />
+                        <ChevronDown
+                            aria-hidden
+                            className={cn(
+                                "size-4 text-muted-foreground transition-transform motion-reduce:transition-none",
+                                open && "rotate-180",
+                            )}
+                        />
                     </button>
                 )}
             </div>
@@ -164,7 +224,7 @@ export const TopRow = ({
             </div>
             <div
                 className={cn(
-                    "absolute inset-x-0 top-full max-h-[70dvh] divide-y divide-border overflow-y-auto border-b border-border bg-card shadow-xl",
+                    "absolute inset-x-0 top-full max-h-[70dvh] divide-y divide-border overflow-y-auto overscroll-contain rounded-b-2xl border-y border-border bg-card shadow-2xl",
                     !open && "hidden",
                 )}
             >

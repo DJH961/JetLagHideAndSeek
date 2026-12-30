@@ -113,9 +113,10 @@ const ClockButton = ({
         <button
             type="button"
             className={cn(
-                "flex min-h-9 min-w-0 items-center justify-center gap-2 px-3 text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "flex min-h-11 min-w-0 items-center gap-2 px-3 text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 alone ? "flex-1" : "max-w-[50%] shrink-0",
-                over && "bg-primary text-primary-foreground",
+                over &&
+                    "m-1 min-h-9 rounded-lg bg-primary text-primary-foreground",
             )}
             onClick={() => {
                 if (over) return endScreen.set("open");
@@ -123,7 +124,13 @@ const ClockButton = ({
                 panelSize.set("half");
             }}
         >
-            <Icon aria-hidden className="size-4 shrink-0" />
+            <Icon
+                aria-hidden
+                className={cn(
+                    "size-[18px] shrink-0",
+                    !late && !over && "text-muted-foreground",
+                )}
+            />
             {alone ? (
                 <span className="truncate">
                     {over
@@ -159,7 +166,7 @@ export const GameStrip = ({ blocked }: { blocked: boolean }) => {
     return (
         <div
             className={cn(
-                "relative z-[1040] shrink-0 bg-card text-card-foreground",
+                "relative z-[1040] shrink-0 bg-card text-card-foreground shadow-sm",
                 (clock || items.length > 0) &&
                     "border-b border-border pt-[env(safe-area-inset-top)]",
             )}

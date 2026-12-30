@@ -32,7 +32,7 @@ import {
     polyGeoJSON,
     useCustomStations,
 } from "@/lib/context";
-import { edition, type GameSize, gameSize } from "@/lib/edition";
+import { type Edition, edition, type GameSize, gameSize } from "@/lib/edition";
 import { defaultTeam, joinNames } from "@/lib/game/clock";
 import {
     agree,
@@ -55,7 +55,7 @@ import {
 import { agreements, houseRules, results, roundPlan } from "@/lib/game/ledger";
 import { type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
 import { photosInPlay } from "@/lib/game/photoRules";
-import { answerMinutes } from "@/lib/game/rules";
+import { answerMinutes, tentacleText } from "@/lib/game/rules";
 import { openGameSetup } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
@@ -115,7 +115,8 @@ const Row = ({
     </li>
 );
 
-const ruleRows = (rules: HouseRules, size: GameSize) => {
+const ruleRows = (rules: HouseRules, size: GameSize, chosen: Edition) => {
+    const tentacles = tentacleText(chosen, size, rules);
     const own = [
         rules.distances?.radius &&
             `Radar ${rules.distances.radius.map(distanceText).join(", ")}`,
@@ -124,7 +125,7 @@ const ruleRows = (rules: HouseRules, size: GameSize) => {
         rules.freeRadar === false ? "Listed radars only" : "Any radar distance",
         rules.longRadars && "Wide radars allowed",
         rules.freeThermometer && "Any thermometer distance",
-        size === "small" && rules.smallTentacles && "Tentacles allowed",
+        tentacles === "none" ? "No tentacles" : `Tentacles ${tentacles}`,
     ].filter(Boolean);
     const late = [
         rules.clockStops !== false && "Clock stops",
@@ -224,7 +225,7 @@ const Details = () => {
                 </button>
             </div>
             <ul className="divide-y divide-border">
-                {ruleRows(rules, size).map(([label, value]) => (
+                {ruleRows(rules, size, chosen).map(([label, value]) => (
                     <Row key={label} label={label} value={value} />
                 ))}
             </ul>

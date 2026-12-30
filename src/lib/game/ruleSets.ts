@@ -59,6 +59,9 @@ const rulesSchema = z.object({
         .optional(),
     longRadars: flag,
     freeThermometer: flag,
+    tentacles: z.enum(["none", "near", "both"]).optional(),
+    tentacleNear: distance.optional(),
+    tentacleFar: distance.optional(),
     smallTentacles: flag,
     freeRadar: flag,
     rests: z
@@ -281,6 +284,9 @@ const USUAL = {
     edge: "inside",
     longRadars: false,
     freeThermometer: false,
+    tentacles: undefined,
+    tentacleNear: undefined,
+    tentacleFar: undefined,
     smallTentacles: false,
     freeRadar: true,
     rests: undefined,
@@ -298,10 +304,7 @@ const changeTo = (set: RuleContent): SetupChange => {
         (Object.keys(USUAL) as (keyof typeof USUAL)[])
             .filter(
                 (k) =>
-                    !same(
-                        set.rules[k] ?? USUAL[k],
-                        now.rules[k] ?? USUAL[k],
-                    ),
+                    !same(set.rules[k] ?? USUAL[k], now.rules[k] ?? USUAL[k]),
             )
             // Travels as JSON, where null stands for "as in the rulebook"
             .map((k) => [k, set.rules[k] ?? null]),
