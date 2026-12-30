@@ -39,6 +39,7 @@ import {
     Tiles,
 } from "@/components/tabs/parts";
 import { TabPages } from "@/components/tabs/TabPages";
+import { panel } from "@/lib/appearance";
 import {
     hidingRadius,
     hidingRadiusUnits,
@@ -54,6 +55,7 @@ import {
 } from "@/lib/game/check";
 import { distanceText } from "@/lib/game/flow";
 import {
+    curses,
     gameClock,
     gameNow,
     gameOver,
@@ -65,7 +67,7 @@ import {
 import { phaseOf } from "@/lib/game/model";
 import { needsYou } from "@/lib/game/needsYou";
 import { answerMinutes } from "@/lib/game/rules";
-import { gameParts } from "@/lib/gameTab";
+import { type GameParts, gameParts, steadyParts } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
 import { openPage, pageOf, panelPages } from "@/lib/panelPages";
 import { comparedMap } from "@/lib/share/compareSession";
@@ -152,21 +154,33 @@ const useCheckText = () => {
         : "No answers yet";
 };
 
-const useParts = () =>
-    gameParts({
+const useParts = () => {
+    const { check, corrected } = useStore(needsYou);
+    const open = useStore(panel);
+    const page = pageOf("share", useStore(panelPages));
+    const looking = open === "share" && !page;
+    const now = gameParts({
         inRoom: !!useStore(room),
         clock: !!useStore(gameClock),
         hiding: useStore(hider).enabled,
-        answers: checkable(useStore(questions), useStore(replies)).length,
+        answers:
+            checkable(useStore(questions), useStore(replies)).length +
+            corrected +
+            +check,
         results: useStore(results).length,
         notes: useNotesText() === "None" ? 0 : 1,
-        questions: useStore(questions).length,
+        // Or curses, which a new game clears as well
+        questions: useStore(questions).length + useStore(curses).length,
         over: !!useStore(gameOver),
     });
+    const [shown, setShown] = useState(now);
+    const next = steadyParts(shown, now, looking);
+    if (next !== shown) setShown(next);
+    return next;
+};
 
-const Overview = () => {
+const Overview = ({ parts }: { parts: GameParts }) => {
     const inRoom = !!useStore(room);
-    const parts = useParts();
     const { check, corrected, blocked } = useStore(needsYou);
     const stations = useStore(trainStations).length;
     const size = useStore(sizeNow);
@@ -249,6 +263,7 @@ const Overview = () => {
 const Main = () => {
     const inRoom = !!useStore(room);
     const parts = useParts();
+    const [leaving, setLeaving] = useState(false);
     return (
         <>
             {inRoom && <Problems />}
@@ -256,8 +271,9 @@ const Main = () => {
             <CurseRow />
             <GamePanel />
             {parts.ask && <HowToPlay />}
-            <Overview />
-            <Tiles cols={parts.together ? 4 : 3}>
+            <Overview parts={parts} />
+            {/* With large text the last row is filled as well */}
+            <Tiles className="flex flex-wrap [&>*]:grow [&>*]:basis-[5em]">
                 {parts.together && (
                     <Tile
                         icon={Users}
@@ -275,14 +291,19 @@ const Main = () => {
                     label="Share or save map"
                     onClick={() => openPage("share", "share")}
                 />
-                {parts.end && (
+                {(parts.end || parts.leave) && (
                     <Tile
                         icon={LogOut}
-                        label="End or leave"
-                        onClick={() => openPage("share", "end")}
+                        label={parts.end ? "End or leave" : "Leave the room"}
+                        onClick={() =>
+                            parts.end
+                                ? openPage("share", "end")
+                                : setLeaving(true)
+                        }
                     />
                 )}
             </Tiles>
+            {leaving && <LeaveSheet onClose={() => setLeaving(false)} />}
         </>
     );
 };

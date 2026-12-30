@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 import { Button } from "@/components/ui/button";
@@ -217,6 +217,7 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
     // Another room's map would take over while a game runs here
     const locked = useStore(isLocked);
     const [leave, setLeave] = useState(false);
+    const form = useRef<HTMLDivElement>(null);
 
     if ($room?.id === id && $status.state !== "gone" && state !== "busy") {
         return (
@@ -228,7 +229,21 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
     }
 
     const named = !!choice.name.trim();
+    /** Instead of the task on both buttons. */
+    const missing = !named
+        ? "Enter your name"
+        : locked && !leave
+          ? "Leave your game first"
+          : null;
     const join = async (role: Role) => {
+        if (missing) {
+            form.current
+                ?.querySelector<HTMLElement>(
+                    named ? "[data-leave]" : "input:not([type=checkbox])",
+                )
+                ?.focus();
+            return;
+        }
         setState("busy");
         joining = true;
         const before = incoming.get();
@@ -260,7 +275,7 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
     }
 
     return (
-        <>
+        <div ref={form} className="flex flex-col gap-3">
             <Title>Join the game</Title>
             <NameField choice={choice} />
             <LocationField
@@ -279,21 +294,16 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
                         key={role}
                         type="button"
                         className="h-16 flex-col gap-0"
-                        disabled={!named || (locked && !leave)}
                         onClick={() => void join(role)}
                     >
                         <span className="text-[17px] font-semibold">
                             {label}
                         </span>
-                        <span className="text-[13px]">{task}</span>
+                        <span className="text-[13px]">{missing ?? task}</span>
                     </Button>
                 ))}
             </div>
-            <Note>
-                {named
-                    ? "Hiders never share their location."
-                    : "Enter your name, then tap your role to join."}
-            </Note>
+            <Note>Hiders never share their location.</Note>
             {locked && !leave && (
                 <div className="flex items-center gap-2">
                     <Note>A game is running in your room.</Note>
@@ -301,6 +311,7 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
                         type="button"
                         variant="outline"
                         className="h-11 shrink-0"
+                        data-leave
                         onClick={() => setLeave(true)}
                     >
                         Leave it
@@ -314,7 +325,7 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
                 </Note>
             )}
             <Cancel />
-        </>
+        </div>
     );
 };
 
