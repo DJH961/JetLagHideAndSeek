@@ -101,13 +101,17 @@ const small =
 
 /** Tapped straight from here; other ways are on the page `SpotByHand`. */
 const tapSpot = () =>
-    pickOnMap("Tap where you are", (lat, lng) => void setSpot(lat, lng));
+    pickOnMap(
+        handMayBeNoted.get()
+            ? "Tap where you are. Far from GPS it goes into Round notes, which the seekers see"
+            : "Tap where you are",
+        (lat, lng) => void setSpot(lat, lng),
+    );
 
 const Spot = () => {
     const { spot, gpsWrong } = useStore(hider);
     const state = useStore(spotState);
     const watching = useStore(watchesGps);
-    const mayBeNoted = useStore(handMayBeNoted);
     const wanted = useStore(spotWanted);
     const row = useSpotRow();
     const gps = useGpsNow();
@@ -190,11 +194,6 @@ const Spot = () => {
                             Tap on the map
                         </button>
                     </Pair>
-                )}
-                {!fixed && mayBeNoted && (
-                    <p className="px-1 text-[13px] text-muted-foreground">
-                        {HAND_MAY_BE_NOTED}
-                    </p>
                 )}
                 {mode === "endgame" ? (
                     <div className="flex flex-col gap-1.5 px-1">
