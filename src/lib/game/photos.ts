@@ -1,7 +1,8 @@
 /**
  * Pictures of photo questions. Every picture is drawn anew and saved as JPEG
  * before it goes anywhere: the original file carries the place it was taken.
- * The chosen pictures of an open question are kept on this phone until sent.
+ * The chosen pictures of an open question are kept on this phone until sent, and
+ * without a room, where nothing is sent, those of an answer too.
  */
 import { atom } from "nanostores";
 
@@ -239,11 +240,30 @@ const remove = (key: string) => stored("readwrite", (s) => s.delete(key));
 
 const loaded = new Map<string, Promise<Blob>>();
 
-export const uploadPhoto = async ({
+/** Its picture is only on the phone which took it. */
+export const isOwnPhoto = ({ key }: Pick<PhotoRef, "key">) => key === "";
+
+const keepPhoto = async ({
     blob,
     width,
     height,
 }: Picture): Promise<PhotoRef> => {
+    const id = `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    loaded.set(id, Promise.resolve(blob));
+    await save(`photo:${id}`, blob);
+    return { id, key: "", width, height };
+};
+
+let inRoom = () => true;
+/** Set by `ownPhotos.ts`, which knows of the room. */
+export const uploadsIf = (sends: () => boolean) => {
+    inRoom = sends;
+};
+
+/** To the others in the room; without one it stays on this phone. */
+export const uploadPhoto = async (picture: Picture): Promise<PhotoRef> => {
+    if (!inRoom()) return keepPhoto(picture);
+    const { blob, width, height } = picture;
     const jpeg = toBase64Url(new Uint8Array(await blob.arrayBuffer()));
     const { id, key } = await createSnapshot({ jpeg });
     loaded.set(id, Promise.resolve(blob));
@@ -254,6 +274,7 @@ export const uploadPhoto = async ({
 const fetchPhoto = async ({ id, key }: PhotoRef) => {
     const kept = await read<Blob>(`photo:${id}`);
     if (kept) return kept;
+    if (isOwnPhoto({ key })) throw new Error("Not on this phone");
     const { jpeg } = await loadSnapshot<{ jpeg: string }>(id, key);
     const blob = new Blob([fromBase64Url(jpeg)], { type: "image/jpeg" });
     void save(`photo:${id}`, blob);
@@ -387,10 +408,10 @@ export const removeDraft = (askKey: number, id: string) =>
 export const clearDrafts = (askKey: number) => setDrafts(askKey, []);
 
 /** After a reload: what was chosen before, and sends what was not sent. */
-export const restoreDrafts = async (askKey: number) => {
+export const restoreDrafts = async (askKey: number, sends = true) => {
     if (drafts.get()[askKey]) return;
     const kept = await read<Draft[]>(`draft:${askKey}`);
     if (!kept || drafts.get()[askKey]) return;
     drafts.set({ ...drafts.get(), [askKey]: kept });
-    retryUploads(askKey);
+    if (sends) retryUploads(askKey);
 };

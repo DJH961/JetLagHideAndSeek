@@ -23,6 +23,7 @@ import {
     asks,
     gameClock,
     gameNow,
+    hidesAlone,
     houseRules,
     replies,
     second,
@@ -37,15 +38,21 @@ import {
     undoMs,
 } from "@/lib/game/model";
 import { nameOfAsk, ruleOfSubject } from "@/lib/game/photoRules";
-import { clearDrafts } from "@/lib/game/photos";
+import {
+    clearDrafts,
+    drafts,
+    isOwnPhoto,
+    restoreDrafts,
+} from "@/lib/game/photos";
 import { RANDOM_PHOTO } from "@/lib/game/randomSpot";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
 import { Compose } from "./Compose";
 import { Musts, PhotoRules } from "./Conditions";
-import { Pictures } from "./Pictures";
+import { Pictures, useObjectUrl } from "./Pictures";
 import { RandomSpot } from "./RandomSpot";
 import { clockTime } from "./util";
 
@@ -143,6 +150,42 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
     );
 };
 
+/** Pictures which were chosen, but not sent in the app. */
+const KeptPhotos = ({ askKey }: { askKey: number }) => {
+    const list = useStore(drafts)[askKey] ?? [];
+    useEffect(() => {
+        void restoreDrafts(askKey, false);
+    }, [askKey]);
+    if (!list.length) return null;
+    return (
+        <div className="flex flex-col gap-1">
+            <ul className="flex gap-2">
+                {list.map((draft) => (
+                    <KeptPhoto key={draft.id} blob={draft.blob} />
+                ))}
+            </ul>
+            <p className="text-[13px] text-muted-foreground">
+                Not sent in the app. Only on this phone.
+            </p>
+        </div>
+    );
+};
+
+const KeptPhoto = ({ blob }: { blob: Blob }) => {
+    const url = useObjectUrl(blob);
+    return (
+        <li className="min-w-0 flex-1 overflow-hidden rounded-md border border-border">
+            {url && (
+                <img
+                    src={url}
+                    alt="Your photo"
+                    className="max-h-48 w-full object-contain"
+                />
+            )}
+        </li>
+    );
+};
+
 const Hiders = ({
     ask,
     reply,
@@ -153,6 +196,7 @@ const Hiders = ({
     revealed: boolean;
 }) => {
     const [changing, setChanging] = useState(false);
+    const alone = !useStore(room);
     const { photos } = useStore(houseRules);
     const rule = ruleOfSubject(ask.subject, photos);
     const undo = useReplyUndo(ask.key);
@@ -163,7 +207,7 @@ const Hiders = ({
             <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[15px] font-semibold">
-                        Send a photo
+                        {alone ? "Take a photo" : "Send a photo"}
                         {ask.cost > 1 && ` (asked again, cards ${ask.cost}x)`}
                     </p>
                     <Countdown askKey={ask.key} />
@@ -185,7 +229,9 @@ const Hiders = ({
                 {reply.outcome === "answered"
                     ? headline(
                           reply,
-                          delivery === "sent" ? "Photo sent" : "Your photo",
+                          delivery === "sent" && !alone
+                              ? "Photo sent"
+                              : "Your photo",
                       )
                     : {
                           cannot: "You answered: I cannot answer",
@@ -197,7 +243,18 @@ const Hiders = ({
             <ProofThumb askKey={ask.key} />
             <LateProof askKey={ask.key} />
             <NotSent keys={[`q:reply-${ask.key}`]} />
-            {!!reply.photos?.length && <Pictures photos={reply.photos} />}
+            {reply.photos?.length ? (
+                <>
+                    <Pictures photos={reply.photos} />
+                    {reply.photos.some(isOwnPhoto) && (
+                        <p className="text-[13px] text-muted-foreground">
+                            Saved on this phone. Tap it to share or save it.
+                        </p>
+                    )}
+                </>
+            ) : (
+                <KeptPhotos askKey={ask.key} />
+            )}
             {!revealed && (
                 <p className="text-[13px]">
                     The seekers see it at the deadline,{" "}
@@ -237,6 +294,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
     const all = useStore(asks);
     const reply = useStore(replies).find((r) => r.key === askKey);
     const hiding = useStore(hider).enabled;
+    const alone = useStore(hidesAlone);
     const now = useStore(second);
     const [chosen, setChosen] = useState<boolean | null>(null);
     const ask = all.find((a) => a.key === askKey);
@@ -253,10 +311,12 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
         !!reply &&
         Math.max(now, gameNow()) >= reply.at + undoMs(rules);
 
+    const sentAny = !!reply?.photos?.length;
+
     useEffect(() => {
-        // Nothing can be changed any more
-        if (hiding && final) clearDrafts(askKey);
-    }, [hiding, final, askKey]);
+        // Nothing can be changed any more. What was not sent stays here
+        if (hiding && final && sentAny) clearDrafts(askKey);
+    }, [hiding, final, sentAny, askKey]);
 
     // Set by tapping its chip on the map, its timer or a notice
     useEffect(() => {
@@ -297,7 +357,10 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
     const status = unsent
         ? "Not sent yet, no connection"
         : known
-          ? headline(known, hiding ? "Photo sent" : OUTCOME.answered)
+          ? headline(
+                known,
+                alone ? "Your photo" : hiding ? "Photo sent" : OUTCOME.answered,
+            )
           : "Waiting for answer";
 
     return (
