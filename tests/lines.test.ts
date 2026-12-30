@@ -146,15 +146,6 @@ describe("lines", () => {
             ]);
         });
 
-        it("groups lines by tens, of the same transport", async () => {
-            expect(await ask("same-line-group", "bus 11")).toEqual([
-                "node/1",
-                "node/2",
-                "node/5",
-            ]);
-            expect(await ask("same-line-group", "tram 14")).toBeNull();
-        });
-
         it("asks for a transport even without line data", async () => {
             const tagged = [
                 {
@@ -180,11 +171,7 @@ describe("lines", () => {
             expect(lineText({ type: "same-line", line: "bus 14" })).toBe(
                 "Bus 14",
             );
-            expect(lineText({ type: "same-line-group", line: "bus 4" })).toBe(
-                "Bus lines 1 to 9",
-            );
             expect(lineFor("same-mode", "bus 14")).toBe("bus");
-            expect(lineFor("same-line-group", "tram T1")).toBeUndefined();
             expect(lineFor("same-line", "bus")).toBeUndefined();
         });
     });

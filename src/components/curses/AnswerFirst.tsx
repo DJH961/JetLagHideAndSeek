@@ -51,14 +51,14 @@ export const AnswerFirst = ({ curse }: { curse: Curse }) => {
               : (reply.label ?? OUTCOMES.answered);
     const number = $numbers.get(reply.key);
     return (
-        <section
-            aria-label="Answer"
-            className="flex flex-col gap-2 rounded-md border-2 border-border p-3"
-        >
-            <div className="flex items-center gap-2">
+        <section aria-label="Answer" className="flex flex-col gap-2">
+            <div className="flex items-center gap-3">
                 {number !== undefined && <Disc number={number} />}
                 <p className="min-w-0 flex-1 break-words leading-tight">
-                    <b className="block text-[22px]">{text}</b>
+                    <span className="text-[13px] text-muted-foreground">
+                        The answer
+                    </span>
+                    <b className="block text-[20px]">{text}</b>
                     <span className="text-[13px] text-muted-foreground">
                         {question ? questionTitle(question) : ask?.label}
                     </span>

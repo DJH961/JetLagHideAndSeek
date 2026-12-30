@@ -9,7 +9,14 @@ import { computed } from "nanostores";
 import type { GameSize } from "@/lib/edition";
 import { LOCATION_FRESH_MS, type Player } from "@/lib/share/gameRoom";
 
-import { gameClock, gameNow, records, sizeNow, writeRecords } from "./ledger";
+import {
+    gameClock,
+    gameNow,
+    houseRules,
+    records,
+    sizeNow,
+    writeRecords,
+} from "./ledger";
 import { type GameClock, overlap, type Penalty, type Trap } from "./model";
 import { MINUTE } from "./rules";
 
@@ -91,7 +98,13 @@ export const springTrap = (id: string) => {
     if (gameClock.get()?.foundAt != null) return;
     const at = Math.round(gameNow());
     const gained = trapWorth(trap, at).minutes;
-    if (gained <= 0) return removeTrap(id);
+    if (gained <= 0) {
+        // With cards in the app it stays known that the card was used up
+        if (!houseRules.get().appCards) return removeTrap(id);
+        const used = { ...trap, sprungAt: at, gained: 0 };
+        writeRecords({ [`q:trap-${id}`]: used }, { soon: true });
+        return;
+    }
     writeRecords(
         {
             [`q:trap-${id}`]: { ...trap, sprungAt: at, gained },

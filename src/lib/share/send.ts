@@ -6,6 +6,7 @@ import { hider, type HiderState } from "@/lib/hider";
 import { curseTitle, QUESTION_LABELS } from "@/lib/questionStyle";
 import { questionHash } from "@/maps/hiderAnswer";
 import { isLineQuestion } from "@/maps/lines";
+import { isNone, NONE_LABEL } from "@/maps/none";
 import type { Question } from "@/maps/schema";
 import { METRICS } from "@/maps/weather";
 
@@ -46,6 +47,7 @@ export function questionTitle(question: Question): string {
 export function answerText(question: Question): string {
     const data = question.data as any;
     if (data.answered === false) return "Not answered";
+    if (isNone(question)) return NONE_LABEL;
     switch (question.id) {
         case "radius":
             return data.within ? "Inside" : "Outside";

@@ -1,5 +1,5 @@
 {
-    "name": "Jet Lag Hide and Seek Map Generator",
+    "name": "hide-and-seek-game-manager",
     "type": "module",
     "version": "0.0.1",
     "scripts": {

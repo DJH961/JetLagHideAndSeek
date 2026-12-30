@@ -9,6 +9,7 @@ import { computed } from "nanostores";
 import { mapOverlays } from "@/lib/mapOverlays";
 import { LOCATION_FRESH_MS, type Player, players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { teamText, together } from "@/lib/team";
 
 import {
     asks,
@@ -272,6 +273,12 @@ export const placesNow = (
             };
         });
 
+/** One marker is for all who stood together. */
+const whoIs = (first: SavedPlace, others: SavedPlace[]) =>
+    others.length > 1
+        ? `${others.length + 1} seekers`
+        : teamText([first, ...others].map((p) => p.name || "Seeker"));
+
 /** Saves the places and shows them on the map; returns how to stop. */
 export const startPlaces = () => {
     let shown = "";
@@ -288,18 +295,20 @@ export const startPlaces = () => {
         mapOverlays.setKey(
             "places",
             list.length
-                ? list.map((p) => ({
+                ? together(list, (p) => p, NEAR_M).map(([p, ...others]) => ({
                       type: "point" as const,
                       kind: "place" as const,
                       color: "#0B7A5B",
                       permanent: true,
+                      // The seekers, who may stand here, have theirs beside
+                      side: "bottom" as const,
                       id: p.clientId,
                       lat: p.lat,
                       lng: p.lng,
                       label:
                           moment!.what === "start"
-                              ? `Start: ${p.name || "Seeker"}`
-                              : `Go on from here: ${p.name || "Seeker"}, ${timeText(p.at)}`,
+                              ? `Start: ${whoIs(p, others)}`
+                              : `Go on from here: ${whoIs(p, others)}, ${timeText(p.at)}`,
                   }))
                 : undefined,
         );

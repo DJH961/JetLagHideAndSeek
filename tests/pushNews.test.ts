@@ -17,6 +17,7 @@ import {
     correctionNotice,
     curseNotice,
     enteredNotice,
+    flagNotice,
     noticeFor,
     ownSends,
     pauseNotice,
@@ -163,9 +164,7 @@ describe("the same words on the lock screen", () => {
                 newsFrom({ "q:curse-a": theirs(curse) }, ctx(role), NOW),
             ).filter((x) => !x.tag.endsWith("-played"));
         const soon = of(NOW - 4.5 * 60_000);
-        expect(said("seeker", soon)).toEqual(
-            app(shotNotice(soon, false, NOW)),
-        );
+        expect(said("seeker", soon)).toEqual(app(shotNotice(soon, false, NOW)));
         expect(said("seeker", soon)).toHaveLength(1);
         expect(said("hider", soon)).toEqual([]);
         const guessed = of(NOW - 60_000, { guess });
@@ -280,7 +279,10 @@ describe("the same words on the lock screen", () => {
             );
             // Left out by somebody while this phone was locked
             const cut = { id: from, at: from - 1, by: "" };
-            const less = { ...records, [`q:cut-${from}`]: { value: cut, clientId: "me" } };
+            const less = {
+                ...records,
+                [`q:cut-${from}`]: { value: cut, clientId: "me" },
+            };
             const none = newsFrom(less, ctx("seeker", { rests }), NOW);
             expect(none.filter((x) => x.tag.includes("rest"))).toEqual([]);
         }
@@ -659,5 +661,101 @@ describe("pushes for requests and traps", () => {
             [undefined, undefined],
             [NOW + 5000, "reply-1"],
         ]);
+    });
+});
+
+describe("what went against the app", () => {
+    const flag = {
+        id: "answer-1",
+        side: "hiders" as const,
+        by: "Hal",
+        at: 990_000,
+        title: "Answer chosen by hand",
+        detail: "Not what the app worked out",
+        key: 1,
+    };
+    const records = { "q:flag-answer-1": theirs(flag) };
+
+    it("is told to the other side alone, in the same words", () => {
+        const said = words(newsFrom(records, ctx("seeker"), NOW));
+        expect(said).toEqual(
+            app(flagNotice(flag, "Radar 500 m, Gare Centrale")),
+        );
+        expect(newsFrom(records, ctx("hider"), NOW)).toEqual([]);
+        const inApp = (role: "seeker" | "hider") =>
+            recordNews(records, { role, clientId: "me", now: NOW });
+        expect(inApp("seeker")).toHaveLength(1);
+        expect(inApp("hider")).toEqual([]);
+    });
+
+    it("says of a place that it is only somebody's word", () => {
+        const place = {
+            id: "place-7",
+            side: "hiders" as const,
+            by: "Hal",
+            at: 990_000,
+            title: "The hiders may be out of place",
+            detail: "They may have left where they should be",
+        };
+        const said = flagNotice(place);
+        expect(said.body).toBe(
+            "They may have left where they should be, said by Hal",
+        );
+        const sent = { "q:flag-place-7": theirs(place) };
+        expect(words(newsFrom(sent, ctx("seeker"), NOW))).toEqual(app(said));
+    });
+
+    it("waits for an answer which is held back", () => {
+        const held = {
+            "q:flag-answer-1": theirs({ ...flag, at: NOW + 60_000 }),
+        };
+        expect(newsFrom(held, ctx("seeker"), NOW)).toEqual([]);
+        expect(
+            recordNews(held, { role: "seeker", clientId: "me", now: NOW }),
+        ).toEqual([]);
+        const value = held["q:flag-answer-1"].value;
+        const sent = (pending: unknown): Record<string, SentRecord> => ({
+            "q:flag-answer-1": { value, clientId: "me", pending },
+        });
+        expect(
+            ownSends(
+                sent(1),
+                sent(undefined),
+                { clientId: "me", role: "hider", now: NOW },
+                new Set(),
+            ),
+        ).toEqual([{ to: "seeker", from: "me", at: NOW + 60_000 }]);
+    });
+});
+
+describe("my own change of a record from another phone", () => {
+    const curse = { id: "a", name: "Water Weight", at: 0 };
+    const failed = { at: NOW, side: "seekers", by: "Ann", minutes: 30 };
+    const news = (record: {
+        value: unknown;
+        clientId: string;
+        pending?: { base?: unknown };
+    }) =>
+        recordNews(
+            { "q:curse-a": record },
+            { role: "seeker", clientId: "me", now: NOW },
+        );
+
+    it("is no news to me, sent or not", () => {
+        const value = { ...curse, failed };
+        expect(
+            news({ value, clientId: "other", pending: { base: curse } }),
+        ).toEqual([]);
+        expect(news({ value, clientId: "other", pending: {} })).toEqual([]);
+        expect(news({ value, clientId: "me" })).toEqual([]);
+        expect(news({ value, clientId: "other" })).toHaveLength(1);
+    });
+
+    it("does not hide what the other phone said", () => {
+        const base = { ...curse, failed };
+        const value = { ...base, doneAt: NOW };
+        expect(
+            news({ value, clientId: "other", pending: { base } }),
+        ).toHaveLength(1);
     });
 });

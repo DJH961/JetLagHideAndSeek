@@ -1,22 +1,21 @@
-/** Which printed cards of a place belong to the game: those of Luxembourg. */
+/** Which cards of an area pack belong to the game, and where it is played. */
 import * as turf from "@turf/turf";
 import { computed } from "nanostores";
 
+import { AREA_PACKS, type AreaPack, inPack, readyPackOf } from "@/lib/areas";
 import { mapGeoJSON, mapGeoLocation, polyGeoJSON } from "@/lib/context";
-import { inLuxembourg } from "@/maps/luxembourg";
 
 import { type CurseCard, CURSES } from "./curses";
 import { houseRules } from "./ledger";
 
-/** Luxembourg City with its quarters: west, south, east, north. */
-const CITY: [number, number, number, number] = [6.069, 49.56, 6.205, 49.656];
-/** The city is 14 km across, its canton 25. */
-const CITY_KM = 20;
-
-/** Where the game is played, by the middle and the width of its area. */
-export const playedIn = computed(
+/**
+ * The packs, and the parts of them, which the game is played in, by the middle
+ * and the width of its area: "luxembourg luxembourg/city". One text, so that
+ * nothing is drawn again while it stays the same.
+ */
+const playedIn = computed(
     [mapGeoJSON, polyGeoJSON, mapGeoLocation],
-    (loaded, drawn, place): "city" | "country" | null => {
+    (loaded, drawn, place): string => {
         const area = drawn ?? loaded;
         // Until the border is loaded: the place itself, which is lat first
         const extent = place.properties.extent as number[] | undefined;
@@ -37,31 +36,65 @@ export const playedIn = computed(
                 ];
         const lng = (west + east) / 2;
         const lat = (south + north) / 2;
-        if (!inLuxembourg(lat, lng)) return null;
         const across = turf.distance([west, south], [east, north], {
             units: "kilometers",
         });
-        const inCity =
-            lng > CITY[0] && lng < CITY[2] && lat > CITY[1] && lat < CITY[3];
-        return inCity && across <= CITY_KM ? "city" : "country";
+        const ready = readyPackOf(drawn);
+        return AREA_PACKS.filter((x) => x === ready || inPack(x, lat, lng))
+            .flatMap((pack) => [
+                pack.id,
+                ...Object.entries(pack.cardRegions ?? {})
+                    .filter(
+                        ([, { bbox, maxKm }]) =>
+                            lng > bbox[0] &&
+                            lng < bbox[2] &&
+                            lat > bbox[1] &&
+                            lat < bbox[3] &&
+                            across <= maxKm,
+                    )
+                    .map(([region]) => `${pack.id}/${region}`),
+            ])
+            .join(" ");
     },
 );
 
-const belongs = (c: CurseCard, where: "city" | "country" | null) =>
-    c.city ? where === "city" : where !== null;
+const holds = (where: string, key: string) => where.split(" ").includes(key);
+
+/** The packs the game is played in. */
+export const packsHere = computed(playedIn, (where): AreaPack[] =>
+    AREA_PACKS.filter((x) => holds(where, x.id)),
+);
+
+const belongs = (c: CurseCard, where: string) =>
+    holds(where, c.region ? `${c.pack}/${c.region}` : c.pack!);
 
 /** The curses to choose from. One which was played is known everywhere. */
 export const curseChoice = computed(
     [playedIn, houseRules],
     (where, { cardsOff = [], xCurses }) =>
         CURSES.filter((c) =>
-            c.set === "luxembourg"
+            c.set === "area"
                 ? belongs(c, where) && !cardsOff.includes(c.id)
                 : c.set !== "expert" || xCurses,
         ),
 );
 
-/** The printed cards of the place played in, also those switched off. */
+/** The cards of the place played in, also those switched off. */
 export const localCards = computed(playedIn, (where) =>
-    CURSES.filter((c) => c.set === "luxembourg" && belongs(c, where)),
+    CURSES.filter((c) => c.set === "area" && belongs(c, where)),
 );
+
+/** The local cards under their headings: the pack's, then those of its parts. */
+export const areaCardSets = (found: CurseCard[]) =>
+    AREA_PACKS.filter((x) => x.cards?.length).flatMap((pack) => {
+        const own = found.filter((c) => c.pack === pack.id);
+        return [
+            { title: pack.name, list: own.filter((c) => !c.region) },
+            ...Object.entries(pack.cardRegions ?? {}).map(
+                ([region, { label }]) => ({
+                    title: label,
+                    list: own.filter((c) => c.region === region),
+                }),
+            ),
+        ];
+    });

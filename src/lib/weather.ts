@@ -9,9 +9,9 @@ import * as turf from "@turf/turf";
 import { atom } from "nanostores";
 
 import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
+import { gridPoints } from "@/maps/grid";
 import {
     gridFor,
-    gridPoints,
     isWhole,
     type Metric,
     type WeatherField,

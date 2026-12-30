@@ -25,7 +25,11 @@ import { timeText } from "@/lib/game/rests";
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { RANK } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
+
+import { Line, lineAction } from "./Line";
+import { Top } from "./Top";
 
 const away = (metres: number, there: boolean) =>
     there
@@ -182,35 +186,49 @@ export const SpotBar = () => {
     const Icon = there ? Check : MapPin;
     return (
         <>
-            <div className="flex min-h-11 items-center gap-2 border-t border-border pl-3 pr-1">
-                <Icon aria-hidden className="size-4 shrink-0" />
-                <p className="min-w-0 flex-1 text-[13px] font-semibold leading-tight tabular-nums">
-                    {text}
-                    {seeking && !there && !!places.length && (
-                        <span className="block font-normal">
-                            {start
-                                ? "Be back there before you start"
-                                : "Go on from there"}
-                        </span>
-                    )}
-                </p>
-                <button
-                    type="button"
-                    className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
-                    onClick={() => setOpen(true)}
-                >
-                    {places.length ? "Show" : "Save"}
-                </button>
-                {going && (
-                    <button
-                        type="button"
-                        className={cn(actionClass, "shrink-0 px-2 text-[13px]")}
-                        onClick={() => settle(moment.at)}
-                    >
-                        Done
-                    </button>
-                )}
-            </div>
+            <Top
+                id="start"
+                rank={RANK.start}
+                Icon={Icon}
+                text={text.replace(" from here", " here")}
+                quiet={!seeking || there}
+                about={[`${moment.at}`]}
+                onTap={() => setOpen(true)}
+            />
+            <Line
+                id="start"
+                Icon={Icon}
+                title={text}
+                detail={
+                    seeking && !there && !!places.length
+                        ? start
+                            ? "Be back there before you start"
+                            : "Go on from there"
+                        : undefined
+                }
+                onTap={() => setOpen(true)}
+                action={
+                    places.length === 0 ? (
+                        <button
+                            type="button"
+                            className={lineAction}
+                            onClick={() => setOpen(true)}
+                        >
+                            Save it
+                        </button>
+                    ) : (
+                        going && (
+                            <button
+                                type="button"
+                                className={lineAction}
+                                onClick={() => settle(moment.at)}
+                            >
+                                Hide
+                            </button>
+                        )
+                    )
+                }
+            />
             {open && <Places moment={moment} onClose={() => setOpen(false)} />}
         </>
     );

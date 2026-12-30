@@ -20,8 +20,7 @@ import {
     MAX_SOCKETS,
     parseSyncRequest,
     parseTouch,
-    PRESENCE_VISIBLE_MS,
-    shouldWritePresence,
+    PRESENCE_WRITE_MS,
     spend,
     type StoredEntry,
     TOUCH_BURST,
@@ -53,6 +52,9 @@ const vapidOf = (env: Env): Vapid | null =>
           }
         : null;
 
+/** Where the storage keeps who is here. */
+const PRESENT = "present";
+
 /** What is known about an open live connection. */
 interface Socket {
     clientId: string;
@@ -68,6 +70,18 @@ const LIVE_REPLACED = 4000;
  * `create*`, so looking up an unknown id leaves nothing behind.
  */
 export class ShareObject extends DurableObject<Env> {
+    /**
+     * The room as stored, so that phones which only look cost no reads: with
+     * 15 of them, reading it each time uses up the free plan within hours.
+     * Only this object ever writes it. Null until needed, and after a write
+     * which failed.
+     */
+    private entries: StoredEntry[] | null = null;
+    /** Who was here, stored together in one row, see `savePresence`. */
+    private present: Map<string, Client> | null = null;
+    private presenceAt = -Infinity;
+    private presenceTimer: ReturnType<typeof setTimeout> | null = null;
+
     private get sql() {
         return this.ctx.storage.sql;
     }
@@ -135,15 +149,16 @@ export class ShareObject extends DurableObject<Env> {
     async sync(request: SyncRequest): Promise<SyncResponse | "full" | null> {
         if (!this.hasTable("room")) return null;
         const now = Date.now();
-        const stored = this.sql
+        const stored = (this.entries ??= this.sql
             .exec("SELECT * FROM entries")
-            .toArray() as unknown as StoredEntry[];
+            .toArray() as unknown as StoredEntry[]);
         const { rev } = this.sql
             .exec<{ rev: number }>("SELECT rev FROM room")
             .one();
         const result = applyChanges(stored, rev, request, now);
         if (!result) return "full";
 
+        if (result.write.length) this.entries = null;
         for (const e of result.write) {
             this.sql.exec(
                 "INSERT OR REPLACE INTO entries (key, updatedAt, clientId, blob, rev) VALUES (?, ?, ?, ?, ?)",
@@ -155,32 +170,18 @@ export class ShareObject extends DurableObject<Env> {
             );
         }
 
-        const seen = this.sql
-            .exec<{
-                seenAt: number;
-            }>(
-                "SELECT seenAt FROM clients WHERE clientId = ?",
-                request.clientId,
-            )
-            .toArray()[0];
-        if (shouldWritePresence(seen?.seenAt, now)) {
-            this.sql.exec(
-                "DELETE FROM clients WHERE seenAt < ?",
-                now - PRESENCE_VISIBLE_MS,
-            );
-            this.sql.exec(
-                "INSERT OR REPLACE INTO clients (clientId, name, seenAt) VALUES (?, ?, ?)",
-                request.clientId,
-                request.name,
-                now,
-            );
-        }
-        const clients = this.sql
-            .exec("SELECT * FROM clients")
-            .toArray() as unknown as Client[];
+        const present = await this.loadPresence();
+        const { clientId, name } = request;
+        present.set(clientId, { clientId, name, seenAt: now });
+        this.savePresence(now);
 
         if (result.write.length > 0) {
             this.sql.exec("UPDATE room SET rev = ?", result.rev);
+            const written = new Map(result.write.map((e) => [e.key, e]));
+            this.entries = [
+                ...stored.filter((e) => !written.has(e.key)),
+                ...result.write,
+            ];
             await this.touch();
             this.broadcast({ type: "rev", rev: result.rev }, (socket) => {
                 return socket.clientId !== request.clientId;
@@ -191,12 +192,52 @@ export class ShareObject extends DurableObject<Env> {
             now,
             rev: result.rev,
             changes: result.changes,
-            clients: visibleClients(clients, now),
+            clients: visibleClients([...present.values()], now),
         };
+    }
+
+    private async loadPresence() {
+        if (this.present) return this.present;
+        // Rooms from before this have a row for each phone
+        const old = this.sql
+            .exec("SELECT * FROM clients")
+            .toArray() as unknown as Client[];
+        const now = await this.ctx.storage.get<Client[]>(PRESENT);
+        // Another request may have been faster
+        this.present ??= new Map(
+            [...old, ...(now ?? [])].map((c) => [c.clientId, c]),
+        );
+        return this.present;
+    }
+
+    /**
+     * Stores who is here, for all phones at once and not more often than every
+     * few seconds. What waits is stored by a timer: a phone which stops showing
+     * its location may be the last one to write.
+     */
+    private savePresence(now: number) {
+        if (this.presenceTimer !== null) return;
+        const store = () => {
+            this.presenceTimer = null;
+            if (!this.present || !this.hasTable("room")) return;
+            this.presenceAt = Date.now();
+            const list = visibleClients(
+                [...this.present.values()],
+                this.presenceAt,
+            );
+            this.present = new Map(list.map((c) => [c.clientId, c]));
+            void this.ctx.storage.put(PRESENT, list);
+        };
+        const wait = this.presenceAt + PRESENCE_WRITE_MS - now;
+        if (wait <= 0) store();
+        else this.presenceTimer = setTimeout(store, wait);
     }
 
     async alarm(): Promise<void> {
         await this.push.alarm();
+        if (this.hasTable("room")) return;
+        this.entries = null;
+        this.present = null;
     }
 
     private sockets() {

@@ -21,6 +21,7 @@ import { stageOf } from "@/lib/share/gameRoom";
 import { answerText, questionTitle } from "@/lib/share/send";
 import type { Question } from "@/maps/schema";
 
+import { IconTile } from "./Line";
 import { showNotice } from "./NoticeToast";
 
 /** For news which needs nothing done. */
@@ -35,7 +36,7 @@ const OUTCOMES = {
 const Thumb = ({ photo }: { photo: PhotoRef | undefined }) => {
     const url = usePhoto(photo);
     return url ? (
-        <img src={url} alt="" className="size-10 rounded object-cover" />
+        <img src={url} alt="" className="size-10 rounded-lg object-cover" />
     ) : (
         <Camera className="size-6 shrink-0" />
     );
@@ -46,12 +47,7 @@ const TimeLeft = ({ ask }: { ask: Ask }) => {
     const clock = useStore(gameClock);
     const left = timeLeft(deadlineOf(ask, clock), gameNow(), clock);
     if (!Number.isFinite(left)) return <>Paused</>;
-    return (
-        <>
-            <span className="text-2xl">{formatClock(Math.max(0, left))}</span>{" "}
-            left
-        </>
-    );
+    return <>{formatClock(Math.max(0, left))} left</>;
 };
 
 export const showGameToast = (
@@ -90,14 +86,14 @@ export const showGameToast = (
     const look = () => {
         if (type === "minute") {
             return {
-                lead: <Timer className="size-7 shrink-0" />,
+                lead: <IconTile Icon={Timer} tone="ask" />,
                 title: ask ? <TimeLeft ask={ask} /> : "1 minute left",
-                detail: number ? `Question ${number}` : label,
+                detail: number ? `To answer question ${number}` : label,
             };
         }
         if (type === "queued") {
             return {
-                lead: <Send className="size-6 shrink-0" />,
+                lead: <IconTile Icon={Send} />,
                 title: "Sent",
                 detail: label,
             };

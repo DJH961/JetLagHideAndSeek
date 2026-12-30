@@ -31,15 +31,16 @@ import {
     weatherForecast,
     weatherState,
 } from "@/lib/weather";
+import { valueAt } from "@/maps/grid";
 import type { WeatherQuestion } from "@/maps/schema";
-import { type Metric, METRICS, valueAt, weatherText } from "@/maps/weather";
+import { type Metric, METRICS, weatherText } from "@/maps/weather";
 
 import { answerText } from "./answerLabels";
 import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
 import { BUTTON, BUTTON_SELECTED, useDisplayUnit, useEdition } from "./shared";
 
-const ICONS = {
+export const METRIC_ICONS = {
     temperature: Thermometer,
     humidity: Droplets,
     wind: Wind,
@@ -72,7 +73,7 @@ export const MetricGrid = ({
         <div className="grid grid-cols-2 gap-1">
             {entries.map((entry) => {
                 const metric = entry.value as Metric;
-                const Icon = ICONS[metric];
+                const Icon = METRIC_ICONS[metric];
                 const state = stateOf(entry.subject, game);
                 const note = stateText(state);
                 const selected = metric === value;

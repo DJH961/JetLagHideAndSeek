@@ -33,6 +33,8 @@ export interface PushContext {
     /** What the app has said already. */
     told: string[];
     vibrate: boolean;
+    /** Whether this hider has a station, never which. It stays on the phone. */
+    station: boolean;
     /** The planned rests of the round, which are in no record. */
     rests: { from: number; to: number; id: number }[];
 }

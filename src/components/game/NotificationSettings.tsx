@@ -1,11 +1,12 @@
 import { useStore } from "@nanostores/react";
+import { BellRing, Download, Vibrate, Volume2 } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
 
 import { actionClass } from "@/components/hider/styles";
-import { Switch } from "@/components/settingsParts";
-import { Note } from "@/components/share/parts";
+import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { hider } from "@/lib/hider";
+import { openPage } from "@/lib/panelPages";
 import {
     alertSound,
     alertVibrate,
@@ -57,21 +58,34 @@ const saveSound = async () => {
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 };
 
-/** Turns phone notifications on, for the settings and the Room panel. */
-export const NotificationSettings = ({
-    compact = false,
-}: {
-    /** One line while all is well, for the Room panel. */
-    compact?: boolean;
-}) => {
+/** iPhones have none for web pages. */
+const buzzes = () => typeof navigator !== "undefined" && "vibrate" in navigator;
+
+/** Why nothing would arrive, or what to know about it. */
+const useNotifyNote = () => {
     const state = useStore(notifyState);
     const push = useStore(pushState);
-    const hiding = useStore(hider).enabled;
     const inRoom = !!useStore(room);
+    if (state === "unsupported")
+        return "This browser cannot show notifications.";
+    if (state === "install")
+        return 'On iPhone, first use Share, then "Add to Home Screen", and open the app from there.';
+    if (state === "blocked")
+        return "Blocked. Allow notifications for this site in the browser or phone settings.";
+    if (state !== "on") return null;
+    if (!inRoom) return "They start once you are in a room.";
+    return push === "none"
+        ? "Works while the app is open in the background."
+        : null;
+};
+
+/** Turns phone notifications on, and leads to the sounds; within `Rows`. */
+export const NotificationRows = () => {
+    const on = useStore(notifyState) === "on";
+    const note = useNotifyNote();
+    const hiding = useStore(hider).enabled;
     const sound = useStore(alertSound);
-    const vibrate = useStore(alertVibrate);
-    // iPhones have none for web pages
-    const buzzes = typeof navigator !== "undefined" && "vibrate" in navigator;
+    const vibrate = useStore(alertVibrate) && buzzes();
 
     useEffect(() => {
         refreshNotifyState();
@@ -81,112 +95,103 @@ export const NotificationSettings = ({
         return () => window.removeEventListener("focus", refreshNotifyState);
     }, []);
 
-    const on = state === "on";
-
-    const tester = (
-        <button
-            type="button"
-            className={`${actionClass} ${compact ? "shrink-0" : "self-start"}`}
-            onClick={() => void test()}
-        >
-            {compact ? "Test" : "Send a test"}
-        </button>
-    );
-
     return (
-        <div className={compact ? "flex flex-col" : "flex flex-col gap-2"}>
-            <div
-                className={
-                    compact
-                        ? "flex items-center gap-3 [&>[role=switch]]:min-h-11 [&>[role=switch]]:flex-1"
-                        : undefined
+        <>
+            <SwitchRow
+                icon={BellRing}
+                title="Notify me"
+                hint={
+                    <>
+                        {hiding
+                            ? "New questions, and when 1 minute is left"
+                            : "Answers, and when a question is sent"}
+                        {note && (
+                            <span className="mt-0.5 block text-foreground">
+                                {note}
+                            </span>
+                        )}
+                    </>
                 }
-            >
-                <Switch
-                    label="Notify me"
-                    hint={
-                        compact
-                            ? undefined
-                            : hiding
-                              ? "New questions, and when 1 minute is left."
-                              : "Answers, and when your waiting question is sent."
-                    }
-                    checked={on}
-                    onChange={(next) =>
-                        next
-                            ? void turnOnNotifications()
-                            : turnOffNotifications()
-                    }
+                checked={on}
+                onChange={(next) =>
+                    next ? void turnOnNotifications() : turnOffNotifications()
+                }
+            />
+            <Row
+                icon={Volume2}
+                title="Sound and vibration"
+                value={
+                    sound && (vibrate || !buzzes())
+                        ? "On"
+                        : sound
+                          ? "Sound only"
+                          : vibrate
+                            ? "Vibration only"
+                            : "Off"
+                }
+                onClick={() => openPage("settings", "sound")}
+            />
+        </>
+    );
+};
+
+/** The page "Sound and vibration". */
+export const SoundPage = () => {
+    const sound = useStore(alertSound);
+    const vibrate = useStore(alertVibrate);
+    return (
+        <>
+            <Rows>
+                <SwitchRow
+                    icon={Volume2}
+                    title="Sound in the app"
+                    checked={sound}
+                    onChange={(next) => alertSound.set(next)}
                 />
-                {compact && tester}
-            </div>
-            {state === "unsupported" && (
-                <Note>This browser cannot show notifications.</Note>
-            )}
-            {state === "install" && (
-                <Note>
-                    On iPhone, first use Share, then &quot;Add to Home
-                    Screen&quot;, and open the app from there.
-                </Note>
-            )}
-            {state === "blocked" && (
-                <Note>
-                    Blocked. Allow notifications for this site in the browser or
-                    phone settings.
-                </Note>
-            )}
-            {on && !inRoom && <Note>They start once you are in a room.</Note>}
-            {on && push === "none" && (
-                <Note>Works while the app is open in the background.</Note>
-            )}
-            {!compact && (
-                <div className="grid grid-cols-2 gap-2">
-                    <Switch
-                        label="Sound in the app"
-                        checked={sound}
-                        onChange={(next) => alertSound.set(next)}
+                {buzzes() && (
+                    <SwitchRow
+                        icon={Vibrate}
+                        title="Vibration"
+                        checked={vibrate}
+                        onChange={(next) => alertVibrate.set(next)}
                     />
-                    {buzzes && (
-                        <Switch
-                            label="Vibration"
-                            checked={vibrate}
-                            onChange={(next) => alertVibrate.set(next)}
-                        />
-                    )}
-                </div>
+                )}
+            </Rows>
+            <button
+                type="button"
+                className={`${actionClass} mx-2`}
+                onClick={() => void test()}
+            >
+                <BellRing className="size-4" aria-hidden />
+                Send a test
+            </button>
+            <Heading big>Nothing arrives?</Heading>
+            <ul className="list-disc pl-9 pr-4 text-[13px]">
+                <li>
+                    Android: in the app info, check that notifications are not
+                    set to silent.
+                </li>
+                <li>Android: turn off battery saving for Chrome.</li>
+                <li>iPhone: open the app from the home screen icon.</li>
+                <li>Turn off Do Not Disturb.</li>
+            </ul>
+            {!(typeof navigator !== "undefined" && isIos()) && (
+                <>
+                    <p className="px-4 text-[13px]">
+                        Android can use the app&apos;s sound for its
+                        notifications: save it here, then choose it in the
+                        phone&apos;s settings.
+                    </p>
+                    <button
+                        type="button"
+                        className={`${actionClass} mx-2`}
+                        onClick={() => void saveSound()}
+                    >
+                        <Download className="size-4" aria-hidden />
+                        Save the sound
+                    </button>
+                </>
             )}
-            {!compact && tester}
-            {!compact && (
-                <details className="text-[13px]">
-                    <summary className="flex min-h-11 items-center">
-                        Nothing arrives?
-                    </summary>
-                    <ul className="list-disc pl-5">
-                        <li>
-                            Android: in the app info, check that notifications
-                            are not set to silent.
-                        </li>
-                        <li>Android: turn off battery saving for Chrome.</li>
-                        <li>iPhone: open the app from the home screen icon.</li>
-                        <li>Turn off Do Not Disturb.</li>
-                    </ul>
-                    {!(typeof navigator !== "undefined" && isIos()) && (
-                        <>
-                            <p>
-                                Android: choose it as the notification sound of
-                                this app.
-                            </p>
-                            <button
-                                type="button"
-                                className={actionClass}
-                                onClick={() => void saveSound()}
-                            >
-                                Save the sound
-                            </button>
-                        </>
-                    )}
-                </details>
-            )}
-        </div>
+        </>
     );
 };

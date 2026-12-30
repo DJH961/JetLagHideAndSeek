@@ -1,0 +1,12 @@
+{
+    "bbox": [46.8, 8.45, 48.13, 10.3],
+    "linesBbox": [46.8, 8.45, 48.13, 10.3],
+    "modes": ["tram", "train", "light_rail", "subway"],
+    "onlyAtStations": true,
+    "networks": {
+        "Ostwind": "Ostwind",
+        "ZVV": "Zurich",
+        "Verkehrsverbund Vorarlberg": "Vorarlberg",
+        "Verkehrsverbund Hegau-Bodensee": "Hegau"
+    }
+}

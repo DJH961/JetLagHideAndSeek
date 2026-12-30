@@ -182,6 +182,7 @@ const ANSWER = [
     "warmer",
     "same",
     "lengthComparison",
+    "none",
     "location",
     "hiderCloser",
     "higher",
@@ -229,7 +230,7 @@ const inEndgame = () => !!stationSearch.get();
 const basisInZone = (question: Question, place: StationPlace) => {
     const search = stationSearch.get();
     return search?.hider
-        ? zoneBasisOf(question, search, hider.get())
+        ? zoneBasisOf(question, hider.get())
         : previewBasis(
               question,
               place,
@@ -316,7 +317,6 @@ interface Entry {
 /** Cheap to tell from the stations alone, so each answer can be counted. */
 const COUNTED_BY_NAME = new Set([
     "same-line",
-    "same-line-group",
     "same-mode",
     "same-first-letter-station",
     "same-length-station",

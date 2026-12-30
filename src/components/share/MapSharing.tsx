@@ -3,11 +3,13 @@ import { GitCompare, Undo2 } from "lucide-react";
 import { toast } from "react-toastify";
 
 import { pairedClass } from "@/components/hider/styles";
+import { Heading } from "@/components/tabs/parts";
 import { Button } from "@/components/ui/button";
 import { isLocked } from "@/lib/game/ledger";
 import { comparedMap, showComparison } from "@/lib/share/compareSession";
 import { mapBackup, undoReplace } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
+import { cn } from "@/lib/utils";
 
 import { OpenLink } from "./OpenLink";
 import { Note } from "./parts";
@@ -19,12 +21,15 @@ export const MapSharing = () => {
     const $backup = useStore(mapBackup);
     const $room = useStore(room);
     return (
-        <div className="flex flex-col gap-3">
+        <>
+            <Heading>Send my map</Heading>
             <ShareMyMap />
-            <h3 className="text-[15px] font-semibold">Open a link</h3>
-            <OpenLink />
+            <Heading>Open a map or a room</Heading>
+            <div className="mx-2 flex flex-col gap-1">
+                <OpenLink />
+            </div>
             {($compared || $backup) && (
-                <div className={pairedClass}>
+                <div className={cn(pairedClass, "mx-2 gap-1")}>
                     {$compared && (
                         <Button
                             type="button"
@@ -60,6 +65,6 @@ export const MapSharing = () => {
                     )}
                 </div>
             )}
-        </div>
+        </>
     );
 };

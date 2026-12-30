@@ -68,6 +68,7 @@ const ANSWER = new Set([
     "warmer",
     "same",
     "lengthComparison",
+    "none",
     "hiderCloser",
     "higher",
 ]);

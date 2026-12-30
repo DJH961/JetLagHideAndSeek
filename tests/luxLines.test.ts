@@ -16,11 +16,16 @@ vi.mock("@/maps/api", async (importOriginal) => ({
 
 import { coordinatesText, mapsPointUrl, mapsRouteUrl } from "@/lib/googleMaps";
 import { parseCoordinates } from "@/lib/parseCoordinates";
+import {
+    type AreaLines,
+    areaRelation,
+    areaWay,
+    decodeWay,
+} from "@/maps/areaLines";
 import { loadLines, loadStopOrder, loadStopOrders } from "@/maps/lines";
-import { decodeWay, type LuxLines, luxRelation, luxWay } from "@/maps/luxLines";
 
-const text = readFileSync("public/lux-lines.json", "utf8");
-const data = JSON.parse(text) as LuxLines;
+const text = readFileSync("public/areas/luxembourg/lines.json", "utf8");
+const data = JSON.parse(text) as AreaLines;
 
 const place = (id: string, lat: number, lng: number, tags = {}) => ({
     ...turf.point([lng, lat]),
@@ -67,7 +72,7 @@ describe("the lines of Luxembourg", () => {
         }
         const off: string[] = [];
         for (const [id, own] of Object.entries(stops)) {
-            const way = luxWay(data, id);
+            const way = areaWay(data, id);
             if (!way) continue;
             const far = _.uniqBy(own, String).filter(
                 (p) => away(p, [...way.main, ...way.branches]) > 100,
@@ -87,13 +92,13 @@ describe("the lines of Luxembourg", () => {
                 .map(([, route, ref]) => `${modeOf(route)} ${ref}`),
         );
         expect(ids).toContain("train CFL-1");
-        expect(ids.filter((id) => !luxWay(data, id)?.main.length)).toEqual([]);
+        expect(ids.filter((id) => !areaWay(data, id)?.main.length)).toEqual([]);
     });
 
     it("have no long straight jumps on the CFL's rails", () => {
         for (const id of Object.keys(data.shapes)) {
             if (!id.startsWith("train CFL") && !id.startsWith("tram")) continue;
-            const { main, branches } = luxWay(data, id)!;
+            const { main, branches } = areaWay(data, id)!;
             for (const path of [...main, ...branches]) {
                 for (let i = 1; i < path.length; i++) {
                     // The longest straight tunnels and tracks
@@ -118,7 +123,7 @@ describe("the lines of Luxembourg", () => {
         expect(order.length).toBeGreaterThan(20);
         const orders = await loadStopOrders([tram]);
         expect(orders.get("tram T1")).toEqual(order);
-        expect(luxRelation(data, tram.route.id)).not.toBeNull();
+        expect(areaRelation(data, tram.route.id)).not.toBeNull();
         expect(getOverpassData).not.toHaveBeenCalled();
     });
 

@@ -3,6 +3,7 @@ import type { Feature } from "geojson";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 
+import { mapGeoJSON } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import {
     fetchCoastline,
@@ -10,16 +11,25 @@ import {
     findPlacesInZone,
     findPlacesSpecificInZone,
     findTentacleLocations,
-    LOCATION_FIRST_TAG,
     nearestToQuestion,
+    placeFilter,
     prettifyLocation,
     QuestionSpecificLocation,
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
+import type { MapArea } from "@/maps/engine";
 import { allStops, arcDistance, extractStationName } from "@/maps/geo-utils";
+import { metresInBackground } from "@/maps/heavy";
+import { heightAt } from "@/maps/heights";
+import { landmassName } from "@/maps/landmass";
+import { insideOf, metroAround } from "@/maps/metro";
 import { isNatureType, natureName } from "@/maps/nature";
-import { findAdminZoneInfo } from "@/maps/questions/measuring";
+import {
+    determineMeasuringBoundary,
+    findAdminZoneInfo,
+} from "@/maps/questions/measuring";
+import { hasNone } from "@/maps/questions/none";
 import type { APILocations, Question, Units } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
 
@@ -112,7 +122,7 @@ const allInZone = async (
     options: RequestOptions,
 ) => {
     const data = await findPlacesInZone(
-        `[${LOCATION_FIRST_TAG[location]}=${location}]`,
+        placeFilter(location),
         `Finding ${prettifyLocation(location, true).toLowerCase()}...`,
         "nwr",
         "center",
@@ -120,8 +130,6 @@ const allInZone = async (
         60,
         options,
     );
-    // With this many the question has no effect
-    if (data.elements.length >= 1000) return null;
     return nearestPlace(
         pin,
         data.elements.map((x: any) =>
@@ -222,7 +230,6 @@ const referenceFor = async (
                 : null;
         }
         case "foreign-country":
-        case "landmass":
         case "elevation":
         case "ecoregion":
         case "sea": {
@@ -251,7 +258,33 @@ const referenceFor = async (
                 point: null,
             };
         }
+        case "water": {
+            const all = await determineMeasuringBoundary(
+                question.data as any,
+                options,
+            );
+            if (!all) return null;
+            return {
+                name: "Water",
+                distance: (await metresInBackground(all, [pin]))[0],
+                point: null,
+            };
+        }
+        case "sea-level":
+            return {
+                name: `${Math.round(await heightAt(pin, pin, options))} m above the sea`,
+                distance: null,
+                point: null,
+            };
+        case "landmass": {
+            const name = await landmassName(pin, options);
+            return name ? { name, distance: null, point: null } : null;
+        }
+        case "street":
+            // Read from the map
+            return null;
         case "coastline": {
+            if (await hasNone(question, options)) return null;
             const coast = turf.lineToPolygon(
                 await fetchCoastline(options),
             ) as any;
@@ -329,7 +362,6 @@ const referenceFor = async (
         case "same-train-line":
             return station(pin, options);
         case "same-line":
-        case "same-line-group":
         case "same-mode":
             // About the line, wherever the pin is
             return null;
@@ -559,12 +591,10 @@ const matchingPlaces = async (
     if (type.endsWith("-full")) {
         const location = type.slice(0, -"-full".length) as APILocations;
         const found = await zoneSearch(
-            `[${LOCATION_FIRST_TAG[location]}=${location}]`,
+            placeFilter(location),
             `Finding ${prettifyLocation(location, true).toLowerCase()}...`,
             60,
         );
-        // With this many the question has no effect
-        if (found.length >= 1000) return null;
         return found.map((x: any) =>
             toPlace(fromElement(x, prettifyLocation(location))),
         );
@@ -620,6 +650,19 @@ const tentacleZone = async (
     options: RequestOptions,
 ): Promise<PinZone> => {
     const reach = turf.convertLength(data.radius, data.unit, "meters");
+    if (data.locationType === "metro") {
+        const { near } = await metroAround(data, options);
+        return reachZone(
+            near.map(({ id, name, distance, point: [lng, lat] }) => ({
+                id,
+                name,
+                lat,
+                lng,
+                distance,
+            })),
+            reach,
+        );
+    }
     const features: any[] =
         data.locationType === "custom"
             ? featureList(data.places)
@@ -635,7 +678,13 @@ const tentacleZone = async (
                       "Determining tentacle locations...",
                       options,
                   )
-              ).features;
+              ).features.filter((x) => {
+                  const area = mapGeoJSON.get();
+                  return (
+                      !area?.features.length ||
+                      insideOf(area as MapArea)(x.geometry.coordinates)
+                  );
+              });
     const places = _.uniqBy(
         await Promise.all(
             features.map(async (x) => {
@@ -645,6 +694,13 @@ const tentacleZone = async (
         ),
         "id",
     );
+    return reachZone(places, reach);
+};
+
+const reachZone = (
+    places: (Place & { distance: number })[],
+    reach: number,
+): PinZone => {
     const members = _.sortBy(
         places.filter((x) => x.distance <= reach),
         "id",
@@ -679,10 +735,12 @@ const matchingZone = async (
         case "same-train-line":
             return stationZone(pin, data.type, options);
         case "same-line":
-        case "same-line-group":
         case "same-mode":
+        case "street":
         case "degree-lat":
         case "degree-lng":
+        case "landmass":
+            // Islands lie further apart than a pin is off
             return null;
     }
     if (isNatureType(data.type)) return null;

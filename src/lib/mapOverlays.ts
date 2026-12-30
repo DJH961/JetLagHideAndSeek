@@ -97,6 +97,8 @@ export const mapOverlays = map<{
     freeze?: Overlay[];
     /** Where the seekers go on from, see `places.ts`. */
     places?: Overlay[];
+    /** Where `tryQuestions.ts` assumes the seekers, only while it is open. */
+    tryQuestions?: Overlay[];
 }>({});
 
 /**

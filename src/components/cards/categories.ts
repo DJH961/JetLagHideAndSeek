@@ -1,9 +1,10 @@
 import { persistentAtom } from "@nanostores/persistent";
 
 import type { PlaceValue } from "@/components/PlaceIcon";
+import { zoneNoun } from "@/lib/areas";
 import { isSingleOn, SINGLES } from "@/lib/game/expertParts";
 import type { HouseRules } from "@/lib/game/model";
-import { zoneNoun } from "@/maps/luxembourg";
+import { hasExtras, isExtra } from "@/lib/game/rules";
 
 export type CategoryKind = "matching" | "measuring" | "tentacles";
 
@@ -144,13 +145,13 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             "Zoo or aquarium",
             "Nearest zoo or aquarium",
         ),
-        category("Transit", "same-line", "Transit line", "Transit line"),
         category(
             "Transit",
-            "same-line-group",
-            "Line family, 10–19",
-            "Line family",
+            "street",
+            "Street or path",
+            "Nearest street or path",
         ),
+        category("Transit", "same-line", "Transit line", "Transit line"),
         category("Transit", "same-mode", "Transit type", "Transit type"),
         category(
             "Transit",
@@ -189,6 +190,8 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
         ...inZone,
         category("Natural", "coastline", "Coastline", "Distance to coastline"),
+        category("Natural", "water", "Body of water", "Nearest body of water"),
+        category("Natural", "sea-level", "Sea level", "Height to sea level"),
         category(
             "Administrative divisions",
             "admin-measure",
@@ -228,6 +231,7 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
     ],
     tentacles: [
+        category("Transit", "metro", "Metro lines", "Metro lines"),
         ...PLACES.filter(([, value]) => TENTACLE_TYPES.includes(value)).map(
             ([group, value, , plural]) =>
                 category(group, value, plural, plural),
@@ -258,19 +262,24 @@ const EXPERT = new Set<string>([
     "library-full",
 ]);
 
+type CategoryRules = Pick<
+    HouseRules,
+    "xBook" | "xWeather" | "picks" | "extras"
+>;
+
 /** What can be asked of a kind; old doubles and what is not in play left out. */
-export const categoriesOf = (
-    kind: CategoryKind,
-    rules: Pick<HouseRules, "xBook" | "xWeather" | "picks"> = {},
-) =>
+export const categoriesOf = (kind: CategoryKind, rules: CategoryRules = {}) =>
     CATEGORIES[kind].filter(({ group, value }) => {
         if (group === "Old") return false;
-        if (kind !== "matching") return true;
-        const subject = `matching:${value}`;
-        if (SINGLES.some((x) => x.subject === subject)) {
-            return isSingleOn(subject, rules);
+        if (kind === "matching") {
+            const subject = `matching:${value}`;
+            if (SINGLES.some((x) => x.subject === subject)) {
+                return isSingleOn(subject, rules);
+            }
+            // The expert list is complete, whatever the show asks besides
+            if (rules.xBook) return group === "Custom" || EXPERT.has(value);
         }
-        return !rules.xBook || group === "Custom" || EXPERT.has(value);
+        return hasExtras(rules) || !isExtra(kind, value);
     });
 
 export const findCategory = (kind: CategoryKind, value: string) =>

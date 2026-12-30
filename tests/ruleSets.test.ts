@@ -12,6 +12,7 @@ import {
     writeRecords,
 } from "@/lib/game/ledger";
 import { DEFAULT_RULES, type HouseRules } from "@/lib/game/model";
+import { tentacleLevel } from "@/lib/game/rules";
 import {
     applyRuleSet,
     deleteRuleSet,
@@ -39,7 +40,9 @@ const own: HouseRules = {
     distances: { radius: [{ value: 3, unit: "kilometers" }] },
     longRadars: true,
     freeThermometer: true,
-    smallTentacles: true,
+    tentacles: "near",
+    tentacleNear: { value: 3, unit: "miles" },
+    tentacleFar: { value: 20, unit: "kilometers" },
     freeRadar: false,
     rests: [{ from: "12:30", to: "13:15", zone: "Europe/Luxembourg" }],
     cardsOff: ["lux-2"],
@@ -114,10 +117,40 @@ describe("saved rules", () => {
         saveRuleSet("Without");
         changeHouseRules({ smallTentacles: true });
         expect(ruleSetChanges(saved("Without"))).toEqual([
-            "Tentacles is now off",
+            "Tentacles is now as in the rulebook",
         ]);
         expect(applyRuleSet(saved("Without"))).toBe("changed");
         expect(houseRules.get().smallTentacles).toBeFalsy();
+    });
+
+    it("goes back and forth between old and new tentacle rules", () => {
+        applySetup({ records: { size: "small" } });
+        changeHouseRules({ smallTentacles: true });
+        saveRuleSet("Old");
+        changeHouseRules({
+            smallTentacles: undefined,
+            tentacles: "near",
+            tentacleNear: { value: 3, unit: "kilometers" },
+        });
+        saveRuleSet("New");
+        expect(ruleSetChanges(saved("Old"))).toEqual([
+            "Tentacles is now 2 + 25 km",
+        ]);
+        expect(applyRuleSet(saved("Old"))).toBe("changed");
+        expect(tentacleLevel("small", houseRules.get())).toBe("both");
+        expect(houseRules.get().tentacleNear).toBeUndefined();
+        expect(ruleSetChanges(saved("New"))).toEqual(["Tentacles is now 3 km"]);
+        expect(applyRuleSet(saved("New"))).toBe("changed");
+        expect(houseRules.get().smallTentacles).toBeFalsy();
+        expect(ruleSetChanges(saved("New"))).toEqual([]);
+    });
+
+    it("tells only of radars when any radar distance goes off", () => {
+        saveRuleSet("Any");
+        changeHouseRules({ freeRadar: false });
+        expect(ruleSetChanges(saved("Any"))).toEqual([
+            "Any radar distance is now on",
+        ]);
     });
 
     it("does not change with the rules, nor keep earlier answer times", () => {

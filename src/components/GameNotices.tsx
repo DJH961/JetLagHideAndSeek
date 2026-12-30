@@ -5,29 +5,35 @@ import {
     Check,
     CirclePause,
     Coffee,
+    Flag,
     Footprints,
     Hourglass,
     MapPinOff,
     Pencil,
     PencilLine,
-    Sparkles,
+    Skull,
     Thermometer,
     Undo2,
+    Users,
     X,
 } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect } from "react";
-import { toast } from "react-toastify";
 
 import { CATEGORIES } from "@/components/cards/categories";
 import { Die } from "@/components/curses/Die";
+import { distanceText } from "@/components/EndgameBanner";
 import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
+import { Line, lineMain } from "@/components/game/Line";
 import { noticeToast, showNotice } from "@/components/game/NoticeToast";
+import { Top } from "@/components/game/Top";
 import { nearestStation } from "@/components/hider/useStationList";
-import { panel, panelSize, showQuestion } from "@/lib/appearance";
+import { panelSize, showQuestion } from "@/lib/appearance";
 import { mapGeoJSON, questions, trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
-import { dieRoll, openedCurse, unlifted, watchCurses } from "@/lib/game/curses";
+import { dieRoll, openedCurse, watchCurses } from "@/lib/game/curses";
+import { flags } from "@/lib/game/flags";
+import { hideWarningAt } from "@/lib/game/hideDeadline";
 import {
     askOf,
     asks,
@@ -51,19 +57,36 @@ import {
     type Curse,
     deadlineOf,
     isRevealed,
+    pauseAt,
+    phaseOf,
     type Reply,
 } from "@/lib/game/model";
 import { restDues, restNews } from "@/lib/game/rests";
 import { answerMinutes } from "@/lib/game/rules";
-import { hider } from "@/lib/hider";
-import { awayFromSpot, leftSpot } from "@/lib/hiderController";
+import { hider, hidesLocation } from "@/lib/hider";
+import {
+    AWAY_TOO_LONG_MS,
+    awayFromSpot,
+    awayFromZone,
+    awayWarning,
+    cameBack,
+    leftSpot,
+    lockedAway,
+    unlockSpot,
+} from "@/lib/hiderController";
 import { numbersOf, questionNumber } from "@/lib/numbering";
+import { openPage } from "@/lib/panelPages";
 import { currentAreaKey } from "@/lib/prepareArea";
 import { alertVibrate, signal, unlockSound } from "@/lib/share/alerts";
 import { notifyRoom } from "@/lib/share/api";
 import { SHARE_API_URL } from "@/lib/share/config";
 import { type GameEvent, gameEvent } from "@/lib/share/gameEvents";
-import { locationState, shareLocation, stageOf } from "@/lib/share/gameRoom";
+import {
+    locationState,
+    players,
+    shareLocation,
+    stageOf,
+} from "@/lib/share/gameRoom";
 import {
     checkedEntries,
     clearNotices,
@@ -72,6 +95,7 @@ import {
     correctionNotice,
     curseNotice,
     eventId,
+    hideEndNotice,
     isStale,
     minuteWarnings,
     type Notice,
@@ -80,6 +104,7 @@ import {
     notifyOn,
     notifyState,
     ownSends,
+    planHideEnd,
     planMinutes,
     planRests,
     pushState,
@@ -93,7 +118,7 @@ import {
     undoNotice,
 } from "@/lib/share/notify";
 import { savePushContext } from "@/lib/share/pushContext";
-import { room, syncNow } from "@/lib/share/roomSession";
+import { crowdPace, room, syncNow } from "@/lib/share/roomSession";
 import {
     buildPresence,
     currentFix,
@@ -101,7 +126,9 @@ import {
 } from "@/lib/share/seekerLocation";
 import { answerText, questionTitle } from "@/lib/share/send";
 import type { NotifyRequest } from "@/lib/share/types";
-import { keepWhile, startToastSweeper } from "@/lib/toasts";
+import { type Split, SPLIT_MS, splitOff, splitText } from "@/lib/team";
+import { dropToast, keepWhile, startToastSweeper } from "@/lib/toasts";
+import { RANK, topOpen } from "@/lib/topItems";
 import { hasNature, preloadNature } from "@/maps/nature";
 import type { Question } from "@/maps/schema";
 import { METRIC_IDS, METRICS } from "@/maps/weather";
@@ -125,42 +152,59 @@ export function LocationStrip() {
     }
 
     return (
-        <div
-            role="status"
-            className="pointer-events-auto flex w-[calc(100%-3.5rem)] items-center gap-2 self-start rounded-md border border-input bg-card py-1 pl-3 pr-1 text-card-foreground shadow"
-        >
-            <MapPinOff className="size-4 shrink-0" aria-hidden />
-            <p className="min-w-0 flex-1 text-[13px] leading-snug">
-                {off
-                    ? "Your location is off. Hiders get no endgame warning."
-                    : "Location is blocked for this site."}
-            </p>
-            <button
-                type="button"
-                className={`min-h-11 shrink-0 rounded-md bg-primary px-3 text-[13px] font-semibold text-primary-foreground ${ring}`}
-                onClick={() => {
-                    if (off) {
-                        void turnOnLocation();
-                        return;
-                    }
-                    panelSize.set("half");
-                    panel.set("share");
-                }}
-            >
-                {off ? "Turn on" : "How to fix"}
-            </button>
-            <button
-                type="button"
-                aria-label="Hide for 15 minutes"
-                className={`flex size-11 shrink-0 items-center justify-center rounded-md ${ring}`}
-                onClick={() => {
-                    stripHidden.set(true);
-                    setTimeout(() => stripHidden.set(false), HIDE_MS);
-                }}
-            >
-                <X className="size-4" aria-hidden />
-            </button>
-        </div>
+        <>
+            <Top
+                id="location"
+                rank={RANK.location}
+                Icon={MapPinOff}
+                text={off ? "Location off" : "Location blocked"}
+            />
+            <Line
+                id="location"
+                Icon={MapPinOff}
+                title={off ? "Location off" : "Location blocked"}
+                detail={
+                    off
+                        ? "Hiders get no endgame warning"
+                        : "The browser blocks it for this site"
+                }
+                action={
+                    <span className="-mr-2 flex shrink-0 items-center">
+                        <button
+                            type="button"
+                            className={lineMain}
+                            onClick={() => {
+                                if (off) {
+                                    void turnOnLocation();
+                                    return;
+                                }
+                                openPage("share", "players", "half");
+                                topOpen.set(false);
+                            }}
+                        >
+                            {off ? "Turn on" : "How to fix"}
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Hide for 15 minutes"
+                            className={`flex size-11 shrink-0 items-center justify-center rounded-md ${ring}`}
+                            onClick={() => {
+                                stripHidden.set(true);
+                                setTimeout(
+                                    () => stripHidden.set(false),
+                                    HIDE_MS,
+                                );
+                            }}
+                        >
+                            <X
+                                className="size-4 text-muted-foreground"
+                                aria-hidden
+                            />
+                        </button>
+                    </span>
+                }
+            />
+        </>
     );
 }
 
@@ -212,7 +256,6 @@ const curseNews = (
     { id, what }: Extract<GameEvent, { type: "curse" }>,
     told: Set<string>,
 ) => {
-    const curse = () => unlifted(records.get()).find((c) => c.id === id);
     const found = records.get()[`q:curse-${id}`] as
         | Pick<Curse, "name" | "task" | "shot">
         | undefined;
@@ -231,20 +274,18 @@ const curseNews = (
     if (what !== "done") told.add(toastId);
     tellOnce(news.tag);
     tell(news, null);
-    // An arrival has its pop-up
-    if (what === "played") return;
+    // An arrival has its pop-up, and the row on top asks whether it is done
+    if (what === "played" || what === "done") return;
     const title =
         found.shot?.verdict === "right"
             ? "Right guess"
-            : { done: "Done?", lifted: "Lifted", freed: "Unblocked" }[what];
-    noticeToast(Sparkles, title, {
+            : { lifted: "Lifted", freed: "Unblocked" }[what];
+    noticeToast(Skull, title, {
         detail: found.name,
         sentence: news.toast,
-        onOpen: what === "done" ? () => openedCurse.set(id) : undefined,
         toastId,
         autoClose: what === "lifted" ? BRIEF_MS : 8000,
     });
-    if (what === "done") keepWhile(toastId, () => !!curse()?.doneAt);
 };
 
 const travelNews = (key: number, told: Set<string>) => {
@@ -356,12 +397,12 @@ const watchUndos = () => {
             if (seen.has(id)) continue;
             seen.add(id);
             // What it undoes is no longer news
-            toast.dismiss(`game-submitted-${key}-${asked}`);
-            toast.dismiss(`game-minute-${key}-${asked}`);
-            toast.dismiss(`game-queued-${key}-${asked}`);
+            dropToast(`game-submitted-${key}-${asked}`);
+            dropToast(`game-minute-${key}-${asked}`);
+            dropToast(`game-queued-${key}-${asked}`);
             if ("reply" in item) {
-                toast.dismiss(`game-answered-${key}-${item.reply}`);
-                toast.dismiss(`no-cards-${key}`);
+                dropToast(`game-answered-${key}-${item.reply}`);
+                dropToast(`no-cards-${key}`);
                 // A held back answer they never saw stays unknown
                 if (!item.shown) continue;
             }
@@ -435,7 +476,7 @@ const tellCorrected = ({ key, at, label }: Reply) => {
         `corrected-${key}-${at}-${label}`,
     );
     if (!tellOnce(found.tag)) return;
-    toast.dismiss(`game-answered-${key}-${at}`);
+    dropToast(`game-answered-${key}-${at}`);
     tell(found, key);
     noticeToast(PencilLine, "Answer corrected", {
         detail: number ? `Question ${number}: ${label}` : label,
@@ -550,11 +591,18 @@ const watchRecords = () => {
                     ? [Pencil, "Answer entered"]
                     : found.tag.startsWith("jetlag-trap-")
                       ? [Hourglass, "Time trap"]
-                      : /^jetlag-(pause|cut)-/.test(found.tag)
-                        ? [CirclePause, found.title]
-                        : curseId
-                          ? [Sparkles, found.title]
-                          : [BellRing, "Request"];
+                      : found.tag.startsWith("jetlag-flag-")
+                        ? [Flag, found.title]
+                        : /^jetlag-(pause|cut)-/.test(found.tag)
+                          ? [CirclePause, found.title]
+                          : curseId
+                            ? [Skull, found.title]
+                            : [
+                                  BellRing,
+                                  /^jetlag-request-/.test(found.tag)
+                                      ? found.title
+                                      : "Request",
+                              ];
             noticeToast(Icon, title, {
                 // What it is about is in the body for some, else in the title
                 detail: entered !== undefined ? found.title : found.body,
@@ -576,11 +624,16 @@ const watchRecords = () => {
         // The last minute to guess comes without a change
         second.listen(() => {
             const open = curses.get().some((c) => c.shot && !c.shot.guess);
-            if (open) look();
+            // Also what is told along with an answer held back until now
+            const now = gameNow();
+            const due = flags.get().some((f) => Math.abs(now - f.at) < 2000);
+            if (open || due) look();
         }),
     ];
     return () => stops.forEach((stop) => stop());
 };
+
+const AWAY_DETAIL = `Go back within ${AWAY_TOO_LONG_MS / 60_000} min, or the seekers are told`;
 
 /** The endgame, and pushes which arrive while the page is still alive. */
 const watchSignals = () => {
@@ -594,21 +647,73 @@ const watchSignals = () => {
         const at = value.endgameToldAt;
         if (at && old && at !== old.endgameToldAt) signal("warning");
     });
+    // `Reminders.tsx` shows a pop-up, unless the location is hidden
     const stopLeft = leftSpot.listen(() => {
         signal("warning");
+        if (!hidesLocation.get()) return;
         noticeToast(Footprints, "You left your spot", {
-            detail: "Go back to it, or ask the seekers",
+            detail: AWAY_DETAIL,
+            tone: "warn",
             toastId: "left-spot",
             autoClose: 15_000,
         });
     });
-    const stopBack = awayFromSpot.listen((away) => {
-        if (away === 0) toast.dismiss("left-spot");
+    // Their own lock, which is no rule: said once, without a sound
+    const stopLock = lockedAway.listen((away, before) => {
+        if (away === 0) return dropToast("left-lock");
+        if (before || hidesLocation.get()) return;
+        noticeToast(Footprints, "You left your locked spot", {
+            detail: `It is ${distanceText(away)} away. Tap to follow GPS again`,
+            onOpen: unlockSpot,
+            toastId: "left-lock",
+            autoClose: 15_000,
+        });
     });
+    const stopBack = awayFromSpot.listen((away) => {
+        if (away === 0) dropToast("left-spot");
+    });
+    const stopZone = awayFromZone.listen((away, before) => {
+        if (away === 0) return dropToast("left-zone");
+        if (before) return;
+        signal("warning");
+        if (!hidesLocation.get()) return;
+        noticeToast(Footprints, "You left your hiding zone", {
+            detail: AWAY_DETAIL,
+            tone: "warn",
+            toastId: "left-zone",
+            autoClose: 15_000,
+        });
+    });
+    const stopTold = awayWarning.listen((now, before) => {
+        const sent = now?.sentAt;
+        if (sent && !before?.sentAt) {
+            signal("warning");
+            dropToast("left-spot");
+            dropToast("left-zone");
+            noticeToast(Footprints, "The seekers were told", {
+                detail: "That you may have moved, not where",
+                tone: "warn",
+                toastId: "away-told",
+                autoClose: 15_000,
+            });
+        } else if (!now) dropToast("away-told");
+    });
+    const stopCame = cameBack.listen((warning) =>
+        noticeToast(Check, "You are back in place", {
+            detail: warning?.sentAt
+                ? "The seekers were told that you may have moved"
+                : "The seekers were not told",
+            toastId: "away-back",
+        }),
+    );
     return () => {
         stop();
+        stopTold();
+        stopCame();
         stopLeft();
+        stopLock();
         stopBack();
+        stopZone();
         navigator.serviceWorker?.removeEventListener("message", onMessage);
     };
 };
@@ -697,6 +802,7 @@ const watchPushContext = () => {
             answers: answersSeen.get(),
             entered: enteredSeen.get(),
             told: told.get(),
+            station: enabled && !!hider.get().station,
             vibrate: alertVibrate.get(),
             rests: (gameClock.get()?.pauses ?? []).flatMap((p) =>
                 p.planned && p.to !== null
@@ -805,6 +911,42 @@ const watchRests = () => {
     for (const body of send) void sendNotify(session.id, body);
 };
 
+const hidePushes = persistentAtom<Record<string, number>>(
+    "hidePushes",
+    {},
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+/** The next one here, told once its time has come. */
+let hideDue: { at: number; minutes: number } | null = null;
+
+/** 5 min before the hiding time ends: here, and through the server. */
+const watchHideEnd = () => {
+    const session = room.get();
+    const { enabled, station } = hider.get();
+    const now = gameNow();
+    const next =
+        session && enabled ? hideWarningAt(gameClock.get(), now) : null;
+    if (hideDue && !next && session && enabled) {
+        const { at, minutes } = hideDue;
+        const found = hideEndNotice(!!station, minutes, at);
+        // Not when the time was changed; `Reminders.tsx` shows the rest
+        if (now >= at && now - at < 60_000 && tellOnce(found.tag)) {
+            tell(found, null);
+        }
+    }
+    hideDue = next;
+    if (!session || pushState.get() === "none") return;
+    const { next: waits, send } = planHideEnd(
+        hidePushes.get(),
+        next?.at ?? null,
+        { clientId: session.clientId, now },
+    );
+    if (JSON.stringify(waits) !== JSON.stringify(hidePushes.get())) {
+        hidePushes.set(waits);
+    }
+    for (const body of send) void sendNotify(session.id, body);
+};
+
 /** Tells the server to notify the others once it has what this phone did. */
 const watchOwnActs = () => {
     const told = new Set<string>();
@@ -825,6 +967,58 @@ const watchOwnActs = () => {
         for (const body of due) void sendNotify(session.id, body);
     });
 };
+
+/** Since when the seekers are apart. */
+let apartSince: number | null = null;
+/** Set once they have been apart for a while, until they are together again. */
+const teamSplit = atom<Split | null>(null);
+
+/** The seekers are one team: tells them when some have been away for a while. */
+const watchTeam = () => {
+    const clock = gameClock.get();
+    const now = gameNow();
+    const seeking =
+        !!room.get() &&
+        !hider.get().enabled &&
+        !!clock &&
+        phaseOf(clock, now) === "seeking" &&
+        !pauseAt(clock, now);
+    const split = seeking ? splitOff(players.get(), now) : null;
+    if (!split) {
+        apartSince = null;
+        if (teamSplit.get()) teamSplit.set(null);
+        return;
+    }
+    apartSince ??= now;
+    if (now - apartSince < SPLIT_MS) return;
+    if (!teamSplit.get()) signal("warning");
+    if (JSON.stringify(split) !== JSON.stringify(teamSplit.get())) {
+        teamSplit.set(split);
+    }
+};
+
+/** For seekers, for as long as their team is apart. */
+export function TeamStrip() {
+    const split = useStore(teamSplit);
+    if (!split) return null;
+    return (
+        <>
+            <Top
+                id="split"
+                rank={RANK.split}
+                Icon={Users}
+                text="Team is split up"
+                tone="warn"
+            />
+            <Line
+                id="split"
+                Icon={Users}
+                title="Your team is split up"
+                detail={`${splitText(split)}. Seekers stay together`}
+            />
+        </>
+    );
+}
 
 const member = () => {
     const session = room.get();
@@ -943,13 +1137,17 @@ const startNotices = () => {
         warn();
         watchLastMinute();
         watchRests();
+        watchHideEnd();
+        watchTeam();
     }, 1000);
     // The room stops looking when hidden, so there would be nothing to tell
+    let looked = 0;
     const poll = setInterval(() => {
         const hidden = document.visibilityState !== "visible";
-        if (hidden && room.get() && notifyState.get() === "on") {
-            void syncNow();
-        }
+        if (!hidden || !room.get() || notifyState.get() !== "on") return;
+        if (Date.now() - looked < HIDDEN_POLL_MS * crowdPace() - 1000) return;
+        looked = Date.now();
+        void syncNow();
     }, HIDDEN_POLL_MS);
     const wake = () => {
         refreshNotifyState();
@@ -964,18 +1162,19 @@ const startNotices = () => {
     };
 };
 
-/** A toast for what just happened in the room; tapping opens the question. */
 /** The map data of the expert questions, for both sides before they need it. */
 function useNatureData() {
-    const wanted = hasNature(useStore(houseRules));
+    const rules = useStore(houseRules);
+    const wanted = hasNature(rules);
     const area = useStore(currentAreaKey);
     const loaded = !!useStore(mapGeoJSON);
     const playing = !!useStore(room);
     useEffect(() => {
-        if (wanted && playing) void preloadNature();
-    }, [wanted, area, loaded, playing]);
+        if (wanted && playing) void preloadNature(rules);
+    }, [wanted, rules, area, loaded, playing]);
 }
 
+/** A toast for what just happened in the room; tapping opens the question. */
 export function EventNotices() {
     useNatureData();
     useEffect(startNotices, []);

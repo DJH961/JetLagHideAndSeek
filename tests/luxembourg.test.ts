@@ -18,22 +18,19 @@ const stores = vi.hoisted(() => {
     return stores;
 });
 
+import {
+    defaultZoneLevel,
+    inPack,
+    noZoneReason,
+    packById,
+    zoneNoun,
+} from "@/lib/areas";
 import { mapGeoLocation } from "@/lib/context";
 import { placeDetail, placeKind } from "@/maps/api/geo";
 import { findAdminBoundary } from "@/maps/api/overpass";
+import { areaBorders, areaZoneAt, areaZonesByLetter } from "@/maps/areaZones";
 import { arcBufferToPoint } from "@/maps/geo-utils";
 import { determineHiderAnswer } from "@/maps/hiderAnswer";
-import {
-    defaultZoneLevel,
-    inLuxembourg,
-    noZoneReason,
-    zoneNoun,
-} from "@/maps/luxembourg";
-import {
-    luxembourgBorders,
-    luxembourgZoneAt,
-    luxembourgZonesByLetter,
-} from "@/maps/luxembourgZones";
 import { determineMatchingBoundary } from "@/maps/questions/matching";
 import {
     bordersNearArea,
@@ -41,6 +38,14 @@ import {
 } from "@/maps/questions/measuring";
 import { findPinZone, findReference } from "@/maps/reference";
 import { questionSchema } from "@/maps/schema";
+
+const inLuxembourg = (lat: number, lng: number) =>
+    inPack(packById("luxembourg")!, lat, lng);
+const luxembourgBorders = (level: number) => areaBorders("luxembourg", level);
+const luxembourgZoneAt = (lat: number, lng: number, level: number) =>
+    areaZoneAt("luxembourg", lat, lng, level);
+const luxembourgZonesByLetter = (level: number, letter: string) =>
+    areaZonesByLetter("luxembourg", level, letter);
 
 let requests = 0;
 

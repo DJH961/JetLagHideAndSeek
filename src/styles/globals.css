@@ -80,54 +80,100 @@ main.fullscreen div.leaflet-control-easyPrint {
     }
 }
 
-/* Toasts lie on the map, left of its buttons, clear of any panel and below
-   the row with the time left to answer */
+/* Toasts lie over the choice of the area, clear of the map's own buttons, and
+   below the list of the row on top */
 .Toastify .Toastify__toast-container {
     --toastify-color-light: hsl(var(--card));
     --toastify-color-dark: hsl(var(--card));
     --toastify-text-color-light: hsl(var(--foreground));
     --toastify-text-color-dark: hsl(var(--foreground));
-    --toastify-font-family: inherit;
-    --toastify-toast-min-height: 48px;
+    --toastify-toast-min-height: 52px;
+    --toastify-z-index: 1035;
     position: absolute;
-    top: 116px;
+    top: 6px;
     bottom: auto;
     left: 0;
-    right: 60px;
+    right: 0;
     width: auto;
-    max-width: 420px;
+    max-width: 436px;
+    margin: 0 auto;
     padding: 0;
     transform: none;
+}
+
+/* What went wrong stays until it is closed, often with the area, so it keeps
+   clear of that choice and of the buttons */
+[data-sheet="closed"]
+    main
+    .Toastify
+    .Toastify__toast-container:has(.Toastify__toast--error) {
+    top: 56px;
+    right: 52px;
+}
+
+/* The passenger has no map, but still the news */
+main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
+    --toastify-z-index: 1101;
 }
 
 .Toastify .Toastify__toast {
     /* Squeezed, the text of one would lie over the next */
     flex: none;
+    align-items: center;
+    width: calc(100% - 16px);
     margin: 0 8px 6px;
-    padding: 8px 32px 8px 12px;
+    padding: 7px 44px 7px 8px;
     border: 1px solid hsl(var(--border));
-    border-radius: var(--radius);
-    font-size: 13px;
+    border-radius: 12px;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
+    font-family: inherit;
+    font-size: 15px;
+    line-height: 1.3;
+}
+
+.Toastify .Toastify__close-button {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    width: 44px;
+    align-items: center;
+    justify-content: center;
+    color: hsl(var(--muted-foreground));
+    opacity: 1;
+}
+
+.Toastify .Toastify--animate {
+    animation-duration: 0.22s;
+}
+
+.Toastify [class*="bounce-enter"] {
+    animation-name: jl-drop;
+}
+
+.Toastify [class*="bounce-exit"] {
+    animation-name: jl-gone;
 }
 
 /* An open panel leaves only the top of the map. They stay within it, and over
    a full panel there is one slim line, beside its close button */
 @media (max-width: 767px) {
     [data-sheet="half"] main .Toastify .Toastify__toast-container {
-        top: 56px;
-        max-height: calc(45% - 58px);
+        max-height: calc(45% - 8px);
         overflow: hidden;
     }
     [data-sheet="full"] main .Toastify .Toastify__toast-container {
-        top: 2px;
-        right: auto;
-        max-width: calc(100% - 52px);
+        top: 3px;
+        right: 52px;
     }
-    [data-sheet="full"] .Toastify__toast {
-        --toastify-toast-min-height: 38px;
-        min-height: 38px;
+    [data-sheet="full"] .Toastify .Toastify__toast {
+        --toastify-toast-min-height: 40px;
+        min-height: 40px;
+        width: calc(100% - 8px);
         margin: 0 4px;
-        padding: 0 32px 0 10px;
+        padding: 3px 40px 3px 6px;
+        border-radius: 10px;
+        box-shadow: none;
     }
     [data-sheet="full"] .Toastify__toast:not(:last-child),
     [data-sheet="full"] .Toastify__toast [data-detail] {
@@ -135,7 +181,61 @@ main.fullscreen div.leaflet-control-easyPrint {
     }
     [data-sheet="full"] .Toastify__toast [data-title] {
         -webkit-line-clamp: 1;
-        font-size: 15px;
+    }
+    [data-sheet="full"] .Toastify__toast [data-lead] > * {
+        max-width: 30px;
+        max-height: 30px;
+    }
+}
+
+/* What comes up moves only a little and only once */
+@keyframes jl-drop {
+    from {
+        opacity: 0;
+        transform: translateY(-12px);
+    }
+}
+
+@keyframes jl-gone {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes jl-rise {
+    from {
+        transform: translateY(24px);
+        opacity: 0;
+    }
+}
+
+@keyframes jl-stamp {
+    from {
+        transform: scale(1.7) rotate(-8deg);
+        opacity: 0;
+    }
+}
+
+.jl-appear {
+    animation: jl-drop 0.22s ease-out;
+}
+
+.jl-sheet[open] {
+    animation: jl-rise 0.22s ease-out;
+}
+
+.jl-skull {
+    animation: jl-stamp 0.32s 0.12s ease-out backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jl-appear,
+    .jl-sheet[open],
+    .jl-skull {
+        animation: none;
+    }
+    .Toastify .Toastify--animate {
+        animation-duration: 1ms;
     }
 }
 
@@ -169,6 +269,13 @@ textarea {
         --accent-foreground: 208.7 36.5% 12.4%;
         --destructive: 3.2 71.3% 41%;
         --destructive-foreground: 0 0% 100%;
+        /* The purple of the printed curse cards, and the rim of the show's star */
+        --curse: 260 48% 34%;
+        --curse-rim: 196 33% 63%;
+        --curse-foreground: 0 0% 100%;
+        /* Who or where in this round, as the seekers on the map; for white text */
+        --sign: 213 83.2% 25.7%;
+        --sign-foreground: 0 0% 100%;
         --border: 208.2 16.8% 80.2%;
         --input: 208.8 11.6% 57.8%;
         --ring: 208 71.1% 36.7%;
@@ -200,6 +307,12 @@ textarea {
         --accent-foreground: 204 26.3% 96.3%;
         --destructive: 4.7 100% 75.1%;
         --destructive-foreground: 208.7 36.5% 12.4%;
+        --curse: 261 46% 39%;
+        --curse-rim: 196 33% 63%;
+        --curse-foreground: 0 0% 100%;
+        /* Who or where in this round, as the seekers on the map; for white text */
+        --sign: 213 83.2% 25.7%;
+        --sign-foreground: 0 0% 100%;
         --border: 209 21.1% 28.8%;
         --input: 208.2 13.7% 48.6%;
         --ring: 208.1 74.5% 70.8%;

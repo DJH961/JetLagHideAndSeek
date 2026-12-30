@@ -203,7 +203,12 @@ describe("answers", () => {
             ["measuring", "rail-measure", 2],
         ] as const;
         for (const [id, type, count] of cases) {
-            const question = ask(id, { type });
+            const question = ask(id, {
+                type,
+                ...(type === "same-length-station" && {
+                    lengthComparison: "same",
+                }),
+            });
             const answers = await possibleAnswers(question, mapData);
             expect(affectsArea(question)).toBe(false);
             expect(answers).toHaveLength(count);

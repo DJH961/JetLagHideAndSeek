@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type Panel, panel, panelSize } from "@/lib/appearance";
 import { showTutorial, tutorialStep } from "@/lib/context";
+import { openPage } from "@/lib/panelPages";
 import { incoming } from "@/lib/share/incoming";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +48,7 @@ const sampleQuestion = (
 /** The place picker opens itself in step 1. */
 const STEPS: TutorialStep[] = [
     {
-        title: "Hide and Seek map",
+        title: "Hide & Seek Game Manager",
         content:
             "Set the game area, add the questions you ask, enter the answers. The map crosses out where the hider cannot be.",
         panel: "map",
@@ -85,7 +86,7 @@ const STEPS: TutorialStep[] = [
     {
         title: "Stations",
         content:
-            "See the possible hiding zones and cross off stations. The zone radius is set in Settings.",
+            "Choose at the top how the zones look on the map. Below are the stations which are still possible, by line. Which stations count is set in the Game tab, under Set-up.",
         panel: "stations",
         target: byId("panel-sheet"),
         place: "top",
@@ -93,31 +94,31 @@ const STEPS: TutorialStep[] = [
     {
         title: "Hiding",
         content:
-            "Tap Seeker at the top to become a hider. A Hider tab appears: pick your station and exact spot to get the answer to each question. Both stay on this phone.",
+            "Tap Seeker at the top to become a hider. The Hideout tab appears: pick your station and exact spot to get the answer to each question. Both stay on this phone.",
         panel: "map",
         target: byId("role-switch"),
         place: "bottom",
     },
     {
-        title: "Room",
+        title: "Playing together",
         content:
-            "Tap Room to play together live, as seeker or hider; your spot stays on your phone. You can also send your map there.",
-        panel: "map",
-        target: byId("nav-share"),
+            "In the Game tab you start or join a room and play live, as seeker or hider. A hider's spot stays on their phone. You can also send your map there, under Share or save map.",
+        panel: "share",
+        target: byId("panel-sheet"),
         place: "top",
     },
     {
         title: "Playing a game",
         content:
-            "The Room tab has the game clock. Photo questions sit with the other questions, and the rules are in Settings.",
-        panel: "map",
-        target: byId("nav-share"),
+            "Once you play, the round and its clock are at the top of the Game tab. Below, Players shows who is live, and Set-up has the size, stations and house rules.",
+        panel: "share",
+        target: byId("panel-sheet"),
         place: "top",
     },
     {
         title: "Settings",
         content:
-            "Live location, edition, theme, colorblind mode, the rules, saving to a file and this tutorial are all here.",
+            "What is only for this phone: notifications, theme, location and map style. Saving to a file is under Advanced. This tutorial is here too.",
         panel: "settings",
         target: byId("panel-sheet"),
         place: "top",
@@ -171,7 +172,9 @@ export const TutorialDialog = () => {
     useEffect(() => {
         if (!open) return;
         panelSize.set("half");
-        panel.set(step.panel);
+        // At its first screen, which is what the text is about
+        if (step.panel === "map") panel.set("map");
+        else openPage(step.panel);
     }, [open, step]);
 
     const close = () => {

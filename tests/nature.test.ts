@@ -5,14 +5,10 @@ import * as turf from "@turf/turf";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
-import {
-    decodeHeight,
-    heightBand,
-    natureBoundary,
-    natureName,
-    type NatureType,
-    pictures,
-} from "@/maps/nature";
+import { readTopology } from "@/maps/heavy/land";
+import { decodeHeight, heightBand, pictures } from "@/maps/heights";
+import { landmassAround, landmassName } from "@/maps/landmass";
+import { natureBoundary, natureName, type NatureType } from "@/maps/nature";
 import {
     covers,
     nearestRegion,
@@ -133,7 +129,6 @@ beforeEach(() => {
 describe("with the real data", () => {
     const city = { lat: 49.61, lng: 6.13 };
     const real = async () => {
-        const { readTopology } = await import("@/maps/nature");
         const topology = JSON.parse(
             await readFile(
                 join(__dirname, "../public/countries10.json"),
@@ -164,7 +159,7 @@ describe("with the real data", () => {
         expect(await name("sea", { lat: 41.9, lng: 12.5 })).toBe(
             "Tyrrhenian Sea",
         );
-        expect(await name("landmass")).toMatch(/Connected land of [\d,]{9,}/);
+        expect(await landmassName(city)).toMatch(/^Land of [\d,]{9,} km²$/);
         expect(await name("ecoregion")).toBe("East");
         expect(await name("ecoregion", { lat: 49.7, lng: 5.95 })).toBe("West");
     });
@@ -183,7 +178,7 @@ describe("with the real data", () => {
     }, 60_000);
 
     it("keeps the whole area when all of it is one land", async () => {
-        const area = await natureBoundary("landmass", city);
+        const area = await landmassAround(city);
         expect(await agrees(area, LUX, () => true)).toBe(1);
         const sea = await natureBoundary("sea", city);
         expect(await agrees(sea, LUX, () => true)).toBeGreaterThan(0.95);
@@ -193,7 +188,7 @@ describe("with the real data", () => {
         const box = [14.5, 37, 17, 39] as [number, number, number, number];
         mapGeoJSON.set(turf.featureCollection([turf.bboxPolygon(box)]) as any);
         const catania = { lat: 37.5, lng: 15.05 };
-        const area = await natureBoundary("landmass", catania);
+        const area = await landmassAround(catania);
         const on = (lng: number, lat: number) =>
             turf.booleanPointInPolygon([lng, lat], area as any);
         expect(on(14.8, 37.3)).toBe(true);

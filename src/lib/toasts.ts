@@ -1,9 +1,11 @@
 /**
  * No toast outlives its news: none stays past its time, also after the app was
  * in the background, none whose turn comes too late, and only the newest one
- * about a question.
+ * about a question. One which came up while nobody could see it waits.
  */
 import { type Id, toast } from "react-toastify";
+
+import { isAwake, isLooking } from "@/lib/looking";
 
 const checks = new Map<string, () => boolean>();
 
@@ -21,6 +23,59 @@ export const isOld = (shownAt: number, autoClose: unknown, now: number) =>
 /** The question a toast is about, from ids like `game-<kind>-<key>-<at>`. */
 export const questionOf = (id: string) =>
     /^game-[a-z]+-(\d+(?:\.\d+)?(?:e-\d+)?)-/.exec(id)?.[1];
+
+/** Later than this it is no longer news. */
+const LATE_MS = 15 * 60_000;
+
+export interface Unseen {
+    id: string;
+    at: number;
+    show: () => void;
+}
+let unseen: Unseen[] = [];
+
+/** What is still worth showing: only the newest about each question. */
+export const worthShowing = (list: Unseen[], now: number) =>
+    list.filter(
+        ({ id, at }, i) =>
+            now - at <= LATE_MS &&
+            !isOutdated(id) &&
+            !list
+                .slice(i + 1)
+                .some(
+                    (x) =>
+                        questionOf(id) && questionOf(x.id) === questionOf(id),
+                ),
+    );
+
+/**
+ * Shows a toast once somebody can see it. One without an id only answers a tap,
+ * so it does not wait for a sheet to close.
+ */
+export const whenSeen = (id: Id | undefined, show: () => void) => {
+    if (id === undefined ? isAwake() : isLooking()) {
+        show();
+        return;
+    }
+    const name = String(id ?? "");
+    unseen = [
+        ...unseen.filter((x) => !name || x.id !== name),
+        { id: name, at: Date.now(), show },
+    ];
+};
+
+const showUnseen = () => {
+    if (!unseen.length || !isLooking()) return;
+    const list = worthShowing(unseen, Date.now());
+    unseen = [];
+    for (const { show } of list) show();
+};
+
+/** Also one which nobody has seen yet. */
+export const dropToast = (id: string) => {
+    unseen = unseen.filter((x) => x.id !== id);
+    toast.dismiss(id);
+};
 
 /** Longer than the toast's own timer, which should be the one to close it. */
 const GRACE_MS = 1500;
@@ -64,8 +119,12 @@ export const startToastSweeper = () => {
         // What waited for its turn is old news by now
         toast.clearWaitingQueue();
         sweep();
+        showUnseen();
     };
-    const timer = setInterval(sweep, 1000);
+    const timer = setInterval(() => {
+        sweep();
+        showUnseen();
+    }, 1000);
     document.addEventListener("visibilitychange", onReturn);
     return () => {
         stop();

@@ -17,16 +17,18 @@ export const extraCards = computed([hand, gameClock], (stored, clock) =>
     stored.round === (clock?.hidingFrom ?? 0) ? stored.extra : 0,
 );
 
-/** What the hiders may hold now; each Pocketwatch takes one off. */
-export const handLimit = computed([extraCards, curses], (extra, all) =>
-    Math.max(
-        0,
-        HAND_LIMIT +
-            extra -
-            all.filter(
-                (c) => c.card === "pocketwatch" && c.liftedAt === undefined,
-            ).length,
-    ),
+/** Each Pocketwatch takes one off for the rest of the round. */
+export const pocketwatches = computed(
+    curses,
+    (all) =>
+        all.filter((c) => c.card === "pocketwatch" && c.liftedAt === undefined)
+            .length,
+);
+
+/** What the hiders may hold of real cards; `hiderDeck.ts` for the others. */
+export const realHandLimit = computed(
+    [extraCards, pocketwatches],
+    (extra, less) => Math.max(0, HAND_LIMIT + extra - less),
 );
 
 export const setExtraCards = (extra: number) =>

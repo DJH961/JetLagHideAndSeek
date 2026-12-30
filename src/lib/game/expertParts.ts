@@ -58,7 +58,6 @@ export const SINGLES = [
     { subject: "weather:rain", name: "Chance of rain" },
     { subject: "weather:air", name: "Air quality" },
     { subject: "matching:elevation", name: "Elevation" },
-    { subject: "matching:landmass", name: "Landmass" },
     { subject: "matching:ecoregion", name: "Ecoregion" },
     { subject: "matching:sea", name: "Sea or ocean" },
     { subject: "matching:foreign-country", name: "Foreign country" },

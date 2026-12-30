@@ -1,8 +1,29 @@
+/** The page "Players": who is on which side, how others get in, my location. */
 import { useStore } from "@nanostores/react";
-import { MapPin, MapPinOff, TriangleAlert } from "lucide-react";
+import {
+    EyeOff,
+    MapPin,
+    MapPinOff,
+    Search,
+    Share2,
+    Smartphone,
+    TriangleAlert,
+    User,
+    Users,
+} from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 
-import { boxClass } from "@/components/hider/styles";
-import { Button } from "@/components/ui/button";
+import { actionClass, primaryClass } from "@/components/hider/styles";
+import { RoleDialog } from "@/components/RoleDialog";
+import { PlayerMarker } from "@/components/tabs/markers";
+import { Heading, Pair, Row, Rows, SwitchRow } from "@/components/tabs/parts";
+import { raiseFlag } from "@/lib/game/flags";
+import { gameNow, requests, solo, writeRecords } from "@/lib/game/ledger";
+import { agreeRequest } from "@/lib/game/requests";
+import { hider } from "@/lib/hider";
+import { openPage } from "@/lib/panelPages";
+import { continueAlone } from "@/lib/share/continueAlone";
+import { clockTick } from "@/lib/share/endgame";
 import {
     LOCATION_FRESH_MS,
     locationState,
@@ -11,11 +32,11 @@ import {
     shareLocation,
 } from "@/lib/share/gameRoom";
 import { createRoomLink } from "@/lib/share/links";
-import { room } from "@/lib/share/roomSession";
+import { room, roomStatus } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
+import { splitOff, splitText } from "@/lib/team";
 
-import { Disclosure } from "./Disclosure";
-import { Note, Rows } from "./parts";
+import { Note, Sheet } from "./parts";
 import { LinkResult } from "./ShareMyMap";
 
 const ago = (time: number, now: number) => {
@@ -26,140 +47,338 @@ const ago = (time: number, now: number) => {
 };
 
 const MY_LOCATION = {
-    off: "Off",
-    waiting: "Waiting for GPS",
-    sharing: "Sharing",
-    blocked: "Blocked",
-    failed: "No GPS",
+    off: "location off",
+    waiting: "waiting for GPS",
+    sharing: "shares location",
+    blocked: "location blocked",
+    failed: "no GPS",
 };
 
 /** Older than this, a phone's last sign of life is worth saying. */
 const QUIET_MS = 2 * 60_000;
 
-const Who = ({ player, now }: { player: Player; now: number }) => (
-    <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-1.5">
-            <span className="truncate text-[15px]">
-                {player.name || "Unnamed"}
-                {player.isMe && " (you)"}
-            </span>
-            <span className="shrink-0 text-[13px] text-muted-foreground">
-                {player.role === "seeker" ? "Seeker" : "Hider"}
-            </span>
-        </span>
-        {!player.isMe && now - player.seenAt >= QUIET_MS && (
-            <span className="block text-[13px] tabular-nums text-muted-foreground">
-                seen {ago(player.seenAt, now)}
-            </span>
-        )}
-    </span>
-);
+/** The server's time, as far as this phone knows it. */
+const useServerNow = () => {
+    const offset = useStore(room)?.state.clockOffset ?? 0;
+    const lastSyncAt = useStore(roomStatus).lastSyncAt ?? 0;
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 15_000);
+        return () => clearInterval(timer);
+    }, []);
+    return Math.max(now, lastSyncAt) + offset;
+};
+
+/** "3, all live" for the cell which opens the page. */
+export const usePlayersText = () => {
+    useStore(clockTick);
+    const all = useStore(players);
+    const sharing = useStore(shareLocation);
+    const mine = useStore(locationState).state;
+    const now = gameNow();
+    if (all.length <= 1) return "Only you";
+    if (splitOff(all, now)) return `${all.length}, split up`;
+    const seekers = all.filter((p) => p.role !== "hider");
+    const quiet = seekers.filter((p) =>
+        p.isMe
+            ? !sharing || mine !== "sharing"
+            : !p.location || now - p.location.at >= LOCATION_FRESH_MS,
+    ).length;
+    if (!seekers.length) return `${all.length}`;
+    return quiet
+        ? `${all.length}, ${quiet} without location`
+        : `${all.length}, all live`;
+};
+
+const nameOf = (player: Player) =>
+    `${player.name || "Unnamed"}${player.isMe ? " (you)" : ""}`;
 
 /** My own row as a seeker: what my location does, and its switch. */
-const MyRow = ({ player, now }: { player: Player; now: number }) => {
+const MyRow = ({ player }: { player: Player }) => {
     const $share = useStore(shareLocation);
     const { state } = useStore(locationState);
     const off = !$share || state === "off";
     const shown = off ? "off" : state;
-    const Icon = off
-        ? MapPinOff
-        : state === "blocked" || state === "failed"
-          ? TriangleAlert
-          : MapPin;
     return (
-        <li>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2">
-                <Who player={player} now={now} />
-                <span className="flex shrink-0 items-center gap-1 text-[13px]">
-                    <Icon aria-hidden className="size-3.5 shrink-0" />
-                    <span role="status">{MY_LOCATION[shown]}</span>
-                </span>
-                <input
-                    type="checkbox"
-                    role="switch"
-                    aria-label="Share my location"
-                    className={boxClass}
-                    checked={!off}
-                    onChange={(e) =>
-                        e.target.checked
-                            ? turnOnLocation()
-                            : shareLocation.set(false)
-                    }
-                />
-            </label>
-            {off && <Note>Hiders get no endgame warning while it is off.</Note>}
-            {shown === "blocked" && (
-                <div className="flex items-center gap-2 pb-1">
+        <div>
+            <SwitchRow
+                lead={<PlayerMarker name={player.name} old={off} />}
+                title={nameOf(player)}
+                hint={<span role="status">Seeker, {MY_LOCATION[shown]}</span>}
+                checked={!off}
+                onChange={(on) =>
+                    on ? turnOnLocation() : shareLocation.set(false)
+                }
+            />
+            {off && (
+                <div className="px-4 pb-2">
                     <Note>
-                        Tap the icon beside the address, allow Location, then
-                        tap Turn on.
+                        Hiders get no endgame warning while your location is
+                        off.
                     </Note>
-                    <Button
-                        type="button"
-                        className="h-11 shrink-0"
-                        onClick={turnOnLocation}
-                    >
-                        <MapPin aria-hidden />
-                        Turn on
-                    </Button>
                 </div>
             )}
-        </li>
+            {shown === "blocked" && (
+                <div className="flex items-center gap-2 px-4 pb-2">
+                    <div className="min-w-0 flex-1">
+                        <Note>
+                            Tap the icon beside the address, allow Location,
+                            then tap Turn on.
+                        </Note>
+                    </div>
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        onClick={turnOnLocation}
+                    >
+                        <MapPin aria-hidden className="size-4" />
+                        Turn on
+                    </button>
+                </div>
+            )}
+        </div>
     );
 };
 
 const PlayerRow = ({ player, now }: { player: Player; now: number }) => {
-    if (player.isMe && player.role === "seeker") {
-        return <MyRow player={player} now={now} />;
+    if (player.isMe && player.role !== "hider") {
+        return <MyRow player={player} />;
     }
     const { location } = player;
-    const seeker = player.role === "seeker";
-    const age = seeker && location ? now - location.at : 0;
-    const fresh = seeker && location && age < LOCATION_FRESH_MS;
+    const seeker = player.role !== "hider";
+    const age = location ? now - location.at : Infinity;
+    const fresh = seeker && age < LOCATION_FRESH_MS;
     const Icon = seeker && location ? MapPin : MapPinOff;
     return (
-        <li className="flex min-h-10 items-center gap-2 py-0.5">
-            <Who player={player} now={now} />
-            <span
-                className={`flex shrink-0 items-center gap-1 text-[13px] tabular-nums ${fresh ? "text-foreground" : "text-muted-foreground"}`}
-            >
-                <Icon aria-hidden className="size-3.5 shrink-0" />
-                {!seeker
-                    ? "Not shared"
-                    : !location
-                      ? "No location"
-                      : age < 60_000
-                        ? "Live"
-                        : `${Math.floor(age / 60_000)} min old`}
-            </span>
-        </li>
+        <Row
+            lead={
+                <PlayerMarker
+                    name={player.name}
+                    role={seeker ? "seeker" : "hider"}
+                    old={seeker && !fresh}
+                />
+            }
+            title={nameOf(player)}
+            hint={[
+                seeker
+                    ? `Seeker, ${
+                          !location
+                              ? "no location"
+                              : age < 60_000
+                                ? "live"
+                                : `${Math.floor(age / 60_000)} min old`
+                      }`
+                    : "Hider, never shared",
+                !player.isMe &&
+                    now - player.seenAt >= QUIET_MS &&
+                    `seen ${ago(player.seenAt, now)}`,
+            ]
+                .filter(Boolean)
+                .join(", ")}
+            end={
+                <Icon
+                    aria-hidden
+                    className={`mr-3 size-5 ${fresh ? "" : "text-muted-foreground"}`}
+                />
+            }
+        />
     );
 };
 
-/** Both teams, and the invitation, which is open while I'm alone. */
-export const Players = ({ now, gone }: { now: number; gone: boolean }) => {
-    const $room = useStore(room)!;
-    const $players = useStore(players);
-    // Seekers first
-    const list = [...$players].sort(
-        (a, b) => Number(a.role === "hider") - Number(b.role === "hider"),
-    );
+/** From so many on, each side has its own heading. */
+const MANY = 5;
+
+export const Players = () => {
+    const now = useServerNow();
+    const session = useStore(room);
+    const gone = useStore(roomStatus).state === "gone";
+    const all = useStore(players);
+    const hiding = useStore(hider).enabled;
+    // Open while alone, as there is nothing else to do
+    const [chosen, setInviting] = useState<boolean | null>(null);
+    const [changing, setChanging] = useState(false);
+    const inviting = !gone && (chosen ?? all.length <= 1);
+    const apart = splitOff(all, now);
+    // Myself first, so that my switch is at hand
+    const sorted = [...all].sort((a, b) => +!!b.isMe - +!!a.isMe);
+    const seekers = sorted.filter((p) => p.role !== "hider");
+    const hiders = sorted.filter((p) => p.role === "hider");
+    const rows = (list: Player[]) =>
+        list.map((p) => <PlayerRow key={p.clientId} player={p} now={now} />);
+    if (!session) return null;
     return (
-        <div className="flex flex-col">
-            <Rows>
-                {list.map((p) => (
-                    <PlayerRow key={p.clientId} player={p} now={now} />
-                ))}
-            </Rows>
-            {!gone && (
-                <Disclosure
-                    label="Invite players"
-                    className="border-t border-border font-semibold"
-                    defaultOpen={$players.length <= 1}
+        <>
+            <Pair className="mx-2">
+                {!gone && (
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        aria-expanded={inviting}
+                        onClick={() => setInviting(!inviting)}
+                    >
+                        <Share2 aria-hidden className="size-4 shrink-0" />
+                        Invite players
+                    </button>
+                )}
+                <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    className={actionClass}
+                    onClick={() => setChanging(true)}
                 >
-                    <LinkResult url={createRoomLink($room.id, $room.key)} />
-                </Disclosure>
+                    {hiding ? (
+                        <Search aria-hidden className="size-4 shrink-0" />
+                    ) : (
+                        <EyeOff aria-hidden className="size-4 shrink-0" />
+                    )}
+                    Change my role
+                </button>
+            </Pair>
+            {inviting && (
+                <div className="mx-2 rounded-md border bg-card p-1.5">
+                    <LinkResult url={createRoomLink(session.id, session.key)} />
+                </div>
             )}
+            {apart && (
+                <Rows>
+                    <Row
+                        icon={TriangleAlert}
+                        strong
+                        title="Seekers are split up"
+                        hint={splitText(apart)}
+                    />
+                </Rows>
+            )}
+            {all.length < MANY ? (
+                <Rows label="Players">{rows([...seekers, ...hiders])}</Rows>
+            ) : (
+                [
+                    ["Seekers", seekers] as const,
+                    ["Hiders", hiders] as const,
+                ].map(
+                    ([title, list]) =>
+                        list.length > 0 && (
+                            <Fragment key={title}>
+                                <Heading>
+                                    {title}, {list.length}
+                                </Heading>
+                                <Rows label={title}>{rows(list)}</Rows>
+                            </Fragment>
+                        ),
+                )
+            )}
+            <Rows>
+                <Row
+                    icon={Smartphone}
+                    title="Somebody’s phone does not work"
+                    onClick={() => openPage("share", "phone")}
+                />
+            </Rows>
+            <RoleDialog open={changing} onOpenChange={setChanging} />
+        </>
+    );
+};
+
+const Ask = ({
+    title,
+    text,
+    yes,
+    onYes,
+    onClose,
+}: {
+    title: string;
+    text: ReactNode;
+    yes: string;
+    onYes: () => void;
+    onClose: () => void;
+}) => (
+    <Sheet label={title} onDismiss={onClose}>
+        <h2 className="text-[17px] font-semibold">{title}</h2>
+        <p className="text-[15px]">{text}</p>
+        <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+            <button type="button" className={actionClass} onClick={onClose}>
+                Cancel
+            </button>
+            <button type="button" className={primaryClass} onClick={onYes}>
+                {yes}
+            </button>
         </div>
+    </Sheet>
+);
+
+/** For when one side's phones fail: play on without them, or without a room. */
+export const PhoneTrouble = () => {
+    const gone = useStore(roomStatus).state === "gone";
+    const side = useStore(hider).enabled ? "hiders" : "seekers";
+    const others = side === "hiders" ? "seekers" : "hiders";
+    const absent = useStore(solo)?.absent === others;
+    const [asking, setAsking] = useState<"without" | "alone" | null>(null);
+    const close = () => setAsking(null);
+    const playWithout = () => {
+        writeRecords(
+            {
+                "q:solo": {
+                    absent: others,
+                    by: room.get()?.name ?? "",
+                    at: Math.round(gameNow()),
+                },
+            },
+            { soon: true },
+        );
+        raiseFlag("solo", {
+            title: `Playing on without the ${others}`,
+            detail: "Requests count as agreed",
+        });
+        // What waits for them counts as agreed now
+        for (const r of requests.get()) {
+            if (r.state === "open" && r.by === side) agreeRequest(r.id);
+        }
+        close();
+    };
+    return (
+        <>
+            <Rows>
+                {!gone && (
+                    <Row
+                        icon={Users}
+                        title={`${others === "hiders" ? "Hiders" : "Seekers"} can’t use the app`}
+                        hint={
+                            absent
+                                ? "You are playing without them"
+                                : "Play on, and enter things for them"
+                        }
+                        disabled={absent}
+                        onClick={() => setAsking("without")}
+                    />
+                )}
+                <Row
+                    icon={User}
+                    title="Continue on my own"
+                    hint="The game stays on this phone, without the room"
+                    onClick={() => setAsking("alone")}
+                />
+            </Rows>
+            {asking === "without" && (
+                <Ask
+                    title={`Play without the ${others}?`}
+                    text={`Requests then count as agreed, and you enter ${others === "hiders" ? "answers" : "questions"} for them.`}
+                    yes="Play without them"
+                    onYes={playWithout}
+                    onClose={close}
+                />
+            )}
+            {asking === "alone" && (
+                <Ask
+                    title="Continue on your own?"
+                    text="You leave the room, and the game stays on this phone."
+                    yes="Continue alone"
+                    onYes={() => {
+                        close();
+                        continueAlone();
+                    }}
+                    onClose={close}
+                />
+            )}
+        </>
     );
 };

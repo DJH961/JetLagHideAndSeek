@@ -14,6 +14,7 @@ import {
 import { closedKeys } from "@/lib/game/ledger";
 import { stationSearch } from "@/lib/searchStation";
 import type { StationPlace } from "@/maps/api";
+import { areaWay, linesWith, type LineWay } from "@/maps/areaLines";
 import { allStops } from "@/maps/geo-utils";
 import {
     askedAbout,
@@ -26,12 +27,7 @@ import {
     loadStopOrders,
     ownLines,
 } from "@/maps/lines";
-import {
-    type LineWay,
-    loadLuxLines,
-    luxRelation,
-    luxWay,
-} from "@/maps/luxLines";
+import { loadLineShapes } from "@/maps/lineShapes";
 import type { Question } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
 
@@ -125,9 +121,9 @@ export const linesInView = (
 
 /** The way of a line along rails and streets, where the app knows it. */
 const wayOf = async (line: Line): Promise<LineWay | null> => {
-    const data = await loadLuxLines();
-    // The same number abroad is another line
-    return luxRelation(data, line.route.id) ? luxWay(data, line.id) : null;
+    // The same number outside the shipped lines is another line
+    const data = await linesWith(line.route.id);
+    return data ? areaWay(data, line.id) : null;
 };
 
 /** Lines switched on by the timetable which the map does not have. */
@@ -181,8 +177,16 @@ const attachShownLines = (map: L.Map) => {
     });
     const drawn = new Map<
         string,
-        { group: L.LayerGroup; route: L.LatLngTuple[]; label?: L.Marker }
+        {
+            group: L.LayerGroup;
+            route: L.LatLngTuple[];
+            label?: L.Marker;
+            /** Only joined from stop to stop, or only its stops. */
+            plain: boolean;
+        }
     >();
+    /** Directions whose way could not be had, until tried again. */
+    const noShape = new Set<number>();
     let request: AbortController | null = null;
 
     /** The number goes where the line is on screen, apart from others. */
@@ -258,7 +262,7 @@ const attachShownLines = (map: L.Map) => {
         }).bindPopup(name());
         group.addLayer(label);
         layers.addLayer(group);
-        drawn.set(line.id, { group, route, label });
+        drawn.set(line.id, { group, route, label, plain: !way });
     };
 
     const update = async () => {
@@ -299,11 +303,11 @@ const attachShownLines = (map: L.Map) => {
         // Too many numbers would cover the map; a tap still tells the line
         pane.classList.toggle("jl-no-labels", wanted.length > MOST_LINES);
         const missing = wanted.filter((line) => !drawn.has(line.id));
-        if (missing.length === 0) return;
+        if (missing.length === 0) return shape(wanted, signal);
         const ways = new Map<string, LineWay>();
         for (const line of missing) {
             const way =
-                line.route.id === 0 ? luxWay(own, line.id) : await wayOf(line);
+                line.route.id === 0 ? areaWay(own, line.id) : await wayOf(line);
             if (way?.main.length) ways.set(line.id, way);
         }
         const orders = await loadStopOrders(
@@ -326,6 +330,39 @@ const attachShownLines = (map: L.Map) => {
             add(line, way, route, order.length > 1);
             place(line.id, drawn.size - 1);
         }
+        await shape(wanted, signal);
+    };
+
+    /** Asks the map server for the ways of lines drawn without one. */
+    const shape = async (wanted: Line[], signal: AbortSignal) => {
+        const plain = wanted.filter(
+            (line) =>
+                drawn.get(line.id)?.plain &&
+                line.route.id !== 0 &&
+                !noShape.has(line.route.id),
+        );
+        // What an area ships is complete: no map server for its lines
+        const unknown: Line[] = [];
+        for (const line of plain) {
+            if (!(await linesWith(line.route.id))) unknown.push(line);
+        }
+        if (signal.aborted || unknown.length === 0) return;
+        // The dashed joins stay when this fails
+        const ways = await loadLineShapes(unknown, signal).catch(() => null);
+        if (signal.aborted) return;
+        for (const line of unknown) {
+            const way = ways?.get(line.id);
+            const entry = drawn.get(line.id);
+            if (!way || !entry) {
+                noShape.add(line.route.id);
+                continue;
+            }
+            const index = [...drawn.keys()].indexOf(line.id);
+            layers.removeLayer(entry.group);
+            drawn.delete(line.id);
+            add(line, way, [], true);
+            place(line.id, index);
+        }
     };
 
     const run = () => {
@@ -337,6 +374,7 @@ const attachShownLines = (map: L.Map) => {
     };
 
     const redraw = () => {
+        noShape.clear();
         layers.clearLayers();
         drawn.clear();
         run();

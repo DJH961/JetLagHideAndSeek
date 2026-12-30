@@ -2,6 +2,7 @@ import { useStore } from "@nanostores/react";
 import { Crown, Flag, Map as MapIcon, MapPin, Trophy } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { BonusCards } from "@/components/deck/BonusCards";
 import { BonusFix, Percent } from "@/components/game/BonusFix";
 import { Minutes, PenaltyAnswer } from "@/components/game/ProposePenalty";
 import { actionClass, primaryClass } from "@/components/hider/styles";
@@ -9,6 +10,7 @@ import { Note } from "@/components/share/parts";
 import { panel } from "@/lib/appearance";
 import {
     agreedBy,
+    hidersText,
     isAgreed,
     joinNames,
     mySide,
@@ -28,6 +30,7 @@ import {
     setupScreen,
     suggestNextHiders,
 } from "@/lib/game/flow";
+import { dealtBy, deckNow, handWorth, usesDeck } from "@/lib/game/hiderDeck";
 import { isKeptOpen } from "@/lib/game/keepsakes";
 import {
     asks,
@@ -40,6 +43,7 @@ import {
     replies,
     results,
     reveals,
+    sizeNow,
     writeRecords,
 } from "@/lib/game/ledger";
 import {
@@ -105,8 +109,13 @@ const useRound = (clock: GameClock) => {
         enabled,
         iHid,
         questions: `${count} ${count === 1 ? "question" : "questions"}`,
-        headline: iHid ? "They found you" : "Found",
-        hid: iHid ? "You hid for" : `${clock.team} hid for`,
+        headline:
+            clock.stoppedBy !== undefined
+                ? "Round ended"
+                : iHid
+                  ? "They found you"
+                  : "Found",
+        hid: iHid ? "You hid for" : `${hidersText(clock)} hid for`,
     };
 };
 
@@ -141,6 +150,20 @@ const Count = ({ clock }: { clock: GameClock }) => {
     const result = resultTimes(clock, bonus, percent);
     const shown = useCountUp(result.hidden, skip);
     const enters = !inRoom || iHid || here;
+
+    // From the hand in the app, unless something was entered already
+    const dealt = useStore(usesDeck);
+    const other = useStore(dealtBy);
+    const deck = useStore(deckNow);
+    const size = useStore(sizeNow);
+    const fromHand =
+        dealt && iHid && deck?.round === clock.hidingFrom
+            ? handWorth(deck.hand, size, result.hidden)
+            : null;
+    const entered = typed?.round === clock.hidingFrom;
+    useEffect(() => {
+        if (fromHand && !entered) write(fromHand.minutes, fromHand.percent);
+    }, [!!fromHand, entered]);
 
     const lines = [
         ...$asks
@@ -178,7 +201,9 @@ const Count = ({ clock }: { clock: GameClock }) => {
                             if (undoFound()) writeRecords({ "q:bonus": null });
                         }}
                     >
-                        Not found after all
+                        {clock.stoppedBy === undefined
+                            ? "Not found after all"
+                            : "Go on playing"}
                     </button>
                     <button
                         type="button"
@@ -237,6 +262,14 @@ const Count = ({ clock }: { clock: GameClock }) => {
                     </p>
                     {enters ? (
                         <div className="flex flex-col gap-2">
+                            {fromHand && <BonusCards hand={deck!.hand} />}
+                            {other !== null && (
+                                <Note>
+                                    {other || "Another hider"} has the cards in
+                                    the app, and the minutes are filled in
+                                    there.
+                                </Note>
+                            )}
                             <Minutes
                                 label="Minutes on the cards in hand"
                                 value={bonus}

@@ -6,19 +6,14 @@ import "./map/map.css";
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-    MapContainer,
-    ScaleControl,
-    TileLayer,
-    ZoomControl,
-} from "react-leaflet";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { MapContainer, ScaleControl, TileLayer } from "react-leaflet";
 import { toast } from "react-toastify";
 
 import { zoneStatus } from "@/components/hider/stationsController";
 import { fadeIn, fadeOut, openSoftly } from "@/components/map/fade";
 import { answerPreviews, startAnswerPreviews } from "@/lib/answerPreviews";
-import { isDark } from "@/lib/appearance";
+import { colorblindMode, isDark } from "@/lib/appearance";
 import {
     additionalMapGeoLocations,
     animateMapMovements,
@@ -39,10 +34,19 @@ import {
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { startPhotoSpots } from "@/lib/game/photoSpotMap";
 import { hider, hidesLocation } from "@/lib/hider";
+import { tokenColor } from "@/lib/hiderController";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
+import { onSatellite, toggleSatellite } from "@/lib/mapStyle";
 import { breathe, movingPin } from "@/lib/pinMove";
 import { isUntouchedArea } from "@/lib/prepareArea";
-import { searchState, stationSearch } from "@/lib/searchStation";
+import { colorOf } from "@/lib/questionStyle";
+import {
+    searchState,
+    stationSearch,
+    zoneAnswer,
+    zoneFit,
+    zoneLeft,
+} from "@/lib/searchStation";
 import { incoming } from "@/lib/share/incoming";
 import { room } from "@/lib/share/roomSession";
 import { startTravelPreview } from "@/lib/travelPreview";
@@ -63,31 +67,38 @@ import {
 
 import { DraggableMarkers } from "./DraggableMarkers";
 import { mapDrawn } from "./hider/zoneCache";
-import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
 import { fillContextMenu } from "./map/contextMenu";
 import { CornerButtons, ShowMeButton } from "./map/CornerButtons";
+import { LeaveFullscreen } from "./map/Fullscreen";
 import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
+import { MapButtons } from "./map/MapButton";
 import { attachMeasure } from "./map/measure";
 import { attachOverlays } from "./map/overlayLayers";
 import { attachRoundOver } from "./map/roundOver";
 import { RoundOver } from "./map/RoundOverFrame";
+import { SatelliteButton } from "./map/SatelliteButton";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { attachWalk } from "./map/walkLayer";
+import { ZoomButtons } from "./map/ZoomButtons";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
+import { MapViews } from "./stations/MapViews";
 import { SearchBar } from "./stations/SearchBar";
 import { Button } from "./ui/button";
 
-/** Shade over what is ruled out: unlike water, with a border of 3:1. */
 /** How long a change of the map may wait for the rest of it. */
 const LONGEST_WAIT = 2000;
 
+/** Shade over what is ruled out: unlike water, with a border of 3:1. */
 const ELIMINATED = {
     light: { color: "#1B2633", fillColor: "#34414F", fillOpacity: 0.45 },
     dark: { color: "#AFC3DA", fillColor: "#55677D", fillOpacity: 0.42 },
+    satellite: { color: "#fff", fillColor: "#0B1118", fillOpacity: 0.6 },
 };
+
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
 
 /** Reports a tile server which refuses everything, such as an empty quota. */
 const refusalHandlers = (onRefused: () => void) => {
@@ -112,6 +123,36 @@ const getTileLayer = (
         tileLayer = "osmcarto";
 
     switch (tileLayer) {
+        case "satellite":
+            // Closer up than it was photographed everywhere, it scales up
+            return (
+                <Fragment key={tileLayer}>
+                    <TileLayer
+                        url={`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`}
+                        attribution="Tiles &copy; Esri, Maxar, Earthstar Geographics, GIS User Community"
+                        maxNativeZoom={18}
+                        maxZoom={22}
+                        minZoom={2}
+                        noWrap
+                        eventHandlers={refusalHandlers(onRefused)}
+                    />
+                    {[
+                        "World_Transportation",
+                        "World_Boundaries_and_Places",
+                    ].map((names, i) => (
+                        <TileLayer
+                            key={names}
+                            url={`${ESRI}/Reference/${names}/MapServer/tile/{z}/{y}/{x}`}
+                            maxNativeZoom={18}
+                            maxZoom={22}
+                            minZoom={2}
+                            noWrap
+                            zIndex={i + 2}
+                        />
+                    ))}
+                </Fragment>
+            );
+
         case "light":
             return (
                 <TileLayer
@@ -188,7 +229,8 @@ export const Map = ({ className }: { className?: string }) => {
     const $additionalMapGeoLocations = useStore(additionalMapGeoLocations);
     const $isDark = useStore(isDark);
     const [refused, setRefused] = useState(false);
-    const layer = refused ? "voyager" : $baseTileLayer;
+    const layer =
+        refused && $baseTileLayer !== "satellite" ? "voyager" : $baseTileLayer;
     const tiles =
         $isDark && layer === "voyager"
             ? "dark"
@@ -230,15 +272,23 @@ export const Map = ({ className }: { className?: string }) => {
                 contextmenuWidth={200}
                 zoomControl={false}
             >
-                {getTileLayer(tiles, $thunderforestApiKey, () =>
-                    setRefused(true),
-                )}
-                <ZoomControl position="topright" />
+                {getTileLayer(tiles, $thunderforestApiKey, () => {
+                    if (!onSatellite.get()) return setRefused(true);
+                    toggleSatellite();
+                    toast.error("The satellite map cannot be loaded now", {
+                        toastId: "satellite",
+                    });
+                })}
                 <DraggableMarkers />
                 <CornerButtons>
-                    <SyncButton />
-                    <ShowMeButton />
-                    <LeafletFullScreenButton />
+                    <ZoomButtons />
+                    <MapButtons>
+                        <SatelliteButton />
+                        <MapViews />
+                        <ShowMeButton />
+                        <SyncButton />
+                    </MapButtons>
+                    <LeaveFullscreen />
                 </CornerButtons>
                 <PolygonDraw />
                 <MapBar />
@@ -352,6 +402,7 @@ export const Map = ({ className }: { className?: string }) => {
         const view = attachView(map);
         const shadeStyle = () => {
             const layer = baseTileLayer.get();
+            if (layer === "satellite") return ELIMINATED.satellite;
             const dark =
                 layer === "dark" ||
                 (isDark.get() &&
@@ -397,11 +448,25 @@ export const Map = ({ className }: { className?: string }) => {
             }
             shade?.remove();
             const dark = shadeStyle() === ELIMINATED.dark;
+            // Hiders may look at one of their answers alone
+            const own = !!stationSearch.get()?.hider;
+            const { row, area } = zoneLeft(
+                found,
+                own ? zoneAnswer.get() : null,
+            );
+            const left = area ?? found.zone;
+            const color =
+                (row &&
+                    colorOf(
+                        questions.get().find((q) => q.key === row.key),
+                        colorblindMode.get(),
+                    )) ||
+                "#14202B";
             const gone =
-                found.remaining === found.zone
+                left === found.zone
                     ? null
                     : turf.difference(
-                          turf.featureCollection([found.zone, found.remaining]),
+                          turf.featureCollection([found.zone, left]),
                       );
             const tint = (area: any, fillColor: string, fillOpacity: number) =>
                 L.geoJSON(area, {
@@ -409,28 +474,26 @@ export const Map = ({ className }: { className?: string }) => {
                     style: { stroke: false, fillColor, fillOpacity },
                 });
             search = L.layerGroup([
-                shadeOf(holedMask(found.remaining)),
+                shadeOf(holedMask(left)),
                 // On dark tiles the shade alone hardly differs from the map
                 ...(gone && dark
-                    ? [
-                          tint(gone, "#05090D", 0.6),
-                          tint(found.remaining, "#fff", 0.16),
-                      ]
+                    ? [tint(gone, "#05090D", 0.6), tint(left, "#fff", 0.16)]
                     : []),
                 // What is left stands out from what the answers took away
-                ...(found.remaining === found.zone
+                ...(left === found.zone
                     ? []
                     : [
-                          L.geoJSON(found.remaining, {
+                          L.geoJSON(left, {
                               interactive: false,
                               style: { color: "#fff", weight: 7, fill: false },
                           }),
-                          L.geoJSON(found.remaining, {
+                          L.geoJSON(left, {
                               interactive: false,
                               style: {
-                                  color: "#14202B",
+                                  color,
                                   weight: 3.5,
                                   fill: false,
+                                  ...(row && { dashArray: "8 6" }),
                               },
                           }),
                       ]),
@@ -441,7 +504,11 @@ export const Map = ({ className }: { className?: string }) => {
                 // The edge of the zone, clear on light and dark tiles
                 L.geoJSON(found.zone, {
                     interactive: false,
-                    style: { color: "#14202B", weight: 4, fill: false },
+                    style: {
+                        color: own ? tokenColor("--ring") : "#14202B",
+                        weight: 4,
+                        fill: false,
+                    },
                 }),
             ]).addTo(map);
             const bbox = turf.bbox(found.zone);
@@ -561,6 +628,11 @@ export const Map = ({ className }: { className?: string }) => {
         );
         drawSearch();
         const stopSearchState = searchState.listen(drawSearch);
+        const stopAlone = zoneAnswer.listen(drawSearch);
+        const stopFit = zoneFit.listen(() => {
+            if (stationSearch.get()?.hider) fitted = "";
+            drawSearch();
+        });
         const stopSearchMode = stationSearch.listen((mode) => {
             if (!mode) drawSearch();
         });
@@ -620,6 +692,8 @@ export const Map = ({ className }: { className?: string }) => {
             stopDark();
             stopTiles();
             stopSearchState();
+            stopAlone();
+            stopFit();
             stopSearchMode();
             search?.remove();
             shade?.remove();

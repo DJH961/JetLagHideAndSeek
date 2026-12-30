@@ -2,7 +2,8 @@ import * as turf from "@turf/turf";
 import { z } from "zod";
 
 import { defaultUnit } from "@/lib/context";
-import { edition, EDITIONS, tentacleDistance } from "@/lib/edition";
+import { edition, EDITIONS } from "@/lib/edition";
+import { tentacleDistanceNow } from "@/lib/game/rules";
 
 import { ICON_COLORS } from "./api/constants";
 import { METRIC_IDS } from "./weather";
@@ -78,8 +79,8 @@ const defaultDistanceUnit = () => {
     return chosen ? EDITIONS[chosen].defaultUnit : getDefaultUnit();
 };
 
-const defaultTentacle = (locationType: APILocations | "custom") =>
-    tentacleDistance(
+const defaultTentacle = (locationType: TentacleKind | "custom") =>
+    tentacleDistanceNow(
         getEdition() ?? (getDefaultUnit() === "miles" ? "imperial" : "metric"),
         locationType,
     );
@@ -203,6 +204,9 @@ const tentacleLocationsFifteen = z.union([
     z.literal("aquarium").describe("Aquariums"),
 ]);
 
+/** Lines, not places: see `metro.ts`. */
+const metroSchema = z.literal("metro").describe("Metro Lines");
+
 const tentacleLocationsOne = z.union([
     z.literal("museum").describe("Museums"),
     z.literal("hospital").describe("Hospitals"),
@@ -241,7 +245,9 @@ const baseTentacleQuestionSchema = ordinaryBaseQuestionSchema.extend({
 });
 const tentacleQuestionSpecificSchemaFifteen = baseTentacleQuestionSchema.extend(
     {
-        locationType: tentacleLocationsFifteen.default("theme_park"),
+        locationType: z
+            .union([tentacleLocationsFifteen, metroSchema])
+            .default("theme_park"),
         places: z.array(z.any()).optional(),
     },
 );
@@ -272,7 +278,10 @@ export const tentacleQuestionSchema = z.union([
 
 const baseMatchingQuestionSchema = ordinaryBaseQuestionSchema.extend({
     same: z.boolean().default(true),
+    /** Absent where the rules ask for a yes or no only. */
     lengthComparison: z.enum(["shorter", "longer", "same"]).optional(),
+    /** The answer "There is none", see `none.ts`. */
+    none: z.boolean().optional(),
 });
 
 const ordinaryMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
@@ -327,6 +336,7 @@ const ordinaryMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
             z.literal("sea").describe("Same Nearest Sea"),
             z.literal("degree-lat").describe("Same Degree Of Latitude"),
             z.literal("degree-lng").describe("Same Degree Of Longitude"),
+            z.literal("street").describe("Same Street Or Path"),
         ])
         .default("airport"),
     /** Questions about degrees: 1 in large games, 0.1 in the others. */
@@ -385,9 +395,6 @@ const hidingZoneMatchingQuestionsSchema = baseMatchingQuestionSchema.extend({
             .literal("same-train-line")
             .describe("Station On Same Train Line Question"),
         z.literal("same-line").describe("My Line Reaches Your Station"),
-        z
-            .literal("same-line-group")
-            .describe("A Line Of My Group Reaches Your Station"),
         z.literal("same-mode").describe("My Transport Stops At Your Station"),
     ]),
     /** The seekers' line as in `LineData`, for questions about lines. */
@@ -429,6 +436,8 @@ const weatherQuestionSchema = ordinaryBaseQuestionSchema.extend({
 
 const baseMeasuringQuestionSchema = ordinaryBaseQuestionSchema.extend({
     hiderCloser: z.boolean().default(true),
+    /** The answer "There is none", see `none.ts`. */
+    none: z.boolean().optional(),
 });
 
 const ordinaryMeasuringQuestionSchema = baseMeasuringQuestionSchema.extend({
@@ -476,6 +485,8 @@ const ordinaryMeasuringQuestionSchema = baseMeasuringQuestionSchema.extend({
             z
                 .literal("park-full")
                 .describe("Park Question (Small+Medium Games)"),
+            z.literal("water").describe("Body Of Water Question"),
+            z.literal("sea-level").describe("Sea Level Question"),
         ])
         .default("coastline"),
     cat: z
@@ -565,13 +576,24 @@ export const questionSchema = z.union([
     }),
 ]);
 
-export const questionsSchema = z.array(questionSchema);
+/** Kinds which are no longer asked: such a stored question is left out. */
+const dropRemoved = (list: unknown) =>
+    Array.isArray(list)
+        ? list.filter((q) => q?.data?.type !== "same-line-group")
+        : list;
+
+export const questionsSchema = z.preprocess(
+    dropRemoved,
+    z.array(questionSchema),
+);
 
 export type Units = z.infer<typeof unitsSchema>;
 export type RadiusQuestion = z.infer<typeof radiusQuestionSchema>;
 export type ThermometerQuestion = z.infer<typeof thermometerQuestionSchema>;
 export type TentacleQuestion = z.infer<typeof tentacleQuestionSchema>;
 export type APILocations = z.infer<typeof apiLocationSchema>;
+/** What tentacles can be about, besides custom places. */
+export type TentacleKind = APILocations | z.infer<typeof metroSchema>;
 export type MatchingQuestion = z.infer<typeof matchingQuestionSchema>;
 export type HomeGameMatchingQuestions = z.infer<
     typeof homeGameMatchingQuestionsSchema

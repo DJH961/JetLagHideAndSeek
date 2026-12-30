@@ -2,12 +2,13 @@ import { EyeOff, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { panel, panelSize } from "@/lib/appearance";
-import { hidesText, joinNames } from "@/lib/game/clock";
+import { hidersText, hidesText } from "@/lib/game/clock";
 import { see, takeRole } from "@/lib/game/flow";
 import { results } from "@/lib/game/ledger";
 import type { GameClock } from "@/lib/game/model";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { teamText } from "@/lib/team";
 
 import { Screen } from "./Screen";
 
@@ -38,13 +39,12 @@ export const Kickoff = ({
         return () => clearTimeout(timer);
     }, [clock.hidingFrom, hiding, mine]);
 
-    const hiders = joinNames(clock.hiders.map((h) => h.name)) || clock.team;
-    const seekers = joinNames(
-        players
-            .get()
-            .filter((p) => !clock.hiders.some((h) => h.clientId === p.clientId))
-            .map((p) => p.name),
-    );
+    const hiders = hidersText(clock);
+    const seeking = players
+        .get()
+        .filter((p) => !clock.hiders.some((h) => h.clientId === p.clientId));
+    const seekers = teamText(seeking.map((p) => p.name).filter(Boolean));
+    const many = (hiding ? clock.hiders : seeking).length > 1;
     const Icon = hiding ? EyeOff : Search;
     const leave = () => {
         panelSize.set("half");
@@ -57,7 +57,7 @@ export const Kickoff = ({
             <div className="flex min-h-full flex-col items-center justify-center gap-4 text-center">
                 <Icon aria-hidden className="flow-pop size-20" />
                 <h2 className="flow-rise text-[32px] font-bold leading-tight">
-                    {hidesText(hiders, clock.hiders)}
+                    {hidesText(hiders)}
                     {results.get().length === 0 && " first"}
                 </h2>
                 {seekers && (
@@ -76,6 +76,16 @@ export const Kickoff = ({
                         ? `You hide. ${clock.hidingMinutes} min to get there`
                         : `You seek. Wait ${clock.hidingMinutes} min, then ask`}
                 </p>
+                {many && (
+                    <p
+                        className="flow-rise text-[17px]"
+                        style={{ animationDelay: "0.55s" }}
+                    >
+                        {hiding
+                            ? "Stay together: all of you hide at one station"
+                            : "Stay together: you seek as one team"}
+                    </p>
+                )}
                 <p className="text-[13px] text-muted-foreground">
                     Tap to close
                 </p>

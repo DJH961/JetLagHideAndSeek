@@ -349,9 +349,12 @@ describe("set-up", () => {
         ).toBe("Train, tram and bus stops");
         expect(flow.stationKinds(["[railway=station]"])).toBe("Train stations");
         expect(flow.stationKinds([])).toBe("");
-        const one = [{ clientId: "a", name: "" }];
-        expect(rules.hidesText("Hiders", one)).toBe("Hiders hide");
-        expect(rules.hidesText("Ann", one)).toBe("Ann hides");
+        expect(rules.hidesText("Hiders")).toBe("Hiders hide");
+        expect(rules.hidesText("Ann")).toBe("Ann hides");
+        expect(rules.hidesText("Hal and Ann")).toBe("Hal and Ann hide");
+        // A chosen name is one team, also without a list of hiders
+        const team = rules.hidersText({ team: "Team Blue", hiders: [] });
+        expect(rules.hidesText(team)).toBe("Team Blue hides");
     });
 
     it("suggests the next hider in turn", async () => {
@@ -443,6 +446,30 @@ describe("locked during a game", () => {
             expect(phone.ledger.houseRules.get().edge).toBe("zone");
             expect(phone.disabledStations.get()).toEqual(["node/1"]);
         }
+    }, 30_000);
+
+    it("changes tentacles by agreement, and drops the old rule", async () => {
+        const { ann, bob, hal } = await game();
+        ann.rules.changeHouseRules({ smallTentacles: true });
+        await all(ann, bob, hal);
+        ann.rules.startHiding({ minutes: 1, team: "x" });
+        await all(ann, hal);
+        const change = {
+            tentacles: "near",
+            tentacleNear: { value: 3, unit: "kilometers" },
+            smallTentacles: undefined,
+        } as const;
+        expect(ann.asking.requestRules(change, "Tentacles")).toBe("asked");
+        await all(ann, hal);
+        expect(hal.ledger.houseRules.get().tentacles).toBeUndefined();
+        hal.asking.agreeRequest(hal.ledger.requests.get()[0].id);
+        await all(hal, ann);
+        const rules = ann.ledger.houseRules.get();
+        expect(rules).toMatchObject({
+            tentacles: "near",
+            tentacleNear: { value: 3, unit: "kilometers" },
+        });
+        expect(rules.smallTentacles).toBeUndefined();
     }, 30_000);
 
     it("can go back to the rulebook by agreement", async () => {
@@ -539,5 +566,8 @@ describe("what changed, in words", () => {
         expect(
             ruleChangeText(DEFAULT_RULES, { undoSeconds: 15 }, "medium"),
         ).toBe("undo time 30 > 15 s");
+        expect(
+            ruleChangeText(DEFAULT_RULES, { tentacles: "both" }, "medium"),
+        ).toBe("tentacles 2 km > 2 + 25 km");
     });
 });

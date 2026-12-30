@@ -25,6 +25,7 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { focusedQuestion, panel } from "@/lib/appearance";
+import { defaultZoneLevel } from "@/lib/areas";
 import { addQuestion, leafletMapContext } from "@/lib/context";
 import {
     type Distance,
@@ -32,7 +33,6 @@ import {
     edition,
     EDITIONS,
     formatDistance,
-    tentacleDistance,
 } from "@/lib/edition";
 import {
     catalog,
@@ -64,7 +64,9 @@ import {
     cardsOf,
     degreeStep,
     freeDistance,
+    lengthStart,
     measure,
+    tentacleDistance,
 } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
@@ -72,9 +74,8 @@ import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { currentFix } from "@/lib/share/seekerLocation";
 import { refreshWeather } from "@/lib/weather";
-import { defaultZoneLevel } from "@/maps/luxembourg";
 import { hasNature, preloadNature } from "@/maps/nature";
-import type { APILocations, Question, Units } from "@/maps/schema";
+import type { Question, TentacleKind, Units } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
 import { CategoryGrid, ConfirmAgain } from "./cards/CategoryGrid";
@@ -155,7 +156,7 @@ const categoryData = (
                 }
               : {}),
         ...degreeStep(value, sizeNow.get()),
-        ...(value === "same-length-station" && { lengthComparison: "same" }),
+        ...lengthStart(value!, houseRules.get()),
         ...(value === "custom-points" && { geo: [] }),
         ...(value === "custom-measure" && {
             geo: { type: "FeatureCollection", features: [] },
@@ -196,7 +197,9 @@ export const startEntry = (entry: Entry, key?: number) => {
         rememberCategory(type, value!);
         const reach = tentacleDistance(
             edition.get() ?? "metric",
-            value as APILocations | "custom",
+            value as TentacleKind | "custom",
+            sizeNow.get(),
+            houseRules.get(),
         );
         add(categoryData(type, value!, reach, centre, level));
     }
@@ -310,7 +313,7 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
     const nature = hasNature(rules);
     React.useEffect(() => {
         if (weather) void refreshWeather();
-        if (nature) void preloadNature();
+        if (nature) void preloadNature(rules);
     }, [weather, nature]);
 
     // Each step starts at its top, wherever the one before was scrolled to
@@ -523,7 +526,9 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                         rememberCategory(view, value);
                         const reach = tentacleDistance(
                             chosen,
-                            value as APILocations | "custom",
+                            value as TentacleKind | "custom",
+                            size,
+                            rules,
                         );
                         added(
                             addQuestion({

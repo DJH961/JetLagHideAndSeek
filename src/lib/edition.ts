@@ -1,6 +1,6 @@
 import { persistentAtom } from "@nanostores/persistent";
 
-import type { APILocations, Units } from "@/maps/schema";
+import type { Units } from "@/maps/schema";
 
 export type Edition = "metric" | "imperial";
 
@@ -104,22 +104,6 @@ export const gameSize = persistentAtom<GameSize>("gameSize", "medium", {
     encode: JSON.stringify,
     decode: JSON.parse,
 });
-
-const NEAR_TENTACLES = new Set<string>([
-    "museum",
-    "hospital",
-    "cinema",
-    "library",
-] satisfies APILocations[]);
-
-/** The reach of a tentacle question of this edition for one kind of place. */
-export const tentacleDistance = (
-    chosen: Edition,
-    locationType: APILocations | "custom",
-): Distance =>
-    EDITIONS[chosen].tentacles[
-        NEAR_TENTACLES.has(locationType) ? "near" : "far"
-    ];
 
 const UNIT_LABELS: Record<Units, string> = {
     miles: "mi",

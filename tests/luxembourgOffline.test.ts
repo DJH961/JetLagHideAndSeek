@@ -1,6 +1,7 @@
 import * as turf from "@turf/turf";
 import { beforeEach, expect, test, vi } from "vitest";
 
+import { inPack, packById } from "@/lib/areas";
 import {
     additionalMapGeoLocations,
     disabledStations,
@@ -10,13 +11,17 @@ import {
     polyGeoJSON,
 } from "@/lib/context";
 import { determineMapBoundaries } from "@/maps/api";
-import { inLuxembourg, LUXEMBOURG_ID } from "@/maps/luxembourg";
-import { TRAIN_FILTERS, trainStationIds } from "@/maps/luxembourgTrains";
 import { loadAllStations } from "@/maps/stations";
+import { TRAIN_FILTERS, trainStationIds } from "@/maps/trainStations";
 
 const service = JSON.parse(
-    (await import("node:fs")).readFileSync("public/lux-service.json", "utf8"),
+    (await import("node:fs")).readFileSync(
+        "public/areas/luxembourg/service.json",
+        "utf8",
+    ),
 );
+
+const pack = packById("luxembourg")!;
 
 /** Somebody joins a national game while no map server replies. */
 beforeEach(() => {
@@ -33,7 +38,7 @@ beforeEach(() => {
         ...place,
         properties: {
             ...place.properties,
-            osm_id: LUXEMBOURG_ID,
+            osm_id: pack.relation!,
             osm_type: "R",
             name: "Luxembourg",
         },
@@ -53,7 +58,7 @@ test("nor do its train stations", async () => {
     expect(trainStationIds(stations, service).size).toBe(66);
     for (const { geometry } of stations) {
         const [lng, lat] = geometry.coordinates;
-        expect(inLuxembourg(lat, lng)).toBe(true);
+        expect(inPack(pack, lat, lng)).toBe(true);
     }
     expect(fetch).not.toHaveBeenCalled();
 });

@@ -14,9 +14,9 @@ import { computed } from "nanostores";
 
 import { noticeToast } from "@/components/game/NoticeToast";
 import { pickAnswer } from "@/lib/answerPreviews";
-import { panel, panelSize } from "@/lib/appearance";
 import { hidingRadiusUnits, questions } from "@/lib/context";
 import { hider, type HiderBasis, type HiderState } from "@/lib/hider";
+import { openPage } from "@/lib/panelPages";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { answerText, questionTitle } from "@/lib/share/send";
@@ -318,8 +318,7 @@ const notice = (id: string, text: string) => {
     noticeToast(GitCompare, "Answer check", {
         detail: text,
         onOpen: () => {
-            panelSize.set("half");
-            panel.set("share");
+            openPage("share", "check", "half");
         },
         toastId: id,
         autoClose: 8000,

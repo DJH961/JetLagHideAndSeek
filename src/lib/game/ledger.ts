@@ -66,12 +66,12 @@ import {
     type Undone,
 } from "./model";
 import { withRests } from "./rests";
-import { answerMinutes, MINUTE, subjectOf } from "./rules";
+import { answerMinutes, MINUTE, readRulesFrom, subjectOf } from "./rules";
 
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-)/;
+    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -323,6 +323,7 @@ export const sizeNow = computed(
     [gameClock, gameSize],
     (clock, size) => clock?.size ?? size,
 );
+readRulesFrom(() => ({ size: sizeNow.get(), rules: houseRules.get() }));
 
 /** Replies, also for questions whose answer the seekers entered themselves. */
 export const replies = computed([questions, sentReplies], (all, sent) => {

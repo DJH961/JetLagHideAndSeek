@@ -49,10 +49,10 @@ describe("lines in play", () => {
     it("names the ends of a line by the stations of the game", () => {
         const places = [a, b];
         expect(lineEnds(["node/1", "node/7", "node/2"], places)).toBe(
-            "Wasserbillig – Mersch",
+            "Wasserbillig to Mersch",
         );
         expect(lineEnds(["node/1", "node/2", "node/1"], places)).toBe(
-            "Wasserbillig – Mersch – Wasserbillig",
+            "Wasserbillig to Mersch and back",
         );
         expect(lineEnds(["node/2"], places)).toBe("Only Mersch");
         expect(lineEnds(["node/7"], places)).toBe("");

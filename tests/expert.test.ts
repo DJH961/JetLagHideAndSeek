@@ -17,7 +17,7 @@ import {
     wholeExpert,
 } from "@/lib/game/expertParts";
 import { setupNow } from "@/lib/game/flow";
-import { HAND_LIMIT, handLimit } from "@/lib/game/hand";
+import { HAND_LIMIT, realHandLimit } from "@/lib/game/hand";
 import {
     asks,
     curses,
@@ -325,10 +325,10 @@ describe("curses", () => {
     });
 
     it("Pocketwatch takes one from the hand", () => {
-        const before = handLimit.get();
+        const before = realHandLimit.get();
         expect(before).toBe(HAND_LIMIT);
         curse("pocketwatch");
-        expect(handLimit.get()).toBe(HAND_LIMIT - 1);
+        expect(realHandLimit.get()).toBe(HAND_LIMIT - 1);
     });
 
     it("Gearhead: as many vehicles will do", () => {

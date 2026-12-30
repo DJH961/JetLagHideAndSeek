@@ -14,7 +14,7 @@ const square = (lng: number, lat: number) =>
     turf.featureCollection([
         turf.bboxPolygon([lng - 0.05, lat - 0.05, lng + 0.05, lat + 0.05]),
     ]) as any;
-const shown = () => curseChoice.get().filter((c) => c.set === "luxembourg");
+const shown = () => curseChoice.get().filter((c) => c.set === "area");
 const start = mapGeoLocation.get();
 
 beforeEach(() => {
@@ -60,7 +60,7 @@ describe("the cards of Luxembourg", () => {
     });
 
     it("block questions until done, but for the Polyglot", () => {
-        for (const c of CURSES.filter((x) => x.set === "luxembourg")) {
+        for (const c of CURSES.filter((x) => x.set === "area")) {
             const draft = draftOf(c, "small");
             expect(draft.number).toBe(c.number);
             expect(draft.task.length).toBeLessThanOrEqual(300);

@@ -61,6 +61,7 @@ import {
     questionHash,
 } from "@/maps/hiderAnswer";
 import { askedAbout, isLineQuestion } from "@/maps/lines";
+import { isNone } from "@/maps/none";
 import type { Question, Units } from "@/maps/schema";
 import {
     convertRadius,
@@ -552,6 +553,7 @@ export async function filterZones(
     signal: AbortSignal,
     skip: (reason: string) => void,
 ): Promise<StationCircle[]> {
+    if (isNone(question)) return circles;
     if (isLineQuestion(question)) {
         const asked = await askedAbout(places, question.data, signal);
         if (!asked) {
@@ -636,14 +638,17 @@ export async function filterZones(
         }
 
         const seekerLength = englishName.length;
-        const comparison = question.data.lengthComparison ?? "same";
+        const { same, lengthComparison: comparison } = question.data;
 
         return circles.filter((circle) => {
             const name = extractStationName(circle.properties);
             if (!name) return true;
 
-            if (comparison === "same") {
-                return name.length === seekerLength;
+            if (!comparison || comparison === "same") {
+                return (
+                    (name.length === seekerLength) ===
+                    (comparison ? true : same)
+                );
             } else if (comparison === "shorter") {
                 return name.length < seekerLength;
             }

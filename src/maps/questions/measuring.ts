@@ -1,9 +1,15 @@
 import * as turf from "@turf/turf";
-import type { Feature, MultiLineString, MultiPolygon } from "geojson";
+import type {
+    Feature,
+    LineString,
+    MultiLineString,
+    MultiPolygon,
+} from "geojson";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
+import { noZoneReason } from "@/lib/areas";
 import {
     additionalMapGeoLocations,
     mapGeoJSON,
@@ -14,11 +20,12 @@ import {
     fetchCoastline,
     findAdminBoundary,
     findPlacesInZone,
-    LOCATION_FIRST_TAG,
+    placeFilter,
     prettifyLocation,
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
+import { areaBorders, areaDivision, zonePackAt } from "@/maps/areaZones";
 import {
     arcBufferToPoint,
     arcDistance,
@@ -27,8 +34,10 @@ import {
     modifyMapData,
     splitAtBorders,
 } from "@/maps/geo-utils";
-import { inLuxembourg, noZoneReason } from "@/maps/luxembourg";
-import { luxembourgBorders, luxembourgDivision } from "@/maps/luxembourgZones";
+import { safeUnion } from "@/maps/geo-utils";
+import { areMany } from "@/maps/geo-utils/areMany";
+import { inBackground, splitInBackground } from "@/maps/heavy";
+import { closerToSea } from "@/maps/heights";
 import type { APILocations, MeasuringQuestion } from "@/maps/schema";
 
 import { createMemo, createSharedMemo } from "./memo";
@@ -128,11 +137,80 @@ const bboxExtension = (
     ];
 };
 
+/** The coast is only known to within a few km, and areas may end at it. */
+const COAST_MARGIN_KM = 3;
+
+/** The pieces of the coast which the game area has. */
+export const coastNear = (coast: any, area: any): Feature<LineString>[] => {
+    const wide = turf.buffer(turf.bboxPolygon(turf.bbox(area)), 10)!;
+    const box = turf.bbox(wide);
+    const pieces = turf
+        .flatten(turf.bboxClip(coast.features?.[0] ?? coast, box))
+        .features.filter(
+            (x) => x.geometry.coordinates.length > 1,
+        ) as Feature<LineString>[];
+    if (!pieces.length) return [];
+    const reach = turf.buffer(
+        turf.simplify(turf.featureCollection(area.features ?? [area]) as any, {
+            tolerance: 0.005,
+        }),
+        COAST_MARGIN_KM,
+    ) as any;
+    return pieces.filter((line) =>
+        reach.features.some((part: any) => turf.booleanIntersects(line, part)),
+    );
+};
+
+/** Named lakes, ponds, rivers and canals, and the sea; no pools or basins. */
+const waters = (area: any, options: RequestOptions) =>
+    waterMemo(
+        // Reading thousands of corners each time would be slow
+        JSON.stringify(
+            polyGeoJSON.get() ?? [
+                mapGeoLocation.get(),
+                additionalMapGeoLocations.get(),
+            ],
+        ),
+        () => findWaters(area, options),
+    );
+
+/** Downloads the water of the game area, so that the question is quick. */
+export const prepareWaters = (options: RequestOptions) =>
+    waters(polyGeoJSON.get() ?? mapGeoJSON.get(), options);
+
+const waterMemo = createMemo<Feature<any>[] | false>(3);
+
+const findWaters = async (area: any, options: RequestOptions) => {
+    const data = await findPlacesInZone(
+        '["natural"="water"]["name"]["water"!~"^(pool|fountain|reflecting_pool|basin|wastewater)$"]',
+        "Finding bodies of water...",
+        "nwr",
+        "geom",
+        ['["waterway"~"^(river|canal)$"]["name"]'],
+        60,
+        options,
+    );
+    const inland = await inBackground(
+        "toFeatures",
+        [data.elements],
+        options.signal,
+    );
+    const coast = area ? coastNear(await fetchCoastline(options), area) : [];
+    const all = [...inland, ...coast];
+    return all.length ? all : false;
+};
+
 /** Whether the app knows the borders of all zones, not only of the pin's. */
 const hasAllBorders = (
     { lat, lng }: { lat: number; lng: number },
     adminLevel: number,
-) => [6, 8, 9].includes(adminLevel) && inLuxembourg(lat, lng);
+) => {
+    const pack = zonePackAt(lat, lng);
+    // Below the country itself, whose outline is its only border
+    return adminLevel > 2 && pack?.levels?.some((x) => x.level === adminLevel)
+        ? pack.id
+        : null;
+};
 
 export const determineMeasuringBoundary = async (
     question: MeasuringQuestion,
@@ -180,8 +258,9 @@ export const determineMeasuringBoundary = async (
             (question as any).cat.zoneName = zoneInfo.name;
 
             // The nearest border may be far from the seekers' own zone
-            if (hasAllBorders(question, adminLevel)) {
-                return [await luxembourgBorders(adminLevel)];
+            const own = hasAllBorders(question, adminLevel);
+            if (own) {
+                return [await areaBorders(own, adminLevel)];
             }
 
             // Convert the polygon to its outline (the border)
@@ -192,9 +271,13 @@ export const determineMeasuringBoundary = async (
                 : [outline];
         }
         case "coastline": {
-            const bBox = turf.bbox(mapGeoJSON.get() ?? mapData);
+            const area = mapGeoJSON.get() ?? mapData;
+            const lines = await fetchCoastline(options);
+            // One outside is not in the game
+            if (area && !coastNear(lines, area).length) return false;
+            const bBox = turf.bbox(area);
             const coastline = turf.lineToPolygon(
-                await fetchCoastline(options),
+                lines,
             ) as Feature<MultiPolygon>;
 
             const distanceToCoastline = turf.pointToPolygonDistance(
@@ -230,6 +313,8 @@ export const determineMeasuringBoundary = async (
                 )!,
             ];
         }
+        case "water":
+            return waters(mapGeoJSON.get() ?? mapData, options);
         case "airport":
             return combinePoints(
                 _.uniqBy(
@@ -275,7 +360,7 @@ export const determineMeasuringBoundary = async (
             const location = question.type.split("-full")[0] as APILocations;
 
             const data = await findPlacesInZone(
-                `[${LOCATION_FIRST_TAG[location]}=${location}]`,
+                placeFilter(location),
                 `Finding ${prettifyLocation(location, true).toLowerCase()}...`,
                 "nwr",
                 "center",
@@ -283,16 +368,6 @@ export const determineMeasuringBoundary = async (
                 60,
                 options,
             );
-
-            if (data.elements.length >= 1000) {
-                toast.error(
-                    `Too many ${prettifyLocation(
-                        location,
-                        true,
-                    ).toLowerCase()} found (${data.elements.length}). Please enable hiding zone mode and switch to the Large Game variation of this question.`,
-                );
-                return false;
-            }
 
             return combinePoints(data.elements);
         }
@@ -315,6 +390,8 @@ export const determineMeasuringBoundary = async (
         case "mcdonalds":
         case "seven11":
         case "rail-measure":
+        case "sea-level":
+            // Heights are about no place, see `adjustPerMeasuring`
             return false;
     }
 };
@@ -422,8 +499,9 @@ const splitByBorder = async (
         [lat, lng, adminLevel].join(),
         async (signal) => {
             let division;
-            if (hasAllBorders(question, adminLevel)) {
-                division = await luxembourgDivision(adminLevel);
+            const own = hasAllBorders(question, adminLevel);
+            if (own) {
+                division = await areaDivision(own, adminLevel);
             } else {
                 const { boundary } = (await findAdminZoneInfo(
                     lat,
@@ -449,6 +527,37 @@ const splitByBorder = async (
     );
 };
 
+const manySplits =
+    createSharedMemo<Awaited<ReturnType<typeof splitInBackground>>>();
+
+/** Both answers at once where there are very many shapes, else null. */
+const splitByMany = async (
+    question: MeasuringQuestion,
+    options: RequestOptions,
+    mapData: any,
+) => {
+    const { type, lat, lng } = question;
+    if (type !== "water" && !type.endsWith("-full")) return null;
+    const features = await determineMeasuringBoundary(
+        question,
+        options,
+        mapData,
+    );
+    if (!features || (type !== "water" && !areMany(features))) return null;
+    return manySplits(
+        mapData,
+        [type, lat, lng].join(),
+        (signal) =>
+            splitInBackground(
+                features,
+                { lat, lng },
+                safeUnion(mapData),
+                signal,
+            ),
+        options.signal,
+    );
+};
+
 export const adjustPerMeasuring = async (
     question: MeasuringQuestion,
     mapData: any,
@@ -460,6 +569,16 @@ export const adjustPerMeasuring = async (
         const split = await splitByBorder(question, options, mapData);
         if (split) return question.hiderCloser ? split.closer : split.farther;
     }
+
+    if (question.type === "sea-level") {
+        const region = await closerToSea(question, options);
+        throwIfAborted(options.signal);
+        if (!region) return question.hiderCloser ? null : mapData;
+        return modifyMapData(mapData, region, question.hiderCloser);
+    }
+
+    const many = await splitByMany(question, options, mapData);
+    if (many) return question.hiderCloser ? many.closer : many.further;
 
     const buffer = await bufferedDeterminer(question, options, mapData);
     throwIfAborted(options.signal);

@@ -1,4 +1,4 @@
-/** Full screens of a game in order: set-up, kick-off, the end, what is next. */
+/** Full screens of a game in order: kick-off, the end, what is next. */
 import { useStore } from "@nanostores/react";
 import { ClipboardCheck } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -23,6 +23,7 @@ import {
     roundPlan,
 } from "@/lib/game/ledger";
 import { type GameClock, phaseOf } from "@/lib/game/model";
+import { startSetupPage } from "@/lib/game/setupPage";
 import { roundNews } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
@@ -30,7 +31,6 @@ import { cn } from "@/lib/utils";
 import { EndScreen } from "./EndScreen";
 import { FinalScreen } from "./FinalScreen";
 import { Kickoff } from "./Kickoff";
-import { SetupScreen } from "./SetupScreen";
 
 /** A phone which opens later than this has missed the start. */
 const KICKOFF_MS = 2 * 60_000;
@@ -50,6 +50,7 @@ export const FlowScreens = () => {
     const [kickoff, setKickoff] = useState<GameClock | null>(null);
 
     useEffect(startSetupSync, []);
+    useEffect(startSetupPage, []);
 
     const fresh =
         inRoom &&
@@ -72,8 +73,8 @@ export const FlowScreens = () => {
         if (offer && setup === "off") setupScreen.set("open");
     }, [offer, setup]);
     useEffect(() => {
-        if (clock || !inRoom) setupScreen.set("off");
-    }, [clock, inRoom]);
+        if (!inRoom) setupScreen.set("off");
+    }, [inRoom]);
 
     // Not over a round which another phone has just started
     if (
@@ -91,7 +92,6 @@ export const FlowScreens = () => {
         return <Kickoff clock={clock} onClose={() => setKickoff(null)} />;
     }
     if (!inRoom || clock) return null;
-    if (setup === "open") return <SetupScreen />;
     return setup === "closed" ? (
         <button
             type="button"

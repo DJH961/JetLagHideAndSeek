@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { Ban, Send, Timer } from "lucide-react";
+import { Ban, Check, Scale, Send, Timer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { noticeToast } from "@/components/game/NoticeToast";
@@ -23,7 +23,11 @@ import { askOf, asks, gameClock, penalties, results } from "@/lib/game/ledger";
 import type { Penalty } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { room } from "@/lib/share/roomSession";
+import { RANK } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
+
+import { Line } from "./Line";
+import { Top } from "./Top";
 
 const step = cn(actionClass, "shrink-0 px-0 min-w-11 tabular-nums");
 
@@ -127,6 +131,9 @@ const ReportSheet = ({
                 The rulebook names no number, so pick one that feels fair.
                 {inRoom && " It counts once the other side agrees."}
             </Note>
+            <button type="button" className={actionClass} onClick={onClose}>
+                Cancel
+            </button>
             <button
                 type="button"
                 className={primaryClass}
@@ -139,9 +146,6 @@ const ReportSheet = ({
                 }}
             >
                 {inRoom ? `Ask for ${minutes} min` : `Deduct ${minutes} min`}
-            </button>
-            <button type="button" className={actionClass} onClick={onClose}>
-                Cancel
             </button>
         </Sheet>
     );
@@ -187,16 +191,9 @@ const decline = (penalty: Penalty) => {
     });
 };
 
-/** Agree and Decline for a deduction the other side asked for. */
-export const PenaltyAnswer = ({ penalty }: { penalty: Penalty }) => (
-    <div className="grid grid-cols-2 gap-2">
-        <button
-            type="button"
-            className={primaryClass}
-            onClick={() => agreePenalty(penalty.id)}
-        >
-            Agree
-        </button>
+/** Decline and Agree, for a row of two. */
+export const AnswerButtons = ({ penalty }: { penalty: Penalty }) => (
+    <>
         <button
             type="button"
             className={actionClass}
@@ -204,6 +201,21 @@ export const PenaltyAnswer = ({ penalty }: { penalty: Penalty }) => (
         >
             Decline
         </button>
+        <button
+            type="button"
+            className={primaryClass}
+            onClick={() => agreePenalty(penalty.id)}
+        >
+            <Check aria-hidden className="size-4 shrink-0" />
+            Agree
+        </button>
+    </>
+);
+
+/** Agree and Decline for a deduction the other side asked for. */
+export const PenaltyAnswer = ({ penalty }: { penalty: Penalty }) => (
+    <div className="grid grid-cols-2 gap-2">
+        <AnswerButtons penalty={penalty} />
     </div>
 );
 
@@ -234,20 +246,36 @@ export const PenaltyPrompt = () => {
     const next = waiting[0];
     if (!next) return null;
     const label = labels.find((a) => a.key === next.askKey)?.label;
+    // Below zero is a gain of the hiders
+    const title =
+        next.minutes < 0
+            ? `Give the hiders ${-next.minutes} min?`
+            : `Take ${next.minutes} min off?`;
     return (
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-3 pb-2">
-            <p className="text-[15px]">
-                {/* Below zero is a gain of the hiders */}
-                <strong>
-                    {next.minutes < 0
-                        ? `Give the hiders ${-next.minutes} min?`
-                        : `Take ${next.minutes} min off?`}
-                </strong>{" "}
-                {next.reason}
-                {label && `, ${label}`}
-                {waiting.length > 1 && ` (${waiting.length - 1} more)`}
-            </p>
-            <PenaltyAnswer penalty={next} />
-        </div>
+        <>
+            <Top
+                id="penalty"
+                rank={RANK.penalty}
+                Icon={Scale}
+                text={next.minutes < 0 ? `Give ${-next.minutes} min?` : title}
+                tone="ask"
+                about={waiting.map((p) => p.id)}
+            />
+            <Line
+                id="penalty"
+                Icon={Scale}
+                tone="ask"
+                title={title}
+                detail={
+                    <>
+                        {next.reason}
+                        {label && `, ${label}`}
+                        {waiting.length > 1 && ` (${waiting.length - 1} more)`}
+                    </>
+                }
+            >
+                <AnswerButtons penalty={next} />
+            </Line>
+        </>
     );
 };

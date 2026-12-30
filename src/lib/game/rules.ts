@@ -7,9 +7,10 @@ import {
     edition,
     EDITIONS,
     EXPERT_DISTANCES,
+    formatDistance,
     type GameSize,
 } from "@/lib/edition";
-import type { Question } from "@/maps/schema";
+import type { Question, TentacleKind } from "@/maps/schema";
 
 import { hasWeather } from "./expertParts";
 import type { HouseRules } from "./model";
@@ -23,26 +24,6 @@ export interface AnswerTimes {
     minutes?: number;
     photoMinutes?: number;
 }
-
-/** Whether tentacles can be asked: not in small games, but by house rule. */
-export const hasTentacles = (
-    size: GameSize | undefined,
-    rules: Pick<HouseRules, "smallTentacles" | "xBook">,
-) => !rules.xBook && (size !== "small" || rules.smallTentacles === true);
-
-/** The categories of the investigation book in use, as in its menu. */
-export const askTypes = (
-    size: GameSize | undefined,
-    rules: Pick<HouseRules, "smallTentacles" | "xBook" | "xWeather" | "picks">,
-): AskType[] => [
-    "radius",
-    "thermometer",
-    ...(hasTentacles(size, rules) ? (["tentacles"] as const) : []),
-    "matching",
-    ...(rules.xBook ? [] : (["measuring"] as const)),
-    ...(hasWeather(rules) ? (["weather"] as const) : []),
-    "photo",
-];
 
 export const QUESTION_MINUTES = 5;
 
@@ -88,7 +69,8 @@ export const cardsOf = (type: AskType, double = false, no = false) =>
 export const isNo = (type: AskType, answer: Record<string, unknown>) =>
     (type === "radius" && answer.within === false) ||
     (type === "thermometer" && answer.warmer === false) ||
-    (type === "matching" && answer.same === false);
+    // "There is none" tells the seekers nothing about the hiders
+    (type === "matching" && answer.same === false && !answer.none);
 
 export const cardLine = (type: AskType, double = false) => {
     const { draw, keep } = cardsOf(type, double);
@@ -198,6 +180,128 @@ export const distanceProblem = (
         : "Not a size in the house rules";
 };
 
+/* Tentacles: which can be asked, and how far they reach */
+
+export type TentacleLevel = NonNullable<HouseRules["tentacles"]>;
+type TentacleRules = Pick<
+    HouseRules,
+    "tentacles" | "tentacleNear" | "tentacleFar" | "smallTentacles" | "xBook"
+>;
+
+const TENTACLE_KINDS = {
+    near: ["museum", "library", "cinema", "hospital"],
+    far: ["theme_park", "zoo", "aquarium", "metro"],
+} satisfies Record<"near" | "far", TentacleKind[]>;
+
+/** By the house rules, else as in the rulebook for this size. */
+export const tentacleLevel = (
+    size: GameSize | undefined,
+    { tentacles, smallTentacles, xBook }: TentacleRules,
+): TentacleLevel => {
+    // The expert list has none, whatever was chosen for them before
+    if (xBook) return "none";
+    if (tentacles) return tentacles;
+    if (size === "small") return smallTentacles === true ? "both" : "none";
+    return size === "medium" ? "near" : "both";
+};
+
+export const hasTentacles = (
+    size: GameSize | undefined,
+    rules: TentacleRules,
+) => tentacleLevel(size, rules) !== "none";
+
+/** The categories of the investigation book in use, as in its menu. */
+export const askTypes = (
+    size: GameSize | undefined,
+    rules: TentacleRules & Pick<HouseRules, "xWeather" | "picks">,
+): AskType[] => [
+    "radius",
+    "thermometer",
+    ...(hasTentacles(size, rules) ? (["tentacles"] as const) : []),
+    "matching",
+    ...(rules.xBook ? [] : (["measuring"] as const)),
+    ...(hasWeather(rules) ? (["weather"] as const) : []),
+    "photo",
+];
+
+/** The kinds of place which can be asked, the usual first one first. */
+export const tentacleKinds = (
+    size: GameSize | undefined,
+    rules: TentacleRules,
+): TentacleKind[] =>
+    ({
+        none: [],
+        near: TENTACLE_KINDS.near,
+        both: [...TENTACLE_KINDS.far, ...TENTACLE_KINDS.near],
+    })[tentacleLevel(size, rules)];
+
+/** Both distances, whether they can be asked or not. */
+export const tentacleDistances = (
+    chosen: Edition,
+    rules: TentacleRules,
+): Record<"near" | "far", Distance> => ({
+    near: rules.tentacleNear ?? EDITIONS[chosen].tentacles.near,
+    far: rules.tentacleFar ?? EDITIONS[chosen].tentacles.far,
+});
+
+/** How far a question about this kind of place reaches. */
+export const tentacleDistance = (
+    chosen: Edition,
+    kind: TentacleKind | "custom",
+    size: GameSize | undefined,
+    rules: TentacleRules,
+): Distance => {
+    const near =
+        kind === "custom"
+            ? tentacleLevel(size, rules) === "near"
+            : (TENTACLE_KINDS.near as string[]).includes(kind);
+    return tentacleDistances(chosen, rules)[near ? "near" : "far"];
+};
+
+/** The distances which can be asked. */
+export const offeredTentacles = (
+    chosen: Edition,
+    size: GameSize | undefined,
+    rules: TentacleRules,
+): Distance[] => {
+    const { near, far } = tentacleDistances(chosen, rules);
+    return { none: [], near: [near], both: [near, far] }[
+        tentacleLevel(size, rules)
+    ];
+};
+
+/** "none", "2 km" or "2 + 25 km". */
+export const tentacleText = (
+    chosen: Edition,
+    size: GameSize | undefined,
+    rules: TentacleRules,
+) => {
+    const texts = offeredTentacles(chosen, size, rules).map(formatDistance);
+    if (!texts.length) return "none";
+    const unit = texts[0].split(" ")[1];
+    // The unit once, if it is the same
+    return texts.length === 2 && texts[1].endsWith(` ${unit}`)
+        ? `${texts[0].split(" ")[0]} + ${texts[1]}`
+        : texts.join(" + ");
+};
+
+type RulesInForce = { size?: GameSize; rules: TentacleRules };
+let readRules = (): RulesInForce => ({ rules: {} });
+
+/** The ledger tells where to read them, as the schema cannot import it. */
+export const readRulesFrom = (read: () => RulesInForce) => {
+    readRules = read;
+};
+
+/** The same for the game of now. */
+export const tentacleDistanceNow = (
+    chosen: Edition,
+    kind: TentacleKind | "custom",
+) => {
+    const { size, rules } = readRules();
+    return tentacleDistance(chosen, kind, size, rules);
+};
+
 /**
  * Which question of the investigation book this is. Asking the same one again
  * costs more, wherever the seekers are and whatever line they ride.
@@ -236,3 +340,33 @@ export const subjectOf = (question: Question): string => {
         }
     }
 };
+
+/* What the show asks and the rulebook does not list. */
+const EXTRAS: Record<string, readonly string[]> = {
+    matching: [
+        "major-city",
+        "letter-zone",
+        "same-mode",
+        "same-first-letter-station",
+    ],
+    measuring: ["city", "mcdonalds", "seven11"],
+};
+
+/** Whether this question is one of the show only. */
+export const isExtra = (kind: string, value: string) =>
+    !!EXTRAS[kind]?.includes(value);
+
+export const hasExtras = (rules: Pick<HouseRules, "extras">) =>
+    rules.extras !== false;
+
+/**
+ * What a new question about the station name's length starts with: the show
+ * asks for shorter or longer, the rulebook for a yes or no.
+ */
+export const lengthStart = (
+    value: string,
+    rules: Pick<HouseRules, "extras">,
+) =>
+    value === "same-length-station" && hasExtras(rules)
+        ? { lengthComparison: "same" as const }
+        : {};

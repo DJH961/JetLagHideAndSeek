@@ -25,9 +25,9 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { clearForNewArea } from "@/lib/game/clearing";
 import { isLocked } from "@/lib/game/ledger";
 import { dropProposal, proposals, propose } from "@/lib/game/proposals";
-import { clearQuestions } from "@/lib/game/requests";
 import { areaText } from "@/lib/game/setupChange";
 import { drawArea } from "@/lib/mapOverlays";
 import { stationsForArea } from "@/lib/readyArea";
@@ -375,7 +375,7 @@ export const PolygonDraw = () => {
             mapGeoJSON.set(geoJSON);
             polyGeoJSON.set(geoJSON);
             if (stations) applyStations(stations);
-            clearQuestions();
+            clearForNewArea();
             clearCache(CacheType.ZONE_CACHE);
         } else if (
             question?.id === "tentacles" &&

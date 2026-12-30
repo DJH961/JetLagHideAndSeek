@@ -12,20 +12,19 @@ import {
 type Props = {
     data?: any;
     presetTypeHint: string;
-    triggerLabel?: string;
+    /** The button which opens it, in place of "Use presets". */
+    trigger?: React.ReactElement;
 };
 
-const PresetsDialog: React.FC<Props> = ({
-    data,
-    presetTypeHint,
-    triggerLabel = "Use presets",
-}) => {
+const PresetsDialog: React.FC<Props> = ({ data, presetTypeHint, trigger }) => {
     return (
         <Dialog>
             <DialogTrigger asChild>
-                <Button variant="outline" size="sm" className="w-full">
-                    {triggerLabel}
-                </Button>
+                {trigger ?? (
+                    <Button variant="outline" size="sm" className="w-full">
+                        Use presets
+                    </Button>
+                )}
             </DialogTrigger>
             <DialogContent>
                 <DialogTitle>Custom Presets</DialogTitle>

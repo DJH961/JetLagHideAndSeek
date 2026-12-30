@@ -1,6 +1,14 @@
 /** What the other side asks for, and what became of my side's requests. */
 import { useStore } from "@nanostores/react";
-import { Ban, Check, Footprints } from "lucide-react";
+import {
+    Ban,
+    Check,
+    ClipboardCheck,
+    Footprints,
+    Hourglass,
+    MessageCircleQuestion,
+    UserX,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { noticeToast } from "@/components/game/NoticeToast";
@@ -31,6 +39,10 @@ import {
 } from "@/lib/game/requests";
 import { MINUTE } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
+import { RANK, topOpen } from "@/lib/topItems";
+
+import { Line, lineAction } from "./Line";
+import { Top } from "./Top";
 
 type BlockRequest = Extract<Request, { type: "block" }>;
 
@@ -58,7 +70,7 @@ const effectText = (request: BlockRequest, now: number) => {
 const asker = (request: Request & { name?: string }) =>
     request.name || (request.by === "hiders" ? "The hiders" : "The seekers");
 
-/** What is asked for, in a few words. */
+/** What became of a request, in a few words. */
 const shortText = (request: Request) =>
     request.type === "delete"
         ? `${request.back ? "Take back" : "Delete"} ${request.label}`
@@ -66,51 +78,60 @@ const shortText = (request: Request) =>
           ? "Your report"
           : request.label;
 
-const Question = ({ request, now }: { request: Request; now: number }) => {
+/** For the row on top. Never what a change of zone is about. */
+const askText = (request: Request) =>
+    request.type === "delete"
+        ? request.back
+            ? "Take one back?"
+            : "Delete one?"
+        : request.type === "zone"
+          ? "Let hiders move?"
+          : request.type === "block"
+            ? "Seekers report"
+            : "Change the rules?";
+
+/** The question to this side, and what it means. */
+export const useQuestion = (request: Request | undefined, now: number) => {
     const rules = useStore(houseRules);
     const size = useStore(sizeNow);
-    return request.type === "delete" ? (
-        <p className="text-[15px]">
-            <strong>
-                {request.back ? "Take back" : "Delete"} {request.label}?
-            </strong>{" "}
-            {request.back
+    if (!request) return null;
+    if (request.type === "delete") {
+        return {
+            title: `${request.back ? "Take back" : "Delete"} ${request.label}?`,
+            detail: request.back
                 ? "It is no longer asked, and the seekers may change it."
-                : "It goes for everyone, with its answer."}
-        </p>
-    ) : request.type === "zone" ? (
+                : "It goes for everyone, with its answer.",
+        };
+    }
+    if (request.type === "zone") {
         // Not a word about where, nor whether it is the zone or, as in the
         // endgame, the spot
-        <p className="text-[15px]">
-            <strong>The hiders want to change their hiding place.</strong> That
-            may be their zone or only their spot. Earlier answers may no longer
-            fit.
-        </p>
-    ) : request.type === "setup" ? (
-        <p className="text-[15px]">
-            <strong>{asker(request)} asks to change the set-up:</strong>{" "}
-            {request.label}
-        </p>
-    ) : request.type !== "block" ? (
-        <p className="text-[15px]">
-            <strong>{asker(request)} asks:</strong>{" "}
-            {(request.type === "rules" &&
-                ruleChangeText(rules, request.change, size)) ||
-                request.label}
-        </p>
-    ) : (
-        <p className="text-[15px]">
-            <strong>
-                The seekers say {CLAIM[request.why]}{" "}
-                {Math.max(0, Math.round((now - request.since) / MINUTE))} min
-                ago.
-            </strong>{" "}
-            If you agree: {effectText(request, now)}.
-        </p>
-    );
+        return {
+            title: "The hiders want to change their hiding place",
+            detail: "That may be their zone or only their spot. Earlier answers may no longer fit.",
+        };
+    }
+    if (request.type === "block") {
+        const ago = Math.max(0, Math.round((now - request.since) / MINUTE));
+        return {
+            title: `The seekers say ${CLAIM[request.why]} ${ago} min ago`,
+            detail: `If you agree: ${effectText(request, now)}.`,
+        };
+    }
+    const change =
+        (request.type === "rules" &&
+            ruleChangeText(rules, request.change, size)) ||
+        request.label;
+    return {
+        title:
+            request.type === "setup"
+                ? "Change the set-up?"
+                : "Change the rules?",
+        detail: `${asker(request)}: ${change}`,
+    };
 };
 
-/** A line under the clock while the other side waits for a yes or no. */
+/** In the list on top while the other side waits for a yes or no. */
 export const RequestPrompt = () => {
     const all = useStore(requests);
     const side = mySide(useStore(hider).enabled);
@@ -177,99 +198,164 @@ export const RequestPrompt = () => {
     const mine = open.find(
         (r) => r.by === side && (r.type === "zone" || r.type === "setup"),
     );
-    const note = gone && (
-        <div className="flex items-center gap-2">
-            <p role="status" className="min-w-0 flex-1 text-[13px]">
-                {gone.absent === side
-                    ? "The others are playing without you."
-                    : `Playing without the ${gone.absent}. Requests count as agreed.`}
-            </p>
-            <button
-                type="button"
-                className={actionClass}
-                onClick={() => writeRecords({ "q:solo": null }, { soon: true })}
-            >
-                {gone.absent === side ? "I am back" : "They are back"}
-            </button>
-        </div>
-    );
-    const check = unchecked && (
-        <div className="flex flex-col gap-1">
-            <p className="text-[13px]">
-                The seekers entered{" "}
-                {$asks.find((a) => a.key === unchecked.key)?.label}:{" "}
-                <b>{unchecked.label}</b>
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-                <button
-                    type="button"
-                    className={primaryClass}
-                    onClick={() => confirmEntered(unchecked.key)}
-                >
-                    Confirm
-                </button>
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() => showQuestion(unchecked.key, "questions")}
-                >
-                    Check
-                </button>
-            </div>
-        </div>
-    );
-    if (!next) {
-        if (!note && !mine && !check) return null;
-        return (
-            <div className="relative z-[1040] shrink-0 border-b border-border bg-card text-card-foreground">
-                <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-3 py-1">
-                    {note}
-                    {check}
-                    {mine && (
-                        <div className="flex items-center gap-2">
-                            <p className="min-w-0 flex-1 text-[13px]">
-                                Waiting for the{" "}
-                                {side === "hiders" ? "seekers" : "hiders"}:{" "}
-                                {shortText(mine)}
-                            </p>
+    const question = useQuestion(next, now);
+    const label = $asks.find((a) => a.key === unchecked?.key)?.label;
+    return (
+        <>
+            {gone && (
+                <>
+                    <Top
+                        id="solo"
+                        rank={RANK.note}
+                        Icon={UserX}
+                        text={
+                            gone.absent === side
+                                ? "They play without you"
+                                : `Without the ${gone.absent}`
+                        }
+                        quiet
+                    />
+                    <Line
+                        id="solo"
+                        Icon={UserX}
+                        title={
+                            gone.absent === side
+                                ? "The others are playing without you"
+                                : `Playing without the ${gone.absent}`
+                        }
+                        detail={
+                            gone.absent === side
+                                ? undefined
+                                : "Requests count as agreed"
+                        }
+                        action={
                             <button
                                 type="button"
-                                className={actionClass}
+                                className={lineAction}
+                                onClick={() =>
+                                    writeRecords(
+                                        { "q:solo": null },
+                                        { soon: true },
+                                    )
+                                }
+                            >
+                                {gone.absent === side
+                                    ? "I am back"
+                                    : "They are back"}
+                            </button>
+                        }
+                    />
+                </>
+            )}
+            {next && question && (
+                <>
+                    <Top
+                        id="request"
+                        rank={RANK.request}
+                        Icon={MessageCircleQuestion}
+                        text={askText(next)}
+                        end={
+                            waiting.length > 1
+                                ? `+${waiting.length - 1}`
+                                : undefined
+                        }
+                        tone="ask"
+                        about={waiting.map((r) => `${r.id}-${r.at}`)}
+                    />
+                    <Line
+                        id="request"
+                        Icon={MessageCircleQuestion}
+                        tone="ask"
+                        title={question.title}
+                        detail={question.detail}
+                        end={
+                            waiting.length > 1 && (
+                                <span className="text-[13px] font-normal">
+                                    {waiting.length - 1} more
+                                </span>
+                            )
+                        }
+                    >
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={() => declineRequest(next.id)}
+                        >
+                            Decline
+                        </button>
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={() => agreeRequest(next.id)}
+                        >
+                            Agree
+                        </button>
+                    </Line>
+                </>
+            )}
+            {unchecked && (
+                <>
+                    <Top
+                        id="check"
+                        rank={RANK.check}
+                        Icon={ClipboardCheck}
+                        text="Check an answer"
+                        tone="ask"
+                        about={[`${unchecked.key}-${unchecked.at}`]}
+                    />
+                    <Line
+                        id="check"
+                        Icon={ClipboardCheck}
+                        tone="ask"
+                        title={`Is "${unchecked.label}" right?`}
+                        detail={`The seekers entered it${label ? ` for ${label}` : ""}`}
+                    >
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={() => {
+                                topOpen.set(false);
+                                showQuestion(unchecked.key, "questions");
+                            }}
+                        >
+                            Open question
+                        </button>
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={() => confirmEntered(unchecked.key)}
+                        >
+                            Yes, it is right
+                        </button>
+                    </Line>
+                </>
+            )}
+            {mine && (
+                <>
+                    <Top
+                        id="mine"
+                        rank={RANK.note}
+                        Icon={Hourglass}
+                        text="Waiting for a yes"
+                        quiet
+                    />
+                    <Line
+                        id="mine"
+                        Icon={Hourglass}
+                        title={`Waiting for the ${side === "hiders" ? "seekers" : "hiders"}`}
+                        detail={shortText(mine)}
+                        action={
+                            <button
+                                type="button"
+                                className={lineAction}
                                 onClick={() => withdrawRequest(mine.id)}
                             >
                                 Withdraw
                             </button>
-                        </div>
-                    )}
-                </div>
-            </div>
-        );
-    }
-    return (
-        <div className="relative z-[1040] shrink-0 border-b border-border bg-card text-card-foreground">
-            <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-3 py-2">
-                {note}
-                <Question request={next} now={now} />
-                {waiting.length > 1 && (
-                    <p className="text-[13px]">{waiting.length - 1} more</p>
-                )}
-                <div className="grid grid-cols-2 gap-2">
-                    <button
-                        type="button"
-                        className={primaryClass}
-                        onClick={() => agreeRequest(next.id)}
-                    >
-                        Agree
-                    </button>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={() => declineRequest(next.id)}
-                    >
-                        Decline
-                    </button>
-                </div>
-            </div>
-        </div>
+                        }
+                    />
+                </>
+            )}
+        </>
     );
 };

@@ -1,9 +1,5 @@
-import { useState } from "react";
-
-import { TEXT_BUTTON } from "@/components/cards/shared";
 import { RulebookButton } from "@/components/rulebook/Rulebook";
 import { PHOTO_GENERAL, type PhotoRule } from "@/lib/game/photoRules";
-import { cn } from "@/lib/utils";
 
 /** What the photo must show, in as little space as possible. */
 export const Musts = ({ rule }: { rule: PhotoRule }) => (
@@ -13,46 +9,31 @@ export const Musts = ({ rule }: { rule: PhotoRule }) => (
     </p>
 );
 
+const General = () => (
+    <p className="text-[13px] text-muted-foreground">
+        {PHOTO_GENERAL.join(". ")}.
+    </p>
+);
+
 export const Conditions = ({ rule }: { rule: PhotoRule }) => (
     <div className="flex flex-col gap-1">
         <Musts rule={rule} />
-        <p className="text-[13px] text-muted-foreground">
-            {PHOTO_GENERAL.join(". ")}.
-        </p>
+        <General />
     </div>
 );
 
-/** A row of buttons, and below it a link which opens the rules. */
-export const RulesRow = ({
+/** Opened with the book in the head of the card, where it takes no line. */
+export const PhotoRules = ({
     rule,
-    children,
+    musts,
 }: {
     rule: PhotoRule | undefined;
-    children?: React.ReactNode;
-}) => {
-    const [open, setOpen] = useState(false);
-    return (
-        <>
-            <div className="flex flex-wrap gap-2 empty:hidden [&>button]:flex-1">
-                {children}
-            </div>
-            <button
-                type="button"
-                aria-expanded={open}
-                className={cn(TEXT_BUTTON, "min-h-11")}
-                onClick={() => setOpen(!open)}
-            >
-                {open ? "Hide rules" : "Photo rules"}
-            </button>
-            {open && (
-                <>
-                    {rule && <Conditions rule={rule} />}
-                    <RulebookButton
-                        section="photo"
-                        className="self-start font-normal"
-                    />
-                </>
-            )}
-        </>
-    );
-};
+    /** Not where the card says them already. */
+    musts: boolean;
+}) => (
+    <div className="flex flex-col gap-1 border-b border-border pb-2">
+        {rule && musts && <Musts rule={rule} />}
+        <General />
+        <RulebookButton section="photo" className="self-start font-normal" />
+    </div>
+);

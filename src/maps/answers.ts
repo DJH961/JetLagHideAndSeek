@@ -5,6 +5,8 @@ import { isLineQuestion } from "@/maps/lines";
 import type { Question, TentacleQuestion } from "@/maps/schema";
 
 import { throwIfAborted } from "./api/abort";
+import { canBeNone, isNone, NONE_LABEL } from "./none";
+import { hasNone } from "./questions/none";
 import { tentaclePartition } from "./questions/tentacles";
 
 /** One answer the hider could give. */
@@ -44,11 +46,12 @@ const ZONE_ONLY_TYPES = new Set([
     "same-length-station",
     "same-train-line",
     "same-line",
-    "same-line-group",
     "same-mode",
     "mcdonalds",
     "seven11",
     "rail-measure",
+    // Told by looking at the map
+    "street",
 ]);
 
 /** False when answering changes the hiding zones but not the map area. */
@@ -57,6 +60,9 @@ export const affectsArea = (question: Question) =>
         (question.id === "matching" || question.id === "measuring") &&
         ZONE_ONLY_TYPES.has(question.data.type)
     );
+
+const isLength = (question: Question) =>
+    question.id === "matching" && question.data.type === "same-length-station";
 
 const BLUE = "#0072B2";
 const VERMILLION = "#D55E00";
@@ -196,8 +202,39 @@ const tentacleChoices = async (
     ];
 };
 
-/** The answers to a question, without their areas. */
+/** The answers which make sense here: "There is none" only where it is so. */
+export const offeredChoices = async (
+    question: Question,
+    signal?: AbortSignal,
+): Promise<AnswerChoice[]> => {
+    const choices = await answerChoices(question, signal);
+    if (!canBeNone(question)) return choices;
+    const none = await hasNone(question, { signal });
+    throwIfAborted(signal);
+    return choices.filter((x) => (x.id === "none") === none);
+};
+
+/**
+ * All answers to a question, without their areas. "There is none" is always
+ * among them, as the map can lack a place which is there, or the other way.
+ */
 export const answerChoices = async (
+    question: Question,
+    signal?: AbortSignal,
+): Promise<AnswerChoice[]> => {
+    const choices = await plainChoices(question, signal);
+    return canBeNone(question)
+        ? [
+              ...choices.map((x) => ({
+                  ...x,
+                  patch: { ...x.patch, none: false },
+              })),
+              choice("none", NONE_LABEL, { none: true }, NONE_COLOR),
+          ]
+        : choices;
+};
+
+const plainChoices = async (
     question: Question,
     signal?: AbortSignal,
 ): Promise<AnswerChoice[]> => {
@@ -216,7 +253,7 @@ export const answerChoices = async (
         case "tentacles":
             return tentacleChoices(question.data, signal);
         case "matching":
-            if (question.data.type === "same-length-station") {
+            if (question.data.lengthComparison && isLength(question)) {
                 return (
                     [
                         ["shorter", "Shorter", BLUE],
@@ -277,7 +314,7 @@ export const possibleAnswers = async (
 ): Promise<PossibleAnswer[]> => {
     const answers: PossibleAnswer[] = [];
     // One after another, so that they share whatever the first one loads.
-    for (const answer of await answerChoices(question, signal)) {
+    for (const answer of await offeredChoices(question, signal)) {
         const patched = {
             ...question,
             data: { ...question.data, ...answer.patch, hidden: false },
@@ -293,6 +330,7 @@ export const possibleAnswers = async (
 /** Id of the answer currently saved, or null while not answered. */
 export const currentAnswerId = (question: Question): string | null => {
     if (question.data.answered === false) return null;
+    if (isNone(question)) return "none";
     switch (question.id) {
         case "radius":
             return question.data.within ? "yes" : "no";
@@ -308,8 +346,8 @@ export const currentAnswerId = (question: Question): string | null => {
             );
         }
         case "matching":
-            if (question.data.type === "same-length-station") {
-                return question.data.lengthComparison ?? "same";
+            if (question.data.lengthComparison && isLength(question)) {
+                return question.data.lengthComparison;
             }
             return question.data.same ? "same" : "different";
         case "measuring":

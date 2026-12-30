@@ -1,4 +1,4 @@
-import { Check, type LucideIcon } from "lucide-react";
+import { Check, type LucideIcon, Skull } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -86,10 +86,23 @@ export const CardFace = ({
             className,
         )}
     >
-        <span className="flex size-full flex-col items-center justify-center gap-1.5 rounded-[3px] border border-primary-foreground/60">
+        <span className="flex size-full flex-col items-center justify-center gap-1.5 rounded-[3px] border border-current/60">
             <Icon className="size-1/2" />
             {name && <span className="text-xs font-bold">{name}</span>}
         </span>
+    </span>
+);
+
+/** A small purple card with the skull, in front of the name of a curse. */
+export const CurseBadge = ({ className }: { className?: string }) => (
+    <span
+        aria-hidden
+        className={cn(
+            "flex h-7 w-6 shrink-0 items-center justify-center rounded bg-curse text-curse-foreground",
+            className,
+        )}
+    >
+        <Skull className="size-4" />
     </span>
 );
 

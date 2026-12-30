@@ -21,7 +21,7 @@ const AT_ENTRANCE = [
     "Roof and both sides visible",
     "Top of the building in the upper third of the picture",
 ];
-const UP_TO_FOUR = ["Bottom of each building visible, up to four storeys"];
+const UP_TO_FOUR = ["Bottom of each building visible, up to four stories"];
 const THREE_DETAILS = [
     "An area of at least 1.5 m by 1.5 m",
     "Three distinct details, so that someone on the spot could be sure it is this place",
@@ -136,7 +136,7 @@ export const PHOTO_RULES: PhotoRule[] = [
     },
     {
         id: "streets-traced",
-        name: "800 m of streets, traced",
+        name: "800 m (0.5 mi) of streets, traced",
         sizes: LARGE,
         must: [
             "One continuous line with 5 turns",

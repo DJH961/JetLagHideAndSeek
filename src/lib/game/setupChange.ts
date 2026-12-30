@@ -4,6 +4,7 @@
  * so that agreeing keeps what others changed meanwhile.
  */
 import { applyEdition, applyGameSize } from "@/lib/applyEdition";
+import { areaLabel, DRAWN_AREA } from "@/lib/areas";
 import {
     customStations,
     disabledStations,
@@ -24,7 +25,6 @@ import {
     type StationSettings,
 } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
-import { areaLabel, DRAWN_AREA } from "@/maps/lakeConstance";
 
 import { changeHouseRules, setAnswerTimes } from "./clock";
 import type { DeckCard } from "./curses";

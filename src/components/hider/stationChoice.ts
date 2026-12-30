@@ -7,8 +7,9 @@ import { atom } from "nanostores";
 
 import { panel, panelSize } from "@/lib/appearance";
 import { hider, type HiderState, hidesLocation } from "@/lib/hider";
-import { setStation, zoneState } from "@/lib/hiderController";
+import { setStation, whereSeen, zoneState } from "@/lib/hiderController";
 import { roundCount } from "@/lib/share/gameEvents";
+import { POOR_M } from "@/lib/spotGps";
 import type { StationPlace } from "@/maps/api";
 
 import {
@@ -121,11 +122,22 @@ export const setSearch = (search: string) =>
 /** From the exact stops back to the stations. */
 export const back = () => next({ choice: null });
 
+/** A position this old is still good enough to find the nearest station. */
+const SEEN_NOW_MS = 30_000;
+
 export const findNearest = async () => {
     next({ finding: true });
     const mine = step;
     try {
-        const near = await currentPosition();
+        // GPS may run already, for the reminders
+        const seen = whereSeen.get();
+        const fresh =
+            seen &&
+            seen.accuracy <= POOR_M &&
+            Date.now() - seen.at < SEEN_NOW_MS;
+        const near = fresh
+            ? { lat: seen.lat, lng: seen.lng }
+            : await currentPosition();
         if (mine === step) next({ near });
     } catch (e) {
         if (mine === step) next({ problem: (e as Error).message });

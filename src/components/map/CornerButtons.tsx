@@ -11,8 +11,11 @@ import { panel, panelSize } from "@/lib/appearance";
 import { followMe } from "@/lib/context";
 import { hidesLocation } from "@/lib/hider";
 
-/** A button and its gap, in pixels. */
-const STEP = 52;
+import { MapButton } from "./MapButton";
+
+/** The height of a button in its group, and the room between two groups. */
+const STEP = 46;
+const GAP = 12;
 /** Where the column starts, as in globals.css. */
 const COLUMN_TOP = 60;
 
@@ -30,10 +33,12 @@ const fitCorner = (map: L.Map, corner: HTMLElement) => {
         ].filter(
             (x) =>
                 x.getClientRects().length > 0 &&
-                !x.closest(".leaflet-control-easyPrint"),
-        ).length;
+                !x.closest(".leaflet-control-easyPrint, .jl-views"),
+        );
+        const width = buttons.reduce((sum, x) => sum + x.offsetWidth + 6, 16);
         const free = map.getSize().y - bottom - COLUMN_TOP;
-        const row = buttons * STEP > free;
+        const groups = corner.querySelectorAll(".jl-map-buttons").length;
+        const row = buttons.length * STEP + groups * GAP > free;
         const right = Math.max(
             0,
             ...[...(bar?.children ?? [])].map(
@@ -41,8 +46,7 @@ const fitCorner = (map: L.Map, corner: HTMLElement) => {
             ),
         );
         const beside =
-            map.getContainer().getBoundingClientRect().right - right >
-            buttons * STEP + 8;
+            map.getContainer().getBoundingClientRect().right - right > width;
         corner.classList.toggle("jl-corner-row", row);
         corner.style.setProperty(
             "--jl-corner-top",
@@ -92,7 +96,7 @@ export const CornerButtons = ({ children }: { children: ReactNode }) => {
             ref={(node) => {
                 if (node) L.DomEvent.disableClickPropagation(node);
             }}
-            className="leaflet-control jl-corner flex flex-col items-end gap-2"
+            className="leaflet-control jl-corner"
         >
             {children}
         </div>,
@@ -132,14 +136,11 @@ export const ShowMeButton = () => {
     // Going there would show the place
     if (hidden) return null;
     return (
-        <button
-            type="button"
-            aria-label={on ? "Center the map on me" : "Show me on the map"}
+        <MapButton
+            icon={Crosshair}
+            label={on ? "Center the map on me" : "Show me on the map"}
+            text="Me"
             onClick={show}
-            className="leaflet-full-screen-specific-name flex size-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border border-input bg-card text-foreground shadow-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-            <Crosshair aria-hidden className="size-5" />
-            {!on && <span className="text-[11px] leading-none">Me</span>}
-        </button>
+        />
     );
 };

@@ -220,6 +220,7 @@ const ANSWER_FIELDS = [
     "warmer",
     "same",
     "lengthComparison",
+    "none",
     "hiderCloser",
     "higher",
 ];
@@ -559,7 +560,10 @@ const distance = (
 /** A sync as soon as the server will take the new presence. */
 function syncPresence() {
     dirty = running !== null;
-    if (!failures) schedule(Math.max(0, sentAt + PRESENCE_MS - deps.now()));
+    if (!failures) {
+        const next = sentAt + PRESENCE_MS * crowdPace();
+        schedule(Math.max(0, next - deps.now()));
+    }
 }
 
 function onFix() {
@@ -1141,6 +1145,17 @@ function retrySoon() {
     if (outgoingChanges(session.state).length) schedule(UNSENT_BACKOFF_MS);
 }
 
+/** So many phones look as often as they like. */
+const SMALL_GROUP = 10;
+
+/**
+ * How much slower the phones of a large group look, so that 15 of them cost the
+ * server hardly more than 10. Only with a live connection, which tells of every
+ * change at once: what comes later then is where the seekers are.
+ */
+export const crowdPace = () =>
+    liveState === "open" ? Math.max(1, players.get().length / SMALL_GROUP) : 1;
+
 /** How long to wait after a sync. Hiders follow the seekers most closely. */
 function pollDelay(role: Role) {
     const now = deps.now() + (room.get()?.state.clockOffset ?? 0);
@@ -1157,8 +1172,11 @@ function pollDelay(role: Role) {
     ) {
         return DRAFT_POLL_MS;
     }
-    if (following) return role === "hider" ? FOLLOW_POLL_MS : BUSY_POLL_MS;
-    return deps.now() - changedAt < BUSY_MS ? BUSY_POLL_MS : POLL_MS;
+    const pace = crowdPace();
+    if (following) {
+        return pace * (role === "hider" ? FOLLOW_POLL_MS : BUSY_POLL_MS);
+    }
+    return pace * (deps.now() - changedAt < BUSY_MS ? BUSY_POLL_MS : POLL_MS);
 }
 
 /** Combines edits made at the same time; `replaced` gets what was lost. */

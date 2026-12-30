@@ -6,6 +6,8 @@
 import * as turf from "@turf/turf";
 import type { Feature, MultiPolygon, Polygon } from "geojson";
 
+import { type Grid, valueAt } from "./grid";
+
 export const METRIC_IDS = [
     "temperature",
     "humidity",
@@ -36,13 +38,7 @@ export const METRICS: Record<
     },
 };
 
-/** Values on a regular grid, row by row from the south west. */
-export interface WeatherField {
-    /** West, south, east, north. */
-    box: [number, number, number, number];
-    columns: number;
-    rows: number;
-    values: number[];
+export interface WeatherField extends Grid {
     /** What time the values are for, and when they were loaded. */
     at: number;
     loadedAt: number;
@@ -56,27 +52,6 @@ export const isWhole = (field: WeatherField | undefined) =>
     field.rows > 1 &&
     field.values.length === field.columns * field.rows &&
     field.values.every(Number.isFinite);
-
-/** Between the points of the grid; outside of it, as at its edge. */
-export const valueAt = (
-    field: Pick<WeatherField, "box" | "columns" | "rows" | "values">,
-    { lat, lng }: Spot,
-) => {
-    const [west, south, east, north] = field.box;
-    const { columns, rows, values } = field;
-    const place = (share: number, count: number) => {
-        const x = Math.min(1, Math.max(0, share)) * (count - 1);
-        const low = Math.min(count - 2, Math.floor(x));
-        return [low, x - low];
-    };
-    const [i, x] = place((lng - west) / (east - west), columns);
-    const [j, y] = place((lat - south) / (north - south), rows);
-    const at = (column: number, row: number) => values[row * columns + column];
-    return (
-        (at(i, j) * (1 - x) + at(i + 1, j) * x) * (1 - y) +
-        (at(i, j + 1) * (1 - x) + at(i + 1, j + 1) * x) * y
-    );
-};
 
 /** As it is shown and compared: whoever reads the same number is equal. */
 export const rounded = (metric: Metric, value: number) => {
@@ -209,13 +184,3 @@ export const gridFor = ([west, south, east, north]: [
         rows: Math.max(2, count(height)),
     };
 };
-
-export const gridPoints = ({
-    box: [west, south, east, north],
-    columns,
-    rows,
-}: Pick<WeatherField, "box" | "columns" | "rows">) =>
-    Array.from({ length: columns * rows }, (_, n) => ({
-        lng: west + ((east - west) * (n % columns)) / (columns - 1),
-        lat: south + ((north - south) * Math.floor(n / columns)) / (rows - 1),
-    }));

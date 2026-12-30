@@ -16,6 +16,7 @@ import {
     rewindTarget,
 } from "@/lib/game/cursePlace";
 import { lift } from "@/lib/game/curses";
+import { raiseFlag } from "@/lib/game/flags";
 import { second } from "@/lib/game/ledger";
 import type { Curse } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
@@ -61,7 +62,12 @@ export const PlaceStatus = ({ curse }: { curse: Curse }) => {
                     <button
                         type="button"
                         className={actionClass}
-                        onClick={() => lift(curse.id)}
+                        onClick={() => {
+                            lift(curse.id);
+                            raiseFlag(`ended-${curse.id}`, {
+                                title: `Asked before the curse was done: ${curse.name}`,
+                            });
+                        }}
                     >
                         Ask anyway
                     </button>
@@ -80,9 +86,9 @@ const overlaysOf = (curses: Curse[]): Overlay[] => [
                 units: "meters",
                 steps: 48,
             }),
-            fill: "#7c3aed",
+            fill: "#4B2E83",
             fillOpacity: 0.15,
-            stroke: "#7c3aed",
+            stroke: "#4B2E83",
             dashed: true,
             label: "No asking",
         }),
@@ -153,6 +159,10 @@ export const PlaceWatch = ({ curses }: { curses: Curse[] }) => {
                     onClick={() => {
                         close();
                         askOrExplain(waiting, true);
+                        raiseFlag(`circle-${waiting.key}`, {
+                            title: "Asked inside a closed circle",
+                            detail: "Plagued Word",
+                        });
                     }}
                 >
                     Ask anyway

@@ -8,15 +8,15 @@ import { noticeToast } from "@/components/game/NoticeToast";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { lineReach } from "@/components/map/lineOverlay";
 import { PlaceIcon } from "@/components/PlaceIcon";
+import { defaultZoneLevel } from "@/lib/areas";
 import {
     customInitPreference,
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
-import { sizeNow } from "@/lib/game/ledger";
-import { degreeStep } from "@/lib/game/rules";
+import { houseRules, sizeNow } from "@/lib/game/ledger";
+import { degreeStep, lengthStart } from "@/lib/game/rules";
 import { isLineQuestion, lineFor, lineText } from "@/maps/lines";
-import { defaultZoneLevel } from "@/maps/luxembourg";
 import {
     degreeBand,
     determineMatchingBoundary,
@@ -53,13 +53,14 @@ const referenceLabel = (data: MatchingQuestion) => {
         case "same-length-station":
         case "same-train-line":
             return "Seekers' station";
+        case "landmass":
+            return "Seekers' landmass";
         case "custom-points":
             return "Seekers' nearest point";
         case "elevation":
             return "Seekers' height";
-        case "landmass":
         case "ecoregion":
-            return `Seekers' ${data.type}`;
+            return "Seekers' ecoregion";
         default:
             return `Seekers' nearest ${findCategory(
                 "matching",
@@ -174,10 +175,9 @@ export const MatchingQuestionComponent = ({
             line: lineFor(value, line),
             step: undefined,
             ...degreeStep(value, sizeNow.get()),
-            ...(value === "same-length-station" && {
-                lengthComparison: "same",
-                same: true,
-            }),
+            lengthComparison: undefined,
+            ...lengthStart(value, houseRules.get()),
+            ...(value === "same-length-station" && { same: true }),
         });
     };
 

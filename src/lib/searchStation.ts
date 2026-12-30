@@ -49,6 +49,7 @@ import {
     type AnswerChoice,
     answerChoices,
     currentAnswerId,
+    offeredChoices,
     possibleAnswers,
 } from "@/maps/answers";
 import type { StationPlace } from "@/maps/api";
@@ -103,6 +104,8 @@ export interface SearchRow {
     fixed: boolean;
     /** This question contradicts the station, or leaves nothing of the zone. */
     problem: boolean;
+    /** For the hider: what is left of the zone with this answer alone. */
+    alone?: Area;
 }
 
 export interface SearchResult {
@@ -132,6 +135,10 @@ export type SearchState =
 
 export const stationSearch = atom<StationSearch | null>(null);
 export const searchState = atom<SearchState | null>(null);
+/** The one answer a hider looks at in their own zone, by question key. */
+export const zoneAnswer = atom<number | null>(null);
+/** Goes up when the whole zone has to come into view again. */
+export const zoneFit = atom(0);
 
 /* ------------------------------------------------- the seekers' shared choice */
 
@@ -186,20 +193,33 @@ const share = (id: string, stopId: string | null) => {
 const ownGuess = persistentAtom<{
     stationId: string;
     stopId: string | null;
+    /** Server milliseconds. */
+    at?: number;
 } | null>("endgameGuess", null, { encode: JSON.stringify, decode: JSON.parse });
-
-/** In a room only while the shared choice is still this station. */
-export const resumeSearch = () => {
-    const own = ownGuess.get();
-    if (!own || stationSearch.get() || hider.get().enabled) return;
-    const shared = sharedEndgame.get();
-    if (room.get() && shared?.id !== own.stationId) return;
-    startSearch(own.stationId, shared?.stopId ?? own.stopId);
-};
 
 /** The choices made at a station, so that coming back loses nothing. */
 const keptBasis = new Map<string, Record<number, HiderBasis>>();
 roundCount.listen(() => keptBasis.clear());
+
+const nowThere = () =>
+    Math.round(Date.now() + (room.get()?.state.clockOffset ?? 0));
+
+/** Goes on after a reload, but never from an earlier round. */
+export const resumeSearch = () => {
+    const own = ownGuess.get();
+    if (!own || stationSearch.get() || hider.get().enabled) return;
+    if (room.get() && sharedEndgame.get()?.id !== own.stationId) {
+        const from = gameClock.get()?.hidingFrom;
+        if (!from || !own.at || own.at < from) return;
+    }
+    const { stationId, stopId } = own;
+    stationSearch.set({
+        stationId,
+        stopId,
+        basis: keptBasis.get(stationId) ?? {},
+        hider: false,
+    });
+};
 
 /** The seekers' guess; hiders never learn of it. */
 export const startSearch = (
@@ -209,7 +229,7 @@ export const startSearch = (
     if (hider.get().enabled) return;
     const basis = keptBasis.get(stationId) ?? {};
     stationSearch.set({ stationId, stopId, basis, hider: false });
-    ownGuess.set({ stationId, stopId });
+    ownGuess.set({ stationId, stopId, at: nowThere() });
     share(stationId, stopId);
 };
 
@@ -218,6 +238,7 @@ export const showMyZone = () => {
     if (!enabled || !station || hidesLocation.get()) return;
     // The zone is what matters now, not the question looked at last
     focusedQuestion.set(null);
+    zoneAnswer.set(null);
     stationSearch.set({
         stationId: station.id,
         stopId: station.id,
@@ -232,14 +253,16 @@ export const stopSearch = () => {
     stationSearch.set(null);
 };
 
-/** "Stop endgame": back to all stations, for every seeker at this one. */
+/** Whether the others know this station from me. */
+const isMyShare = (stationId: string) => {
+    const shared = sharedEndgame.get();
+    return shared?.id === stationId && shared.by === room.get()?.name;
+};
+
+/** Back to all stations on this phone; the others go on as they like. */
 export const endSearch = () => {
     const search = stationSearch.get();
-    if (
-        search &&
-        !search.hider &&
-        sharedEndgame.get()?.id === search.stationId
-    ) {
+    if (search && !search.hider && isMyShare(search.stationId)) {
         publishRecords({ [ENDGAME_KEY]: null }, { soon: true });
     }
     if (search && !search.hider) keptBasis.set(search.stationId, search.basis);
@@ -256,36 +279,26 @@ export const setSearchStop = (stopId: string | null) => {
     if (!search) return;
     change({ stopId });
     if (!search.hider) {
-        ownGuess.set({ stationId: search.stationId, stopId });
-    }
-    if (!search.hider && sharedEndgame.get()?.id === search.stationId) {
-        share(search.stationId, stopId);
+        ownGuess.set({
+            stationId: search.stationId,
+            stopId,
+            at: nowThere(),
+        });
+        if (isMyShare(search.stationId)) share(search.stationId, stopId);
     }
 };
-export const setSearchBasis = (key: number, basis: HiderBasis) =>
-    change({ basis: { ...stationSearch.get()?.basis, [key]: basis } });
-/** Back to what the answers really used. */
-export const resetSearchBasis = () => change({ basis: {} });
-
-/** Keeps a seeker who is at the shared station in step with it. */
-const followShared = (
-    next: SharedEndgame | null,
-    previous: SharedEndgame | null | undefined,
-) => {
+/** For seekers only: a hider sees what their answers really used. */
+export const setSearchBasis = (key: number, basis: HiderBasis) => {
     const search = stationSearch.get();
-    if (!search || search.hider || !room.get()) return;
-    if (!next) {
-        if (previous?.id === search.stationId) stopSearch();
-    } else if (next.id === search.stationId && next.stopId !== search.stopId) {
-        change({ stopId: next.stopId });
-    }
+    if (!search || search.hider) return;
+    change({ basis: { ...search.basis, [key]: basis } });
 };
 
 /* ------------------------------------------------------------- suggestions */
 
 export interface Suggestion {
-    /** Another seeker chose it, a tapped dot, standing there, the last one. */
-    kind: "join" | "selected" | "near" | "last";
+    /** Another seeker is there, a tapped dot, or the last one possible. */
+    kind: "join" | "selected" | "last";
     id: string;
     stopId: string | null;
     by?: string;
@@ -293,37 +306,15 @@ export interface Suggestion {
     key: string;
 }
 
-/** The nearest station whose zone holds this point. */
-export const stationAt = (
-    point: { lat: number; lng: number },
-    stations: StationPlace[],
-    radius: number,
-    unit: Units,
-): string | null => {
-    const near = stations.map((station) => ({
-        id: station.properties.id,
-        away: Math.min(
-            ...allStops([station]).map((stop) =>
-                turf.distance([point.lng, point.lat], stop, { units: unit }),
-            ),
-        ),
-    }));
-    const best = _.minBy(near, "away");
-    return best && best.away <= radius ? best.id : null;
-};
-
-/** In a city one is always inside some zone, so this must be near the end. */
-const FEW_STATIONS = 5;
-
-/** What to offer a seeker on the map, or nothing. */
+/**
+ * What to offer a seeker on the map, or nothing. Never by where they stand: the
+ * hiders' own endgame starts there too, and both at once looked like one.
+ */
 export const suggestEndgame = ({
     current,
     shared,
     selected,
     stations,
-    me,
-    radius,
-    unit,
     dismissed,
 }: {
     /** The station of the endgame this phone is in. */
@@ -333,10 +324,6 @@ export const suggestEndgame = ({
     selected: string;
     /** Those still possible. */
     stations: StationPlace[];
-    /** Where this seeker is, when they share it. */
-    me: { lat: number; lng: number } | null;
-    radius: number;
-    unit: Units;
     dismissed: string[];
 }): Suggestion | null => {
     const offers: Suggestion[] = [];
@@ -355,11 +342,6 @@ export const suggestEndgame = ({
     }
     if (!current) {
         if (selected) add("selected", selected);
-        const near =
-            me &&
-            stations.length <= FEW_STATIONS &&
-            stationAt(me, stations, radius, unit);
-        if (near) add("near", near);
         if (stations.length === 1) add("last", stations[0].properties.id);
     }
     return offers.find((x) => !dismissed.includes(x.key)) ?? null;
@@ -373,6 +355,26 @@ export const areaText = (squareMetres: number) => {
 export const shareText = (fraction: number) => {
     const percent = fraction * 100;
     return percent > 0 && percent < 1 ? "<1 %" : `${Math.round(percent)} %`;
+};
+
+/** As in the hider's own screens: "41%". */
+export const percentText = (fraction: number) =>
+    shareText(fraction).replace(/\s/g, "");
+
+/** What the hider's map shows of their zone: all answers, or one alone. */
+export const zoneLeft = (
+    found: Pick<SearchResult, "rows" | "zone" | "remaining">,
+    key: number | null,
+) => {
+    const row = found.rows.find((x) => x.key === key);
+    const area = row ? row.alone : found.remaining;
+    const squareMetres = area ? turf.area(area) : 0;
+    return {
+        row,
+        area: area ?? null,
+        squareMetres,
+        share: squareMetres / turf.area(found.zone),
+    };
 };
 
 /** Questions which count here: visible and answered. */
@@ -396,16 +398,18 @@ const NONE: ReadonlySet<number> = new Set();
 let leftOut = NONE;
 /**
  * Questions which have no place on the map while a hider looks at their own
- * zone: those counted from the station. One tapped in the list still shows.
+ * zone: those counted from the station, or all but the one looked at. One
+ * tapped in the list of questions still shows.
  */
 export const offZoneMap = computed(
-    [stationSearch, questions, hider, focusedQuestion],
-    (search, list, state, focus): ReadonlySet<number> => {
+    [stationSearch, questions, hider, focusedQuestion, zoneAnswer],
+    (search, list, state, focus, alone): ReadonlySet<number> => {
         if (!search?.hider) return (leftOut = NONE);
         const next = list
-            .filter(
-                (q) =>
-                    q.key !== focus && zoneBasisOf(q, search, state) !== "spot",
+            .filter((q) =>
+                alone !== null
+                    ? q.key !== alone
+                    : q.key !== focus && zoneBasisOf(q, state) !== "spot",
             )
             .map((q) => q.key);
         // The hider's spot moves all the time, this hardly ever changes
@@ -415,33 +419,8 @@ export const offZoneMap = computed(
 );
 
 /** What a question counts from on the map of the hider's own zone. */
-export const zoneBasisOf = (
-    question: Question,
-    search: StationSearch,
-    state: HiderState,
-): HiderBasis =>
-    hasFixedBasis(question)
-        ? "station"
-        : (search.basis[question.key] ??
-          hiderBasisOf(
-              question,
-              state,
-              zoneRadius.get(),
-              hidingRadiusUnits.get(),
-          ));
-
-/** Whether "Show my zone" is worth offering. */
-export const isHiderEndgame = (
-    state: HiderState,
-    list: Questions,
-    radius: number,
-    unit: Units,
-    seekersInZone: number,
-) =>
-    seekersInZone > 0 ||
-    state.endgame === "on" ||
-    !!runningEndgame(state) ||
-    answered(list).some((q) => hiderBasisOf(q, state, radius, unit) === "spot");
+export const zoneBasisOf = (question: Question, state: HiderState) =>
+    hiderBasisOf(question, state, zoneRadius.get(), hidingRadiusUnits.get());
 
 /* --------------------------------------------------------------- computing */
 
@@ -684,18 +663,18 @@ export const computeSearch = async (
             problem: false,
         };
         rows.push(row);
-
-        /** For seekers: could it have been answered from a spot here? */
-        const possibleFromSpot = async () =>
-            !fixed &&
-            !!(await cutZone(question, zone, {
+        const cut = (area: Area) =>
+            cutZone(question, area, {
                 mapData,
                 place,
                 radius,
                 unit,
                 signal,
                 points: async () => allStops(await allPlaces()),
-            }));
+            });
+
+        /** For seekers: could it have been answered from a spot here? */
+        const possibleFromSpot = async () => !fixed && !!(await cut(zone));
 
         try {
             const stationFits =
@@ -703,15 +682,12 @@ export const computeSearch = async (
                     ? await anyFits(question)
                     : false;
             if (basis === "spot") {
+                if (fallback) row.alone = (await cut(zone)) ?? undefined;
                 if (emptied) continue;
-                const next = await cutZone(question, remaining, {
-                    mapData,
-                    place,
-                    radius,
-                    unit,
-                    signal,
-                    points: async () => allStops(await allPlaces()),
-                });
+                const next =
+                    remaining === zone && row.alone
+                        ? row.alone
+                        : await cut(remaining);
                 if (next) {
                     remaining = next;
                 } else if (stationFits) {
@@ -724,6 +700,8 @@ export const computeSearch = async (
                     row.problem = true;
                     problems.push(`${called} leaves nothing of this zone.`);
                 }
+            } else if (fallback) {
+                row.alone = zone;
             } else if (input.check && fitting.length > 0) {
                 const fits = await locationFits(question);
                 const passing = searched.filter((_, i) => fits[i]);
@@ -861,7 +839,7 @@ const splitZone = async (
 
     const out: (AnswerChoice & { area: Area | null })[] = [];
     let points: StationPlace[] | null = null;
-    for (const choice of await answerChoices(question, signal)) {
+    for (const choice of await offeredChoices(question, signal)) {
         const patched = {
             ...question,
             data: { ...question.data, ...choice.patch, answered: true },
@@ -924,7 +902,7 @@ export const zoneAnswers = async (
             console.log(error);
         }
     }
-    const choices = await answerChoices(question, signal);
+    const choices = await offeredChoices(question, signal);
     return choices.map((choice) => ({
         ...choice,
         area: split.find((x) => x.id === choice.id)?.area ?? null,
@@ -950,6 +928,7 @@ const clear = () => {
     request?.abort();
     shown = subject = "";
     searchState.set(null);
+    zoneAnswer.set(null);
 };
 
 /** Computes the map, only when its inputs changed. */
@@ -979,6 +958,9 @@ const compute = (input: SearchInput) => {
             if (controller.signal.aborted) return;
             if (result) {
                 searchState.set({ state: "ready", ...result });
+                const alone = zoneAnswer.get();
+                if (!result.rows.some((row) => row.key === alone))
+                    zoneAnswer.set(null);
                 if (!fallback) watchGuess(result);
             } else stopSearch();
         })
@@ -1003,7 +985,7 @@ const run = () => {
         stopId: search.stopId,
         ...(search.hider &&
             own.station && { stop: own.station, name: own.station.name }),
-        basis: search.basis,
+        basis: search.hider ? {} : search.basis,
         fallback: search.hider ? own : null,
         check: !search.hider,
         edge: houseRules.get().edge,
@@ -1075,7 +1057,6 @@ export const startStationSearch = () => {
     );
     followEndgame();
     roundCount.listen(stopSearch);
-    sharedEndgame.listen(followShared);
     sharedEndgame.subscribe(resumeSearch);
     [questions, zoneRadius, hidingRadiusUnits, houseRules].forEach((store) =>
         (store as { listen: (fn: () => void) => () => void }).listen(schedule),

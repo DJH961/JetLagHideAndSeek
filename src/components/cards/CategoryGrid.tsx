@@ -12,6 +12,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { defaultZoneLevel } from "@/lib/areas";
 import { defaultCustomQuestions } from "@/lib/context";
 import {
     bestOf,
@@ -23,10 +24,12 @@ import {
     useAsked,
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
+import { tentacleKinds } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
-import { defaultZoneLevel } from "@/maps/luxembourg";
+import type { TentacleKind } from "@/maps/schema";
 
 import {
+    CATEGORIES,
     categoriesOf,
     type Category,
     type CategoryGroup,
@@ -93,14 +96,11 @@ export const CategoryGrid = ({
     onPick: (value: string, level?: number) => void;
 }) => {
     const game = useAsked();
+    const size = useStore(sizeNow);
     const rules = useStore(houseRules);
-    const entries = catalog(
-        useEdition(),
-        useStore(sizeNow),
-        at,
-        undefined,
-        rules,
-    ).filter((x) => x.type === kind);
+    const entries = catalog(useEdition(), size, at, undefined, rules).filter(
+        (x) => x.type === kind,
+    );
     const [again, setAgain] = useState<{
         value: string;
         level?: number;
@@ -108,7 +108,18 @@ export const CategoryGrid = ({
     } | null>(null);
     const recent = useStore(recentCategories)[kind] ?? [];
     const custom = useStore(defaultCustomQuestions);
-    const all = categoriesOf(kind, rules);
+    const kinds = kind === "tentacles" ? tentacleKinds(size, rules) : null;
+    const inBook = categoriesOf(kind, rules);
+    const all = CATEGORIES[kind].filter(
+        (x) =>
+            x.group !== "Old" &&
+            // Asked or drafted before the rule changed
+            (x.value === value ||
+                (inBook.includes(x) &&
+                    (!kinds ||
+                        x.group === "Custom" ||
+                        kinds.includes(x.value as TentacleKind)))),
+    );
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
         : GROUPS;

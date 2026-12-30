@@ -145,7 +145,7 @@ const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
                     "Is it higher or lower at your place than at mine? Temperature, humidity, wind speed, chance of rain and air quality.",
                     "Chance of rain is for the whole day. A higher air quality number is worse air.",
                     "With the same value on both sides the hiders choose the answer, so the map keeps those places either way.",
-                    "The values come from a weather model with points some kilometres apart. Both phones use the map sent with the question, whatever a thermometer says.",
+                    "The values come from a weather model with points some kilometers apart. Both phones use the map sent with the question, whatever a thermometer says.",
                 ],
             },
             {
@@ -154,7 +154,6 @@ const expertSection = (edition: Edition, rules: ExpertRules): RuleSection => {
                     "New: the same degree of latitude or longitude. Small and medium games compare the first decimal too, without rounding: 49.69 and 49.61 are the same.",
                     "Zoo or aquarium is one question.",
                     "Foreign country: the nearest one you are not in. The app reads it so; the exact wording is not known.",
-                    "Landmass: connected land, so an island is one of its own.",
                     "Elevation: the same if the hiders are at most 30% higher or lower than the seekers, and always within 5 m. From a height map, not from your phone.",
                     "Ecoregion: by the map RESOLVE 2017. Nearest sea: of the seas and oceans the IHO lists.",
                     "Borders and coasts in the app can be off by up to a kilometre. It warns the hiders when it is close.",
@@ -195,7 +194,7 @@ export const ruleSections = (
             parts: [
                 {
                     list: [
-                        "One team hides, the others seek together. Seekers share their live location, hiders do not.",
+                        "One team hides, the others seek together. Each side is one team and stays together, however many you are. Seekers share their live location, hiders do not.",
                         "Hiding time: the hiders travel to their station.",
                         "Seeking: the seekers ask questions and the hiders answer.",
                         "Endgame: the seekers are in the hiding zone on foot.",
@@ -342,7 +341,7 @@ export const ruleSections = (
                 {
                     text: [
                         "Of all places of one kind within reach of the seekers: which one is nearest to you? The hiders name it. If the hider is not within that reach, they say so.",
-                        "Not in small games, unless a house rule allows it.",
+                        "Not in small games. A house rule can change this, and the distances.",
                     ],
                 },
                 {
@@ -356,6 +355,9 @@ export const ruleSections = (
                         "Zoos",
                         "Aquariums",
                         "Amusement parks",
+                    ],
+                    text: [
+                        "Metro lines are subway and light rail lines, not trams or trains. Only their track inside the game area counts. Where lines share a track, any of them is right.",
                     ],
                 },
             ],
@@ -389,6 +391,8 @@ export const ruleSections = (
                 {
                     text: [
                         "Distances to places go to their icon on the map, not to their edge.",
+                        "Questions of the show, on unless a house rule leaves them out: major city, first letter of a division or station, transit type, and shorter or longer for a station's name. Measuring has major city, McDonald's and 7-Eleven.",
+                        "An island in a lake counts to the land around it. Honorary consulates do not count.",
                     ],
                 },
             ],
@@ -412,8 +416,8 @@ export const ruleSections = (
                     list: [
                         "Commercial airport, high speed train line, rail station (metro counts)",
                         "Border: international, 1st or 2nd level division",
-                        "Sea level (your altitude)",
-                        "Body of water (named on the map, no pools), coastline, mountain, park",
+                        "Sea level (your altitude; the app compares heights to about 15 m)",
+                        "Body of water (a lake, pond, river, canal or sea with a name; no pools, no streams), coastline, mountain, park",
                         `${PLACES}`,
                     ],
                 },
@@ -481,6 +485,12 @@ export const ruleSections = (
                         "Hinder the seekers, at a cost printed on the card.",
                     ],
                 },
+                {
+                    heading: "Without real cards",
+                    text: [
+                        "Game, Set-up, Hider cards, Cards in the app: one hider's phone deals from the full deck and keeps the hand. Discards stay out until the next round. Card animations can be turned off in Settings, Advanced.",
+                    ],
+                },
             ],
         },
         {
@@ -493,8 +503,8 @@ export const ruleSections = (
                         "Played instead of answering: no answer and no cards. The question counts as asked.",
                         "In the printed rules it may be asked again at double cost.",
                         DEFAULT_RULES.veto === "block"
-                            ? "Our house rule, and the usual setting: it is blocked for the rest of the round. This can be changed in the settings."
-                            : "The settings can block it for the rest of the round instead.",
+                            ? "Our house rule, and the usual setting: it is blocked for the rest of the round. This can be changed under Game, Set-up."
+                            : "The house rules can block it for the rest of the round instead.",
                     ],
                 },
                 {
