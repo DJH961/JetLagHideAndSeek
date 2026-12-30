@@ -68,7 +68,7 @@ export const joinNames = (names: string[]) => {
 };
 
 /** The team of hiders without names. */
-const NO_NAME = "Hiders";
+export const NO_NAME = "Hiders";
 
 /**
  * "Ann hides", "Team Blue hides", "Ann and Ben hide", "Hiders hide". Goes by the

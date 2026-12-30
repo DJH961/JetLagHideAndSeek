@@ -32,7 +32,7 @@ import {
 } from "@/lib/game/flow";
 import { gameClock, gameOver, results } from "@/lib/game/ledger";
 import type { GameClock } from "@/lib/game/model";
-import { resetPages } from "@/lib/panelPages";
+import { openPage, resetPages } from "@/lib/panelPages";
 import {
     leaveRoom,
     room,
@@ -175,7 +175,9 @@ const RunningRound = ({
                     yes: "Give up round",
                     run: () => {
                         newRound();
-                        if (room.get()) setupScreen.set("open");
+                        if (room.get()) return setupScreen.set("open");
+                        resetPages("share");
+                        openPage("share", "alone");
                     },
                 }}
             />

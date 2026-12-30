@@ -1,0 +1,87 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { gameParts } from "@/lib/gameTab";
+import { shareLocation } from "@/lib/share/gameRoom";
+import { roomName } from "@/lib/share/incoming";
+import {
+    choose,
+    forgetChoice,
+    missingChoice,
+    roomChoice,
+} from "@/lib/share/roomChoice";
+
+vi.mock("@/maps/api", () => ({}));
+
+const parts = (more: Partial<Parameters<typeof gameParts>[0]> = {}) =>
+    Object.entries(
+        gameParts({
+            inRoom: false,
+            clock: false,
+            hiding: false,
+            answers: 0,
+            results: 0,
+            notes: 0,
+            questions: 0,
+            over: false,
+            ...more,
+        }),
+    )
+        .filter(([, shown]) => shown)
+        .map(([name]) => name);
+
+describe("the first screen of the Game tab", () => {
+    it("only asks how to play when there is nothing yet", () => {
+        expect(parts()).toEqual(["ask"]);
+        // Something to clear, or to look at
+        expect(parts({ questions: 2 })).toEqual(["ask", "end"]);
+        expect(parts({ results: 1 })).toEqual(["ask", "results", "end"]);
+    });
+
+    it("leaves out what is empty in a round without a room", () => {
+        expect(parts({ clock: true })).toEqual(["setup", "together", "end"]);
+        // A seeker has nobody to ask for a check
+        expect(parts({ clock: true, answers: 1 })).not.toContain("check");
+        expect(parts({ clock: true, answers: 1, hiding: true })).toContain(
+            "check",
+        );
+        // From the room they left
+        expect(parts({ clock: true, notes: 1 })).toContain("notes");
+    });
+
+    it("has everything in a room", () => {
+        const all = ["check", "results", "notes", "setup", "end"];
+        expect(parts({ inRoom: true })).toEqual(all);
+        expect(parts({ inRoom: true, clock: true })).toEqual(all);
+    });
+});
+
+describe("what is filled in for a room", () => {
+    beforeEach(() => {
+        forgetChoice();
+        roomName.set("");
+    });
+
+    it("says what is missing, one after the other", () => {
+        expect(missingChoice(roomChoice.get())).toBe("name");
+        choose({ name: "  " });
+        expect(missingChoice(roomChoice.get())).toBe("name");
+        choose({ name: "Ann" });
+        expect(missingChoice(roomChoice.get())).toBe("role");
+        choose({ role: "hider" });
+        expect(missingChoice(roomChoice.get())).toBeNull();
+    });
+
+    it("knows the last name, but never the role", () => {
+        choose({ name: "Ann", role: "seeker", share: false });
+        roomName.set("Ann");
+        forgetChoice();
+        expect(roomChoice.get()).toEqual({
+            name: "Ann",
+            role: null,
+            share: shareLocation.get(),
+        });
+        // An emptied field stays empty
+        choose({ name: "" });
+        expect(roomChoice.get().name).toBe("");
+    });
+});

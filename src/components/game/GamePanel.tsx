@@ -57,6 +57,7 @@ import { formatClock, type GameClock, type Result } from "@/lib/game/model";
 import { needsYou } from "@/lib/game/needsYou";
 import { standstill } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
+import { openPage } from "@/lib/panelPages";
 import { initialsOf } from "@/lib/seekersOnMap";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -354,9 +355,11 @@ const Saved = ({ result }: { result: Result }) => (
             <button
                 type="button"
                 className={primaryClass}
-                onClick={() =>
-                    room.get() ? endScreen.set("next") : nextRound(null)
-                }
+                onClick={() => {
+                    if (room.get()) return endScreen.set("next");
+                    nextRound(null);
+                    openPage("share", "alone");
+                }}
             >
                 Next round
             </button>

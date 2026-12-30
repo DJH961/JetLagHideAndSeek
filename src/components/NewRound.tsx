@@ -19,7 +19,7 @@ import { type Role, shareLocation } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 
 import { Note, Sheet } from "./share/parts";
-import { RoleButtons } from "./share/RoomSection";
+import { RoleButtons } from "./share/RoomChoice";
 
 const currentRole = (): Role => (hider.get().enabled ? "hider" : "seeker");
 

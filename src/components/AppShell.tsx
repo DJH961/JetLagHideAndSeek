@@ -85,7 +85,7 @@ const HiddenChip = () =>
             type="button"
             aria-label="Your location is hidden. Open Hideout"
             onClick={() => openPage("hider", undefined, "half")}
-            className="pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-card text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-md border border-input bg-card text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <MapPinOff aria-hidden className="size-4" />
         </button>
@@ -119,7 +119,7 @@ const TopBar = () => {
                         aria-haspopup="dialog"
                         aria-label={`You are a ${role}. Change role`}
                         onClick={() => setConfirming(true)}
-                        className="flex h-10 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[13px] font-semibold text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex h-11 items-center gap-2 rounded-md border border-input bg-card px-3 text-sm font-medium text-card-foreground shadow-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <Icon aria-hidden className="size-4" />
                         {enabled ? "Hider" : "Seeker"}

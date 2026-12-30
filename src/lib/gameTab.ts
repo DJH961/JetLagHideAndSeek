@@ -64,3 +64,35 @@ export const openGameSetup = (section?: keyof typeof SETUP_SECTIONS) => {
     openPage("share", "setup", "full");
     if (section) scrollToId(SETUP_SECTIONS[section]);
 };
+
+/** What the first screen shows besides the round: nothing which is empty. */
+export const gameParts = ({
+    inRoom,
+    clock,
+    hiding,
+    answers,
+    results,
+    notes,
+    questions,
+    over,
+}: {
+    inRoom: boolean;
+    /** A round is on, or over and still there. */
+    clock: boolean;
+    hiding: boolean;
+    /** How many there are of each. */
+    answers: number;
+    results: number;
+    notes: number;
+    questions: number;
+    over: boolean;
+}) => ({
+    ask: !inRoom && !clock,
+    // Without a room only a hider can check, and nobody else sees the notes
+    check: inRoom || (hiding && answers > 0),
+    results: inRoom || results > 0,
+    notes: inRoom || notes > 0,
+    setup: inRoom || clock,
+    together: !inRoom && clock,
+    end: inRoom || clock || over || results > 0 || questions > 0,
+});
