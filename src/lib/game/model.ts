@@ -54,6 +54,8 @@ export interface GameClock {
     /** Set when the seekers start before or after the planned time. */
     seekFrom: number | null;
     foundAt: number | null;
+    /** Who ended the round at `foundAt` without the hiders being found. */
+    stoppedBy?: string;
     pauses: Span[];
     /** Who hides in this round, and what the result is saved under. */
     team: string;
@@ -529,7 +531,15 @@ export interface HouseRules {
     longRadars?: boolean;
     /** Any thermometer distance, as for radars; off unless true. */
     freeThermometer?: boolean;
-    /** Tentacles in a small game too; the rulebook has none there. */
+    /**
+     * Which tentacles can be asked; absent: by the size of the game. Read all
+     * of it through `tentacleLevel` and its neighbors in `rules.ts`.
+     */
+    tentacles?: "none" | "near" | "both";
+    /** Their distances; absent: those of the edition. */
+    tentacleNear?: Distance;
+    tentacleFar?: Distance;
+    /** Older rules: all tentacles in a small game too. Not written any more. */
     smallTentacles?: boolean;
     /** Any radar distance besides those listed; only `false` forbids it. */
     freeRadar?: boolean;
@@ -539,6 +549,20 @@ export interface HouseRules {
     restsBefore?: { until: number; rests: Rest[] }[];
     /** Ids of printed cards the hiders may not play, see `localCurses.ts`. */
     cardsOff?: string[];
+    /**
+     * The questions which the show has and the rulebook has not, see
+     * `isExtra`; only `false` leaves them out.
+     */
+    extras?: boolean;
+    /** The hiders draw in the app, see `hiderDeck.ts`; absent: real cards. */
+    appCards?: AppCards;
+}
+
+export interface AppCards {
+    /** Besides the base game. */
+    sets?: ("expansion" | "area")[];
+    /** More time bonuses and powerups, so that more curses do not crowd them. */
+    balanced?: boolean;
 }
 
 /** The minutes which held for a map question asked at `at`. */

@@ -11,9 +11,7 @@ import { timeText } from "./rests";
 
 const current = () => {
     const clock = gameClock.get();
-    return clock?.foundAt === null
-        ? (pauseAt(clock, gameNow()) ?? null)
-        : null;
+    return clock?.foundAt === null ? (pauseAt(clock, gameNow()) ?? null) : null;
 };
 
 /** What the game stands still for; null while it runs. For components. */

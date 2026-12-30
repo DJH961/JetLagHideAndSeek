@@ -1,15 +1,23 @@
 import { useStore } from "@nanostores/react";
 import { CircleSlash } from "lucide-react";
 import { atom } from "nanostores";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { RulesIcon } from "@/components/curses/RulesIcon";
+import { DeckDraw } from "@/components/deck/DeckDraw";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
-import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
 import { Sheet } from "@/components/share/parts";
 import { cardEffect } from "@/lib/game/curseEffects";
 import { extraCards, HAND_LIMIT } from "@/lib/game/hand";
+import {
+    dealtBy,
+    deckNow,
+    drawForQuestion,
+    handLimit,
+    usesDeck,
+    watchDealing,
+} from "@/lib/game/hiderDeck";
 import {
     asks,
     confirmDrawn,
@@ -28,10 +36,7 @@ import {
     isLate,
     type Reply,
 } from "@/lib/game/model";
-import { hider, hidesLocation } from "@/lib/hider";
-import { setSpot, SPOT_FRESH_MS } from "@/lib/hiderController";
-import { endgame } from "@/lib/share/endgame";
-import { roundCount } from "@/lib/share/gameEvents";
+import { hider } from "@/lib/hider";
 import { room } from "@/lib/share/roomSession";
 
 import { CardCount, PlayingCards } from "./CardCount";
@@ -84,15 +89,17 @@ export const repeatText = ({ times }: Cards) =>
         ? ""
         : `Do that ${times === 2 ? "twice" : `${times} times`}, one after the other.`;
 
-/** Empty unless this phone is a hider's in a room. */
+/** Empty unless this phone is a hider's in a room, or deals the cards. */
 const useHiderReplies = () => {
     const hiding = useStore(hider).enabled;
     const inRoom = !!useStore(room);
+    const clock = useStore(gameClock);
+    const dealt = useStore(usesDeck);
+    // Another hider's phone deals, and reminds its owner
+    const elsewhere = useStore(dealtBy) !== null;
     const sent = useStore(sentReplies);
-    return useMemo(
-        () => (hiding && inRoom ? sent : []),
-        [hiding, inRoom, sent],
-    );
+    const mine = hiding && !elsewhere && (inRoom || (dealt && !!clock));
+    return useMemo(() => (mine ? sent : []), [mine, sent]);
 };
 
 const useCardsDue = () => {
@@ -112,6 +119,10 @@ export const CardsLine = ({ askKey }: { askKey?: number }) => {
     const due = useCardsDue().filter(
         (d) => askKey === undefined || d.key === askKey,
     );
+    const dealt = useStore(usesDeck);
+    const deck = useStore(deckNow);
+    const limit = useStore(handLimit);
+    const busy = dealt && !!deck && (!!deck.offer || deck.hand.length > limit);
     return due.map(({ key, label, cards }) => (
         <div
             key={key}
@@ -124,9 +135,14 @@ export const CardsLine = ({ askKey }: { askKey?: number }) => {
             <button
                 type="button"
                 className={actionClass}
-                onClick={() => confirmDrawn(key)}
+                disabled={busy}
+                onClick={() =>
+                    dealt
+                        ? drawForQuestion(key, label, cards)
+                        : confirmDrawn(key)
+                }
             >
-                Drawn
+                {dealt ? "Draw" : "Drawn"}
             </button>
         </div>
     ));
@@ -169,11 +185,22 @@ function DrawSheet() {
     useNoCardsNotice();
     const list = useStore(asks);
     const answered = useStore(replies);
+    const dealt = useStore(usesDeck);
+    useEffect(watchDealing, []);
     // Not over an answer being picked or a photo being chosen; the line on
     // the card says it meanwhile
     const answering = list.some((a) => !answered.some((r) => r.key === a.key));
+    const putOff = () => next && postponed.set([...postponed.get(), next.key]);
+    if (dealt) {
+        return (
+            <DeckDraw
+                due={due}
+                next={answering ? undefined : next}
+                onLater={putOff}
+            />
+        );
+    }
     if (!next || answering) return null;
-    const putOff = () => postponed.set([...postponed.get(), next.key]);
 
     return (
         <Sheet key={next.key} label="Draw your cards" onDismiss={putOff}>
@@ -211,91 +238,5 @@ function DrawSheet() {
     );
 }
 
-/** The round and station for which the question was already put. */
-let spotAsked = "";
-
-function EndgameSpotPrompt() {
-    const near = useStore(endgame).length > 0;
-    const { enabled, station, spot, endgame: mode } = useStore(hider);
-    const hidden = useStore(hidesLocation);
-    const [open, setOpen] = useState(false);
-    const [problem, setProblem] = useState<string | null>(null);
-
-    useEffect(() => {
-        if (hidden || !near || !enabled || !station || mode === "off") return;
-        const key = `${roundCount.get()}:${station.id}`;
-        if (spotAsked === key) return;
-        spotAsked = key;
-        if (!spot || Date.now() - spot.updatedAt > SPOT_FRESH_MS) {
-            setOpen(true);
-        }
-    }, [near, enabled, station?.id, mode, hidden]);
-
-    if (!open || hidden) return null;
-    const close = () => setOpen(false);
-    const useGps = async () => {
-        setProblem(null);
-        try {
-            const here = await currentPosition();
-            setSpot(here.lat, here.lng);
-            close();
-        } catch (e) {
-            setProblem((e as Error).message);
-        }
-    };
-
-    return (
-        <Sheet label="Where exactly are you?" onDismiss={close}>
-            <h2 className="text-[17px] font-semibold">
-                The endgame started. Where exactly are you?
-            </h2>
-            <p className="text-[15px]">
-                {spot
-                    ? `Your spot was set ${Math.floor((Date.now() - spot.updatedAt) / 60_000)} min ago.`
-                    : "Your spot is not set."}{" "}
-                Answers now count from it. It stays on this phone.
-            </p>
-            {problem && (
-                <p role="alert" className="text-[15px] font-semibold">
-                    {problem}
-                </p>
-            )}
-            <button type="button" className={primaryClass} onClick={useGps}>
-                Use GPS
-            </button>
-            <button
-                type="button"
-                className={actionClass}
-                onClick={() => {
-                    close();
-                    pickOnMap("Tap where you are", setSpot);
-                }}
-            >
-                Tap on the map
-            </button>
-            {spot && (
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() => {
-                        setSpot(spot.lat, spot.lng);
-                        close();
-                    }}
-                >
-                    My spot is still right
-                </button>
-            )}
-            <button type="button" className={actionClass} onClick={close}>
-                Later
-            </button>
-        </Sheet>
-    );
-}
-
 /** Reminds hiders to draw their cards after an answer. */
-export const CardReminder = () => (
-    <>
-        <DrawSheet />
-        <EndgameSpotPrompt />
-    </>
-);
+export const CardReminder = DrawSheet;

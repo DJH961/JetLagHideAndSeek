@@ -1,6 +1,6 @@
-/** On the map of a hider: what is still to be answered, and by when. */
+/** For a hider: what is still to be answered, and by when. */
 import { useStore } from "@nanostores/react";
-import { Camera, Hourglass, Timer } from "lucide-react";
+import { Camera, Hourglass, MessageCircleQuestion } from "lucide-react";
 
 import { panelSize, showQuestion } from "@/lib/appearance";
 import { asks, gameClock, replies, second } from "@/lib/game/ledger";
@@ -15,7 +15,12 @@ import {
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { room } from "@/lib/share/roomSession";
-import { cn } from "@/lib/utils";
+import { RANK, topOpen } from "@/lib/topItems";
+
+import { Line } from "./Line";
+import { Top } from "./Top";
+
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** The deadline of a question as button text: when it is, and how soon. */
 export const DeadlineLabel = ({
@@ -37,7 +42,13 @@ export const DeadlineLabel = ({
     </span>
 );
 
-export const AnswerTimer = () => {
+const openAsk = (ask: Ask) => {
+    panelSize.set("half");
+    showQuestion(ask.key, "questions");
+};
+
+/** What waits for this hider, and answers the seekers do not see yet. */
+export const useOpenAnswers = () => {
     const hiding = useStore(hider).enabled;
     const inRoom = !!useStore(room);
     const clock = useStore(gameClock);
@@ -45,16 +56,11 @@ export const AnswerTimer = () => {
     const all = useStore(replies);
     const $numbers = useStore(numbers);
     const now = useStore(second);
-    if (!hiding || !(inRoom || clock) || !now) return null;
+    if (!hiding || !(inRoom || clock) || !now) return [];
 
     const nameOf = (ask: Ask) =>
         `question ${$numbers.get(ask.key) || ""}`.trim();
-    const open = (ask: Ask) => {
-        panelSize.set("half");
-        showQuestion(ask.key, "questions");
-    };
-
-    const shown = list.flatMap((ask) => {
+    return list.flatMap((ask) => {
         if (!ask.at || isBeforeRound(ask, clock)) return [];
         const reply = all.find((r) => r.key === ask.key);
         if (reply) {
@@ -64,8 +70,14 @@ export const AnswerTimer = () => {
                       {
                           ask,
                           late: false,
+                          waits: true,
                           held: true,
-                          text: `Sent. Seekers see the ${nameOf(ask)} answer in ${formatClock(left)}`,
+                          short: "Sent, seen in",
+                          end: formatClock(left),
+                          number: $numbers.get(ask.key) || 0,
+                          open: () => openAsk(ask),
+                          title: "Answer sent",
+                          detail: `${sentence(nameOf(ask))}. Seekers see it in`,
                       },
                   ]
                 : [];
@@ -73,45 +85,80 @@ export const AnswerTimer = () => {
         const left = timeLeft(deadlineOf(ask, clock), now, clock);
         const time =
             left === Infinity || (left > 0 && isPaused(clock, now))
-                ? "paused"
+                ? "Paused"
                 : left < 0
                   ? `${formatClock(-left)} late`
-                  : `${formatClock(left)} left`;
+                  : formatClock(left);
         return [
             {
                 ask,
                 late: left < 0,
+                waits: time === "Paused",
                 held: false,
-                text: `Answer ${nameOf(ask)}: ${time}`,
+                short: `Answer ${$numbers.get(ask.key) || ""}`.trim(),
+                end: time,
+                number: $numbers.get(ask.key) || 0,
+                open: () => openAsk(ask),
+                title: `Answer ${nameOf(ask)}`,
+                detail: ask.label,
             },
         ];
     });
+};
 
-    return shown.map(({ ask, late, held, text }) => {
-        const Icon = held ? Hourglass : Timer;
-        return (
-            <button
-                key={ask.key}
-                type="button"
-                onClick={() => open(ask)}
-                className={cn(
-                    "pointer-events-auto flex min-h-11 max-w-[calc(100%-3.5rem)] items-center gap-2 self-start rounded-md border px-3 text-left tabular-nums shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    held
-                        ? "border-border bg-card text-[13px] text-card-foreground"
-                        : late
-                          ? "border-destructive bg-destructive text-[17px] font-semibold text-destructive-foreground"
-                          : "border-primary bg-primary text-[17px] font-semibold text-primary-foreground",
-                )}
-            >
-                <Icon aria-hidden className="size-5 shrink-0" />
-                {ask.type === "photo" && (
-                    <>
-                        <Camera aria-hidden className="size-5 shrink-0" />
-                        <span className="sr-only">Photo question.</span>
-                    </>
-                )}
-                <span role="timer">{text}</span>
-            </button>
-        );
-    });
+/** In the list on top of the map. */
+export const AnswerTimer = () => {
+    const over = useStore(gameClock)?.foundAt != null;
+    const shown = useOpenAnswers();
+    // The questions still show it, but nothing presses any more
+    if (over) return null;
+    return shown.map(
+        ({ ask, late, held, waits, title, detail, short, end, open }) => {
+            const Icon = held
+                ? Hourglass
+                : ask.type === "photo"
+                  ? Camera
+                  : MessageCircleQuestion;
+            // Nothing can be sent during a pause
+            const tone = late ? "warn" : waits ? undefined : "ask";
+            const line = (
+                <Line
+                    id={`answer-${ask.key}`}
+                    Icon={Icon}
+                    tone={tone}
+                    title={title}
+                    detail={
+                        <>
+                            {ask.type === "photo" && (
+                                <span className="sr-only">
+                                    Photo question.{" "}
+                                </span>
+                            )}
+                            {detail}
+                        </>
+                    }
+                    end={<span role="timer">{end}</span>}
+                    onTap={() => {
+                        topOpen.set(false);
+                        open();
+                    }}
+                />
+            );
+            return (
+                <div key={ask.key}>
+                    <Top
+                        id={`answer-${ask.key}`}
+                        rank={held ? RANK.sent : RANK.answer}
+                        Icon={Icon}
+                        text={short}
+                        end={end}
+                        tone={tone}
+                        about={late ? ["late"] : undefined}
+                        onTap={open}
+                    />
+                    {line}
+                </div>
+            );
+        },
+    );
 };

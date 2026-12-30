@@ -25,7 +25,7 @@ export const stationsPerLine = (
 };
 
 /**
- * "Wasserbillig – Kleinbettingen": the first and last station of the game on
+ * "Wasserbillig to Kleinbettingen": the first and last station of the game on
  * the line's way. `order` holds the ids of its stops as it serves them.
  */
 export const lineEnds = (order: string[], places: StationPlace[]) => {
@@ -40,8 +40,8 @@ export const lineEnds = (order: string[], places: StationPlace[]) => {
     const along = order.flatMap((id) => names.get(id) || []);
     if (along.length === 0) return "";
     const [first, last] = [along[0], along[along.length - 1]];
-    if (first !== last) return `${first} – ${last}`;
+    if (first !== last) return `${first} to ${last}`;
     // A round trip
     const other = along.find((name) => name !== first);
-    return other ? `${first} – ${other} – ${first}` : `Only ${first}`;
+    return other ? `${first} to ${other} and back` : `Only ${first}`;
 };

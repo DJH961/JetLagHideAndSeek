@@ -1,6 +1,6 @@
 /** One photo question in the question list, for both sides. */
 import { useStore } from "@nanostores/react";
-import { Camera, ChevronDown, ChevronUp } from "lucide-react";
+import { BookOpen, Camera, ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Disc } from "@/components/cards/Disc";
@@ -43,9 +43,11 @@ import { numbers } from "@/lib/numbering";
 import { cn } from "@/lib/utils";
 
 import { Compose } from "./Compose";
-import { Musts, RulesRow } from "./Conditions";
+import { Musts, PhotoRules } from "./Conditions";
 import { Pictures } from "./Pictures";
 import { clockTime } from "./util";
+
+const rowClass = "flex flex-wrap gap-2 empty:hidden [&>button]:flex-1";
 
 const OUTCOME: Record<Outcome, string> = {
     answered: "Photo received",
@@ -73,7 +75,6 @@ const DeletePhoto = ({ askKey }: { askKey: number }) => {
 
 const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
     const rules = useStore(houseRules);
-    const rule = ruleOfSubject(ask.subject, rules.photos);
     const clock = useStore(gameClock);
     const number = useStore(numbers).get(ask.key);
 
@@ -88,14 +89,14 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
                     </p>
                     <Countdown askKey={ask.key} />
                 </div>
-                <RulesRow rule={rule}>
+                <div className={rowClass}>
                     <DeleteQuestion
                         questionKey={ask.key}
                         name="this photo question"
                         back="photo"
                         className={cn(actionClass, "text-[13px]")}
                     />
-                </RulesRow>
+                </div>
             </>
         );
     }
@@ -127,7 +128,7 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
             )}
             {reply.outcome === "randomize" && <RandomDraw askKey={ask.key} />}
             {!!reply.photos?.length && <Pictures photos={reply.photos} />}
-            <RulesRow rule={rule}>
+            <div className={rowClass}>
                 {reply.outcome === "answered" && (
                     <ProposePenalty
                         askKey={ask.key}
@@ -135,7 +136,7 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
                     />
                 )}
                 <DeletePhoto askKey={ask.key} />
-            </RulesRow>
+            </div>
         </>
     );
 };
@@ -172,7 +173,6 @@ const Hiders = ({
                     onSent={() => setChanging(false)}
                 />
                 <ReplyActions askKey={ask.key} />
-                <RulesRow rule={rule} />
             </>
         );
     }
@@ -238,6 +238,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
     const [chosen, setChosen] = useState<boolean | null>(null);
     const ask = all.find((a) => a.key === askKey);
     const number = useStore(numbers).get(askKey) ?? 0;
+    const [ruled, setRuled] = useState(false);
     const [highlighted, setHighlighted] = useState(false);
     const root = useRef<HTMLElement>(null);
     const revealed = isRevealed(reply, Math.max(now, gameNow()));
@@ -305,44 +306,66 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                 highlighted && "ring-2 ring-ring",
             )}
         >
-            <button
-                type="button"
-                aria-expanded={!collapsed}
-                disabled={!known}
-                onClick={() => setChosen(collapsed)}
-                className="flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-                <Disc number={number} />
-                <Camera aria-hidden className="size-5 shrink-0" />
-                <span className="min-w-0 flex-1 break-words">
-                    <span className="block text-[15px] font-semibold leading-tight">
-                        Photo: {name}{" "}
-                        {!collapsed && (
-                            <>
-                                <PhotoEndgameFlag askKey={askKey} />
-                                <RandomizedFlag askKey={askKey} />
-                            </>
-                        )}
-                    </span>
-                    {collapsed && (
-                        <span className="block text-[13px] text-muted-foreground">
-                            <PhotoEndgameFlag askKey={askKey} />
-                            <RandomizedFlag askKey={askKey} />
-                            {known && isPlayed(known.outcome) ? (
-                                <PlayedWord outcome={known.outcome} />
-                            ) : (
-                                status
+            <div className="flex">
+                <button
+                    type="button"
+                    aria-expanded={!collapsed}
+                    disabled={!known}
+                    onClick={() => setChosen(collapsed)}
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                    <Disc number={number} />
+                    <Camera aria-hidden className="size-5 shrink-0" />
+                    <span className="min-w-0 flex-1 break-words">
+                        <span className="block text-[15px] font-semibold leading-tight">
+                            Photo: {name}{" "}
+                            {!collapsed && (
+                                <>
+                                    <PhotoEndgameFlag askKey={askKey} />
+                                    <RandomizedFlag askKey={askKey} />
+                                </>
                             )}
                         </span>
-                    )}
-                </span>
-                {known &&
-                    (collapsed ? (
-                        <ChevronDown aria-hidden className="size-5 shrink-0" />
-                    ) : (
-                        <ChevronUp aria-hidden className="size-5 shrink-0" />
-                    ))}
-            </button>
+                        {collapsed && (
+                            <span className="block text-[13px] text-muted-foreground">
+                                <PhotoEndgameFlag askKey={askKey} />
+                                <RandomizedFlag askKey={askKey} />
+                                {known && isPlayed(known.outcome) ? (
+                                    <PlayedWord outcome={known.outcome} />
+                                ) : (
+                                    status
+                                )}
+                            </span>
+                        )}
+                    </span>
+                    {known &&
+                        (collapsed ? (
+                            <ChevronDown
+                                aria-hidden
+                                className="size-5 shrink-0"
+                            />
+                        ) : (
+                            <ChevronUp
+                                aria-hidden
+                                className="size-5 shrink-0"
+                            />
+                        ))}
+                </button>
+                {!collapsed && (
+                    <button
+                        type="button"
+                        aria-expanded={ruled}
+                        aria-label="Photo rules"
+                        onClick={() => setRuled(!ruled)}
+                        className={cn(
+                            "flex size-11 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                            ruled && "bg-accent text-accent-foreground",
+                        )}
+                    >
+                        <BookOpen aria-hidden className="size-5" />
+                    </button>
+                )}
+            </div>
             {hiding && (
                 <div className="px-2 pb-2 empty:hidden">
                     <CardsLine askKey={askKey} />
@@ -350,6 +373,12 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
             )}
             {!collapsed && (
                 <div className="flex flex-col gap-2 px-2 pb-2">
+                    {ruled && (
+                        <PhotoRules
+                            rule={ruleOfSubject(ask.subject, rules.photos)}
+                            musts={!hiding || !!reply}
+                        />
+                    )}
                     {hiding ? (
                         <Hiders ask={ask} reply={reply} revealed={revealed} />
                     ) : (

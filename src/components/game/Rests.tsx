@@ -5,6 +5,7 @@ import { type FormEvent, useState } from "react";
 
 import { inputClass, primaryClass } from "@/components/hider/styles";
 import { houseRules } from "@/lib/game/ledger";
+import { packsHere } from "@/lib/game/localCurses";
 import type { HouseRules, Rest } from "@/lib/game/model";
 import { requestRules } from "@/lib/game/requests";
 import { isRest, MAX_RESTS, REST_ZONE, restText } from "@/lib/game/rests";
@@ -20,7 +21,9 @@ export const Rests = () => {
     const rests = useStore(houseRules).rests ?? [];
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
-    const next: Rest = { from, to, zone: here() || REST_ZONE };
+    // The area's own time, else this phone's; all others use what is stored
+    const zone = useStore(packsHere).find((x) => x.timeZone)?.timeZone;
+    const next: Rest = { from, to, zone: zone || here() || REST_ZONE };
     const known = rests.some((r) => r.from === from && r.to === to);
     const full = rests.length >= MAX_RESTS;
     const add = (event: FormEvent) => {

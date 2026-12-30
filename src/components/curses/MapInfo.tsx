@@ -4,11 +4,12 @@
  */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { ChevronDown, Eye, EyeOff, MapPin, Skull } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, MapPin } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { BUTTON } from "@/components/cards/shared";
 import { distanceText } from "@/components/EndgameBanner";
+import { CurseBadge } from "@/components/game/CardCount";
 import {
     actionClass,
     inputClass,
@@ -298,26 +299,28 @@ export const NextStation = ({
     const typed = query.trim().toLowerCase();
     const list = useMemo(() => {
         if (!settled || !me) return [];
-        return (stations ?? [])
-            .map(stationOf)
-            .map((s) => ({
-                name: s.name,
-                lat: s.lat,
-                lng: s.lng,
-                away: metres(settled, s),
-                fine: holdsFor(sideInfo(settled, s), me),
-            }))
-            .filter(
-                (s) =>
-                    s.away > AT_STATION_M &&
-                    s.name.toLowerCase().includes(typed),
-            )
-            // Those the card allows first
-            .sort(
-                (a, b) =>
-                    Number(b.fine) - Number(a.fine) || a.away - b.away,
-            )
-            .slice(0, SHOWN_STATIONS);
+        return (
+            (stations ?? [])
+                .map(stationOf)
+                .map((s) => ({
+                    name: s.name,
+                    lat: s.lat,
+                    lng: s.lng,
+                    away: metres(settled, s),
+                    fine: holdsFor(sideInfo(settled, s), me),
+                }))
+                .filter(
+                    (s) =>
+                        s.away > AT_STATION_M &&
+                        s.name.toLowerCase().includes(typed),
+                )
+                // Those the card allows first
+                .sort(
+                    (a, b) =>
+                        Number(b.fine) - Number(a.fine) || a.away - b.away,
+                )
+                .slice(0, SHOWN_STATIONS)
+        );
     }, [stations, settled, typed, me?.lat, me?.lng]);
 
     if (secret) return <PlaceHidden />;
@@ -386,7 +389,11 @@ export const NextStation = ({
                             className="size-5 shrink-0 accent-primary"
                             checked={next?.lat === s.lat && next.lng === s.lng}
                             onChange={() =>
-                                setNext({ name: s.name, lat: s.lat, lng: s.lng })
+                                setNext({
+                                    name: s.name,
+                                    lat: s.lat,
+                                    lng: s.lng,
+                                })
                             }
                         />
                         <span className="min-w-0 flex-1 break-words text-[15px] leading-tight">
@@ -416,7 +423,9 @@ export const NextStation = ({
                 <Tap
                     label="Tap the station"
                     hint="Tap their next station"
-                    onPick={(to) => setNext({ ...to, name: "the next station" })}
+                    onPick={(to) =>
+                        setNext({ ...to, name: "the next station" })
+                    }
                     hide={hide}
                 />
                 {tapSeekers}
@@ -533,7 +542,7 @@ export const InfoCard = ({ question }: { question: Question }) => {
                 onClick={() => setOpen(!open)}
                 className="flex min-h-11 w-full items-center gap-2 px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-                <Skull aria-hidden className="mx-1.5 size-6 shrink-0" />
+                <CurseBadge className="mx-1.5" />
                 <span className="min-w-0 flex-1 break-words">
                     <span className="block text-[13px] font-semibold">
                         {title}

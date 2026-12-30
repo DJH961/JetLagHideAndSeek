@@ -1,0 +1,1039 @@
+{
+    "credit": "© OpenStreetMap contributors, ODbL, 2026-12-28",
+    "elements": [
+        {
+            "type": "relation",
+            "id": 6446185,
+            "center": { "lat": 49.5995486, "lon": 6.1343492 },
+            "tags": {
+                "name": "Luxembourg",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "Société Nationale des Chemins de fer Luxembourgeois",
+                "railway": "station",
+                "train": "yes",
+                "type": "public_transport"
+            }
+        },
+        {
+            "type": "node",
+            "id": 25609667,
+            "lat": 49.6150126,
+            "lon": 6.1659779,
+            "tags": {
+                "name": "Cents-Hamm",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 25923526,
+            "lat": 49.5080338,
+            "lon": 6.050847,
+            "tags": {
+                "name": "Noertzange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 269302083,
+            "lat": 49.4857436,
+            "lon": 6.0353974,
+            "tags": {
+                "name": "Kayl",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 364174351,
+            "lat": 49.553493,
+            "lon": 5.8770383,
+            "tags": {
+                "name": "Pétange",
+                "operator": "AMTF",
+                "railway": "station",
+                "usage": "tourism"
+            }
+        },
+        {
+            "type": "node",
+            "id": 420756851,
+            "lat": 50.0168584,
+            "lon": 6.0072032,
+            "tags": {
+                "name": "Drauffelt",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 704409331,
+            "lat": 49.5513812,
+            "lon": 5.845186,
+            "tags": {
+                "name": "Rodange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 1411691251,
+            "lat": 49.5990906,
+            "lon": 6.2117485,
+            "tags": {
+                "name": "Sandweiler-Contern",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 1565236368,
+            "lat": 49.5417286,
+            "lon": 5.8689859,
+            "tags": {
+                "name": "Fuusbësch",
+                "operator": "AMTF",
+                "railway": "station",
+                "usage": "tourism"
+            }
+        },
+        {
+            "type": "node",
+            "id": 1573735853,
+            "lat": 49.8648017,
+            "lon": 6.1540133,
+            "tags": {
+                "name": "Diekirch",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 1676979795,
+            "lat": 49.5014992,
+            "lon": 5.9345046,
+            "tags": {
+                "name": "Belval Lycée",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 2361763085,
+            "lat": 49.5584333,
+            "lon": 5.9246001,
+            "tags": {
+                "name": "Bascharage-Sanem",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 2361763091,
+            "lat": 49.6305492,
+            "lon": 6.2685246,
+            "tags": {
+                "name": "Munsbach",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 2361763094,
+            "lat": 49.5369053,
+            "lon": 5.8940808,
+            "tags": {
+                "name": "Niederkorn",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 2837565103,
+            "lat": 49.5270492,
+            "lon": 5.8383753,
+            "tags": {
+                "name": "Lasauvage-Carreau",
+                "operator": "AMTF",
+                "railway": "station",
+                "usage": "tourism"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3719706037,
+            "lat": 49.5534157,
+            "lon": 5.8608746,
+            "tags": {
+                "name": "Lamadelaine",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3719863646,
+            "lat": 49.5063925,
+            "lon": 6.0097258,
+            "tags": {
+                "name": "Schifflange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3720303904,
+            "lat": 49.7001083,
+            "lon": 6.3874073,
+            "tags": {
+                "name": "Wecker",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3721698137,
+            "lat": 49.5725401,
+            "lon": 5.995144,
+            "tags": {
+                "name": "Dippach-Reckange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3721698138,
+            "lat": 49.5870299,
+            "lon": 6.0590174,
+            "tags": {
+                "name": "Leudelange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3721698933,
+            "lat": 49.5543776,
+            "lon": 5.879223,
+            "tags": {
+                "name": "Pétange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3721698934,
+            "lat": 49.5735838,
+            "lon": 5.9602532,
+            "tags": {
+                "name": "Schouweiler",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3724529698,
+            "lat": 49.4773951,
+            "lon": 6.0349832,
+            "tags": {
+                "name": "Tétange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3725242150,
+            "lat": 49.6888823,
+            "lon": 6.3486797,
+            "tags": {
+                "name": "Betzdorf",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3725242151,
+            "lat": 49.7064542,
+            "lon": 6.4232973,
+            "tags": {
+                "name": "Manternach",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3725242152,
+            "lat": 49.7032225,
+            "lon": 6.4793057,
+            "tags": {
+                "name": "Mertert",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3725244397,
+            "lat": 49.6665057,
+            "lon": 6.3031061,
+            "tags": {
+                "name": "Roodt",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3725816023,
+            "lat": 49.6027297,
+            "lon": 6.2580197,
+            "tags": {
+                "name": "Oetrange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3727231072,
+            "lat": 49.9663637,
+            "lon": 5.9270829,
+            "tags": {
+                "name": "Wiltz",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3727342905,
+            "lat": 49.52253,
+            "lon": 5.8915895,
+            "tags": {
+                "name": "Differdange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3727608556,
+            "lat": 49.5030979,
+            "lon": 5.9236701,
+            "tags": {
+                "name": "Belval-Rédange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3727995454,
+            "lat": 50.1193506,
+            "lon": 5.9910136,
+            "tags": {
+                "name": "Troisvierges",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3727997833,
+            "lat": 49.9883021,
+            "lon": 6.0007319,
+            "tags": {
+                "name": "Wilwerwiltz",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3728214590,
+            "lat": 49.8966506,
+            "lon": 6.0922184,
+            "tags": {
+                "name": "Michelau",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3728214639,
+            "lat": 49.9210564,
+            "lon": 6.0534791,
+            "tags": {
+                "name": "Goebelsmühle",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3728214640,
+            "lat": 49.948413,
+            "lon": 6.0223546,
+            "tags": {
+                "name": "Kautenbach",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3728754132,
+            "lat": 49.7129031,
+            "lon": 6.4994052,
+            "tags": {
+                "name": "Wasserbillig",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730323383,
+            "lat": 49.5427666,
+            "lon": 6.1338106,
+            "tags": {
+                "name": "Berchem",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730496689,
+            "lat": 49.7961925,
+            "lon": 6.1199998,
+            "tags": {
+                "name": "Cruchten",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730496690,
+            "lat": 49.6751263,
+            "lon": 6.1394127,
+            "tags": {
+                "name": "Heisdorf",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730496691,
+            "lat": 49.6983494,
+            "lon": 6.1402969,
+            "tags": {
+                "name": "Lorentzweiler",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730496870,
+            "lat": 49.829753,
+            "lon": 6.095329,
+            "tags": {
+                "name": "Schieren",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730496871,
+            "lat": 49.6619472,
+            "lon": 6.1363851,
+            "tags": {
+                "name": "Walferdange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730497335,
+            "lat": 49.8151001,
+            "lon": 6.100953,
+            "tags": {
+                "name": "Colmar-Berg",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730497336,
+            "lat": 49.6337994,
+            "lon": 6.1368137,
+            "tags": {
+                "name": "Dommeldange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730497337,
+            "lat": 49.7215823,
+            "lon": 6.1228044,
+            "tags": {
+                "name": "Lintgen",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730912911,
+            "lat": 50.0615608,
+            "lon": 6.0246738,
+            "tags": {
+                "name": "Clervaux",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3730912912,
+            "lat": 49.9568324,
+            "lon": 5.9815629,
+            "tags": {
+                "name": "Merkholtz",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3732003472,
+            "lat": 49.7518276,
+            "lon": 6.1103941,
+            "tags": {
+                "name": "Mersch",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3733227187,
+            "lat": 49.499531,
+            "lon": 5.9462903,
+            "tags": {
+                "name": "Belval-Université",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3733227188,
+            "lat": 49.5151574,
+            "lon": 5.9259002,
+            "tags": {
+                "name": "Belvaux-Soleuvre",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3733314741,
+            "lat": 49.4923869,
+            "lon": 6.0861927,
+            "tags": {
+                "name": "Burange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3733360829,
+            "lat": 49.4834208,
+            "lon": 6.0830956,
+            "tags": {
+                "name": "Dudelange-Ville",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3733361647,
+            "lat": 49.4726946,
+            "lon": 6.0793791,
+            "tags": {
+                "name": "Dudelange-Usines",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3733361648,
+            "lat": 49.4786928,
+            "lon": 6.0821383,
+            "tags": {
+                "name": "Dudelange-Centre",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3734399406,
+            "lat": 49.6438044,
+            "lon": 5.917139,
+            "tags": {
+                "name": "Kleinbettingen",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3734422881,
+            "lat": 49.6183823,
+            "lon": 6.0296967,
+            "tags": {
+                "name": "Mamer Lycée",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3734422882,
+            "lat": 49.6257131,
+            "lon": 6.0201719,
+            "tags": {
+                "name": "Mamer",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3734423238,
+            "lat": 49.6385071,
+            "lon": 5.9823816,
+            "tags": {
+                "name": "Capellen",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3734674986,
+            "lat": 49.6129205,
+            "lon": 6.0604258,
+            "tags": {
+                "name": "Bertrange-Strassen",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes",
+                "usage": "main"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3737370912,
+            "lat": 49.5107341,
+            "lon": 5.8909199,
+            "tags": {
+                "name": "Oberkorn",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 3964570119,
+            "lat": 49.5999681,
+            "lon": 6.1342493,
+            "tags": {
+                "name": "Luxembourg",
+                "name:en": "Luxembourg",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 4490714231,
+            "lat": 49.535013,
+            "lon": 5.8577005,
+            "tags": {
+                "name": "Fond-de-Gras",
+                "operator": "AMTF",
+                "railway": "station",
+                "usage": "tourism"
+            }
+        },
+        {
+            "type": "node",
+            "id": 5072163539,
+            "lat": 49.8477769,
+            "lon": 6.1068634,
+            "tags": {
+                "name": "Ettelbruck",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 5107379363,
+            "lat": 49.4603105,
+            "lon": 6.032671,
+            "tags": {
+                "name": "Rumelange",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 5221201562,
+            "lat": 49.6189511,
+            "lon": 6.1329276,
+            "tags": {
+                "name": "Pfaffenthal-Kirchberg",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 5248211590,
+            "lat": 49.5807774,
+            "lon": 6.1324293,
+            "tags": {
+                "name": "Howald",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 5276083280,
+            "lat": 49.6188621,
+            "lon": 6.1360568,
+            "tags": {
+                "name": "Rout Bréck-Pafendall",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 5833068677,
+            "lat": 49.9654034,
+            "lon": 5.953124,
+            "tags": {
+                "name": "Paradiso",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "halt",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 7080376093,
+            "lat": 49.5221249,
+            "lon": 5.8369501,
+            "tags": {
+                "name": "Lasauvage-Église",
+                "operator": "Minièresbunn-Doihl a.s.b.l",
+                "railway": "station",
+                "usage": "tourism"
+            }
+        },
+        {
+            "type": "node",
+            "id": 7840298315,
+            "lat": 49.493909,
+            "lon": 5.9850823,
+            "tags": {
+                "name": "Esch-sur-Alzette",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 10773674666,
+            "lat": 49.5165388,
+            "lon": 6.1015534,
+            "tags": {
+                "name": "Bettembourg",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 10773674667,
+            "lat": 49.5956799,
+            "lon": 6.1201184,
+            "tags": {
+                "name": "Hollerich",
+                "network": "Société Nationale des Chemins de fer Luxembourgeois",
+                "operator": "CFL",
+                "railway": "station",
+                "train": "yes"
+            }
+        },
+        {
+            "type": "node",
+            "id": 12663181948,
+            "lat": 49.5119893,
+            "lon": 5.9771971,
+            "tags": {
+                "name": "Nonnewisen",
+                "network": "CF Lankelz",
+                "operator": "CF Lankelz",
+                "railway": "station",
+                "station": "miniature",
+                "train": "yes",
+                "usage": "tourism"
+            }
+        },
+        {
+            "type": "node",
+            "id": 12663181949,
+            "lat": 49.5112872,
+            "lon": 5.9775585,
+            "tags": {
+                "name": "Lankelz",
+                "network": "CF Lankelz",
+                "operator": "CF Lankelz",
+                "railway": "station",
+                "station": "miniature",
+                "train": "yes",
+                "usage": "tourism"
+            }
+        },
+        {
+            "type": "node",
+            "id": 13992928221,
+            "lat": 49.5391294,
+            "lon": 5.8410781,
+            "tags": {
+                "name": "Bois de Rodange",
+                "operator": "AMTF",
+                "railway": "station"
+            }
+        },
+        {
+            "type": "node",
+            "id": 13992930403,
+            "lat": 49.5359747,
+            "lon": 5.8493926,
+            "tags": {
+                "name": "Doihl Train 1900",
+                "operator": "AMTF",
+                "railway": "station",
+                "usage": "tourism"
+            }
+        },
+        {
+            "type": "node",
+            "id": 13992930404,
+            "lat": 49.5343245,
+            "lon": 5.8626092,
+            "tags": {
+                "name": "Fond-de-Gras Giedel",
+                "operator": "Minièresbunn-Doihl a.s.b.l",
+                "railway": "station",
+                "usage": "tourism"
+            }
+        },
+        {
+            "type": "node",
+            "id": 13992930405,
+            "lat": 49.5358396,
+            "lon": 5.8494865,
+            "tags": {
+                "name": "Doihl",
+                "operator": "Minièresbunn-Doihl a.s.b.l",
+                "railway": "station",
+                "usage": "tourism"
+            }
+        },
+        {
+            "type": "node",
+            "id": 13996199670,
+            "lat": 49.5280489,
+            "lon": 5.841581,
+            "tags": {
+                "name": "Doihl Galerie",
+                "operator": "Minièresbunn-Doihl a.s.b.l",
+                "railway": "halt",
+                "usage": "tourism"
+            }
+        }
+    ]
+}

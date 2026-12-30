@@ -59,8 +59,12 @@ const rulesSchema = z.object({
         .optional(),
     longRadars: flag,
     freeThermometer: flag,
+    tentacles: z.enum(["none", "near", "both"]).optional(),
+    tentacleNear: distance.optional(),
+    tentacleFar: distance.optional(),
     smallTentacles: flag,
     freeRadar: flag,
+    extras: flag,
     rests: z
         .array(
             z
@@ -74,6 +78,12 @@ const rulesSchema = z.object({
         .max(MAX_RESTS)
         .optional(),
     cardsOff: z.array(z.string().max(80)).max(100).optional(),
+    appCards: z
+        .object({
+            sets: z.array(z.enum(["expansion", "area"])).optional(),
+            balanced: flag,
+        })
+        .optional(),
 });
 
 const contentSchema = z.object({
@@ -281,10 +291,15 @@ const USUAL = {
     edge: "inside",
     longRadars: false,
     freeThermometer: false,
+    tentacles: undefined,
+    tentacleNear: undefined,
+    tentacleFar: undefined,
     smallTentacles: false,
     freeRadar: true,
+    extras: true,
     rests: undefined,
     cardsOff: undefined,
+    appCards: undefined,
 } satisfies Omit<HouseRules, "photos" | "distances">;
 
 const changeTo = (set: RuleContent): SetupChange => {
@@ -298,10 +313,7 @@ const changeTo = (set: RuleContent): SetupChange => {
         (Object.keys(USUAL) as (keyof typeof USUAL)[])
             .filter(
                 (k) =>
-                    !same(
-                        set.rules[k] ?? USUAL[k],
-                        now.rules[k] ?? USUAL[k],
-                    ),
+                    !same(set.rules[k] ?? USUAL[k], now.rules[k] ?? USUAL[k]),
             )
             // Travels as JSON, where null stands for "as in the rulebook"
             .map((k) => [k, set.rules[k] ?? null]),

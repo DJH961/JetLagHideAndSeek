@@ -4,11 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("leaflet", () => ({ latLngBounds: (points: unknown) => points }));
 
 import { distanceLabel } from "@/components/map/measure";
-import {
-    snapAfter,
-    typingIn,
-    watchTyping,
-} from "@/components/PanelSheet";
+import { snapAfter, typingIn, watchTyping } from "@/components/PanelSheet";
 import {
     disabledStations,
     hidingRadius,
@@ -19,9 +15,11 @@ import { records, writeRecords } from "@/lib/game/ledger";
 import { requestStations } from "@/lib/game/requests";
 import { hider, INITIAL_HIDER, runningEndgame } from "@/lib/hider";
 import {
+    endgameMode,
     followSeekers,
     LOST_AFTER_MS,
     metresOutsideZone,
+    setEndgameMode,
     setStation,
     startEndgame,
     stopEndgame,
@@ -101,6 +99,31 @@ describe("the hider's endgame", () => {
         stopEndgame();
         expect(runningEndgame(hider.get())).toBeNull();
         expect(hider.get().endgameStopped).toBe(false);
+    });
+
+    it("switches between auto, on and off", () => {
+        const mode = () => endgameMode(hider.get());
+        expect(mode()).toBe("auto");
+        enter();
+        expect(mode()).toBe("auto");
+        const { from } = runningEndgame(hider.get())!;
+        // The running one goes on, now until stopped by hand
+        setEndgameMode("on");
+        expect(mode()).toBe("on");
+        expect(runningEndgame(hider.get())).toMatchObject({ from });
+        setEndgameMode("auto");
+        expect(runningEndgame(hider.get())).toMatchObject({ from, by: "auto" });
+        setEndgameMode("off");
+        expect(mode()).toBe("off");
+        expect(runningEndgame(hider.get())).toBeNull();
+        setEndgameMode("auto");
+        enter();
+        expect(runningEndgame(hider.get())?.by).toBe("auto");
+        // Without seekers in the zone, auto ends one started by hand
+        leave();
+        setEndgameMode("on");
+        setEndgameMode("auto");
+        expect(runningEndgame(hider.get())).toBeNull();
     });
 
     it("waits a while for a seeker whose location went quiet", () => {

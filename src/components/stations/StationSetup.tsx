@@ -8,6 +8,8 @@ import { shownStation } from "@/components/hider/stationsController";
 import { actionClass, inputClass } from "@/components/hider/styles";
 import { useLines } from "@/components/hider/useLines";
 import { useAllStations } from "@/components/hider/useStationList";
+import { SwitchMark } from "@/components/settingsParts";
+import { SearchField } from "@/components/stations/SearchField";
 import {
     ServiceFilter,
     useService,
@@ -68,7 +70,7 @@ function AddStation() {
 
     return (
         <form
-            className="flex flex-wrap gap-2"
+            className="mx-2 flex flex-wrap gap-1"
             onSubmit={(e) => {
                 e.preventDefault();
                 const wanted = name.trim();
@@ -86,7 +88,7 @@ function AddStation() {
             }}
         >
             <input
-                className={inputClass}
+                className={cn(inputClass, "w-auto flex-[1_1_9rem]")}
                 placeholder="Add a missing station"
                 aria-label="Name of the missing station"
                 value={name}
@@ -100,7 +102,7 @@ function AddStation() {
                 Place on map
             </button>
             {locked && hiding && (
-                <p className="w-full text-[13px]">
+                <p className="w-full px-2 text-[13px]">
                     The seekers see where you place it.
                 </p>
             )}
@@ -179,75 +181,46 @@ export function StationSetup() {
             shownStation.set({ id, name, lat, lng });
         };
         return (
-            <li key={id} className="flex items-center gap-1">
-                <button
-                    type="button"
-                    role="switch"
-                    aria-checked={on}
-                    aria-label={`${name} in the game`}
-                    className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() =>
-                        change(
-                            on ? { off: [id] } : { on: [id] },
-                            `${on ? "Leave out" : "Use"} ${name}`,
-                        )
-                    }
-                >
-                    <span
-                        aria-hidden
-                        className={cn(
-                            "flex h-5 w-9 shrink-0 rounded-full border p-0.5",
-                            on
-                                ? "justify-end border-primary bg-primary"
-                                : "justify-start border-muted-foreground",
-                        )}
-                    >
-                        <span
-                            className={cn(
-                                "size-3.5 rounded-full",
-                                on
-                                    ? "bg-primary-foreground"
-                                    : "bg-muted-foreground",
-                            )}
-                        />
-                    </span>
-                </button>
+            <li
+                key={id}
+                className={cn(
+                    "flex items-center",
+                    marked?.id === id &&
+                        "bg-accent shadow-[inset_3px_0_hsl(var(--ring))]",
+                )}
+            >
                 <button
                     type="button"
                     aria-label={`Show ${name} on the map`}
                     aria-pressed={marked?.id === id}
                     className={cn(
-                        "min-h-11 min-w-0 flex-1 break-words rounded-md px-1 text-left text-[15px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        !on && "text-muted-foreground line-through",
-                        marked?.id === id &&
-                            "font-semibold underline underline-offset-4",
+                        "flex min-h-[52px] min-w-0 flex-1 items-center gap-3 py-1.5 pl-4 pr-2 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        !on && "text-muted-foreground",
                     )}
                     onClick={showIt}
                 >
-                    {name}
-                    <LineBadges
-                        badges={badgesOf(station)}
-                        all={marked?.id === id}
-                        className="pt-0.5"
-                    />
-                    {waits.has(id) && <WaitingNote />}
-                    {notes[id] && (
-                        <span className="block text-[12px] text-muted-foreground">
-                            {notes[id]}
+                    <MapPin aria-hidden className="size-5 shrink-0" />
+                    <span className="min-w-0 flex-1 leading-tight">
+                        <span
+                            className={cn(
+                                "block break-words text-[15px]",
+                                !on && "line-through",
+                            )}
+                        >
+                            {name}
                         </span>
-                    )}
-                </button>
-                <button
-                    type="button"
-                    aria-label={`Find ${name} on the map`}
-                    className={cn(
-                        "flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        marked?.id === id &&
-                            "bg-primary text-primary-foreground hover:bg-primary",
-                    )}
-                    onClick={showIt}
-                >
-                    <MapPin aria-hidden className="size-5" />
+                        <LineBadges
+                            badges={badgesOf(station)}
+                            all={marked?.id === id}
+                            className="pt-0.5"
+                        />
+                        {waits.has(id) && <WaitingNote />}
+                        {notes[id] && (
+                            <span className="block text-[13px] text-muted-foreground">
+                                {notes[id]}
+                            </span>
+                        )}
+                    </span>
                 </button>
                 {addedIds(station).length > 0 && (
                     <button
@@ -259,23 +232,37 @@ export function StationSetup() {
                         Remove
                     </button>
                 )}
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    aria-label={`${name} in the game`}
+                    className="flex min-h-[52px] shrink-0 items-center pl-2 pr-4 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    onClick={() =>
+                        change(
+                            on ? { off: [id] } : { on: [id] },
+                            `${on ? "Leave out" : "Use"} ${name}`,
+                        )
+                    }
+                >
+                    <SwitchMark checked={on} />
+                </button>
             </li>
         );
     };
 
     return (
         <section className="flex flex-col gap-2">
-            <h3 className="text-[17px] font-semibold">Stations of the game</h3>
             <AddStation />
             {locked && (
-                <p role="status" className="text-[13px]">
+                <p role="status" className="px-4 text-[13px]">
                     {waiting.length > 0
                         ? "Asked. The other side has to agree."
                         : "A game is running: the other side has to agree to a change."}
                 </p>
             )}
             {error ? (
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 px-4">
                     <p className="text-[13px] text-destructive">
                         Could not load the stations. {error}
                     </p>
@@ -288,13 +275,13 @@ export function StationSetup() {
                     </button>
                 </div>
             ) : !stations ? (
-                <p role="status" className="text-[13px]">
+                <p role="status" className="px-4 text-[13px]">
                     Loading stations…
                 </p>
             ) : (
                 <>
-                    <div className="flex items-center gap-2">
-                        <p className="min-w-0 flex-1 text-[13px] tabular-nums">
+                    <div className="flex items-center gap-1 pl-4 pr-2">
+                        <p className="min-w-0 flex-1 text-[13px] font-semibold tabular-nums">
                             {inGame} of {sorted.length} in the game
                         </p>
                         <button
@@ -333,29 +320,27 @@ export function StationSetup() {
                         ask={ask}
                         row={row}
                     />
-                    <input
-                        type="search"
-                        className={inputClass}
-                        placeholder="Name, line or tram"
-                        aria-label="Search all stations"
+                    <SearchField
+                        label="Search all stations"
                         value={search}
-                        onChange={(e) => {
-                            setSearch(e.target.value);
+                        onChange={(value) => {
+                            setSearch(value);
                             setShown(PAGE);
                         }}
+                        className="mx-2"
                     />
-                    <ul className="flex flex-col">
+                    <ul className="flex flex-col divide-y border-y bg-card empty:hidden">
                         {matches.slice(0, shown).map(row)}
                     </ul>
                     {matches.length === 0 && (
-                        <p className="text-[13px]">
+                        <p className="px-4 text-[13px]">
                             No station with that name.
                         </p>
                     )}
                     {matches.length > shown && (
                         <button
                             type="button"
-                            className={actionClass}
+                            className={cn(actionClass, "mx-2")}
                             onClick={() => setShown(shown + PAGE)}
                         >
                             Show more ({matches.length - shown} left)

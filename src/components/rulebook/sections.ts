@@ -83,7 +83,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             parts: [
                 {
                     list: [
-                        "One team hides, the others seek together. Seekers share their live location, hiders do not.",
+                        "One team hides, the others seek together. Each side is one team and stays together, however many you are. Seekers share their live location, hiders do not.",
                         "Hiding time: the hiders travel to their station.",
                         "Seeking: the seekers ask questions and the hiders answer.",
                         "Endgame: the seekers are in the hiding zone on foot.",
@@ -229,7 +229,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 {
                     text: [
                         "Of all places of one kind within reach of the seekers: which one is nearest to you? The hiders name it. If the hider is not within that reach, they say so.",
-                        "Not in small games, unless a house rule allows it.",
+                        "Not in small games. A house rule can change this, and the distances.",
                     ],
                 },
                 {
@@ -243,6 +243,9 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                         "Zoos",
                         "Aquariums",
                         "Amusement parks",
+                    ],
+                    text: [
+                        "Metro lines are subway and light rail lines, not trams or trains. Only their track inside the game area counts. Where lines share a track, any of them is right.",
                     ],
                 },
             ],
@@ -276,6 +279,8 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 {
                     text: [
                         "Distances to places go to their icon on the map, not to their edge.",
+                        "Questions of the show, on unless a house rule leaves them out: major city, first letter of a division or station, transit type, and shorter or longer for a station's name. Measuring has major city, McDonald's and 7-Eleven.",
+                        "An island in a lake counts to the land around it. Honorary consulates do not count.",
                     ],
                 },
             ],
@@ -299,8 +304,8 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     list: [
                         "Commercial airport, high speed train line, rail station (metro counts)",
                         "Border: international, 1st or 2nd level division",
-                        "Sea level (your altitude)",
-                        "Body of water (named on the map, no pools), coastline, mountain, park",
+                        "Sea level (your altitude; the app compares heights to about 15 m)",
+                        "Body of water (a lake, pond, river, canal or sea with a name; no pools, no streams), coastline, mountain, park",
                         `${PLACES}`,
                     ],
                 },
@@ -368,6 +373,12 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                         "Hinder the seekers, at a cost printed on the card.",
                     ],
                 },
+                {
+                    heading: "Without real cards",
+                    text: [
+                        "Game, Set-up, Hider cards, Cards in the app: one hider's phone deals from the full deck and keeps the hand. Discards stay out until the next round. Card animations can be turned off in Settings, Advanced.",
+                    ],
+                },
             ],
         },
         {
@@ -380,8 +391,8 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                         "Played instead of answering: no answer and no cards. The question counts as asked.",
                         "In the printed rules it may be asked again at double cost.",
                         DEFAULT_RULES.veto === "block"
-                            ? "Our house rule, and the usual setting: it is blocked for the rest of the round. This can be changed in the settings."
-                            : "The settings can block it for the rest of the round instead.",
+                            ? "Our house rule, and the usual setting: it is blocked for the rest of the round. This can be changed under Game, Set-up."
+                            : "The house rules can block it for the rest of the round instead.",
                     ],
                 },
                 {

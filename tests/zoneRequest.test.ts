@@ -1,4 +1,5 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import * as turf from "@turf/turf";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SyncRequest } from "@/lib/share/types";
 
@@ -54,6 +55,7 @@ const newPhone = async (enabled: boolean) => {
     vi.resetModules();
     const disk = new Map<string, string>();
     (globalThis as any).disk = disk;
+    const context = await import("@/lib/context");
     const session = await import("@/lib/share/roomSession");
     const { players } = await import("@/lib/share/gameRoom");
     const crypto = await import("@/lib/share/crypto");
@@ -79,6 +81,7 @@ const newPhone = async (enabled: boolean) => {
     hider.set({ ...hider.get(), enabled });
     session.startRoomLoop();
     return {
+        context,
         ...session,
         ...control,
         hider,
@@ -384,3 +387,147 @@ it("warns once when GPS leaves the spot, and keeps the spot", async () => {
     fix(80);
     expect(hal.leftSpot.get()).toBe(2);
 }, 30_000);
+
+describe("what the seekers are told", () => {
+    const flagsOf = (phone: Phone) =>
+        Object.entries(phone.ledger.records.get())
+            .filter(([key]) => key.startsWith("q:flag-"))
+            .map(([, value]) => value as { title: string; detail?: string });
+    const later = (minutes: number) =>
+        vi.setSystemTime(Date.now() + minutes * 60_000);
+
+    it("not of a short walk out of the zone, but of a long or far one", async () => {
+        const { ann, hal } = await game();
+        const { zoneRadius } = await import("@/lib/zoneRadius");
+        const { hidingRadiusUnits } = await import("@/lib/context");
+        const zone = turf.convertLength(
+            zoneRadius.get(),
+            hidingRadiusUnits.get(),
+            "meters",
+        );
+        const out = (metres: number, accuracy = 5) =>
+            hal.takeFix(at(north(old, zone + metres)), accuracy);
+        out(30);
+        expect(hal.awayFromZone.get()).toBe(0);
+        out(90);
+        later(1);
+        out(90);
+        expect(hal.awayFromZone.get()).toBe(90);
+        await all(hal, ann);
+        expect(flagsOf(ann)).toEqual([]);
+        out(-50);
+        expect(hal.awayFromZone.get()).toBe(0);
+
+        // GPS which is far off says nothing
+        for (let i = 0; i < 5; i++) out(400, 500);
+        later(5);
+        out(400, 500);
+        expect(flagsOf(hal)).toEqual([]);
+
+        out(90);
+        later(5);
+        out(90);
+        expect(flagsOf(hal)).toHaveLength(1);
+        await all(hal, ann);
+        expect(flagsOf(ann)).toHaveLength(1);
+    }, 30_000);
+
+    it("and shows the hiders when, how far, and that it was sent", async () => {
+        const { hal } = await game();
+        const { zoneRadius } = await import("@/lib/zoneRadius");
+        const { hidingRadiusUnits } = await import("@/lib/context");
+        const zone = turf.convertLength(
+            zoneRadius.get(),
+            hidingRadiusUnits.get(),
+            "meters",
+        );
+        const out = (metres: number) =>
+            hal.takeFix(at(north(old, zone + metres)), 5);
+        expect(hal.awayWarning.get()).toBeNull();
+        const left = Date.now();
+        out(90);
+        expect(hal.awayWarning.get()).toEqual({
+            from: "zone",
+            dueAt: left + hal.AWAY_TOO_LONG_MS,
+            atOnce: 150,
+        });
+        // Back in time: nobody was told
+        out(-50);
+        expect(hal.awayWarning.get()).toBeNull();
+        expect(hal.cameBack.get()?.sentAt).toBeUndefined();
+        out(90);
+        later(5);
+        out(90);
+        expect(hal.awayWarning.get()?.sentAt).toBe(Date.now());
+        expect(flagsOf(hal)).toHaveLength(1);
+        out(-50);
+        expect(hal.cameBack.get()?.sentAt).toBe(Date.now());
+        // Far off it does not wait
+        for (let i = 0; i < 3; i++) out(400);
+        expect(hal.awayWarning.get()?.sentAt).toBe(Date.now());
+    }, 30_000);
+
+    it("the same words in the endgame, and no place", async () => {
+        const told = async (endgame: boolean) => {
+            server.rev = 0;
+            server.stored.clear();
+            server.names.clear();
+            const { ann, hal } = endgame ? await inEndgame() : await game();
+            for (let i = 0; i < 3; i++) hal.takeFix(at(north(old, 9000)), 5);
+            await all(hal, ann);
+            const [flag] = flagsOf(ann);
+            const seen = JSON.stringify(ann.room.get());
+            for (const secret of ["Oldtown", "49.6", "6.12", "ndgame"]) {
+                expect(seen).not.toContain(secret);
+            }
+            return [flag.title, flag.detail, Object.keys(flag).sort()];
+        };
+        expect(await told(true)).toEqual(await told(false));
+    }, 30_000);
+
+    it("nothing while the move is agreed or the game stands still", async () => {
+        const { ann, hal } = await game();
+        hal.asking.requestZone();
+        await all(hal, ann);
+        ann.asking.agreeRequest(request(ann).id);
+        await all(ann, hal);
+        for (let i = 0; i < 5; i++) hal.takeFix(at(north(old, 9000)), 5);
+        expect(flagsOf(hal)).toEqual([]);
+    }, 30_000);
+
+    it("of an answer against the app, until it is corrected", async () => {
+        const { ann, hal } = await game();
+        const { questionSchema } = await import("@/maps/schema");
+        ann.context.questions.set([
+            questionSchema.parse({
+                id: "radius",
+                key: 7,
+                data: {
+                    lat: old.lat,
+                    lng: old.lng + 1,
+                    radius: 2,
+                    unit: "kilometers",
+                    answered: false,
+                    submittedAt: Date.now(),
+                },
+            }),
+        ]);
+        await all(ann, hal);
+        const choose = async (answerId: string, label: string) => {
+            hal.sendChosen(7, {
+                answerId,
+                label,
+                radius: 0.5,
+                unit: "kilometers",
+            });
+            await new Promise((done) => setTimeout(done, 300));
+        };
+        await choose("yes", "Inside");
+        expect(flagsOf(hal)).toMatchObject([
+            { title: "Answer chosen by hand", key: 7, side: "hiders" },
+        ]);
+        expect(JSON.stringify(flagsOf(hal))).not.toMatch(/Inside|Outside/);
+        await choose("no", "Outside");
+        expect(flagsOf(hal)).toEqual([]);
+    }, 30_000);
+});

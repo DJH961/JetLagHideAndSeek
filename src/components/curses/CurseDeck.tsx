@@ -4,7 +4,6 @@ import { Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 
 import { TEXT_BUTTON } from "@/components/cards/shared";
-import { AskBar } from "@/components/game/AskBar";
 import {
     actionClass,
     boxClass,
@@ -300,7 +299,6 @@ const Numbered = () => {
             {locked && (
                 <Note>A game is running: the other side has to agree.</Note>
             )}
-            <AskBar />
             {editing !== null && (
                 <EntryForm
                     key={editing}

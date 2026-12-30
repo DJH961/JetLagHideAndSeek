@@ -10,18 +10,32 @@ import { withdrawRequest } from "@/lib/game/requests";
 import { hider } from "@/lib/hider";
 import { cn } from "@/lib/utils";
 
-export const AskBar = ({ className }: { className?: string }) => {
+const useAsking = () => {
     const locked = useStore(isLocked);
     const draft = Object.entries(useStore(proposals));
     const side = mySide(useStore(hider).enabled);
-    const other = side === "hiders" ? "seekers" : "hiders";
     const waiting = useStore(requests).filter(
         (r) =>
             (r.type === "rules" || r.type === "setup") &&
             r.state === "open" &&
             r.by === side,
     );
-    if (!locked || (!draft.length && !waiting.length)) return null;
+    return {
+        draft,
+        side,
+        waiting,
+        any: locked && draft.length + waiting.length > 0,
+    };
+};
+
+/** The bar at the bottom of a page, or nothing. */
+export const useAskBar = () =>
+    useAsking().any ? <AskBar className="rounded-none border-0" /> : undefined;
+
+export const AskBar = ({ className }: { className?: string }) => {
+    const { draft, side, waiting, any } = useAsking();
+    const other = side === "hiders" ? "seekers" : "hiders";
+    if (!any) return null;
     return (
         <div
             className={cn(
@@ -33,7 +47,7 @@ export const AskBar = ({ className }: { className?: string }) => {
                 <div
                     key={r.id}
                     role="status"
-                    className="flex items-center gap-2"
+                    className="flex items-center gap-2 pl-2"
                 >
                     <Hourglass aria-hidden className="size-4 shrink-0" />
                     <p className="min-w-0 flex-1 break-words text-[13px]">
@@ -50,14 +64,14 @@ export const AskBar = ({ className }: { className?: string }) => {
             ))}
             {draft.length > 0 && (
                 <>
-                    <ul className="text-[13px] font-semibold">
+                    <ul className="px-2 text-[13px] font-semibold">
                         {draft.map(([key, { label }]) => (
                             <li key={key} className="break-words">
                                 {label}
                             </li>
                         ))}
                     </ul>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-1">
                         <button
                             type="button"
                             className={primaryClass}

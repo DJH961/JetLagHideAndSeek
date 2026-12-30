@@ -78,6 +78,7 @@ async function newPhone(disk = new Map<string, string>()) {
     const { hider } = await import("@/lib/hider");
     const ledger = await import("@/lib/game/ledger");
     const asking = await import("@/lib/game/requests");
+    const clearing = await import("@/lib/game/clearing");
     const undo = await import("@/lib/game/undo");
     const proof = await import("@/lib/game/proof");
     const rules = await import("@/lib/game/clock");
@@ -150,6 +151,7 @@ async function newPhone(disk = new Map<string, string>()) {
         numbering,
         control,
         asking,
+        clearing,
         undo,
         proof,
         travel,
@@ -880,6 +882,53 @@ describe("the game records", () => {
             expect(phone.ledger.asks.get()).toEqual([]);
             expect(phone.ledger.replyOf(key)).toBeUndefined();
         }
+    });
+
+    it("clears the old area's questions for everybody, once no game runs", async () => {
+        const { ann, hal } = await game();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        expect(hal.keys()).toEqual([1]);
+        expect(ann.clearing.lostWithArea.get()).toBe("2 questions");
+        const clock = {
+            size: "small",
+            hidingFrom: Date.now() - 3_600_000,
+            hidingMinutes: 30,
+            plannedMinutes: 30,
+            seekFrom: null,
+            foundAt: null as number | null,
+            pauses: [],
+            team: "",
+            hiders: [],
+        };
+        ann.ledger.writeRecords({ "q:game": clock });
+        expect(ann.clearing.lostWithArea.get()).toBe(
+            "2 questions and the clock",
+        );
+        // The clock runs: nothing may go
+        ann.clearing.clearForNewArea();
+        expect(ann.keys()).toEqual([1, 2]);
+
+        ann.ledger.writeRecords({
+            "q:game": { ...clock, foundAt: Date.now() },
+        });
+        ann.clearing.clearForNewArea();
+        expect(ann.keys()).toEqual([]);
+        expect(ann.clearing.lostWithArea.get()).toBeNull();
+        await all(ann, hal);
+        expect(hal.keys()).toEqual([]);
+    });
+
+    it("leaves the others their questions when one clears after leaving", async () => {
+        const { ann, hal } = await game();
+        ann.submitQuestion(1);
+        await all(ann, hal);
+        ann.leaveRoom();
+        expect(ann.keys()).toEqual([1, 2]);
+        ann.startNewRound();
+        expect(ann.keys()).toEqual([]);
+        await all(hal);
+        expect(hal.keys()).toEqual([1]);
     });
 
     it("keeps what was asked for a new game area", async () => {

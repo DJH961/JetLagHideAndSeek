@@ -109,6 +109,10 @@ const usedColors = (question: Question): PinColor[] =>
         ? [question.data.colorA, question.data.colorB]
         : [question.data.color];
 
+/** The colour of its card, for a mark elsewhere. */
+export const colorOf = (question: Question | undefined, colorblind: boolean) =>
+    question && pinStyle(usedColors(question)[0], colorblind).fill;
+
 /** The least used colours, so that neighbouring questions rarely share one. */
 export const nextColors = (questions: Questions, count: number): PinColor[] => {
     const uses = questions.flatMap(usedColors);

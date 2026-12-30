@@ -5,7 +5,8 @@
 import { hider } from "@/lib/hider";
 import { players } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
-import { room } from "@/lib/share/roomSession";
+import { room, startNewRound } from "@/lib/share/roomSession";
+import { teamText } from "@/lib/team";
 
 import { isKeptOpen, lostGains } from "./keepsakes";
 import {
@@ -69,9 +70,21 @@ export const joinNames = (names: string[]) => {
 /** The team of hiders without names. */
 const NO_NAME = "Hiders";
 
-/** "Ann hides", "Ann and Ben hide", "Hiders hide" for one without a name. */
-export const hidesText = (who: string, hiders: Hider[]) =>
-    `${who} ${hiders.length === 1 && who !== NO_NAME ? "hides" : "hide"}`;
+/**
+ * "Ann hides", "Team Blue hides", "Ann and Ben hide", "Hiders hide". Goes by the
+ * words: a clock may have no list of hiders, and several can have one name.
+ */
+export const hidesText = (who: string) =>
+    `${who} ${who === NO_NAME || / and | & |,/.test(who) ? "hide" : "hides"}`;
+
+/** The hiders for a heading: a large team in a few words, a chosen name whole. */
+export const hidersText = ({
+    team,
+    hiders,
+}: Pick<GameClock, "team" | "hiders">) => {
+    const names = hiders.map((h) => h.name).filter(Boolean);
+    return team === joinNames(names) ? teamText(names) || team : team;
+};
 
 /** The name these hiders had before, so that their runs stay together. */
 export const defaultTeam = (hiders: Hider[], before: Result[]) => {
@@ -242,6 +255,27 @@ export const found = (at = stamp()) => {
     return true;
 };
 
+/** The round counts until now, though nobody was found. */
+export const stopRound = () => {
+    const clock = gameClock.get();
+    const at = stamp();
+    if (!clock || phaseOf(clock, at) !== "seeking") return false;
+    writeClock({
+        ...clock,
+        foundAt: at,
+        stoppedBy: room.get()?.name ?? "",
+        pauses: closed(clock.pauses, at),
+    });
+    return true;
+};
+
+/** Out of a running round and of the whole game; the round is lost. */
+export const endWithoutRound = () => {
+    startNewRound();
+    writeRecords({ "q:game": null });
+    endGame();
+};
+
 /* Results */
 
 /** One result per started clock, however many phones save it. */
@@ -254,7 +288,7 @@ export const undoFound = () => {
     const clock = gameClock.get();
     if (!clock || clock.foundAt === null) return false;
     if (savedResult(clock, results.get())) return false;
-    writeClock({ ...clock, foundAt: null });
+    writeClock({ ...clock, foundAt: null, stoppedBy: undefined });
     return true;
 };
 

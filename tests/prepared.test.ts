@@ -40,7 +40,10 @@ const stop = (id: number, lon: number, tags: Record<string, string>) => ({
     tags: { name: `S${id}`, ...tags },
 });
 
+const METRO = 'route~"^(subway|light_rail)$"';
+
 const respond = (query: string): unknown[] => {
+    if (query.includes(METRO)) return [];
     if (query.includes("out geom")) {
         const corners = [
             [6.07, 49.57],
@@ -114,6 +117,8 @@ describe("prepared data", () => {
             .map(([url]) => queryOf(url))
             .filter((x) => x.includes("out body"));
         expect(orders).toEqual([
+            // The metro lines, once
+            expect.stringContaining(METRO),
             "[out:json][timeout:25];relation(id:70,71);out body;",
         ]);
         const { items } = preparedData.get()!;
@@ -149,9 +154,9 @@ describe("prepared data", () => {
             unit: "miles",
             locationType: "museum",
         });
-        // Only the app's own list of lines, which is no map server
+        // Heights, land and the app's own files are no map server's
         const asked = fetchMock.mock.calls.map(([url]) => String(url));
-        expect(asked.filter((x) => !x.includes("lux-lines.json"))).toEqual([]);
+        expect(asked.filter((x) => x.includes("interpreter"))).toEqual([]);
     });
 
     it("rejects bad items", async () => {

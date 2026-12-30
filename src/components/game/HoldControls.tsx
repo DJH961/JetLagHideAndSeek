@@ -1,13 +1,16 @@
 /** For hiders: play a curse or a powerup. Curses on are in the line on top. */
 import { useStore } from "@nanostores/react";
-import { Sparkles, WandSparkles } from "lucide-react";
+import { Skull, WandSparkles } from "lucide-react";
 import { useState } from "react";
 
 import { PlayCurse } from "@/components/curses/PlayCurse";
 import { Powerups } from "@/components/curses/Powerups";
 import { TimeTraps } from "@/components/curses/Traps";
-import { actionClass } from "@/components/hider/styles";
+import { Hand } from "@/components/deck/Hand";
+import { actionClass, curseClass } from "@/components/hider/styles";
+import { Pair } from "@/components/tabs/parts";
 import { cancelNext, playNow } from "@/lib/game/curses";
+import { dealHere, dealtBy, usesDeck } from "@/lib/game/hiderDeck";
 import { asks, curseNext, gameClock } from "@/lib/game/ledger";
 import { resting } from "@/lib/game/resting";
 import { room } from "@/lib/share/roomSession";
@@ -20,9 +23,12 @@ const Waiting = () => {
     if (!next) return null;
     const gone = !list.some((a) => a.key === next.after);
     return (
-        <div className="flex items-center gap-2 rounded-md border border-primary p-2">
+        <section className="mx-2 flex shrink-0 items-center gap-2 rounded-md bg-curse px-3 py-2 text-curse-foreground">
+            <Skull className="size-5 shrink-0" aria-hidden />
             <p className="min-w-0 flex-1 break-words text-[13px]">
-                <b className="block text-[15px]">{next.curse.name}</b>
+                <b className="block text-[15px] font-semibold">
+                    {next.curse.name}
+                </b>
                 {gone
                     ? "The question was taken back"
                     : "Plays after the answer"}
@@ -43,28 +49,67 @@ const Waiting = () => {
             >
                 Cancel
             </button>
-        </div>
+        </section>
     );
 };
+
+const Traps = () => (
+    <div className="px-4 empty:hidden">
+        <TimeTraps />
+    </div>
+);
 
 export const HoldControls = () => {
     const inRoom = !!useStore(room);
     const clock = useStore(gameClock);
+    const dealt = useStore(usesDeck);
+    const other = useStore(dealtBy);
     const [open, setOpen] = useState<"curse" | "powerup" | null>(null);
     const rest = useStore(resting);
     if ((!inRoom && !clock) || clock?.foundAt != null) return null;
 
+    if (other !== null) {
+        return (
+            <>
+                <Waiting />
+                <p className="px-4 text-[13px] text-muted-foreground">
+                    {other || "Another hider"} has your cards in the app and
+                    plays them there.
+                </p>
+                <button
+                    type="button"
+                    className={cn(actionClass, "mx-2")}
+                    onClick={dealHere}
+                >
+                    Deal here instead, from a new deck
+                </button>
+                <Traps />
+            </>
+        );
+    }
+
+    // Curses and traps come from the hand then
+    if (dealt) {
+        return (
+            <>
+                <Waiting />
+                <Hand />
+                <Traps />
+            </>
+        );
+    }
+
     return (
         <>
             <Waiting />
-            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+            <Pair className="mx-2">
                 <button
                     type="button"
-                    className={actionClass}
+                    className={curseClass}
                     disabled={rest}
                     onClick={() => setOpen("curse")}
                 >
-                    <Sparkles className="size-4 shrink-0" aria-hidden />
+                    <Skull className="size-4 shrink-0" aria-hidden />
                     Play a curse
                 </button>
                 <button
@@ -76,8 +121,8 @@ export const HoldControls = () => {
                     <WandSparkles className="size-4 shrink-0" aria-hidden />
                     Powerup
                 </button>
-            </div>
-            <TimeTraps />
+            </Pair>
+            <Traps />
             {open === "curse" && <PlayCurse onClose={() => setOpen(null)} />}
             {open === "powerup" && <Powerups onClose={() => setOpen(null)} />}
         </>

@@ -23,6 +23,7 @@ import {
     loadStations,
     matchesFilter,
     searchNearbyLocations,
+    stationName,
 } from "@/maps/stations";
 
 describe("convertRadius", () => {
@@ -185,5 +186,18 @@ describe("loadStations", () => {
     it("requires a place type", async () => {
         displayHidingZonesOptions.set([]);
         await expect(loadStations()).rejects.toThrow("place type");
+    });
+});
+
+describe("stationName", () => {
+    it("knows a station whose zone is not on the map, also a disabled one", async () => {
+        useCustomStations.set(true);
+        includeDefaultStations.set(false);
+        customStations.set([
+            { id: "n/1", name: "Radolfzell", lat: 47, lng: 9 },
+        ]);
+        disabledStations.set(["n/1"]);
+        await expect(stationName("n/1")).resolves.toBe("Radolfzell");
+        await expect(stationName("n/2")).resolves.toBeNull();
     });
 });

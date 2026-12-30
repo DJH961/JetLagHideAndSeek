@@ -6,7 +6,7 @@ import { useStationList } from "./useStationList";
 
 /** Lines at all stations of the game area, ruled out or not. */
 export const useLines = () => {
-    const { stations } = useStationList();
+    const { stations, error, reload } = useStationList();
     const [lines, setLines] = useState<Line[] | null>(null);
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -21,5 +21,13 @@ export const useLines = () => {
         return () => controller.abort();
     }, [stations, attempt]);
 
-    return { stations, lines, failed, retry: () => setAttempt((n) => n + 1) };
+    return {
+        stations,
+        lines,
+        failed,
+        retry: () => setAttempt((n) => n + 1),
+        /** Without the stations there are no lines to wait for either. */
+        noStations: !!error,
+        reload,
+    };
 };

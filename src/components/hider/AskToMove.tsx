@@ -1,8 +1,16 @@
 /** Asking the seekers for another hiding place, or playing the Move card. */
 import { useStore } from "@nanostores/react";
+import {
+    Footprints,
+    type LucideIcon,
+    MessageCircleQuestion,
+    Undo2,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { Move } from "@/components/curses/Powerups";
+import { held } from "@/components/deck/held";
+import { Row } from "@/components/tabs/parts";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -12,8 +20,14 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+    cardFor,
+    dealtBy,
+    deckNow,
+    kindOf,
+    usesDeck,
+} from "@/lib/game/hiderDeck";
 import { gameClock } from "@/lib/game/ledger";
 import { playMove, requestZone, withdrawRequest } from "@/lib/game/requests";
 import { hider, runningEndgame } from "@/lib/hider";
@@ -29,6 +43,32 @@ import { actionClass } from "./styles";
 
 type Place = "zone" | "spot";
 
+/** A row, or a button beside the spot. */
+const Trigger = ({
+    icon,
+    title,
+    hint,
+    row,
+    onClick,
+}: {
+    icon: LucideIcon;
+    title: string;
+    hint?: string;
+    row: boolean;
+    onClick: () => void;
+}) =>
+    row ? (
+        <Row icon={icon} strong title={title} hint={hint} onClick={onClick} />
+    ) : (
+        <button
+            type="button"
+            className={cn(actionClass, "shrink-0")}
+            onClick={onClick}
+        >
+            {title}
+        </button>
+    );
+
 const Confirm = ({
     trigger,
     title,
@@ -36,30 +76,37 @@ const Confirm = ({
     onConfirm,
     children,
 }: {
-    trigger: string;
+    trigger: (open: () => void) => ReactNode;
     title: string;
     action: string;
     onConfirm: () => void;
     children: ReactNode;
-}) => (
-    <AlertDialog>
-        <AlertDialogTrigger className={cn(actionClass, "shrink-0")}>
-            {trigger}
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-            <AlertDialogHeader>
-                <AlertDialogTitle>{title}</AlertDialogTitle>
-                <AlertDialogDescription>{children}</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel className="h-11">Cancel</AlertDialogCancel>
-                <AlertDialogAction className="h-11" onClick={onConfirm}>
-                    {action}
-                </AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-    </AlertDialog>
-);
+}) => {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            {trigger(() => setOpen(true))}
+            <AlertDialog open={open} onOpenChange={setOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>{title}</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {children}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel className="h-11">
+                            Cancel
+                        </AlertDialogCancel>
+                        <AlertDialogAction className="h-11" onClick={onConfirm}>
+                            {action}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </>
+    );
+};
 
 /** The seekers learn that the hider asks, and nothing else. */
 export function AskToMove({
@@ -73,23 +120,32 @@ export function AskToMove({
     onAgreed?: () => void;
 }) {
     const inRoom = !!useStore(room);
+    const row = what === "zone";
+    const trigger = (open: () => void) => (
+        <Trigger
+            icon={MessageCircleQuestion}
+            row={row}
+            title={row ? "Ask the seekers" : "Ask to change"}
+            hint="They have to agree"
+            onClick={open}
+        />
+    );
     if (state === "asked") {
         return (
-            <button
-                type="button"
-                className={cn(actionClass, "shrink-0")}
+            <Trigger
+                icon={Undo2}
+                row={row}
+                title={row ? "Withdraw your question" : "Withdraw"}
                 onClick={() => {
                     const open = openZoneRequest();
                     if (open) withdrawRequest(open.id);
                 }}
-            >
-                Withdraw
-            </button>
+            />
         );
     }
     return inRoom ? (
         <Confirm
-            trigger={`Ask to change ${what}`}
+            trigger={trigger}
             title={`Ask to change your ${what}?`}
             action="Ask"
             onConfirm={requestZone}
@@ -99,7 +155,7 @@ export function AskToMove({
         </Confirm>
     ) : (
         <Confirm
-            trigger="Change"
+            trigger={trigger}
             title="Did the seekers agree?"
             action="They agreed"
             onConfirm={() => {
@@ -113,9 +169,34 @@ export function AskToMove({
     );
 }
 
-export const PlayMove = () => (
+const MoveRow = ({ onClick }: { onClick: () => void }) => (
+    <Row
+        icon={Footprints}
+        strong
+        title="Play the Move card"
+        hint="You get time to reach a new station"
+        onClick={onClick}
+    />
+);
+
+/** With the deck in the app, the card has to be in the hand. */
+const FromHand = () => {
+    const card = cardFor(useStore(deckNow)?.hand ?? [], "move");
+    if (!card) return null;
+    return <MoveRow onClick={() => held.set({ card, as: kindOf(card) })} />;
+};
+
+const PlayMove = () => {
+    const dealt = useStore(usesDeck);
+    const other = useStore(dealtBy);
+    // On the phone which has the cards
+    if (other !== null) return null;
+    return dealt ? <FromHand /> : <AskedMove />;
+};
+
+const AskedMove = () => (
     <Confirm
-        trigger="Play Move card"
+        trigger={(open) => <MoveRow onClick={open} />}
         title="Play your Move card?"
         action="Play it"
         onConfirm={playMove}
@@ -132,17 +213,13 @@ export const MoveCard = () => {
     const clock = useStore(gameClock);
     const endgame = !!runningEndgame(useStore(hider));
     const [open, setOpen] = useState(false);
-    if (!clock || endgame) return <PlayMove />;
+    const dealt = useStore(usesDeck);
+    const other = useStore(dealtBy);
+    if (dealt || other !== null || !clock || endgame) return <PlayMove />;
     const close = () => setOpen(false);
     return (
         <>
-            <button
-                type="button"
-                className={cn(actionClass, "shrink-0")}
-                onClick={() => setOpen(true)}
-            >
-                Play Move card
-            </button>
+            <MoveRow onClick={() => setOpen(true)} />
             {open && <Move onBack={close} onClose={close} />}
         </>
     );

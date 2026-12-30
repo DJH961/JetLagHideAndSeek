@@ -11,16 +11,16 @@ import type {
 import { CLIENT_ID, EXPIRY_MS } from "./logic";
 
 export const MAX_PUSH_BODY = 4096;
-export const MAX_SUBSCRIPTIONS = 20;
+export const MAX_SUBSCRIPTIONS = 40;
 export const MAX_DELAY_MS = 60 * 60_000;
 /** Allowed wrongness of the clock of a phone. */
 const DELAY_SLACK_MS = 60_000;
 /** A question, a curse and an answer may well come within seconds. */
-export const NOTIFY_BURST = 8;
+export const NOTIFY_BURST = 15;
 export const NOTIFY_BURST_MS = 10_000;
 /** Delayed notices of a room, both sides together. */
-export const MAX_WAITING = 20;
-export const NOTIFY_PER_HOUR = 200;
+export const MAX_WAITING = 40;
+export const NOTIFY_PER_HOUR = 500;
 const HOUR_MS = 60 * 60_000;
 
 /** Only these are ever called, so that nobody can make the server call others. */
@@ -235,6 +235,12 @@ export class PushRoom {
         const state = await this.state();
         const expiresAt = await this.expiresAt();
         const later = !cancel && at !== undefined && at > now;
+        // Every phone leaves the warnings of a planned rest here
+        const same = (p: Waiting) =>
+            p.to === to && p.id === id && p.at === at && p.only === only;
+        if (later && id !== undefined && state.pending.some(same)) {
+            return "ok" as const;
+        }
         if (!cancel) {
             state.sent = state.sent.filter((s) => now - s.at < HOUR_MS);
             const recent = state.sent.filter(

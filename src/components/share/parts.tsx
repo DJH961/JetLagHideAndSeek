@@ -70,14 +70,19 @@ export const Sheet = ({
     label,
     onDismiss,
     away = false,
+    stays = false,
     children,
 }: {
     label: string;
     onDismiss: () => void;
     /** Put aside for a tap on the map; what was entered stays. */
     away?: boolean;
+    /** Only its buttons close it. A phone's back gesture closes it anyhow the
+     *  second time, so it opens again. */
+    stays?: boolean;
     children: ReactNode;
 }) => {
+    const open = stays && !away;
     const ref = useRef<HTMLDialogElement>(null);
     useEffect(() => {
         const dialog = ref.current!;
@@ -98,10 +103,16 @@ export const Sheet = ({
                 event.preventDefault();
                 onDismiss();
             }}
+            onClose={(event) => {
+                const dialog = ref.current;
+                if (open && dialog && event.target === dialog && !dialog.open) {
+                    dialog.showModal();
+                }
+            }}
             onClick={(event) => {
                 if (event.target === ref.current) onDismiss();
             }}
-            className="m-auto mb-0 max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-md border border-border bg-card p-0 text-foreground outline-none backdrop:bg-black/60 sm:mb-auto"
+            className="jl-sheet m-auto mb-0 max-h-[85dvh] w-full max-w-full overflow-y-auto overscroll-contain rounded-t-2xl border-t border-border bg-card p-0 pb-[env(safe-area-inset-bottom)] text-foreground shadow-2xl outline-none backdrop:bg-black/60 sm:mb-auto sm:max-w-md sm:rounded-2xl sm:border"
         >
             <div className={`${pairedClass} p-4`}>{children}</div>
         </dialog>

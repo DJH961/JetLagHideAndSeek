@@ -1,7 +1,7 @@
 import { persistentAtom } from "@nanostores/persistent";
 
 import type { PlaceValue } from "@/components/PlaceIcon";
-import { zoneNoun } from "@/maps/luxembourg";
+import { zoneNoun } from "@/lib/areas";
 
 export type CategoryKind = "matching" | "measuring" | "tentacles";
 
@@ -108,13 +108,14 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             "Division's first letter",
             "Division's first letter",
         ),
-        category("Transit", "same-line", "Transit line", "Transit line"),
+        category("Natural", "landmass", "Landmass", "Same landmass"),
         category(
             "Transit",
-            "same-line-group",
-            "Line family, 10–19",
-            "Line family",
+            "street",
+            "Street or path",
+            "Nearest street or path",
         ),
+        category("Transit", "same-line", "Transit line", "Transit line"),
         category("Transit", "same-mode", "Transit type", "Transit type"),
         category(
             "Transit",
@@ -153,6 +154,8 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
         ...inZone,
         category("Natural", "coastline", "Coastline", "Distance to coastline"),
+        category("Natural", "water", "Body of water", "Nearest body of water"),
+        category("Natural", "sea-level", "Sea level", "Height to sea level"),
         category(
             "Administrative divisions",
             "admin-measure",
@@ -192,6 +195,7 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
     ],
     tentacles: [
+        category("Transit", "metro", "Metro lines", "Metro lines"),
         ...PLACES.filter(([, value]) => TENTACLE_TYPES.includes(value)).map(
             ([group, value, , plural]) =>
                 category(group, value, plural, plural),

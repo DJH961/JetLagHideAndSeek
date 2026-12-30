@@ -153,7 +153,13 @@ describe("hider", () => {
 
         await expect(
             answer(ask("same-length-station"), hiding),
-        ).resolves.toMatchObject({ answerId: "longer", basis: "station" });
+        ).resolves.toMatchObject({ answerId: "different", basis: "station" });
+        const show = ask("same-length-station");
+        (show.data as any).lengthComparison = "same";
+        await expect(answer(show, hiding)).resolves.toMatchObject({
+            answerId: "longer",
+            basis: "station",
+        });
         await expect(
             answer(ask("same-first-letter-station"), hiding),
         ).resolves.toMatchObject({ answerId: "different" });

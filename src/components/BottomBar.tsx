@@ -1,8 +1,8 @@
 import { useStore } from "@nanostores/react";
 import {
     CircleHelp,
-    EyeOff,
     Gamepad2,
+    House,
     Settings,
     TrainFront,
 } from "lucide-react";
@@ -10,6 +10,7 @@ import {
 import { hiderStationsTab, type Panel, panel } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { asks, replies } from "@/lib/game/ledger";
+import { needsYou } from "@/lib/game/needsYou";
 import { replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { curseTitle } from "@/lib/questionStyle";
@@ -23,7 +24,7 @@ import { ROOM_STATES } from "./share/roomStates";
 const TABS = [
     { id: "questions", label: "Questions", icon: CircleHelp },
     { id: "stations", label: "Stations", icon: TrainFront },
-    { id: "hider", label: "Hider", icon: EyeOff },
+    { id: "hider", label: "Hideout", icon: House },
     { id: "share", label: "Game", icon: Gamepad2 },
     { id: "settings", label: "Settings", icon: Settings },
 ] as const satisfies { id: Panel; label: string; icon: unknown }[];
@@ -39,7 +40,8 @@ export const BottomBar = () => {
     const inRoom = !!useStore(room);
     const { state } = useStore(roomStatus);
     const online = useStore(players).length;
-    // The tab says what the room does, instead of its name
+    const waiting = useStore(needsYou).count;
+    // Said in words; only trouble changes the icon
     const live = inRoom
         ? ROOM_STATES[state === "gone" || state === "offline" ? state : "live"]
         : null;
@@ -52,7 +54,7 @@ export const BottomBar = () => {
                 : list.filter((q) => !curseTitle(q)).length +
                   $asks.filter((a) => a.type === "photo").length -
                   gone,
-        share: live && state !== "gone" ? online : 0,
+        share: waiting,
     };
     const withStations = useStore(hiderStationsTab);
     // Hiders have their tab in place of the stations, unless they want both
@@ -61,7 +63,9 @@ export const BottomBar = () => {
             ? enabled
             : id !== "stations" || !enabled || withStations,
     ).map((tab) =>
-        tab.id === "share" && live ? { ...tab, icon: live.icon } : tab,
+        tab.id === "share" && live && live !== ROOM_STATES.live
+            ? { ...tab, icon: live.icon }
+            : tab,
     );
 
     return (
@@ -77,7 +81,7 @@ export const BottomBar = () => {
                             aria-current={$panel === id ? "page" : undefined}
                             aria-label={
                                 id === "share" && live
-                                    ? `Game, ${live.short.toLowerCase()}, ${online} ${online === 1 ? "player" : "players"}`
+                                    ? `Game, ${live.short.toLowerCase()}, ${online} ${online === 1 ? "player" : "players"}${waiting ? `, ${waiting} waiting for you` : ""}`
                                     : undefined
                             }
                             data-tutorial-id={`nav-${id}`}

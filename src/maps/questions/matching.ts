@@ -4,6 +4,7 @@ import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
+import { type AreaPack, inPack, noZoneReason } from "@/lib/areas";
 import {
     additionalMapGeoLocations,
     mapGeoLocation,
@@ -12,15 +13,15 @@ import {
 import {
     findAdminBoundary,
     findPlacesInZone,
-    LOCATION_FIRST_TAG,
+    placeFilter,
     prettifyLocation,
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
+import { areaZonesByLetter, zonePackAt } from "@/maps/areaZones";
 import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
-import { inLuxembourg, noZoneReason } from "@/maps/luxembourg";
-import { luxembourgZonesByLetter } from "@/maps/luxembourgZones";
+import { landmassAround } from "@/maps/landmass";
 import type { APILocations, MatchingQuestion } from "@/maps/schema";
 
 import { createMemo } from "./memo";
@@ -86,7 +87,7 @@ export const findMatchingPlaces = async (
             const location = question.type.split("-full")[0] as APILocations;
 
             const data = await findPlacesInZone(
-                `[${LOCATION_FIRST_TAG[location]}=${location}]`,
+                placeFilter(location),
                 `Finding ${prettifyLocation(location, true).toLowerCase()}...`,
                 "nwr",
                 "center",
@@ -95,16 +96,6 @@ export const findMatchingPlaces = async (
                 options,
             );
 
-            if (data.elements.length >= 1000) {
-                toast.error(
-                    `Too many ${prettifyLocation(
-                        location,
-                        true,
-                    ).toLowerCase()} found (${data.elements.length}). Please enable hiding zone mode and switch to the Large Game variation of this question.`,
-                );
-                return [];
-            }
-
             return data.elements.map((x: any) =>
                 turf.point([
                     x.center ? x.center.lon : x.lon,
@@ -112,6 +103,40 @@ export const findMatchingPlaces = async (
                 ]),
             );
         }
+    }
+};
+
+/** More at once would be slow, and most cannot matter. */
+const FIRST_PLACES = 400;
+
+/** Where the place nearest to `at` is the nearest one. */
+export const cellAround = (places: any, at: [number, number]) => {
+    const point = turf.point(at);
+    const all: any[] = places.features;
+    const cellOf = (list: any[]) =>
+        geoSpatialVoronoi(turf.featureCollection(list)).features.find((x) =>
+            turf.booleanPointInPolygon(point, x),
+        );
+    if (all.length <= FIRST_PLACES) return cellOf(all);
+    const sorted = _.sortBy(all, (x) => turf.distance(point, x));
+    const used = new Set(sorted.slice(0, FIRST_PLACES));
+    for (;;) {
+        const cell: any = cellOf([...used]);
+        if (!cell) return cell;
+        // A place cuts the cell only if it is nearer to one of its corners
+        const missing = new Set<any>();
+        for (const corner of turf.coordAll(cell)) {
+            const own = turf.distance(corner, sorted[0]);
+            const nearest = _.minBy(sorted, (x) => turf.distance(corner, x));
+            if (
+                !used.has(nearest) &&
+                turf.distance(corner, nearest!) < own - 1e-6
+            ) {
+                missing.add(nearest);
+            }
+        }
+        if (missing.size === 0) return cell;
+        missing.forEach((x) => used.add(x));
     }
 };
 
@@ -137,12 +162,13 @@ export const determineMatchingBoundary = async (
     return boundaries(key, () => computeMatchingBoundary(question, options));
 };
 
-const gameInLuxembourg = () => {
+/** Whether the whole game area is within the pack's. */
+const gameInPack = (pack: AreaPack) => {
     const drawn = polyGeoJSON.get();
     if (drawn) {
         return turf
             .coordAll(drawn)
-            .every(([lng, lat]) => inLuxembourg(lat, lng));
+            .every(([lng, lat]) => inPack(pack, lat, lng));
     }
     return [
         mapGeoLocation.get(),
@@ -150,7 +176,7 @@ const gameInLuxembourg = () => {
             .get()
             .filter((x) => x.added)
             .map((x) => x.location),
-    ].every((x) => x.properties.countrycode === "LU");
+    ].every((x) => !!pack.country && x.properties.countrycode === pack.country);
 };
 
 const computeMatchingBoundary = async (
@@ -175,8 +201,8 @@ const computeMatchingBoundary = async (
         case "same-length-station":
         case "same-train-line":
         case "same-line":
-        case "same-line-group":
-        case "same-mode": {
+        case "same-mode":
+        case "street": {
             return false;
         }
         case "custom-zone": {
@@ -260,14 +286,13 @@ const computeMatchingBoundary = async (
                             x.geometry.type === "MultiPolygon"),
                 );
 
-            if (
-                inLuxembourg(question.lat, question.lng) &&
-                (level === 2 || level === 6 || level === 8 || level === 9)
-            ) {
-                const own = await luxembourgZonesByLetter(level, letter);
+            const pack = zonePackAt(question.lat, question.lng);
+            const known = pack?.levels?.find((x) => x.level === level);
+            if (pack && known) {
+                const own = await areaZonesByLetter(pack.id, level, letter);
                 // A game may reach communes across the border
                 const abroad =
-                    level === 8 && !gameInLuxembourg()
+                    known.abroad && !gameInPack(pack)
                         ? await search().catch(() => {
                               // Without a connection the own ones still count
                               options.signal?.throwIfAborted();
@@ -295,6 +320,8 @@ const computeMatchingBoundary = async (
 
             break;
         }
+        case "landmass":
+            return landmassAround(question, options);
         case "airport":
         case "major-city":
         case "aquarium-full":
@@ -315,15 +342,7 @@ const computeMatchingBoundary = async (
                 : data;
             if (!places?.features.length) return false;
 
-            const voronoi = geoSpatialVoronoi(places);
-            const point = turf.point([question.lng, question.lat]);
-
-            for (const feature of voronoi.features) {
-                if (turf.booleanPointInPolygon(point, feature)) {
-                    boundary = feature;
-                    break;
-                }
-            }
+            boundary = cellAround(places, [question.lng, question.lat]);
             break;
         }
     }

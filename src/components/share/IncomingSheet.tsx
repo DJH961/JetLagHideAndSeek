@@ -73,7 +73,9 @@ const MapChoice = ({ state }: { state: MapState }) => {
                 onClick={() => {
                     replaceMap(state);
                     dismissIncoming();
-                    toast.info("Map replaced. Undo it under Room.");
+                    toast.info(
+                        "Map replaced. Undo it in Game, under Share or save map.",
+                    );
                 }}
             >
                 Replace mine
@@ -305,8 +307,8 @@ const JoinOffer = ({ id, roomKey }: { id: string; roomKey: string }) => {
             )}
             {hadQuestions && (
                 <Note>
-                    The room&apos;s map replaces yours. You can restore yours
-                    under Room.
+                    The room&apos;s map replaces yours. You can restore yours in
+                    Game, under Share or save map.
                 </Note>
             )}
             <Cancel />

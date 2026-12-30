@@ -1,54 +1,94 @@
+/** The Game tab: the round first, then all else as cells and tiles. */
 import { useStore } from "@nanostores/react";
-import { LogOut, RefreshCw, Users } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import {
+    BookOpen,
+    CircleAlert,
+    CircleDot,
+    ClipboardCheck,
+    ClipboardList,
+    EyeOff,
+    Flag,
+    Layers,
+    Link,
+    LogOut,
+    MapPin,
+    RefreshCw,
+    Search,
+    Share2,
+    Timer,
+    TrainFront,
+    Trophy,
+    Users,
+} from "lucide-react";
+import { useEffect, useId, useState } from "react";
 
-import { Resets } from "@/components/flow/Resets";
+import { CurseRow } from "@/components/curses/Curses";
+import { useSetupPages } from "@/components/flow/SetupPage";
 import { CheckAnswers } from "@/components/game/CheckAnswers";
+import { EndPage, LeaveSheet } from "@/components/game/EndPage";
 import { GamePanel } from "@/components/game/GamePanel";
-import { NotificationSettings } from "@/components/game/NotificationSettings";
-import { KeepScreenOn } from "@/components/KeepScreenOn";
-import { NewRoundButton } from "@/components/NewRound";
-import { PrepareAreaButton } from "@/components/PrepareAreaButton";
-import { Button } from "@/components/ui/button";
+import { NeedsYouList } from "@/components/game/NeedsYouList";
+import { Results, useBestText } from "@/components/game/Results";
+import { RoundNotes, useNotesText } from "@/components/game/RoundNotes";
+import { primaryClass } from "@/components/hider/styles";
+import { openRulebook } from "@/components/rulebook/Rulebook";
+import {
+    Cell,
+    CellTable,
+    Facts,
+    Heading,
+    NeedsYou,
+    Row,
+    Rows,
+    SwitchRow,
+    Tile,
+    Tiles,
+} from "@/components/tabs/parts";
+import { TabPages } from "@/components/tabs/TabPages";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Segmented } from "@/components/ui/segmented";
 import { panel, panelSize } from "@/lib/appearance";
-import { followMe, questions } from "@/lib/context";
-import { checkable } from "@/lib/game/check";
-import { savedResult } from "@/lib/game/clock";
+import {
+    followMe,
+    hidingRadius,
+    hidingRadiusUnits,
+    questions,
+    trainStations,
+} from "@/lib/context";
+import { type Distance } from "@/lib/edition";
+import {
+    checkable,
+    checkRequest,
+    checkResult,
+    isPending,
+} from "@/lib/game/check";
+import { distanceText } from "@/lib/game/flow";
 import {
     gameClock,
     gameNow,
+    houseRules,
     replies,
-    requests,
-    results,
-    solo,
-    writeRecords,
+    sizeNow,
 } from "@/lib/game/ledger";
-import { agreeRequest } from "@/lib/game/requests";
+import { phaseOf } from "@/lib/game/model";
+import { needsYou } from "@/lib/game/needsYou";
+import { answerMinutes } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { setHiderEnabled } from "@/lib/hiderController";
+import { openPage, pageOf, panelPages } from "@/lib/panelPages";
 import { comparedMap } from "@/lib/share/compareSession";
-import { continueAlone } from "@/lib/share/continueAlone";
+import { clockTick } from "@/lib/share/endgame";
 import { players, type Role, shareLocation } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
-import {
-    leaveRoom,
-    room,
-    roomStatus,
-    startRoom,
-    syncNow,
-} from "@/lib/share/roomSession";
+import { room, roomStatus, startRoom, syncNow } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
 import { forgetOtherAreas, tidyUp } from "@/lib/tidy";
 import { cn } from "@/lib/utils";
 
-import { Folds } from "./Folds";
 import { MapSharing } from "./MapSharing";
+import { OpenLink } from "./OpenLink";
 import { inputClass, Note, Problem } from "./parts";
-import { Players } from "./Players";
+import { PhoneTrouble, Players, usePlayersText } from "./Players";
 import { ROOM_STATES } from "./roomStates";
-import { type RoomTab, Waiting } from "./Waiting";
 
 /** Name, role and location choice for starting and joining. */
 export const useRoomChoice = () => {
@@ -82,10 +122,10 @@ export const useRoomChoice = () => {
     };
 };
 
-const ROLES: [Role, string, string][] = [
-    ["seeker", "Seeker", "I search"],
-    ["hider", "Hider", "I hide"],
-];
+const ROLES = [
+    { role: "seeker", name: "Seeker", task: "I search", icon: Search },
+    { role: "hider", name: "Hider", task: "I hide", icon: EyeOff },
+] as const;
 
 export const RoleButtons = ({
     role: chosen,
@@ -94,19 +134,28 @@ export const RoleButtons = ({
     role: Role | null;
     onChoose: (role: Role) => void;
 }) => (
-    <div role="group" aria-label="I am" className="grid grid-cols-2 gap-2">
-        {ROLES.map(([role, name, task]) => (
-            <Button
+    <div role="group" aria-label="I am" className="grid grid-cols-2 gap-1">
+        {ROLES.map(({ role, name, task, icon: Icon }) => (
+            <button
                 key={role}
                 type="button"
-                variant={chosen === role ? "default" : "outline"}
                 aria-pressed={chosen === role}
-                className="h-14 flex-col gap-0"
+                className={cn(
+                    "flex min-h-[52px] min-w-0 items-center gap-3 rounded-md border px-3 py-1 text-left leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    chosen === role
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-input bg-card hover:bg-accent",
+                )}
                 onClick={() => onChoose(role)}
             >
-                <span className="text-[17px] font-semibold">{name}</span>
-                <span className="text-[13px]">{task}</span>
-            </Button>
+                <Icon aria-hidden className="size-5 shrink-0" />
+                <span className="min-w-0">
+                    <span className="block text-[15px] font-semibold">
+                        {name}
+                    </span>
+                    <span className="block text-xs">{task}</span>
+                </span>
+            </button>
         ))}
     </div>
 );
@@ -156,306 +205,11 @@ export const LocationField = ({
     );
 };
 
-const RoomFields = ({
-    choice,
-}: {
-    choice: ReturnType<typeof useRoomChoice>;
-}) => (
-    <>
-        <NameField choice={choice} />
-        <RoleButtons role={choice.role} onChoose={choice.setRole} />
-        {choice.role === "seeker" && <LocationField choice={choice} />}
-    </>
-);
-
-const TABS: { value: RoomTab; label: string }[] = [
-    { value: "game", label: "Game" },
-    { value: "players", label: "Players" },
-    { value: "more", label: "More" },
-];
-
-const LeaveButton = ({ className }: { className?: string }) => (
-    <Button
-        type="button"
-        variant="outline"
-        className={cn("h-11", className)}
-        onClick={leaveRoom}
-    >
-        <LogOut aria-hidden />
-        Leave room
-    </Button>
-);
-
-/** Nothing while all is well: the map's sync button shows that. */
-const Problems = () => {
-    const state = useStore(roomStatus).state;
-    if (state !== "offline" && state !== "gone") return null;
-    const { icon: Icon, long } = ROOM_STATES[state];
-    if (state === "gone") {
-        return (
-            <div
-                role="alert"
-                className="flex items-center gap-2 rounded-md border-2 border-primary p-2"
-            >
-                <Icon aria-hidden className="size-5 shrink-0" />
-                <p className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-semibold">
-                        {long}
-                    </span>
-                    <span className="block text-[13px] text-muted-foreground">
-                        Leaving keeps the map.
-                    </span>
-                </p>
-                <LeaveButton className="shrink-0" />
-            </div>
-        );
-    }
-    return (
-        <div className="flex items-center gap-2">
-            <Icon aria-hidden className="size-4 shrink-0" />
-            <p role="status" className="min-w-0 flex-1 text-[13px]">
-                {long}
-            </p>
-            <Button
-                type="button"
-                variant="ghost"
-                aria-label="Sync"
-                className="size-11 shrink-0"
-                onClick={() => void syncNow()}
-            >
-                <RefreshCw aria-hidden />
-            </Button>
-        </div>
-    );
-};
-
-/** The server's time, as far as this phone knows it. */
-const useServerNow = () => {
-    const offset = useStore(room)?.state.clockOffset ?? 0;
-    const lastSyncAt = useStore(roomStatus).lastSyncAt ?? 0;
-    const [now, setNow] = useState(Date.now);
-    useEffect(() => {
-        const timer = setInterval(() => setNow(Date.now()), 15_000);
-        return () => clearInterval(timer);
-    }, []);
-    return Math.max(now, lastSyncAt) + offset;
-};
-
-const small = "h-auto min-h-11 gap-1 whitespace-normal px-1 text-[13px]";
-
-/** A button of the grid which opens something below it. */
-const Opener = ({
-    label,
-    open,
-    onClick,
-}: {
-    label: string;
-    open: boolean;
-    onClick: () => void;
-}) => (
-    <Button
-        type="button"
-        variant="outline"
-        aria-expanded={open}
-        className={cn(small, open && "bg-accent font-semibold")}
-        onClick={onClick}
-    >
-        {label}
-    </Button>
-);
-
-/** For when one side's phones fail: play on without them, or without a room. */
-const TechProblems = ({ gone }: { gone: boolean }) => {
-    const side = useStore(hider).enabled ? "hiders" : "seekers";
-    const others = side === "hiders" ? "seekers" : "hiders";
-    const absent = useStore(solo);
-    const [confirming, setConfirming] = useState(false);
-    const playWithout = () => {
-        writeRecords(
-            {
-                "q:solo": {
-                    absent: others,
-                    by: room.get()?.name ?? "",
-                    at: Math.round(gameNow()),
-                },
-            },
-            { soon: true },
-        );
-        // What waits for them counts as agreed now
-        for (const r of requests.get()) {
-            if (r.state === "open" && r.by === side) agreeRequest(r.id);
-        }
-        setConfirming(false);
-    };
-    const label = `${others === "hiders" ? "Hiders" : "Seekers"} can't use the app`;
-    return (
-        <div className="flex flex-col gap-1">
-            {confirming ? (
-                <>
-                    <Note>
-                        Play without the {others}? Requests then count as
-                        agreed, and you enter{" "}
-                        {others === "hiders" ? "answers" : "questions"} for
-                        them.
-                    </Note>
-                    <div className="grid grid-cols-2 gap-2">
-                        <Button
-                            type="button"
-                            className={small}
-                            onClick={playWithout}
-                        >
-                            Play without them
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className={small}
-                            onClick={() => setConfirming(false)}
-                        >
-                            Cancel
-                        </Button>
-                    </div>
-                </>
-            ) : (
-                <div className="grid grid-cols-2 gap-2">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        className={cn(small, gone && "col-span-2")}
-                        onClick={continueAlone}
-                    >
-                        Continue on my own
-                    </Button>
-                    {!gone && (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className={small}
-                            disabled={absent?.absent === others}
-                            onClick={() => setConfirming(true)}
-                        >
-                            {label}
-                        </Button>
-                    )}
-                </div>
-            )}
-            <Note>On your own, the game stays on this phone.</Note>
-        </div>
-    );
-};
-
-type Part = "check" | "share" | "area" | "help";
-
-const More = ({
-    gone,
-    part,
-    onPart,
-}: {
-    gone: boolean;
-    part: Part | null;
-    onPart: (part: Part | null) => void;
-}) => {
-    const saved = savedResult(useStore(gameClock), useStore(results));
-    const checks = checkable(useStore(questions), useStore(replies)).length > 0;
-    const opener = (id: Part, label: string) => (
-        <Opener
-            label={label}
-            open={part === id}
-            onClick={() => onPart(part === id ? null : id)}
-        />
-    );
-    return (
-        <div className="flex flex-col gap-2">
-            <div className="flex flex-col">
-                <NotificationSettings compact />
-                <KeepScreenOn />
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-                {checks && opener("check", "Check answers")}
-                {opener("share", "Share map")}
-                {opener("area", "Prepare area")}
-                {opener("help", "Help")}
-                {/* After a saved result the game part offers it */}
-                {!gone && !saved && <NewRoundButton className={small} />}
-                {!gone && <LeaveButton className={small} />}
-            </div>
-            <TechProblems gone={gone} />
-            {!gone && <Resets />}
-            {/* Stays mounted, so that a check is not lost */}
-            <div hidden={part !== "check"}>
-                <CheckAnswers />
-            </div>
-            {part === "share" && <MapSharing />}
-            {part === "area" && <PrepareAreaButton />}
-            {part === "help" && (
-                <Note>
-                    Keep the app open for updates. Leaving keeps the map. Change
-                    role at the top of the map.
-                </Note>
-            )}
-        </div>
-    );
-};
-
-const InRoom = () => {
-    const gone = useStore(roomStatus).state === "gone";
-    const now = useServerNow();
-    // Right after starting a room, inviting is what there is to do
-    const [tab, setTab] = useState<RoomTab>(() =>
-        !gameClock.get() && players.get().length <= 1 ? "players" : "game",
-    );
-    const comparing = !!useStore(comparedMap);
-    const [part, setPart] = useState<Part | null>(comparing ? "share" : null);
-
-    return (
-        <>
-            <Problems />
-            <Waiting
-                tab={tab}
-                checking={tab === "more" && part === "check"}
-                onOpen={(next) => {
-                    setTab(next);
-                    if (next === "more") setPart("check");
-                }}
-            />
-            <Segmented
-                label="Game"
-                value={tab}
-                options={TABS}
-                onChange={setTab}
-                className="p-0 [&>button]:h-11"
-            />
-            {/* All stay mounted, so that nothing typed or checked is lost */}
-            <div hidden={tab !== "game"}>
-                <GamePanel />
-            </div>
-            <div hidden={tab !== "players"}>
-                <Players now={now} gone={gone} />
-            </div>
-            <div hidden={tab !== "more"}>
-                <More gone={gone} part={part} onPart={setPart} />
-            </div>
-        </>
-    );
-};
-
-/** The clock without a room. */
-const Game = () => (
-    <div className="flex flex-col gap-3">
-        <GamePanel />
-        <CheckAnswers />
-    </div>
-);
-
-export const RoomSection = () => {
-    const $room = useStore(room);
-    const clock = useStore(gameClock);
-    const $questions = useStore(questions);
+/** Starts a live room, or joins one. */
+const PlayTogether = () => {
     const choice = useRoomChoice();
-    const compared = !!useStore(comparedMap);
+    const $questions = useStore(questions);
     const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
-    const top = useRef<HTMLDivElement>(null);
-
     const unanswered = $questions.filter(
         (q) => (q.data as { answered?: boolean }).answered === false,
     ).length;
@@ -467,12 +221,9 @@ export const RoomSection = () => {
             await startRoom(choice.name.trim());
             // Questions taken along keep their photos
             void (questions.get().length ? forgetOtherAreas() : tidyUp());
-            setState("idle");
             if (choice.role === "hider") {
                 panelSize.set("half");
                 panel.set("hider");
-            } else {
-                requestAnimationFrame(() => top.current?.scrollIntoView());
             }
         } catch {
             undo();
@@ -481,76 +232,352 @@ export const RoomSection = () => {
     };
 
     return (
-        <div ref={top} className="flex flex-col gap-2">
-            {$room ? (
-                <InRoom />
-            ) : (
-                <>
-                    {/* A running clock comes before joining */}
-                    {clock && <Game />}
-                    <form
-                        aria-label="Live room"
-                        className="flex flex-col gap-2"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            void start();
-                        }}
-                    >
-                        <RoomFields choice={choice} />
-                        {choice.role === "hider" && unanswered > 0 && (
-                            <Note>
-                                {unanswered === 1
-                                    ? "Your 1 unanswered question becomes a draft"
-                                    : `Your ${unanswered} unanswered questions become drafts`}{" "}
-                                only seekers can see.
-                            </Note>
-                        )}
-                        <Button
-                            type="submit"
-                            className="h-11"
-                            disabled={
-                                !choice.name.trim() ||
-                                !choice.role ||
-                                state === "busy"
-                            }
-                        >
-                            <Users aria-hidden />
-                            {state === "busy"
-                                ? "Starting…"
-                                : !choice.role
-                                  ? "Choose seeker or hider"
-                                  : choice.shares
-                                    ? "Start and share location"
-                                    : "Start a live room"}
-                        </Button>
-                        {state === "failed" && (
-                            <Problem>
-                                Could not start the room. Check your connection
-                                and try again.
-                            </Problem>
-                        )}
+        <>
+            <form
+                aria-label="Live room"
+                className="flex flex-col gap-2"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    void start();
+                }}
+            >
+                <div className="mx-2 flex flex-col gap-1">
+                    <NameField choice={choice} />
+                    <RoleButtons role={choice.role} onChoose={choice.setRole} />
+                </div>
+                {choice.role === "seeker" && (
+                    <Rows>
+                        <SwitchRow
+                            icon={MapPin}
+                            title="Share my live location"
+                            hint="For teammates and the endgame warning"
+                            checked={choice.share}
+                            onChange={choice.setShare}
+                        />
+                    </Rows>
+                )}
+                {choice.role === "hider" && unanswered > 0 && (
+                    <div className="px-4">
                         <Note>
-                            Play together. A room is deleted 30 days after its
-                            last change.
+                            {unanswered === 1
+                                ? "Your 1 unanswered question becomes a draft"
+                                : `Your ${unanswered} unanswered questions become drafts`}{" "}
+                            only seekers can see.
                         </Note>
-                    </form>
-                    <Folds
-                        defaultOpen={compared ? "share" : null}
-                        items={[
-                            !clock && {
-                                id: "clock",
-                                label: "Game clock",
-                                content: <Game />,
-                            },
-                            {
-                                id: "share",
-                                label: "Share or open a map",
-                                content: <MapSharing />,
-                            },
-                        ]}
+                    </div>
+                )}
+                <button
+                    type="submit"
+                    className={cn(primaryClass, "mx-2")}
+                    disabled={
+                        !choice.name.trim() || !choice.role || state === "busy"
+                    }
+                >
+                    <Users aria-hidden className="size-4" />
+                    {state === "busy"
+                        ? "Starting…"
+                        : !choice.role
+                          ? "Choose seeker or hider"
+                          : choice.shares
+                            ? "Start and share location"
+                            : "Start a live room"}
+                </button>
+                {state === "failed" && (
+                    <div className="px-4">
+                        <Problem>
+                            Could not start the room. Check your connection and
+                            try again.
+                        </Problem>
+                    </div>
+                )}
+                <div className="px-4">
+                    <Note>
+                        A room is deleted 30 days after its last change.
+                    </Note>
+                </div>
+            </form>
+            <Rows>
+                <Row
+                    icon={Link}
+                    title="Join with a link"
+                    hint="Or scan the QR code of another player"
+                    onClick={() => openPage("share", "join")}
+                />
+            </Rows>
+        </>
+    );
+};
+
+/** Nothing while all is well. */
+const Problems = () => {
+    const state = useStore(roomStatus).state;
+    const [leaving, setLeaving] = useState(false);
+    const { icon: Icon, long } = ROOM_STATES[state];
+    if (state === "gone" || leaving) {
+        return (
+            <>
+                <NeedsYou
+                    icon={CircleAlert}
+                    title={ROOM_STATES.gone.long}
+                    text="Leaving keeps the map"
+                    action={
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={() => setLeaving(true)}
+                        >
+                            <LogOut aria-hidden className="size-4" />
+                            Leave
+                        </button>
+                    }
+                />
+                {leaving && <LeaveSheet onClose={() => setLeaving(false)} />}
+            </>
+        );
+    }
+    if (state !== "offline") return null;
+    return (
+        <Rows>
+            <Row
+                icon={Icon}
+                title="Offline"
+                hint={long.replace("Offline: changes", "Changes")}
+                end={
+                    <button
+                        type="button"
+                        aria-label="Sync"
+                        className="flex size-11 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => void syncNow()}
+                    >
+                        <RefreshCw aria-hidden className="size-5" />
+                    </button>
+                }
+            />
+        </Rows>
+    );
+};
+
+/** The part of the rules which fits the moment. */
+const useRules = () => {
+    const clock = useStore(gameClock);
+    useStore(clockTick);
+    if (!clock) return "round";
+    if (clock.foundAt !== null) return "results";
+    return phaseOf(clock, gameNow()) === "hiding" ? "hiding" : "asking";
+};
+
+const useCheckText = () => {
+    const count = checkable(useStore(questions), useStore(replies)).length;
+    const pending = isPending(useStore(checkRequest), useStore(checkResult));
+    const { enabled } = useStore(hider);
+    if (pending && count && !enabled) return "Hiders are asked";
+    return count
+        ? `${count} ${count === 1 ? "answer" : "answers"}`
+        : "No answers yet";
+};
+
+const Overview = () => {
+    const inRoom = !!useStore(room);
+    const clock = useStore(gameClock);
+    const { check, corrected, blocked } = useStore(needsYou);
+    const stations = useStore(trainStations).length;
+    const size = useStore(sizeNow);
+    const radius = distanceText({
+        value: useStore(hidingRadius),
+        unit: useStore(hidingRadiusUnits) as Distance["unit"],
+    });
+    const minutes = answerMinutes("radius", size, useStore(houseRules));
+    const people = usePlayersText();
+    const answers = useCheckText();
+    const best = useBestText();
+    const notes = useNotesText();
+    const go = (page: string) => () => openPage("share", page);
+    return (
+        <CellTable>
+            {inRoom ? (
+                <Cell
+                    icon={Users}
+                    title="Players"
+                    value={people}
+                    count={+blocked}
+                    onClick={go("players")}
+                />
+            ) : (
+                clock && (
+                    <Cell
+                        icon={Users}
+                        title="Play together"
+                        value="Start or join a room"
+                        onClick={go("room")}
                     />
+                )
+            )}
+            <Cell
+                icon={ClipboardCheck}
+                title="Check answers"
+                value={answers}
+                count={+(check || corrected > 0)}
+                onClick={go("check")}
+            />
+            <Cell
+                icon={Trophy}
+                title="Results"
+                value={best}
+                onClick={go("results")}
+            />
+            {(inRoom || clock) && (
+                <Cell
+                    icon={Flag}
+                    title="Round notes"
+                    value={notes}
+                    onClick={go("notes")}
+                />
+            )}
+            <Cell
+                wide
+                icon={ClipboardList}
+                title="Set-up and house rules"
+                onClick={go("setup")}
+            >
+                <Facts
+                    items={[
+                        {
+                            icon: Layers,
+                            text: size[0].toUpperCase() + size.slice(1),
+                        },
+                        { icon: CircleDot, text: radius },
+                        ...(stations
+                            ? [{ icon: TrainFront, text: `${stations}` }]
+                            : []),
+                        { icon: Timer, text: `${minutes} min` },
+                    ]}
+                />
+            </Cell>
+        </CellTable>
+    );
+};
+
+const Main = () => {
+    const inRoom = !!useStore(room);
+    const clock = useStore(gameClock);
+    return (
+        <>
+            {inRoom && <Problems />}
+            <NeedsYouList />
+            <CurseRow />
+            <GamePanel />
+            {!inRoom && !clock && (
+                <>
+                    <Heading>Play together</Heading>
+                    <PlayTogether />
+                    <Heading>On this phone</Heading>
+                    <Rows>
+                        <Row
+                            icon={Timer}
+                            title="Play without a room"
+                            hint="The clock is under Set-up"
+                            onClick={() => openPage("share", "setup")}
+                        />
+                    </Rows>
                 </>
             )}
-        </div>
+            <Overview />
+            <Tiles cols={3}>
+                <Tile
+                    icon={BookOpen}
+                    label="Rulebook"
+                    onClick={() => openRulebook()}
+                />
+                <Tile
+                    icon={Share2}
+                    label="Share or save map"
+                    onClick={() => openPage("share", "share")}
+                />
+                <Tile
+                    icon={LogOut}
+                    label="End or leave"
+                    onClick={() => openPage("share", "end")}
+                />
+            </Tiles>
+        </>
+    );
+};
+
+/** Right after starting a room, inviting is what there is to do. */
+const useFirstPage = () => {
+    const inRoom = !!useStore(room);
+    const compared = !!useStore(comparedMap);
+    useEffect(() => {
+        const at = pageOf("share");
+        // Those two are gone with the room
+        if (at && at !== "room" && at !== "join") return;
+        const inviting =
+            inRoom && !gameClock.get() && players.get().length <= 1;
+        panelPages.set({
+            ...panelPages.get(),
+            share: compared ? ["share"] : inviting ? ["players"] : [],
+        });
+    }, [inRoom, compared]);
+};
+
+export const RoomSection = () => {
+    const inRoom = !!useStore(room);
+    const clock = useStore(gameClock);
+    const rules = useRules();
+    const setup = useSetupPages();
+    useFirstPage();
+    return (
+        <TabPages
+            panel="share"
+            root={{ rules, content: <Main /> }}
+            pages={{
+                players: inRoom && {
+                    title: "Players",
+                    rules: "round",
+                    content: <Players />,
+                },
+                phone: inRoom && {
+                    title: "Somebody’s phone does not work",
+                    content: <PhoneTrouble />,
+                },
+                // Mounted from the start, so that a check is not lost
+                check: {
+                    title: "Check answers",
+                    rules: "asking",
+                    content: <CheckAnswers />,
+                    keep: true,
+                },
+                results: {
+                    title: "Results",
+                    rules: "results",
+                    content: <Results />,
+                },
+                notes: {
+                    title: "Round notes",
+                    rules: "deductions",
+                    content: <RoundNotes />,
+                },
+                share: {
+                    title: "Share or save map",
+                    content: <MapSharing />,
+                },
+                end: { title: "End or leave", content: <EndPage /> },
+                room: !inRoom &&
+                    !!clock && {
+                        title: "Play together",
+                        rules: "round",
+                        content: <PlayTogether />,
+                    },
+                join: !inRoom && {
+                    title: "Join with a link",
+                    content: (
+                        <div className="mx-2 flex flex-col gap-1">
+                            <OpenLink />
+                        </div>
+                    ),
+                },
+                ...setup,
+            }}
+        />
     );
 };

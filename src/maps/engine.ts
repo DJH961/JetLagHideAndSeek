@@ -24,14 +24,22 @@ import {
     safeUnion,
     type Steps,
 } from "./geo-utils";
+import { isNone } from "./none";
 import { adjustPerMatching } from "./questions/matching";
 import { adjustPerMeasuring } from "./questions/measuring";
 import { adjustPerRadius } from "./questions/radius";
-import { adjustPerTentacle } from "./questions/tentacles";
+import { adjustPerTentacle, tentaclePartition } from "./questions/tentacles";
 import { adjustPerThermometer } from "./questions/thermometer";
 
 export type Area = Feature<Polygon | MultiPolygon>;
 export type MapArea = FeatureCollection<Polygon | MultiPolygon>;
+
+/**
+ * Without any place within reach, "not within reach" is true everywhere.
+ * Rejects when that cannot be loaded, as a cut may then be wrong.
+ */
+const hasNoPlace = async (data: any, options: RequestOptions) =>
+    (await tentaclePartition(data, options)).points.features.length === 0;
 
 export async function adjustMapGeoDataForQuestion(
     question: any,
@@ -50,6 +58,8 @@ export async function adjustMapGeoDataForQuestion(
             return adjustPerThermometer(question.data, mapGeoData);
         case "tentacles":
             if (question.data.location === false) {
+                // With no place to name, that answer tells nothing
+                if (await hasNoPlace(question.data, options)) return mapGeoData;
                 return adjustPerRadius(
                     { ...question.data, within: false },
                     mapGeoData,
@@ -58,8 +68,10 @@ export async function adjustMapGeoDataForQuestion(
             }
             return adjustPerTentacle(question.data, mapGeoData, options);
         case "matching":
+            if (isNone(question)) return mapGeoData;
             return adjustPerMatching(question.data, mapGeoData, options);
         case "measuring":
+            if (isNone(question)) return mapGeoData;
             return adjustPerMeasuring(question.data, mapGeoData, options);
         default:
             return mapGeoData;

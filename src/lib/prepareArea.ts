@@ -23,6 +23,8 @@ import { hasRuntimeError } from "@/maps/api/request";
 import { prepareLines, storeStopOrders } from "@/maps/lines";
 import { loadAllStations, loadStationSuperset } from "@/maps/stations";
 
+import { loadAhead } from "./warmUp";
+
 export type { PreparedItem };
 
 /** How far outside the game area places can still matter. */
@@ -89,7 +91,13 @@ export interface PreparedData {
 /** The data of the last complete preparation in this session, or null. */
 export const preparedData = atom<PreparedData | null>(null);
 
-/** Raised to ask the Stations panel to open its Setup tab. */
+/**
+ * The area whose water, heights, land or metro lines are not all here. It is
+ * prepared all the same: `warmUp.ts` tries again, and so does each question.
+ */
+export const missingAhead = atom<string | null>(null);
+
+/** Raised to ask the set-up to unfold the kinds of stations. */
 export const stationSetupRequest = atom(0);
 
 /** Keys of the areas whose stations have been chosen. */
@@ -241,6 +249,13 @@ export const prepareArea = async (only?: PrepareFailures) => {
                 failures.boundary = true;
             }
             signal.throwIfAborted();
+        }
+
+        if (bbox && (!only || only.boundary)) {
+            report("Downloading water, heights and metro lines...");
+            // They say so themselves when they cannot load it
+            const complete = await loadAhead(bbox, { signal, onData });
+            missingAhead.set(complete ? null : key);
         }
 
         if (!only || only.stations) {

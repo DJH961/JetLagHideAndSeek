@@ -2,9 +2,14 @@
  * The look of the toasts in the app: a picture at the left, one or two bold
  * words and at most one short line. The full sentence is what is read out.
  */
-import type { LucideIcon } from "lucide-react";
+import { type LucideIcon, Skull } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast, type ToastOptions } from "react-toastify";
+
+import { whenSeen } from "@/lib/toasts";
+import type { TopTone } from "@/lib/topItems";
+
+import { IconTile } from "./Line";
 
 export interface NoticeLook {
     lead: ReactNode;
@@ -24,19 +29,21 @@ export const NoticeBody = ({
     onOpen,
 }: NoticeLook) => {
     const content = (
-        <span aria-hidden className="flex w-full items-center gap-2">
-            <span className="flex shrink-0 items-center gap-1">{lead}</span>
+        <span aria-hidden className="flex w-full items-center gap-3">
+            <span data-lead className="flex shrink-0 items-center gap-1.5">
+                {lead}
+            </span>
             <span className="min-w-0 flex-1">
                 <span
                     data-title
-                    className="line-clamp-2 break-words text-[17px] font-bold leading-tight tabular-nums"
+                    className="line-clamp-2 break-words text-[15px] font-semibold leading-tight tabular-nums"
                 >
                     {title}
                 </span>
                 {detail && (
                     <span
                         data-detail
-                        className="block truncate text-[13px] leading-tight text-muted-foreground"
+                        className="mt-0.5 line-clamp-2 break-words text-[13px] leading-tight text-muted-foreground"
                     >
                         {detail}
                     </span>
@@ -44,7 +51,7 @@ export const NoticeBody = ({
             </span>
         </span>
     );
-    const box = "flex min-h-11 w-full items-center text-left";
+    const box = "flex w-full items-center rounded-lg text-left";
     return onOpen ? (
         <button
             type="button"
@@ -62,9 +69,14 @@ export const NoticeBody = ({
     );
 };
 
-/** A toast in this look. `toastId` and `autoClose` are those of react-toastify. */
+/**
+ * A toast in this look, once somebody can see it. `toastId` and `autoClose` are
+ * those of react-toastify.
+ */
 export const showNotice = (look: NoticeLook, options?: ToastOptions) =>
-    toast(<NoticeBody {...look} />, { ...options, icon: false });
+    whenSeen(options?.toastId, () => {
+        toast(<NoticeBody {...look} />, { ...options, icon: false });
+    });
 
 /** The short form: an icon and a few words. */
 export const noticeToast = (
@@ -74,8 +86,11 @@ export const noticeToast = (
         detail,
         sentence,
         onOpen,
+        // Purple only for curses
+        tone = Icon === Skull ? "curse" : undefined,
         ...options
     }: ToastOptions & {
+        tone?: TopTone;
         detail?: string;
         sentence?: string;
         onOpen?: () => void;
@@ -83,7 +98,7 @@ export const noticeToast = (
 ) =>
     showNotice(
         {
-            lead: <Icon className="size-6 shrink-0" />,
+            lead: <IconTile Icon={Icon} tone={tone} />,
             title,
             detail,
             sentence: sentence ?? (detail ? `${title}. ${detail}` : title),

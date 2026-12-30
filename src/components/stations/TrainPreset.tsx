@@ -1,10 +1,11 @@
-/** One tap for a game by train across all of Luxembourg. */
+/** One tap for a game by train: all train stations of the game area. */
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
 import { Check, TrainFront } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { type AreaPack, packAt } from "@/lib/areas";
 import {
     disabledStations,
     displayHidingZones,
@@ -14,20 +15,47 @@ import {
 } from "@/lib/context";
 import { askStationsAndFilter } from "@/lib/game/askedFilter";
 import { isLocked } from "@/lib/game/ledger";
-import { playedIn } from "@/lib/game/localCurses";
+import { packsHere } from "@/lib/game/localCurses";
 import { proposeStations } from "@/lib/game/proposals";
 import { markStationsChosen } from "@/lib/prepareArea";
-import { TRAIN_FILTERS, trainStationIds } from "@/maps/luxembourgTrains";
+import { cn } from "@/lib/utils";
+import type { StationPlace } from "@/maps/api";
 import { loadService } from "@/maps/service";
 import { loadAllStations } from "@/maps/stations";
+import { TRAIN_FILTERS, trainStationIds } from "@/maps/trainStations";
+
+const timetableOf = ({ geometry }: StationPlace) => {
+    const [lng, lat] = geometry.coordinates;
+    return packAt(lat, lng, (x) => x.timetable)?.id;
+};
+
+/**
+ * Those with trains, where a timetable tells; elsewhere every station and halt
+ * of the map.
+ */
+const withTrains = async (stations: StationPlace[]) => {
+    const wanted = new Set<string>();
+    for (const [id, own] of Object.entries(
+        _.groupBy(stations, (x) => timetableOf(x) ?? ""),
+    )) {
+        const found = id
+            ? trainStationIds(own, await loadService(id))
+            : own.map((x) => String(x.properties.id));
+        found.forEach((x) => wanted.add(x));
+    }
+    return wanted;
+};
 
 /** Uses all stations with passenger trains and nothing else; their number. */
-export const chooseTrains = async () => {
-    const data = await loadService();
+export const chooseTrains = async (packs: AreaPack[] = packsHere.get()) => {
+    // Before anything changes, so that a failure leaves the game as it was
+    for (const pack of packs.filter((x) => x.timetable)) {
+        await loadService(pack.id);
+    }
     proposeStations({ zoneOptions: TRAIN_FILTERS, useCustomStations: false });
     mergeDuplicates.set(true);
     const stations = await loadAllStations();
-    const wanted = trainStationIds(stations, data);
+    const wanted = await withTrains(stations);
     // Never leaves a game without stations
     if (!wanted.size) throw new Error("No train stations were found.");
     const disabled = disabledStations.get();
@@ -49,7 +77,7 @@ export const chooseTrains = async () => {
 };
 
 export const TrainPreset = () => {
-    const where = useStore(playedIn);
+    const pack = useStore(packsHere)[0];
     const locked = useStore(isLocked);
     const types = useStore(displayHidingZonesOptions);
     const custom = useStore(useCustomStations);
@@ -58,14 +86,14 @@ export const TrainPreset = () => {
         | { is: "done"; count: number }
         | { is: "failed"; why: string }
     >({ is: "idle" });
-    if (where !== "country" || locked) return null;
+    if (locked) return null;
     const chosen = !custom && _.xor(types, TRAIN_FILTERS).length === 0;
 
     return (
         <section className="flex flex-col gap-1">
             <button
                 type="button"
-                className={chosen ? actionClass : primaryClass}
+                className={cn(chosen ? actionClass : primaryClass, "mx-2")}
                 disabled={state.is === "busy"}
                 onClick={() => {
                     setState({ is: "busy" });
@@ -87,16 +115,18 @@ export const TrainPreset = () => {
                 ) : (
                     <TrainFront aria-hidden className="size-4 shrink-0" />
                 )}
-                All train stations of Luxembourg
+                All train stations{pack ? ` of ${pack.name}` : ""}
             </button>
-            <p role="status" className="text-[13px] text-muted-foreground">
+            <p role="status" className="px-4 text-[13px] text-muted-foreground">
                 {state.is === "busy"
                     ? "Loading the stations…"
                     : state.is === "done"
                       ? `${state.count} stations in the game.`
                       : state.is === "failed"
                         ? `That did not work. ${state.why}`
-                        : "Trains only. No bus, tram, funicular or museum railway."}
+                        : pack?.timetable
+                          ? "Trains only. No bus, tram, funicular or museum railway."
+                          : "Train stations and halts of the map. No bus or tram stops."}
             </p>
         </section>
     );

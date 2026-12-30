@@ -1,9 +1,11 @@
 /** Time traps: laying them, the list both sides see, and going off. */
 import { useStore } from "@nanostores/react";
-import { ChevronRight, Timer, X } from "lucide-react";
+import { Timer, X } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useState } from "react";
 
+import { Line } from "@/components/game/Line";
+import { Top } from "@/components/game/Top";
 import {
     actionClass,
     inputClass,
@@ -25,6 +27,7 @@ import {
 import { hider } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { players } from "@/lib/share/gameRoom";
+import { RANK } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 
 const small = "min-w-0 flex-1 px-2 text-[13px]";
@@ -140,24 +143,33 @@ export const TrapLine = () => {
     if (hiding || lying.length === 0 || clock?.foundAt != null) return null;
     return (
         <>
-            <button
-                type="button"
-                className="relative z-[1040] flex min-h-11 w-full shrink-0 items-center gap-2 border-b border-border bg-card px-3 text-left text-[15px] text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                onClick={() => setOpen(true)}
-            >
-                <Timer aria-hidden className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate font-semibold">
-                    {lying.length === 1
+            <Top
+                id="trap"
+                rank={RANK.trap}
+                Icon={Timer}
+                text={
+                    lying.length === 1
                         ? `Time trap: ${lying[0].station.name}`
-                        : `${lying.length} time traps`}
-                </span>
-                {lying.length === 1 && (
-                    <span className="shrink-0 tabular-nums">
-                        {trapWorth(lying[0], now).minutes} min
-                    </span>
-                )}
-                <ChevronRight aria-hidden className="size-4 shrink-0" />
-            </button>
+                        : `${lying.length} time traps`
+                }
+                about={lying.map((t) => t.id)}
+                onTap={() => setOpen(true)}
+            />
+            <Line
+                id="trap"
+                Icon={Timer}
+                title={
+                    lying.length === 1
+                        ? "Time trap"
+                        : `${lying.length} time traps`
+                }
+                detail={lying.map((t) => t.station.name).join(", ")}
+                end={
+                    lying.length === 1 &&
+                    `${trapWorth(lying[0], now).minutes} min`
+                }
+                onTap={() => setOpen(true)}
+            />
             {open && (
                 <Sheet label="Time traps" onDismiss={() => setOpen(false)}>
                     <TimeTraps />
@@ -174,7 +186,13 @@ export const TrapLine = () => {
     );
 };
 
-export const LayTrap = ({ onClose }: { onClose: () => void }) => {
+export const LayTrap = ({
+    onClose,
+    onLaid,
+}: {
+    onClose: () => void;
+    onLaid?: (id: string) => void;
+}) => {
     const { stations, error, reload } = useStationList();
     const [query, setQuery] = useState("");
     const [chosen, setChosen] = useState<Trap["station"] | null>(null);
@@ -215,7 +233,7 @@ export const LayTrap = ({ onClose }: { onClose: () => void }) => {
                             type="button"
                             className={primaryClass}
                             onClick={() => {
-                                layTrap(chosen);
+                                onLaid?.(layTrap(chosen));
                                 onClose();
                             }}
                         >

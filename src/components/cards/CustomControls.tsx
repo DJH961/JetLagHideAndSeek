@@ -2,9 +2,9 @@ import { useStore } from "@nanostores/react";
 
 import PresetsDialog from "@/components/PresetsDialog";
 import { panel } from "@/lib/appearance";
+import { levelPackAt } from "@/lib/areas";
 import { drawingQuestionKey } from "@/lib/context";
 import { cn } from "@/lib/utils";
-import { inLuxembourg, LUXEMBOURG_LEVELS } from "@/maps/luxembourg";
 
 import { BUTTON } from "./shared";
 
@@ -59,7 +59,8 @@ export const ZoneLevel = ({
     onChange: (level: number) => void;
     disabled?: boolean;
 }) => {
-    const local = inLuxembourg(at.lat, at.lng) ? LUXEMBOURG_LEVELS : null;
+    const pack = levelPackAt(at.lat, at.lng);
+    const local = pack?.levels ?? null;
     const name = local ? "Zone type" : "OSM zone level";
     // One line where nothing can be chosen
     if (disabled) {
@@ -81,13 +82,13 @@ export const ZoneLevel = ({
             >
                 {local && !local.some((x) => x.level === level) && (
                     <option value={level}>
-                        Level {level} (not in Luxembourg)
+                        Level {level} (not in {pack!.name})
                     </option>
                 )}
                 {local?.map((x) => (
                     <option key={x.level} value={x.level}>
                         {x.label}
-                        {x.level === 9 ? " (Luxembourg City only)" : ""}
+                        {x.note ? ` (${x.note})` : ""}
                     </option>
                 ))}
                 {!local &&

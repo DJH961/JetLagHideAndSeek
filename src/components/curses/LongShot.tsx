@@ -138,7 +138,23 @@ export const LongShotCast = ({
 
 /* While it lasts */
 
-const Guess = ({ curse }: { curse: Curse }) => {
+/** Large, as nothing else counts while it runs. Of its own on any ground. */
+export const ShotTimer = ({ curse }: { curse: Curse }) => {
+    const now = useStore(second) || gameNow();
+    const until = guessUntil(curse);
+    return (
+        <p role="timer" className="w-full text-center tabular-nums">
+            <span className="block text-[64px] font-bold leading-none">
+                {Number.isFinite(until)
+                    ? formatClock(Math.max(0, until - now))
+                    : "Paused"}
+            </span>
+            <span className="text-[15px] font-semibold">to guess</span>
+        </p>
+    );
+};
+
+export const Guess = ({ curse }: { curse: Curse }) => {
     const { stations, error, reload } = useStationList();
     // Those left by the answers, if the map has worked them out
     const left = useStore(trainStations);
@@ -242,15 +258,10 @@ export const LongShotStatus = ({
     const { station } = useStore(hider);
     const { guess, verdict, freezeMinutes } = curse.shot!;
     const state = shotState(curse, now);
-    const until = guessUntil(curse);
     if (state === "guessing") {
         return (
             <>
-                <p role="timer" className="text-2xl font-bold tabular-nums">
-                    {Number.isFinite(until)
-                        ? `${formatClock(until - now)} to guess`
-                        : "Paused"}
-                </p>
+                <ShotTimer curse={curse} />
                 {hiding ? (
                     <Note>
                         Your phone judges the guess by itself while the app is

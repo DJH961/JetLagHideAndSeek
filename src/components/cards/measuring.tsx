@@ -4,13 +4,13 @@ import * as React from "react";
 import CustomInitDialog from "@/components/CustomInitDialog";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { PlaceIcon } from "@/components/PlaceIcon";
+import { defaultZoneLevel } from "@/lib/areas";
 import {
     customInitPreference,
     questions,
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
-import { defaultZoneLevel } from "@/maps/luxembourg";
 import {
     determineMeasuringBoundary,
     findAdminZoneInfo,
@@ -31,6 +31,8 @@ const referenceLabel = (data: MeasuringQuestion) => {
     switch (data.type) {
         case "coastline":
             return "Seekers' nearest coast";
+        case "sea-level":
+            return "Seekers' height";
         case "admin-measure":
             return "Seekers' nearest border";
         case "highspeed-measure-shinkansen":

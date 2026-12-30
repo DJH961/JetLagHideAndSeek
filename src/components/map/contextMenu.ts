@@ -9,10 +9,12 @@ import { copyCoordinates } from "@/lib/copyCoordinates";
 import { edition, EDITIONS } from "@/lib/edition";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
-import { hasTentacles } from "@/lib/game/rules";
+import { tentacleDistance, tentacleKinds } from "@/lib/game/rules";
 import { mapsPointUrl } from "@/lib/googleMaps";
 import { hider, hidesLocation } from "@/lib/hider";
 import {
+    HAND_NOTED,
+    handIsNoted,
     isFixed,
     setSpot,
     setStation as chooseStation,
@@ -26,10 +28,9 @@ const STATION_REACH = 150;
 
 type Spot = { lat: number; lng: number };
 
-const presets = () =>
-    EDITIONS[
-        edition.get() ?? (defaultUnit.get() === "miles" ? "imperial" : "metric")
-    ];
+const editionNow = () =>
+    edition.get() ?? (defaultUnit.get() === "miles" ? "imperial" : "metric");
+const presets = () => EDITIONS[editionNow()];
 
 /** Asks at the place itself, as the finger may just have rested there. */
 const confirmAt = (
@@ -127,10 +128,25 @@ export const fillContextMenu = (map: L.Map) => {
                 data: { latA: lat, lngA: lng, latB, lngB },
             });
         });
-        if (hasTentacles(sizeNow.get(), houseRules.get())) {
-            addPlan("Add tentacles", (spot) =>
-                addQuestion({ id: "tentacles", data: spot }),
-            );
+        const [kind] = tentacleKinds(sizeNow.get(), houseRules.get());
+        if (kind) {
+            addPlan("Add tentacles", (spot) => {
+                const { value, unit } = tentacleDistance(
+                    editionNow(),
+                    kind,
+                    sizeNow.get(),
+                    houseRules.get(),
+                );
+                addQuestion({
+                    id: "tentacles",
+                    data: {
+                        ...spot,
+                        locationType: kind,
+                        radius: value,
+                        unit,
+                    } as any,
+                });
+            });
         }
         addPlan("Add matching", (spot) =>
             addQuestion({ id: "matching", data: spot }),
@@ -164,14 +180,19 @@ export const fillContextMenu = (map: L.Map) => {
                     autoClose: 2000,
                 });
             };
-            if (!hider.get().spot || isFixed(spotState.get())) return set();
+            const noted = handIsNoted(spot);
+            const locked = spotState.get() === "locked";
+            const known = !hider.get().spot || isFixed(spotState.get());
+            if (locked || (known && !noted)) return set();
             confirmAt(
                 map,
                 spot,
                 {
-                    title: "Move your spot here?",
-                    text: "Endgame answers count from it.",
-                    action: "Move it",
+                    title: known
+                        ? "Set your spot here?"
+                        : "Move your spot here?",
+                    text: noted ? HAND_NOTED : "Endgame answers count from it.",
+                    action: known ? "Set it" : "Move it",
                 },
                 set,
             );

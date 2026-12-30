@@ -7,6 +7,7 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { correctBonus, shareOf } from "@/lib/game/clock";
+import { raiseFlag } from "@/lib/game/flags";
 import type { Result } from "@/lib/game/model";
 import { gainMs } from "@/lib/game/model";
 import { MINUTE } from "@/lib/game/rules";
@@ -92,6 +93,14 @@ export const BonusFix = ({
                     className={primaryClass}
                     onClick={() => {
                         correctBonus(result.id, minutes, percent);
+                        raiseFlag(
+                            `result-${result.id}`,
+                            {
+                                title: "Bonus of a result changed",
+                                detail: result.team,
+                            },
+                            { always: true },
+                        );
                         setMinutes(null);
                     }}
                 >

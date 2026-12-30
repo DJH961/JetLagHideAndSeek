@@ -226,3 +226,22 @@ export const castCost = (
 
 /** Paid from the hand: cards, power-ups, time bonuses or curses. */
 export const isDiscard = ({ text }: CastCost) => text.startsWith("Discard ");
+
+/**
+ * What the hiders have to say to it. Not every "cost" is paid: some must only
+ * be true at the moment, and some come afterwards, by the curse itself.
+ */
+export type CostKind = "discard" | "effect" | "condition" | "deed";
+
+export const costKind = (cost: CastCost): CostKind =>
+    isDiscard(cost)
+        ? "discard"
+        : /^(Their next question is|No more draws|Your zone is)\b/.test(
+                cost.text,
+            )
+          ? "effect"
+          : /^(Seekers|You are|Their next stop|A place|Play it|Last question)\b/.test(
+                  cost.text,
+              )
+            ? "condition"
+            : "deed";

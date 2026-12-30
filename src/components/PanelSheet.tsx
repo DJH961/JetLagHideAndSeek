@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { atom } from "nanostores";
 import {
     type FocusEvent,
@@ -10,16 +10,17 @@ import {
     useState,
 } from "react";
 
-import { type Panel, panel, panelSize } from "@/lib/appearance";
+import { panel, panelSize } from "@/lib/appearance";
+import { back, pageHeads, type SheetPanel } from "@/lib/panelPages";
 import { cn } from "@/lib/utils";
 
-export type SheetPanel = Exclude<Panel, "map">;
+import { RulesIcon } from "./curses/RulesIcon";
 
 const TITLES: Record<SheetPanel, string> = {
     questions: "Questions",
     stations: "Stations",
-    hider: "Hider",
-    share: "Room and sharing",
+    hider: "Hideout",
+    share: "Game",
     settings: "Settings",
 };
 
@@ -148,7 +149,22 @@ export const PanelSheet = ({
     const pull = useRef<{ x: number; y: number }>(null);
     const [dragHeight, setDragHeight] = useState<number | null>(null);
     const full = $size === "full" || typing;
-    const title = $panel === "map" ? undefined : TITLES[$panel];
+    const heads = useStore(pageHeads);
+    const head = $panel === "map" ? undefined : heads[$panel];
+    const page = head?.page ?? null;
+    const title =
+        $panel === "map" ? undefined : (head?.title ?? TITLES[$panel]);
+    const heading = useRef<HTMLHeadingElement>(null);
+    // What was tapped is gone, and with it the place of the keyboard's focus
+    const last = useRef({ $panel, page });
+    useEffect(() => {
+        const before = last.current;
+        last.current = { $panel, page };
+        if (before.$panel !== $panel || before.page === page) return;
+        const active = document.activeElement;
+        if (active === document.body || !active?.getClientRects().length)
+            heading.current?.focus({ preventScroll: true });
+    }, [$panel, page]);
 
     const toggleSize = () => panelSize.set(full ? "half" : "full");
 
@@ -251,9 +267,22 @@ export const PanelSheet = ({
                     >
                         <span className="h-1 w-10 rounded-full bg-input" />
                     </button>
+                    {page !== null && (
+                        <button
+                            data-no-drag
+                            type="button"
+                            aria-label="Back"
+                            onClick={() => back()}
+                            className="relative -ml-3 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            <ArrowLeft className="size-5" aria-hidden />
+                        </button>
+                    )}
                     <h2
+                        ref={heading}
+                        tabIndex={-1}
                         onClick={toggleSize}
-                        className="min-w-0 flex-1 truncate text-[15px] font-semibold"
+                        className="outline-none min-w-0 flex-1 truncate text-[15px] font-semibold"
                     >
                         {title}
                     </h2>
@@ -262,6 +291,14 @@ export const PanelSheet = ({
                         ref={setHeaderSlot}
                         className="relative flex shrink-0 items-center"
                     />
+                    {head?.rules !== undefined && (
+                        <div
+                            data-no-drag
+                            className="relative -mr-1 flex shrink-0 items-center"
+                        >
+                            <RulesIcon section={head.rules} />
+                        </div>
+                    )}
                     <button
                         data-no-drag
                         type="button"
@@ -276,6 +313,7 @@ export const PanelSheet = ({
             {(Object.keys(TITLES) as SheetPanel[]).map((id) => (
                 <div
                     key={id}
+                    data-panel-scroll
                     hidden={$panel !== id}
                     // A size container, so that content can be as tall as `100cqh`
                     className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [container-type:size]"

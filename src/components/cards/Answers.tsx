@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react";
 import { ArrowDown, ArrowUp, Check } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import {
     type AnswerPreview,
@@ -7,10 +8,13 @@ import {
     pickAnswer,
 } from "@/lib/answerPreviews";
 import { colorblindMode } from "@/lib/appearance";
+import { mapGeoJSON } from "@/lib/context";
 import { hider } from "@/lib/hider";
 import { areaText, shareText } from "@/lib/searchStation";
 import { cn } from "@/lib/utils";
 import { affectsArea, currentAnswerId } from "@/maps/answers";
+import { canBeNone } from "@/maps/none";
+import { hasNone } from "@/maps/questions/none";
 import type { Question } from "@/maps/schema";
 
 import { answerOptions } from "./answerLabels";
@@ -83,6 +87,27 @@ export const Swatch = ({
     );
 };
 
+/** Whether there is none of what is asked about; true as well if unknown. */
+const useNone = (question: Question) => {
+    useStore(mapGeoJSON);
+    const wanted = canBeNone(question);
+    const { type, lat, lng } = question.data as any;
+    const [found, setFound] = useState<{ key: string; none: boolean }>();
+    const area = mapGeoJSON.get();
+    const key = JSON.stringify([type, lat, lng, !!area]);
+    useEffect(() => {
+        if (!wanted || !area) return;
+        const controller = new AbortController();
+        hasNone(question, { signal: controller.signal })
+            .catch(() => true)
+            .then((none) => {
+                if (!controller.signal.aborted) setFound({ key, none });
+            });
+        return () => controller.abort();
+    }, [key, wanted, area]);
+    return wanted && found?.key === key && found.none;
+};
+
 export const Answers = ({
     question,
     disabled,
@@ -93,7 +118,11 @@ export const Answers = ({
     const previews = useStore(answerPreviews)[question.key];
     const current = currentAnswerId(question);
     const onMap = useOnMap(question.key);
-    const options = answerOptions(question);
+    const none = useNone(question);
+    // Also offered when the map could not tell
+    const options = answerOptions(question).filter(
+        (x) => x.id !== "none" || none === true || current === "none",
+    );
     const worked = useAppAnswer(question);
     const hiding = useStore(hider).enabled;
     const { inRoom, infoOnly, use, unasked, isMarked } =

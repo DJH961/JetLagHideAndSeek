@@ -1,12 +1,12 @@
 /*
- * Which stations of the game have a bus or train at all, from Luxembourg's
- * timetable as `scripts/build-lux-service.py` sums it up. Timetable:
- * Administration des transports publics, CC BY.
+ * Which stations of the game have a bus or train at all, from an area pack's
+ * timetable as `scripts/areas/build_service.py` sums it up in `service.json`.
  */
 import { persistentAtom } from "@nanostores/persistent";
 import _ from "lodash";
 import { atom } from "nanostores";
 
+import { packById, publicAreaFile } from "@/lib/areas";
 import type { StationPlace } from "@/maps/api";
 
 /** Departures of one day: count, first and last minute, one digit an hour. */
@@ -40,17 +40,21 @@ export interface ServiceData {
     lineDays?: string;
 }
 
-export const loadService = _.memoize(async (): Promise<ServiceData> => {
-    try {
-        const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
-        const response = await fetch(`${base}lux-service.json`);
-        if (!response.ok) throw new Error(String(response.status));
-        return await response.json();
-    } catch (error) {
-        loadService.cache.clear?.();
-        throw error;
-    }
-});
+/** The timetable of an area pack which has one, by the pack's id. */
+export const loadService = _.memoize(
+    async (id: string): Promise<ServiceData> => {
+        try {
+            const response = await fetch(
+                publicAreaFile(packById(id)!, "service.json"),
+            );
+            if (!response.ok) throw new Error(String(response.status));
+            return await response.json();
+        } catch (error) {
+            loadService.cache.delete?.(id);
+            throw error;
+        }
+    },
+);
 
 const FILLER = new Set(
     "de des du la le les l d am an der die den op um bei beim".split(" "),

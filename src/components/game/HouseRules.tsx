@@ -1,16 +1,9 @@
 import { useStore } from "@nanostores/react";
-import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
-import { atom } from "nanostores";
-import {
-    type FormEvent,
-    type ReactNode,
-    useEffect,
-    useRef,
-    useState,
-} from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { type FormEvent, type ReactNode, useState } from "react";
 
 import { CurseDeckSetup } from "@/components/curses/CurseDeck";
-import { RulesIcon } from "@/components/flow/RulesIcon";
+import { DeckRules } from "@/components/deck/DeckRules";
 import {
     actionClass,
     boxClass,
@@ -18,9 +11,9 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
-import { Row, Section, Switch } from "@/components/settingsParts";
+import { ChoiceRow } from "@/components/tabs/ChoiceRow";
+import { Heading, Rows, SwitchRow } from "@/components/tabs/parts";
 import { Segmented } from "@/components/ui/segmented";
-import { panel, panelSize } from "@/lib/appearance";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
 import {
     type DistanceKind,
@@ -30,7 +23,7 @@ import {
     sortDistances,
     standardDistances,
 } from "@/lib/game/flow";
-import { curseDeck, houseRules, isLocked, sizeNow } from "@/lib/game/ledger";
+import { houseRules, sizeNow } from "@/lib/game/ledger";
 import { type HouseRules as Rules, UNDO_SECONDS } from "@/lib/game/model";
 import {
     customPhoto,
@@ -39,57 +32,32 @@ import {
     ownPhotos,
     PHOTO_RULES,
     type PhotoRule,
-    photosInPlay,
 } from "@/lib/game/photoRules";
 import { proposals, proposePhotos } from "@/lib/game/proposals";
 import { requestRules, requestSetup } from "@/lib/game/requests";
-import { answerMinutes } from "@/lib/game/rules";
+import { hasExtras } from "@/lib/game/rules";
+import {
+    answerMinutes,
+    tentacleDistances,
+    type TentacleLevel,
+    tentacleLevel,
+    tentacleText,
+} from "@/lib/game/rules";
 import { applyPhotoDelta } from "@/lib/game/setupChange";
-import { room } from "@/lib/share/roomSession";
+import { openSetupPage, type SetupPage } from "@/lib/gameTab";
 import { cn } from "@/lib/utils";
 
-import { LuxembourgCards, useLocalCardsText } from "./LuxembourgCards";
-import { Rests, restsText } from "./Rests";
-import { SavedRules, useRulesInUse } from "./SavedRules";
+import { LocalCards } from "./LocalCards";
+import { Rests } from "./Rests";
+import { SavedRules } from "./SavedRules";
 
 const VETO_HINT: Record<Rules["veto"], string> = {
     block: "A vetoed question is out for the round.",
     again: "It can be asked again at double cost, as in the rulebook.",
 };
 
-type Topic =
-    | "saved"
-    | "answers"
-    | "veto"
-    | "sizes"
-    | "photos"
-    | "curses"
-    | "luxembourg"
-    | "breaks"
-    | "rest";
-
-/** One topic at a time, so that the list stays short. */
-const openTopic = atom<Topic | null>(null);
-
-/** Opens the list of photo questions in the settings. */
-export const choosePhotos = () => {
-    openTopic.set("photos");
-    panelSize.set("full");
-    panel.set("settings");
-};
-
-const SECTION = "house-rules";
-
-/** Scrolls the open settings to the house rules. */
-export const openHouseRules = () =>
-    // Once the panel is shown
-    setTimeout(
-        () =>
-            document
-                .getElementById(SECTION)
-                ?.scrollIntoView({ block: "start" }),
-        50,
-    );
+/** Opens the list of photo questions in the set-up. */
+export const choosePhotos = () => openSetupPage("photos");
 
 const GROUPS: [GameSize, string][] = [
     ["small", "Every game"],
@@ -167,7 +135,7 @@ const PhotoChoice = () => {
     );
 
     return (
-        <div className="flex flex-col gap-4 pb-4">
+        <div className="flex flex-col gap-4 px-4 py-3">
             <div className="flex gap-2 [&>button]:flex-1">
                 <button
                     type="button"
@@ -304,7 +272,7 @@ const AnswerTimeRow = () => {
     const changed =
         rules.minutes !== undefined || rules.photoMinutes !== undefined;
     return (
-        <div className="py-1.5">
+        <div className="px-4 py-2">
             <p className="text-[15px]">Time to answer, in minutes</p>
             <div className="flex items-end gap-2">
                 <MinutesInput
@@ -357,15 +325,7 @@ const chipClass =
     "h-11 min-w-14 rounded-md border px-2 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /** The distances which can be asked: the standard ones and own ones. */
-const Distances = ({
-    kind,
-    title,
-    children,
-}: {
-    kind: DistanceKind;
-    title: string;
-    children?: ReactNode;
-}) => {
+const Distances = ({ kind, title }: { kind: DistanceKind; title: string }) => {
     const rules = useStore(houseRules);
     const size = useStore(sizeNow);
     const chosenEdition = useStore(edition) ?? "metric";
@@ -403,8 +363,7 @@ const Distances = ({
         setValue("");
     };
     return (
-        <div className="flex flex-col gap-2 py-2">
-            <h4 className="text-[15px]">{title}</h4>
+        <div className="flex flex-col gap-2 px-4 py-3">
             <div className="flex flex-wrap gap-1.5">
                 {all.map((d) => (
                     <button
@@ -473,369 +432,437 @@ const Distances = ({
                     Rulebook
                 </button>
             )}
-            {children}
         </div>
     );
 };
 
-/** A row with what holds now; a tap opens what can be changed about it. */
-const Group = ({
-    topic,
-    title,
-    now,
-    children,
+/** The longest which saved rules can hold. */
+const MAX_DISTANCE = 100_000;
+
+/**
+ * One distance of its own unit. Saved when left, or with a new unit, so that
+ * both together are one change.
+ */
+const DistanceInput = ({
+    label,
+    name,
+    value,
+    onChange,
 }: {
-    topic: Topic;
-    title: string;
-    now: string;
-    children: ReactNode;
+    label: string;
+    /** For screen readers, as the label alone is short. */
+    name: string;
+    value: Distance;
+    onChange: (value: Distance) => void;
 }) => {
-    const open = useStore(openTopic) === topic;
-    const row = useRef<HTMLButtonElement>(null);
-    // The one open before may have been above, and long
-    useEffect(() => {
-        if (!open) return;
-        // Also opened from other screens, to go straight to its long list
-        const block = topic === "photos" ? "start" : "nearest";
-        row.current?.scrollIntoView({ block });
-    }, [open, topic]);
+    const [text, setText] = useState(String(value.value));
+    const [unit, setUnit] = useState(value.unit);
+    const save = (nextUnit: Distance["unit"]) => {
+        const typed = Number(text.replace(",", "."));
+        const next = {
+            value: typed > 0 && typed <= MAX_DISTANCE ? typed : value.value,
+            unit: nextUnit,
+        };
+        // Stays until the change is made, or agreed to
+        setText(String(value.value));
+        setUnit(value.unit);
+        if (next.value !== value.value || next.unit !== value.unit) {
+            onChange(next);
+        }
+    };
     return (
-        <div>
-            <button
-                ref={row}
-                type="button"
-                aria-expanded={open}
-                onClick={() => openTopic.set(open ? null : topic)}
-                className="flex min-h-14 w-full items-center justify-between gap-3 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-                <span className="min-w-0">
-                    <span
-                        className={cn(
-                            "block text-[15px]",
-                            open && "font-semibold",
-                        )}
-                    >
-                        {title}
-                    </span>
-                    <span className="block break-words text-[13px] text-muted-foreground">
-                        {now}
-                    </span>
-                </span>
-                <ChevronDown
-                    aria-hidden
-                    className={cn("size-5 shrink-0", open && "rotate-180")}
+        <div
+            role="group"
+            aria-label={name}
+            className="min-w-32 flex-1 text-[13px] text-muted-foreground"
+            onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) save(unit);
+            }}
+        >
+            {label}
+            <div className="flex gap-1">
+                <input
+                    className={inputClass}
+                    aria-label={`${name}, number`}
+                    inputMode="decimal"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) =>
+                        e.key === "Enter" && e.currentTarget.blur()
+                    }
                 />
-            </button>
-            {open && (
-                <div className="mb-3 rounded-md border border-border px-3 py-1">
-                    {children}
-                </div>
-            )}
+                <select
+                    aria-label={`${name}, unit`}
+                    className={cn(inputClass, "w-16 shrink-0 px-1")}
+                    value={unit}
+                    onChange={(e) => save(e.target.value as Distance["unit"])}
+                >
+                    {Object.entries(UNIT_NAMES).map(([id, short]) => (
+                        <option key={id} value={id}>
+                            {short}
+                        </option>
+                    ))}
+                </select>
+            </div>
         </div>
     );
 };
 
-const sentence = (parts: (string | false | undefined)[]) => {
-    const text = parts.filter(Boolean).join(", ");
-    return text && text[0].toUpperCase() + text.slice(1);
-};
+const TENTACLE_FIELDS = [
+    { reach: "near", rule: "tentacleNear", label: "Small" },
+    { reach: "far", rule: "tentacleFar", label: "Large" },
+] as const;
 
-/** What the players agree on, for the settings. */
-export const HouseRules = () => {
+/** Which tentacles can be asked, and how far they reach. */
+const Tentacles = () => {
     const rules = useStore(houseRules);
     const size = useStore(sizeNow);
-    const inRoom = !!useStore(room);
-    const locked = useStore(isLocked);
-    const cards = useStore(curseDeck)?.cards.length ?? 0;
-    const localCards = useLocalCardsText();
-    const [inUse] = useRulesInUse();
-    const count = photosInPlay(size, rules.photos).length;
-    const undo = rules.undoSeconds ?? UNDO_SECONDS;
-    const again = rules.veto === "again";
-
-    return (
-        <Section
-            title={
-                <span id={SECTION} className="flex items-center gap-1">
-                    House rules
-                    <RulesIcon section="round" />
-                </span>
-            }
-        >
-            {inRoom && (
-                <p className="pb-2 text-[13px] text-muted-foreground">
-                    {locked
-                        ? "A game is running, so the other side has to agree to a change."
-                        : "These apply to everybody in the room."}
-                </p>
-            )}
-            <Group
-                topic="saved"
-                title="Saved rules"
-                now={
-                    inUse
-                        ? `“${inUse.name}” is in use`
-                        : "Save, use, export or import"
-                }
-            >
-                <div className="py-2">
-                    <SavedRules />
-                </div>
-            </Group>
-            <Group
-                topic="answers"
-                title="Time to answer"
-                now={sentence([
-                    `${answerMinutes("radius", size, rules)} min`,
-                    `photos ${answerMinutes("photo", size, rules)} min`,
-                    rules.clockStops !== false && "late: clock stops",
-                    rules.noCards !== false && "late: no cards",
-                ])}
-            >
-                <div className="divide-y">
-                    <AnswerTimeRow />
-                    <Switch
-                        label="Late: clock stops"
-                        hint="Until they answer"
-                        checked={rules.clockStops !== false}
-                        onChange={(clockStops) =>
-                            requestRules(
-                                { clockStops },
-                                `Clock stops for late answers: ${onOff(clockStops)}`,
-                            )
-                        }
-                    />
-                    <Switch
-                        label="Late: no cards"
-                        checked={rules.noCards !== false}
-                        onChange={(noCards) =>
-                            requestRules(
-                                { noCards },
-                                `No cards for late answers: ${onOff(noCards)}`,
-                            )
-                        }
-                    />
-                </div>
-            </Group>
-            <Group
-                topic="veto"
-                title="Veto and randomize"
-                now={sentence([
-                    again ? "veto: again at 2x cost" : "veto: blocked",
-                    rules.randomizeSame === false
-                        ? "randomize: never the same"
-                        : "randomize: can repeat",
-                ])}
-            >
-                <div className="divide-y">
-                    <Row label="After a veto" hint={VETO_HINT[rules.veto]}>
-                        <Segmented
-                            label="After a veto"
-                            value={rules.veto}
-                            options={[
-                                { value: "block", label: "Blocked" },
-                                { value: "again", label: "2x cost" },
-                            ]}
-                            onChange={(veto) =>
-                                requestRules(
-                                    { veto },
-                                    `After a veto: ${veto === "block" ? "blocked" : "2x cost"}`,
-                                )
-                            }
-                        />
-                    </Row>
-                    <Switch
-                        label="Randomize can repeat"
-                        hint="It may draw the same question again"
-                        checked={rules.randomizeSame !== false}
-                        onChange={(randomizeSame) =>
-                            requestRules(
-                                { randomizeSame },
-                                `Randomize can repeat: ${onOff(randomizeSame)}`,
-                            )
-                        }
-                    />
-                    <Row
-                        label="Time after randomize"
-                        hint={
-                            rules.randomizeTime === "rest"
-                                ? "What was left of the time"
-                                : "The full time again"
-                        }
-                    >
-                        <Segmented
-                            label="Time after randomize"
-                            value={rules.randomizeTime ?? "new"}
-                            options={[
-                                { value: "new", label: "New" },
-                                { value: "rest", label: "Rest" },
-                            ]}
-                            onChange={(randomizeTime) =>
-                                requestRules(
-                                    { randomizeTime },
-                                    `Time after randomize: ${randomizeTime}`,
-                                )
-                            }
-                        />
-                    </Row>
-                </div>
-            </Group>
-            <Group
-                topic="sizes"
-                title="Radar, thermometer, tentacles"
-                now={
-                    sentence([
-                        rules.distances?.radius && "own radar sizes",
-                        rules.freeRadar === false
-                            ? "only the listed radars"
-                            : "any radar distance",
-                        rules.longRadars && "wide radars",
-                        rules.distances?.thermometer && "own thermometer sizes",
-                        rules.freeThermometer && "any thermometer distance",
-                        size === "small" &&
-                            rules.smallTentacles &&
-                            "tentacles allowed",
-                    ])
-                }
-            >
-                <div className="divide-y">
-                    <Distances kind="radius" title="Radar sizes">
-                        <Switch
-                            label="Any radar distance"
-                            hint="Seekers may also type their own"
-                            checked={rules.freeRadar !== false}
-                            onChange={(freeRadar) =>
-                                requestRules(
-                                    { freeRadar },
-                                    `Any radar distance: ${onOff(freeRadar)}`,
-                                )
-                            }
-                        />
-                        <Switch
-                            label="Radars wider than the map"
-                            checked={rules.longRadars === true}
-                            onChange={(longRadars) =>
-                                requestRules(
-                                    { longRadars },
-                                    `Radars wider than the map: ${onOff(longRadars)}`,
-                                )
-                            }
-                        />
-                    </Distances>
-                    <Distances kind="thermometer" title="Thermometer sizes">
-                        <Switch
-                            label="Any thermometer distance"
-                            checked={rules.freeThermometer === true}
-                            onChange={(freeThermometer) =>
-                                requestRules(
-                                    { freeThermometer },
-                                    `Any thermometer distance: ${onOff(freeThermometer)}`,
-                                )
-                            }
-                        />
-                    </Distances>
-                    <Switch
-                        label="Tentacles in small games"
-                        hint={
-                            size === "small"
-                                ? undefined
-                                : "Your game is not small."
-                        }
-                        checked={rules.smallTentacles === true}
-                        onChange={(smallTentacles) =>
-                            requestRules(
-                                { smallTentacles },
-                                `Tentacles in small games: ${onOff(smallTentacles)}`,
-                            )
-                        }
-                    />
-                </div>
-            </Group>
-            <Group
-                topic="photos"
-                title="Photo questions"
-                now={`${count} in play`}
-            >
-                <div className="pt-2">
-                    <PhotoChoice />
-                </div>
-            </Group>
-            <Group
-                topic="curses"
-                title="Curse cards"
-                now={cards ? `${cards} numbered` : "Standard"}
-            >
-                <div className="py-2">
-                    <CurseDeckSetup />
-                </div>
-            </Group>
-            {localCards && (
-                <Group
-                    topic="luxembourg"
-                    title="Luxembourg curse cards"
-                    now={localCards}
-                >
-                    <LuxembourgCards />
-                </Group>
-            )}
-            <Group topic="breaks" title="Rest times" now={restsText(rules)}>
-                <Rests />
-            </Group>
-            <Group
-                topic="rest"
-                title="Undo and map edge"
-                now={sentence([
-                    undo ? `undo for ${undo} s` : "no undo",
-                    rules.edge === "zone"
-                        ? "hide in the full zone"
-                        : "hide only inside the map",
-                ])}
-            >
-                <div className="divide-y">
-                    <div className="flex flex-col gap-1 py-2">
-                        <p className="text-[15px]">Undo a misclick</p>
-                        <Segmented
-                            label="Undo a misclick"
-                            value={String(undo)}
-                            options={[
-                                { value: "0", label: "Off" },
-                                { value: "15", label: "15 s" },
-                                { value: "30", label: "30 s" },
-                                { value: "60", label: "60 s" },
-                            ]}
-                            onChange={(value) =>
-                                requestRules(
-                                    { undoSeconds: Number(value) },
-                                    `Undo a misclick: ${value === "0" ? "off" : `${value} s`}`,
-                                )
-                            }
-                        />
-                    </div>
-                    <Row
-                        label="Edge of the map"
-                        hint={
-                            rules.edge === "zone"
-                                ? "The full zone, also outside the map"
-                                : "Hide only inside the map"
-                        }
-                    >
-                        <Segmented
-                            label="Edge of the map"
-                            value={rules.edge ?? "inside"}
-                            options={[
-                                { value: "inside", label: "Inside" },
-                                { value: "zone", label: "Full zone" },
-                            ]}
-                            onChange={(edge) =>
-                                requestRules(
-                                    { edge },
-                                    `Edge of the map: ${edge === "zone" ? "full zone" : "only inside"}`,
-                                )
-                            }
-                        />
-                    </Row>
-                </div>
-            </Group>
-        </Section>
+    const chosen = useStore(edition) ?? "metric";
+    const level = tentacleLevel(size, rules);
+    const now = tentacleDistances(chosen, rules);
+    const usual = tentacleDistances(chosen, {});
+    const fields = TENTACLE_FIELDS.filter(
+        ({ reach }) => level === "both" || level === reach,
     );
+    const textOf = (tentacles: TentacleLevel) =>
+        tentacleText(chosen, size, { ...rules, tentacles });
+    return (
+        <div className="flex flex-col gap-2 px-4 py-3">
+            <Segmented
+                label="Tentacles"
+                value={level}
+                options={[
+                    { value: "none", label: "None" },
+                    { value: "near", label: "Small" },
+                    { value: "both", label: "Small & large" },
+                ]}
+                onChange={(next) => {
+                    if (next === level) return;
+                    requestRules(
+                        {
+                            // The one of the game size is the rulebook's
+                            tentacles:
+                                next === tentacleLevel(size, {})
+                                    ? undefined
+                                    : next,
+                            smallTentacles: undefined,
+                        },
+                        `Tentacles: ${textOf(next)}`,
+                    );
+                }}
+            />
+            {fields.length > 0 && (
+                <div className="flex flex-wrap items-end gap-2">
+                    {fields.map(({ reach, rule, label }) => (
+                        <DistanceInput
+                            key={`${reach} ${now[reach].value} ${now[reach].unit}`}
+                            label={label}
+                            name={`${label} tentacles`}
+                            value={now[reach]}
+                            onChange={(next) =>
+                                requestRules(
+                                    {
+                                        [rule]:
+                                            metres(next) ===
+                                            metres(usual[reach])
+                                                ? undefined
+                                                : next,
+                                    },
+                                    `${label} tentacles: ${distanceText(next)}`,
+                                )
+                            }
+                        />
+                    ))}
+                    {fields.some(({ rule }) => rules[rule]) && (
+                        <button
+                            type="button"
+                            className={cn(actionClass, "shrink-0")}
+                            onClick={() =>
+                                requestRules(
+                                    {
+                                        tentacleNear: undefined,
+                                        tentacleFar: undefined,
+                                    },
+                                    "Tentacle distances: as in the rulebook",
+                                )
+                            }
+                        >
+                            Rulebook
+                        </button>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const Answers = () => {
+    const rules = useStore(houseRules);
+    return (
+        <Rows>
+            <AnswerTimeRow />
+            <SwitchRow
+                title="Late: clock stops"
+                hint="Until they answer"
+                checked={rules.clockStops !== false}
+                onChange={(clockStops) =>
+                    requestRules(
+                        { clockStops },
+                        `Clock stops for late answers: ${onOff(clockStops)}`,
+                    )
+                }
+            />
+            <SwitchRow
+                title="Late: no cards"
+                checked={rules.noCards !== false}
+                onChange={(noCards) =>
+                    requestRules(
+                        { noCards },
+                        `No cards for late answers: ${onOff(noCards)}`,
+                    )
+                }
+            />
+        </Rows>
+    );
+};
+
+const Veto = () => {
+    const rules = useStore(houseRules);
+    return (
+        <Rows>
+            <ChoiceRow
+                title="After a veto"
+                hint={VETO_HINT[rules.veto]}
+                value={rules.veto}
+                options={[
+                    { value: "block", label: "Blocked" },
+                    { value: "again", label: "2x cost" },
+                ]}
+                onChange={(veto) =>
+                    requestRules(
+                        { veto },
+                        `After a veto: ${veto === "block" ? "blocked" : "2x cost"}`,
+                    )
+                }
+            />
+            <SwitchRow
+                title="Randomize can repeat"
+                hint="It may draw the same question again"
+                checked={rules.randomizeSame !== false}
+                onChange={(randomizeSame) =>
+                    requestRules(
+                        { randomizeSame },
+                        `Randomize can repeat: ${onOff(randomizeSame)}`,
+                    )
+                }
+            />
+            <ChoiceRow
+                title="Time after randomize"
+                hint={
+                    rules.randomizeTime === "rest"
+                        ? "What was left of the time"
+                        : "The full time again"
+                }
+                value={rules.randomizeTime ?? "new"}
+                options={[
+                    { value: "new", label: "New" },
+                    { value: "rest", label: "Rest" },
+                ]}
+                onChange={(randomizeTime) =>
+                    requestRules(
+                        { randomizeTime },
+                        `Time after randomize: ${randomizeTime}`,
+                    )
+                }
+            />
+        </Rows>
+    );
+};
+
+const Sizes = () => {
+    const rules = useStore(houseRules);
+    return (
+        <>
+            <Heading>Radar sizes</Heading>
+            <Rows label="Radar sizes">
+                <Distances kind="radius" title="Radar sizes" />
+                <SwitchRow
+                    title="Any radar distance"
+                    hint="Seekers may also type their own"
+                    checked={rules.freeRadar !== false}
+                    onChange={(freeRadar) =>
+                        requestRules(
+                            { freeRadar },
+                            `Any radar distance: ${onOff(freeRadar)}`,
+                        )
+                    }
+                />
+                <SwitchRow
+                    title="Radars wider than the map"
+                    checked={rules.longRadars === true}
+                    onChange={(longRadars) =>
+                        requestRules(
+                            { longRadars },
+                            `Radars wider than the map: ${onOff(longRadars)}`,
+                        )
+                    }
+                />
+            </Rows>
+            <Heading>Thermometer sizes</Heading>
+            <Rows label="Thermometer sizes">
+                <Distances kind="thermometer" title="Thermometer sizes" />
+                <SwitchRow
+                    title="Any thermometer distance"
+                    checked={rules.freeThermometer === true}
+                    onChange={(freeThermometer) =>
+                        requestRules(
+                            { freeThermometer },
+                            `Any thermometer distance: ${onOff(freeThermometer)}`,
+                        )
+                    }
+                />
+            </Rows>
+            <Heading>Tentacles</Heading>
+            <Rows label="Tentacles">
+                <Tentacles />
+            </Rows>
+        </>
+    );
+};
+
+const ShowQuestions = () => (
+    <Rows>
+        <SwitchRow
+            title="Questions of the show"
+            hint="Not in the rulebook: major city, first letter of a division or station, transit type, McDonald's, 7-Eleven, and shorter or longer for station names"
+            checked={hasExtras(useStore(houseRules))}
+            onChange={(extras) =>
+                requestRules(
+                    { extras },
+                    `Questions of the show: ${onOff(extras)}`,
+                )
+            }
+        />
+    </Rows>
+);
+
+const UndoAndEdge = () => {
+    const rules = useStore(houseRules);
+    return (
+        <Rows>
+            <ChoiceRow
+                title="Undo a misclick"
+                value={String(rules.undoSeconds ?? UNDO_SECONDS)}
+                options={[
+                    { value: "0", label: "Off" },
+                    { value: "15", label: "15 s" },
+                    { value: "30", label: "30 s" },
+                    { value: "60", label: "60 s" },
+                ]}
+                onChange={(value) =>
+                    requestRules(
+                        { undoSeconds: Number(value) },
+                        `Undo a misclick: ${value === "0" ? "off" : `${value} s`}`,
+                    )
+                }
+            />
+            <ChoiceRow
+                title="Edge of the map"
+                hint={
+                    rules.edge === "zone"
+                        ? "The full zone, also outside the map"
+                        : "Hide only inside the map"
+                }
+                value={rules.edge ?? "inside"}
+                options={[
+                    { value: "inside", label: "Inside" },
+                    { value: "zone", label: "Full zone" },
+                ]}
+                onChange={(edge) =>
+                    requestRules(
+                        { edge },
+                        `Edge of the map: ${edge === "zone" ? "full zone" : "only inside"}`,
+                    )
+                }
+            />
+        </Rows>
+    );
+};
+
+/** For what is not made of rows itself. */
+const Card = ({ children }: { children: ReactNode }) => (
+    <div className="shrink-0 border-y bg-card px-4 py-2">{children}</div>
+);
+
+/** What the players agree on: a page for each topic, behind the set-up. */
+export const RULE_PAGES: Partial<
+    Record<SetupPage, { title: string; rules: string; content: ReactNode }>
+> = {
+    answers: {
+        title: "Time to answer",
+        rules: "asking",
+        content: <Answers />,
+    },
+    veto: { title: "Veto and randomize", rules: "veto", content: <Veto /> },
+    photos: {
+        title: "Photo questions",
+        rules: "photo",
+        content: (
+            <div className="border-y bg-card">
+                <PhotoChoice />
+            </div>
+        ),
+    },
+    sizes: {
+        title: "Radar, thermometer, tentacles",
+        rules: "radius",
+        content: <Sizes />,
+    },
+    curses: {
+        title: "Curse cards",
+        rules: "curses",
+        content: (
+            <Card>
+                <CurseDeckSetup />
+            </Card>
+        ),
+    },
+    rests: {
+        title: "Rest times",
+        rules: "round",
+        content: (
+            <Card>
+                <Rests />
+            </Card>
+        ),
+    },
+    undo: {
+        title: "Undo and map edge",
+        rules: "hiding",
+        content: <UndoAndEdge />,
+    },
+    saved: {
+        title: "Saved rules",
+        rules: "round",
+        content: (
+            <Card>
+                <SavedRules />
+            </Card>
+        ),
+    },
+    extras: {
+        title: "Questions of the show",
+        rules: "asking",
+        content: <ShowQuestions />,
+    },
+    cards: { title: "Hider cards", rules: "cards", content: <DeckRules /> },
+    local: {
+        title: "Local curse cards",
+        rules: "curses",
+        content: (
+            <Rows>
+                <LocalCards />
+            </Rows>
+        ),
+    },
 };

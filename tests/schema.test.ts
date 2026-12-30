@@ -2,7 +2,8 @@ import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
 
 import { defaultUnit } from "@/lib/context";
-import { edition, tentacleDistance } from "@/lib/edition";
+import { edition } from "@/lib/edition";
+import { tentacleDistanceNow as tentacleDistance } from "@/lib/game/rules";
 import { computeQuestionArea, type MapArea } from "@/maps/engine";
 import { questionSchema, questionsSchema } from "@/maps/schema";
 

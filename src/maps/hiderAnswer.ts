@@ -1,11 +1,12 @@
 import * as turf from "@turf/turf";
 import type { Feature, FeatureCollection } from "geojson";
 
+import { noZoneReason, zoneNoun } from "@/lib/areas";
 import { defaultUnit } from "@/lib/context";
 import { edition, EDITIONS, formatDistance } from "@/lib/edition";
 import type { HiderBasis, HiderState } from "@/lib/hider";
 
-import { answerChoices } from "./answers";
+import { answerChoices, currentAnswerId } from "./answers";
 import { throwIfAborted } from "./api/abort";
 import {
     fetchCoastline,
@@ -16,13 +17,18 @@ import {
 import { findTentacleLocations, nearestToQuestion } from "./api/places";
 import { QuestionSpecificLocation } from "./api/types";
 import { allStops, arcDistance, extractStationName } from "./geo-utils";
+import { areMany } from "./geo-utils/areMany";
+import { metresInBackground } from "./heavy";
+import { heightAt } from "./heights";
 import { askedAbout, isLineQuestion, linesAt, lineText } from "./lines";
-import { noZoneReason, zoneNoun } from "./luxembourg";
+import { incompleteIn, metroAround, nearestLines } from "./metro";
+import { canBeNone } from "./none";
 import {
     determineMatchingBoundary,
     findMatchingPlaces,
 } from "./questions/matching";
 import { determineMeasuringBoundary } from "./questions/measuring";
+import { hasNone } from "./questions/none";
 import { tentaclePartition } from "./questions/tentacles";
 import type { Question, Units } from "./schema";
 import { loadStations } from "./stations";
@@ -78,7 +84,6 @@ const STATION_NAME_TYPES = new Set([
     "same-length-station",
     "same-train-line",
     "same-line",
-    "same-line-group",
     "same-mode",
 ]);
 
@@ -162,6 +167,7 @@ const IGNORED_FIELDS = new Set([
     "warmer",
     "same",
     "lengthComparison",
+    "none",
     "hiderCloser",
     "location",
 ]);
@@ -183,7 +189,7 @@ export const questionHash = (question: Question) =>
 /** A reason to give no answer, worded for the hider. */
 class Unanswerable extends Error {}
 
-/** A hider in no zone of a Luxembourg level has no truthful answer. */
+/** A hider in no zone of a pack's level has no truthful answer. */
 const requireZone = async (
     point: { lat: number; lng: number },
     level: any,
@@ -236,6 +242,16 @@ const distanceToFeatures = async (
     features: Feature<any>[],
     unit: Units,
 ) => {
+    if (
+        areMany(features) ||
+        features.some((x) => /Polygon/.test(x.geometry.type))
+    ) {
+        return turf.convertLength(
+            (await metresInBackground(features, [point]))[0],
+            "meters",
+            unit,
+        );
+    }
     const from = turf.point([point.lng, point.lat]);
     return Math.min(
         ...(await Promise.all(
@@ -286,6 +302,49 @@ const determineThermometer = (
     };
 };
 
+/** The metro line nearest to a hider who is within reach. */
+const determineMetro = async (
+    question: Question & { id: "tentacles" },
+    {
+        point,
+        nearEdge,
+        signal,
+    }: Pick<Context, "point" | "signal"> & { nearEdge: boolean },
+): Promise<Result> => {
+    const { radius, unit } = question.data;
+    const net = await metroAround(question.data, { signal });
+    const missing = incompleteIn(net);
+    if (missing.length) {
+        throw new Unanswerable(
+            `The map lacks part of the track of ${missing.join(", ")}. Check a transit map and answer by hand.`,
+        );
+    }
+    const nearest = nearestLines(net, point);
+    if (!nearest) {
+        return {
+            answerId: "none",
+            reason: `The map has no metro line within ${show(radius, unit)} of the seekers in the game area.`,
+            closeCall: false,
+        };
+    }
+    const { lines } = nearest;
+    const [away, next] = [nearest.metres, nearest.nextMetres].map((x) =>
+        turf.convertLength(x, "meters", unit),
+    );
+    // On shared track every one of its lines is right, so an answer stays
+    const standing = currentAnswerId(question);
+    const line = lines.find((x) => x.id === standing) ?? lines[0];
+    return {
+        answerId: line.id,
+        reason:
+            lines.length > 1
+                ? `${lines.map((x) => x.name).join(", ")} share the closest track, ${show(away, unit)} away. Each of them is right.`
+                : `The track of ${line.name} is closest at ${show(away, unit)}.`,
+        closeCall:
+            nearEdge || lines.length > 1 || isClose(next - away, away, unit),
+    };
+};
+
 const determineTentacles = async (
     question: Question & { id: "tentacles" },
     { point, basis, signal }: Context,
@@ -297,7 +356,13 @@ const determineTentacles = async (
         unit,
     );
     const nearEdge = isClose(fromSeekers - radius, radius, unit);
-    const { points } = await tentaclePartition(question.data, { signal });
+    if (question.data.locationType === "metro" && fromSeekers <= radius) {
+        return determineMetro(question, { point, nearEdge, signal });
+    }
+    const { points } =
+        question.data.locationType === "metro"
+            ? { points: turf.featureCollection([]) as any }
+            : await tentaclePartition(question.data, { signal });
 
     if (fromSeekers > radius || points.features.length === 0) {
         return {
@@ -435,9 +500,11 @@ const determineStationName = async (
         answerId:
             own === theirs.length
                 ? "same"
-                : own < theirs.length
-                  ? "shorter"
-                  : "longer",
+                : !(question.data as any).lengthComparison
+                  ? "different"
+                  : own < theirs.length
+                    ? "shorter"
+                    : "longer",
         reason: `${station.name} has ${own} characters, ${theirs} has ${theirs.length}.`,
     };
 };
@@ -517,6 +584,12 @@ const NEAREST_TYPES = new Set([
     "park",
 ]);
 
+const noneOf = (name: string): Result => ({
+    answerId: "none",
+    reason: `The map knows no ${typeName(name)} in the game area.`,
+    closeCall: false,
+});
+
 const determineMatching = async (
     question: Question & { id: "matching" },
     context: Context,
@@ -534,11 +607,17 @@ const determineMatching = async (
 
     const { point, basis, signal } = context;
     const unit = displayUnit();
+    if (data.type === "street") {
+        throw new Unanswerable(
+            "Look at the map: is the named street or path nearest to you the same as the seekers'?",
+        );
+    }
     if (data.type === "zone" || data.type === "letter-zone") {
         await requireZone(point, data.cat.adminLevel, signal);
     }
     const boundary = await determineMatchingBoundary(data, { signal });
     throwIfAborted(signal);
+    if (boundary === false && canBeNone(question)) return noneOf(data.type);
     if (!boundary) {
         throw new Unanswerable("There is nothing to compare against.");
     }
@@ -553,6 +632,7 @@ const determineMatching = async (
     if (
         data.type === "zone" ||
         data.type === "letter-zone" ||
+        data.type === "landmass" ||
         data.type === "custom-zone"
     ) {
         const border = Math.min(
@@ -571,7 +651,9 @@ const determineMatching = async (
         const zone =
             data.type === "letter-zone"
                 ? "a zone with the same first letter"
-                : (name ?? "the zone");
+                : data.type === "landmass"
+                  ? "the seekers' landmass"
+                  : (name ?? "the zone");
         return {
             answerId,
             reason: `${subject(basis)} ${same ? "inside" : "outside"} ${zone}, ${show(border, unit)} from its border.`,
@@ -607,6 +689,9 @@ const determineMatching = async (
     };
 };
 
+/** Metres: heights between two points of the grid are this far off. */
+const CLOSE_HEIGHT = 15;
+
 const measuringResult = (
     own: number,
     theirs: number,
@@ -633,6 +718,7 @@ const determineMeasuring = async (
     const seekers = { lat: data.lat!, lng: data.lng! };
 
     if (data.type === "coastline") {
+        if (await hasNone(question, { signal })) return noneOf("coast");
         const coast = turf.lineToPolygon(
             await fetchCoastline({ signal }),
         ) as any;
@@ -648,6 +734,17 @@ const determineMeasuring = async (
             answerId: own > theirs ? "closer" : "further",
             reason: `${subject(basis)} ${show(own, unit)} from the coast, the seekers ${show(theirs, unit)}.`,
             closeCall: isClose(own - theirs, theirs, unit),
+        };
+    }
+
+    if (data.type === "sea-level") {
+        const own = await heightAt(point, seekers, { signal });
+        const theirs = await heightAt(seekers, seekers, { signal });
+        const gap = Math.abs(own) - Math.abs(theirs);
+        return {
+            answerId: gap < 0 ? "closer" : "further",
+            reason: `${subject(basis)} at a height of about ${Math.round(own)} m, the seekers at ${Math.round(theirs)} m.`,
+            closeCall: Math.abs(gap) < CLOSE_HEIGHT,
         };
     }
 
@@ -683,9 +780,11 @@ const determineMeasuring = async (
         if (data.type === "highspeed-measure-shinkansen") {
             name = "high-speed line";
         }
+        if (data.type === "water") name = "body of water";
         if (data.type === "custom-measure") name = "drawn item";
     }
     throwIfAborted(signal);
+    if (features.length === 0 && canBeNone(question)) return noneOf(name);
     if (features.length === 0) {
         throw new Unanswerable(`No ${name} was found to measure to.`);
     }

@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
 
-import { trainStationIds } from "@/maps/luxembourgTrains";
 import type { ServiceData } from "@/maps/service";
 import { isForFun, tidyStations } from "@/maps/stations";
+import { trainStationIds } from "@/maps/trainStations";
 
 const data = JSON.parse(
-    readFileSync("public/lux-service.json", "utf8"),
+    readFileSync("public/areas/luxembourg/service.json", "utf8"),
 ) as ServiceData;
 
 const station = (id: string, name: string, lat: number, lng: number) =>

@@ -7,17 +7,16 @@ import {
     CATEGORIES,
     type CategoryKind,
 } from "@/components/cards/categories";
+import { levelsAt as packLevelsAt } from "@/lib/areas";
 import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
 import {
     type Distance,
     type Edition,
     formatDistance,
     type GameSize,
-    tentacleDistance,
 } from "@/lib/edition";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
-import { inLuxembourg, LUXEMBOURG_LEVELS } from "@/maps/luxembourg";
-import type { APILocations } from "@/maps/schema";
+import type { TentacleKind } from "@/maps/schema";
 
 import { bannedBy } from "./curseEffects";
 import { pickIndex, randomSeed } from "./drawPick";
@@ -49,10 +48,13 @@ import {
     distanceProblem,
     type DistanceType,
     DIVISIONS,
-    hasTentacles,
+    hasExtras,
+    isExtra,
     measure,
     offeredDistances,
     sortedDistances,
+    tentacleDistance,
+    tentacleKinds,
 } from "./rules";
 
 export interface Entry {
@@ -92,9 +94,9 @@ export interface Asked {
 }
 
 const levelsAt = (at?: { lat: number; lng: number }) =>
-    at && inLuxembourg(at.lat, at.lng)
-        ? LUXEMBOURG_LEVELS.map((x) => x.level)
-        : [2, 3, 4, 5, 6, 7, 8, 9, 10];
+    (at && packLevelsAt(at.lat, at.lng)?.map((x) => x.level)) ?? [
+        2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ];
 
 const distances = (
     type: "radius" | "thermometer",
@@ -108,11 +110,21 @@ const distances = (
         name: formatDistance(distance),
     }));
 
-const tentacles = (edition: Edition): Entry[] =>
-    CATEGORIES.tentacles
-        .filter((c) => c.group !== "Custom")
+const tentacles = (
+    edition: Edition,
+    size: GameSize,
+    rules: HouseRules,
+): Entry[] => {
+    const kinds = tentacleKinds(size, rules);
+    return CATEGORIES.tentacles
+        .filter((c) => kinds.includes(c.value as TentacleKind))
         .map((c) => {
-            const reach = tentacleDistance(edition, c.value as APILocations);
+            const reach = tentacleDistance(
+                edition,
+                c.value as TentacleKind,
+                size,
+                rules,
+            );
             const name = `${c.name} within ${formatDistance(reach)}`;
             return {
                 type: "tentacles",
@@ -123,13 +135,20 @@ const tentacles = (edition: Edition): Entry[] =>
                 name,
             };
         });
+};
 
 const places = (
     kind: Exclude<CategoryKind, "tentacles">,
-    at?: { lat: number; lng: number },
+    at: { lat: number; lng: number } | undefined,
+    rules: HouseRules,
 ): Entry[] =>
     CATEGORIES[kind]
-        .filter((c) => c.group !== "Old" && c.group !== "Custom")
+        .filter(
+            (c) =>
+                c.group !== "Old" &&
+                c.group !== "Custom" &&
+                (hasExtras(rules) || !isExtra(kind, c.value)),
+        )
         .flatMap((c) => {
             const base = `${kind}:${c.value.replace(/-full$/, "")}`;
             const entry = (subject: string, name: string, level?: number) => ({
@@ -168,9 +187,9 @@ export const catalog = (
         "thermometer",
         offeredDistances("thermometer", edition, size, rules),
     ),
-    ...(hasTentacles(size, rules) ? tentacles(edition) : []),
-    ...places("matching", at),
-    ...places("measuring", at),
+    ...tentacles(edition, size, rules),
+    ...places("matching", at, rules),
+    ...places("measuring", at, rules),
     ...photosInPlay(size, photos).map(
         (rule): Entry => ({
             type: "photo",

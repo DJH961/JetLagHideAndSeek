@@ -4,9 +4,11 @@ import { Snowflake } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
+import { Line, lineAction } from "@/components/game/Line";
 import { noticeToast } from "@/components/game/NoticeToast";
-import { actionClass } from "@/components/hider/styles";
+import { Top } from "@/components/game/Top";
 import { here } from "@/lib/game/cursePlace";
+import { raiseFlag } from "@/lib/game/flags";
 import {
     type Freeze,
     FREEZE_M,
@@ -20,6 +22,9 @@ import { formatClock } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { mapOverlays } from "@/lib/mapOverlays";
 import { currentFix } from "@/lib/share/seekerLocation";
+import { RANK } from "@/lib/topItems";
+
+const AWAY_MS = 60_000;
 
 /** Out of reach, whatever the GPS is off by. */
 const isAway = (id: string) => {
@@ -83,33 +88,59 @@ export const FreezeLine = () => {
         }
     }, [id, away]);
 
+    // A minute to go back, then the hiders are told
+    useEffect(() => {
+        if (!away || !id) return;
+        const timer = setTimeout(
+            () =>
+                raiseFlag(`frozen-${id}`, {
+                    title: "Seekers may have moved while frozen",
+                }),
+            AWAY_MS,
+        );
+        return () => clearTimeout(timer);
+    }, [id, away]);
+
     if (!freeze) return null;
     const metres = strayed(freeze.id);
+    const lasts = Number.isFinite(freeze.until);
+    const end = lasts ? formatClock(freeze.until - now) : undefined;
     return (
-        <div
-            role="status"
-            className="relative z-[1040] flex min-h-11 w-full shrink-0 items-center gap-2 border-b border-border bg-card px-3 text-card-foreground"
-        >
-            <Snowflake aria-hidden className="size-4 shrink-0" />
-            <p className="min-w-0 flex-1 text-[15px] font-semibold leading-tight tabular-nums">
-                {away
-                    ? `Go back, ${distanceText(metres!)} off`
-                    : "Stay where you are"}
-                <span className="block text-[13px] font-normal">
-                    {freeze.why}
-                    {Number.isFinite(freeze.until) &&
-                        `, ${formatClock(freeze.until - now)} left`}
-                </span>
-            </p>
-            {here() && (
-                <button
-                    type="button"
-                    className={`${actionClass} shrink-0 px-2 text-[13px]`}
-                    onClick={() => freezeHere(freeze.id)}
-                >
-                    Got off here
-                </button>
-            )}
-        </div>
+        <>
+            <Top
+                id="frozen"
+                rank={away ? RANK.away : RANK.frozen}
+                Icon={Snowflake}
+                text={
+                    away ? `Go back, ${distanceText(metres!)} off` : "Stay here"
+                }
+                end={away ? undefined : end}
+                tone={away ? "warn" : undefined}
+                about={[`${freeze.id}`, ...(away ? ["away"] : [])]}
+            />
+            <Line
+                id="frozen"
+                Icon={Snowflake}
+                tone={away ? "warn" : undefined}
+                title={
+                    away
+                        ? `Go back, ${distanceText(metres!)} off`
+                        : "Stay where you are"
+                }
+                detail={freeze.why}
+                end={end}
+                action={
+                    here() && (
+                        <button
+                            type="button"
+                            className={lineAction}
+                            onClick={() => freezeHere(freeze.id)}
+                        >
+                            Got off here
+                        </button>
+                    )
+                }
+            />
+        </>
     );
 };

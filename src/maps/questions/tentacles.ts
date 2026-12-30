@@ -1,17 +1,22 @@
 import * as turf from "@turf/turf";
 import _ from "lodash";
 
+import { mapGeoJSON } from "@/lib/context";
 import {
     findTentacleLocations,
     type RequestOptions,
+    type TentacleLocationQuery,
     throwIfAborted,
 } from "@/maps/api";
+import type { MapArea } from "@/maps/engine";
 import {
     arcBuffer,
     arcDistance,
     geoSpatialVoronoi,
     safeUnion,
 } from "@/maps/geo-utils";
+import { overlapOf } from "@/maps/geo-utils/overlap";
+import { insideOf, metroAround, metroCells } from "@/maps/metro";
 import type { TentacleQuestion, Units } from "@/maps/schema";
 
 import { createMemo } from "./memo";
@@ -29,9 +34,31 @@ const loadPoints = async (
                   question.radius,
                   question.unit,
               )
-            : await findTentacleLocations(question, undefined, options);
+            : await findTentacleLocations(
+                  question as TentacleLocationQuery,
+                  undefined,
+                  options,
+              );
     throwIfAborted(options.signal);
-    return points;
+    // The hiders cannot be nearest to what is not in the game
+    const area = mapGeoJSON.get() as MapArea | null;
+    if (question.locationType === "custom" || !area?.features.length) {
+        return points;
+    }
+    const inside = insideOf(area);
+    return turf.featureCollection(
+        points.features.filter((x: any) => inside(x.geometry.coordinates)),
+    );
+};
+
+const areaNumbers = new WeakMap<object, number>();
+let areas = 0;
+/** Another one for each game area. */
+const areaNumber = () => {
+    const area = mapGeoJSON.get();
+    if (!area) return 0;
+    if (!areaNumbers.has(area)) areaNumbers.set(area, ++areas);
+    return areaNumbers.get(area);
 };
 
 const partitions = createMemo<{ points: any; cells: any[] }>(20);
@@ -42,13 +69,22 @@ export const tentaclePartition = async (
     options: RequestOptions = {},
 ) => {
     const { locationType, lat, lng, radius, unit } = question;
+    if (locationType === "metro") {
+        // Lines, each at its point closest to the seekers; see `metro.ts`
+        const { lines } = await metroAround(question, options);
+        throwIfAborted(options.signal);
+        const points = lines.map(({ id, name, point }) =>
+            turf.point(point, { id, name }),
+        );
+        return { points: turf.featureCollection(points) as any, cells: [] };
+    }
     const key = JSON.stringify([
         locationType,
         lat,
         lng,
         radius,
         unit,
-        locationType === "custom" ? question.places : null,
+        locationType === "custom" ? question.places : areaNumber(),
     ]);
     return partitions(key, async () => {
         const points = await loadPoints(question, options);
@@ -210,6 +246,26 @@ const filterPointsWithinRadius = async (
     );
 };
 
+/** The part of the map where the chosen line is the nearest one. */
+const adjustPerMetro = async (
+    question: TentacleQuestion,
+    mapData: any,
+    options: RequestOptions,
+) => {
+    const net = await metroAround(question, options);
+    const id = question.location && question.location.properties.id;
+    const line = net.lines.find((x) => x.id === id);
+    // Named by hand, or the map has changed since
+    if (!line) return mapData;
+    const reach = await reachableArea(question, mapData);
+    throwIfAborted(options.signal);
+    if (!reach.base) return null;
+    // Where a part of its track is missing, it may be the nearest anywhere
+    if (!line.complete) return reach.base;
+    const cell = metroCells(net).get(line.id);
+    return cell ? overlapOf(cell, reach.base) : null;
+};
+
 export const adjustPerTentacle = async (
     question: TentacleQuestion,
     mapData: any,
@@ -218,6 +274,10 @@ export const adjustPerTentacle = async (
     if (mapData === null) return;
     if (question.location === false) {
         throw new Error("Must have a location");
+    }
+
+    if (question.locationType === "metro") {
+        return adjustPerMetro(question, mapData, options);
     }
 
     const { points, cells } = await tentaclePartition(question, options);
