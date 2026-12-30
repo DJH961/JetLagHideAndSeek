@@ -5,7 +5,6 @@ import {
     Crosshair,
     LocateFixed,
     Lock,
-    LockOpen,
     MapPin,
     TrainFront,
     TriangleAlert,
@@ -14,7 +13,7 @@ import { useEffect, useState } from "react";
 
 import { formatCoordinates } from "@/components/LatLngPicker";
 import { SwitchMark } from "@/components/settingsParts";
-import { Row, Rows, Sign, SIGN_BUTTON } from "@/components/tabs/parts";
+import { Pair, Row, Rows, Sign, SIGN_BUTTON } from "@/components/tabs/parts";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -29,6 +28,8 @@ import { hidingRadiusUnits } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { hider, runningEndgame } from "@/lib/hider";
 import {
+    followAgain,
+    followGps,
     HAND_MAY_BE_NOTED,
     handMayBeNoted,
     isFixed,
@@ -36,7 +37,8 @@ import {
     setSpot,
     spotFromGps,
     spotState,
-    unlockSpot,
+    stopFollowing,
+    trustGps,
     watchesGps,
     zoneState,
 } from "@/lib/hiderController";
@@ -54,7 +56,7 @@ import { changeStation, StationSection } from "./StationSection";
 import { actionClass, inputClass, primaryClass } from "./styles";
 import { cancelPick, pickOnMap, useStationList } from "./useStationList";
 
-/** The spot is where GPS sees the hider now, locked or not. */
+/** The spot is where GPS sees the hider now. */
 const useGpsNow = () => {
     const [problem, setProblem] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -73,8 +75,8 @@ const useGpsNow = () => {
                 <AlertDialogHeader>
                     <AlertDialogTitle>Move your spot here?</AlertDialogTitle>
                     <AlertDialogDescription>
-                        It is the endgame: answers count from this spot, and it
-                        is fixed then.
+                        It is the endgame: answers count from this spot, and you
+                        stay there.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -94,18 +96,31 @@ const useGpsNow = () => {
     return { problem, busy, start, confirm };
 };
 
+const small =
+    "whitespace-nowrap max-[359px]:gap-1 max-[359px]:px-1.5 max-[359px]:text-[13px]";
+
+/** Tapped straight from here; other ways are on the page `SpotByHand`. */
+const tapSpot = () =>
+    pickOnMap("Tap where you are", (lat, lng) => void setSpot(lat, lng));
+
 const Spot = () => {
-    const { spot } = useStore(hider);
+    const { spot, gpsWrong } = useStore(hider);
     const state = useStore(spotState);
     const watching = useStore(watchesGps);
+    const mayBeNoted = useStore(handMayBeNoted);
     const wanted = useStore(spotWanted);
     const row = useSpotRow();
     const gps = useGpsNow();
+    const { mode } = row;
+    /** Another one needs the seekers. */
     const fixed = isFixed(state);
     /** The last step of choosing a station. */
     const missing =
-        !fixed && wanted !== null && !(spot && spot.updatedAt >= wanted);
+        mode !== "endgame" &&
+        wanted !== null &&
+        !(spot && spot.updatedAt >= wanted);
     const Icon = gps.problem ? TriangleAlert : row.icon;
+    const main = !spot || row.asks === "gps";
 
     return (
         <>
@@ -138,32 +153,11 @@ const Spot = () => {
                 </div>
                 {fixed ? (
                     <AskToMove what="spot" state={state} />
-                ) : row.asks === "follow" ? (
-                    <button
-                        type="button"
-                        className={cn(primaryClass, "shrink-0")}
-                        onClick={unlockSpot}
-                    >
-                        <Crosshair className="size-4" aria-hidden />
-                        Follow GPS
-                    </button>
-                ) : row.locked ? (
-                    <button
-                        type="button"
-                        className={cn(actionClass, "shrink-0")}
-                        onClick={unlockSpot}
-                    >
-                        <LockOpen className="size-4" aria-hidden />
-                        Unlock
-                    </button>
                 ) : (
-                    spot && (
+                    row.asks === "lock" && (
                         <button
                             type="button"
-                            className={cn(
-                                row.asks ? primaryClass : actionClass,
-                                "shrink-0",
-                            )}
+                            className={cn(primaryClass, "shrink-0")}
                             onClick={lockSpot}
                         >
                             <Lock className="size-4" aria-hidden />
@@ -172,38 +166,14 @@ const Spot = () => {
                     )
                 )}
             </div>
-            <div className="-mx-1.5 -mb-1.5 mt-1.5 border-t px-2 py-1.5">
-                {fixed ? (
-                    <div className="flex flex-col gap-1.5 px-1">
-                        <MoveStatus
-                            state={state}
-                            locked="Stay here until the endgame is over."
-                        />
-                        {watching ? (
-                            <p className="text-[13px] text-muted-foreground">
-                                GPS warns you when you leave it, while the app
-                                is open.
-                            </p>
-                        ) : (
-                            <button
-                                type="button"
-                                className={actionClass}
-                                onClick={unlockSpot}
-                            >
-                                <Crosshair className="size-4" aria-hidden />
-                                Warn me with GPS when I leave it
-                            </button>
-                        )}
-                    </div>
-                ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-1">
+            <div className="-mx-1.5 -mb-1.5 mt-1.5 flex flex-col gap-1.5 border-t px-2 py-1.5">
+                {!fixed && (
+                    <Pair>
                         <button
                             type="button"
                             className={cn(
-                                spot && row.asks !== "gps"
-                                    ? actionClass
-                                    : primaryClass,
-                                "whitespace-nowrap max-[359px]:gap-1 max-[359px]:px-1.5 max-[359px]:text-[13px]",
+                                main ? primaryClass : actionClass,
+                                small,
                             )}
                             disabled={gps.busy}
                             onClick={gps.start}
@@ -213,20 +183,76 @@ const Spot = () => {
                         </button>
                         <button
                             type="button"
-                            role="switch"
-                            aria-checked={row.following}
-                            onClick={row.following ? lockSpot : unlockSpot}
-                            className="flex min-h-11 items-center gap-2 ml-auto rounded-md px-1 text-[15px] max-[359px]:text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className={cn(actionClass, small)}
+                            onClick={tapSpot}
                         >
-                            Follow GPS
-                            <SwitchMark checked={row.following} />
+                            <MapPin className="size-4" aria-hidden />
+                            Tap on the map
                         </button>
+                    </Pair>
+                )}
+                {!fixed && mayBeNoted && (
+                    <p className="px-1 text-[13px] text-muted-foreground">
+                        {HAND_MAY_BE_NOTED}
+                    </p>
+                )}
+                {mode === "endgame" ? (
+                    <div className="flex flex-col gap-1.5 px-1">
+                        <MoveStatus
+                            state={state}
+                            locked="Stay here until the endgame is over."
+                        />
+                        {watching && !gpsWrong ? (
+                            <p className="text-[13px] text-muted-foreground">
+                                GPS warns you when you leave it, while the app
+                                is open.
+                            </p>
+                        ) : (
+                            <button
+                                type="button"
+                                className={actionClass}
+                                onClick={warnMe}
+                            >
+                                <Crosshair className="size-4" aria-hidden />
+                                Warn me with GPS when I leave it
+                            </button>
+                        )}
                     </div>
+                ) : mode === "follows" || mode === "off" ? (
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={mode === "follows"}
+                        onClick={
+                            mode === "follows" ? stopFollowing : followAgain
+                        }
+                        className="flex min-h-11 items-center justify-between gap-2 rounded-md px-1 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        Follow GPS
+                        <SwitchMark checked={mode === "follows"} />
+                    </button>
+                ) : (
+                    <button
+                        type="button"
+                        className={
+                            row.asks === "follow" ? primaryClass : actionClass
+                        }
+                        onClick={followAgain}
+                    >
+                        <Crosshair className="size-4" aria-hidden />
+                        Follow GPS again
+                    </button>
                 )}
             </div>
             {gps.confirm}
         </>
     );
+};
+
+/** In the endgame, where GPS does not move the spot. */
+const warnMe = () => {
+    followGps.set(true);
+    trustGps();
 };
 
 export const MyPlace = () => {
@@ -282,9 +308,9 @@ export const MyPlace = () => {
             <Rows>
                 {!isFixed(spot) && (
                     <Row
-                        icon={MapPin}
+                        icon={ClipboardPaste}
                         strong
-                        title="Set my spot by hand"
+                        title="Paste my spot"
                         onClick={() => openPage("hider", "spot")}
                     />
                 )}
@@ -380,8 +406,9 @@ export const SpotByHand = () => {
                 </p>
             )}
             <p className="px-4 text-[13px] text-muted-foreground">
-                In the endgame answers count from your spot. GPS stops moving it
-                once you set it by hand. It stays on this phone.
+                In the endgame answers count from your spot. GPS does not move
+                it until you tap &ldquo;Follow GPS again&rdquo;. Only this phone
+                knows it.
             </p>
         </>
     );
@@ -390,7 +417,6 @@ export const SpotByHand = () => {
 export const ChangeStation = () => {
     const { station } = useStore(hider);
     const zone = useStore(zoneState);
-    const { stations } = useStationList();
     if (!station) return null;
     return (
         <>
@@ -401,14 +427,7 @@ export const ChangeStation = () => {
                 />
             </div>
             <Rows>
-                <AskToMove
-                    what="zone"
-                    state={zone}
-                    onAgreed={() => {
-                        back("hider");
-                        changeStation(station, stations);
-                    }}
-                />
+                <AskToMove what="zone" state={zone} />
                 <MoveCard />
             </Rows>
         </>

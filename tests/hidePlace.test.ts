@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Leaflet itself needs a browser
 vi.mock("leaflet", () => ({ latLngBounds: (points: unknown) => points }));
 
-import { choosing, hideAt } from "@/components/hider/stationChoice";
 import { endgameNews } from "@/components/EndgameBanner";
+import { choosing, hideAt } from "@/components/hider/stationChoice";
 import { hidingRadius, hidingRadiusUnits } from "@/lib/context";
 import { writeRecords } from "@/lib/game/ledger";
 import {
@@ -28,6 +28,7 @@ import {
     startStationSearch,
     stationSearch,
 } from "@/lib/searchStation";
+import { room } from "@/lib/share/roomSession";
 
 const MINUTE = 60_000;
 const station = { id: "node/1", name: "Alpha", lat: 49.6, lng: 6.1 };
@@ -69,7 +70,7 @@ describe("removing the hiding place", () => {
             ...hider.get(),
             basisOverrides: { 1: "spot" },
             endgameInside: { a: 1 },
-            zoneAgreed: true,
+            hold: "hand",
         });
         expect(drawn()).toEqual(["hider-zone", "hider-station", "hider-spot"]);
 
@@ -80,7 +81,6 @@ describe("removing the hiding place", () => {
             ...INITIAL_HIDER,
             enabled: true,
             seenAt: left.seenAt,
-            zoneAgreed: false,
         });
         expect(JSON.stringify(left)).not.toMatch(/Alpha|49\.6/);
         expect(drawn()).toBeUndefined();
@@ -92,9 +92,16 @@ describe("removing the hiding place", () => {
         expect(removeHidingPlace()).toBe(true);
 
         hider.set({ ...hider.get(), station, spot });
+        room.set({
+            id: "r",
+            clientId: "me",
+            name: "Hal",
+            state: { records: {}, clockOffset: 0 },
+        } as never);
         clock(true);
         expect(removeHidingPlace()).toBe(false);
         expect(hider.get()).toMatchObject({ station, spot });
+        room.set(null);
     });
 
     it("stops GPS, which would bring the spot back", () => {

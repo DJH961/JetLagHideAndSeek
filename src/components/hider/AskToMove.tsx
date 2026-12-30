@@ -31,12 +31,7 @@ import {
 import { gameClock } from "@/lib/game/ledger";
 import { playMove, requestZone, withdrawRequest } from "@/lib/game/requests";
 import { hider, runningEndgame } from "@/lib/hider";
-import {
-    openZoneRequest,
-    setZoneAgreed,
-    type ZoneState,
-} from "@/lib/hiderController";
-import { room } from "@/lib/share/roomSession";
+import { openZoneRequest, type ZoneState } from "@/lib/hiderController";
 import { cn } from "@/lib/utils";
 
 import { actionClass } from "./styles";
@@ -108,18 +103,8 @@ const Confirm = ({
     );
 };
 
-/** The seekers learn that the hider asks, and nothing else. */
-export function AskToMove({
-    what,
-    state,
-    onAgreed,
-}: {
-    what: Place;
-    state: ZoneState;
-    /** Without a room, where the players talk. */
-    onAgreed?: () => void;
-}) {
-    const inRoom = !!useStore(room);
+/** In a room: the seekers learn that the hider asks, and nothing else. */
+export function AskToMove({ what, state }: { what: Place; state: ZoneState }) {
     const row = what === "zone";
     const trigger = (open: () => void) => (
         <Trigger
@@ -143,7 +128,7 @@ export function AskToMove({
             />
         );
     }
-    return inRoom ? (
+    return (
         <Confirm
             trigger={trigger}
             title={`Ask to change your ${what}?`}
@@ -152,19 +137,6 @@ export function AskToMove({
         >
             The seekers only see that you ask to change your hiding place: not
             whether it is the zone or the spot, nor where you are or want to go.
-        </Confirm>
-    ) : (
-        <Confirm
-            trigger={trigger}
-            title="Did the seekers agree?"
-            action="They agreed"
-            onConfirm={() => {
-                setZoneAgreed(true);
-                onAgreed?.();
-            }}
-        >
-            Your {what} only changes if the seekers agree. Ask to change your
-            hiding place, and don&apos;t tell them which part of it, or where.
         </Confirm>
     );
 }

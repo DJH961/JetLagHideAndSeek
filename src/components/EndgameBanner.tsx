@@ -21,8 +21,7 @@ import {
     awayFromSpot,
     awayFromZone,
     awayWarning,
-    isFixed,
-    spotState,
+    spotHeld,
 } from "@/lib/hiderController";
 import { openPage } from "@/lib/panelPages";
 import { showMyZone, stationSearch, stopSearch } from "@/lib/searchStation";
@@ -31,6 +30,8 @@ import { RANK, topOpen } from "@/lib/topItems";
 
 import { Line, lineAction, lineMain } from "./game/Line";
 import { Top } from "./game/Top";
+import { GpsNote, GpsWrong } from "./hider/GpsWrong";
+import { actionClass } from "./hider/styles";
 
 /** How long the banner says that the endgame is over. */
 const OVER_FOR_MS = 2 * 60_000;
@@ -127,9 +128,22 @@ export function ZoneWarning() {
                     <>
                         You are {distanceText(away)} outside
                         <AwayNote />
+                        <GpsNote />
                     </>
                 }
-            />
+            >
+                <GpsWrong />
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => {
+                        showMyZone();
+                        topOpen.set(false);
+                    }}
+                >
+                    See my zone
+                </button>
+            </Line>
         </>
     );
 }
@@ -163,7 +177,7 @@ export function EndgameBanner() {
         if (span && document.fullscreenElement) void document.exitFullscreen();
     }, [!!span]);
 
-    const fixed = isFixed(useStore(spotState));
+    const fixed = useStore(spotHeld);
     const zoneView = !!useStore(stationSearch)?.hider;
     const since =
         span &&
@@ -231,7 +245,12 @@ export function EndgameBanner() {
                 detail={
                     <>
                         {detail}
-                        {away > 0 && <AwayNote />}
+                        {away > 0 && (
+                            <>
+                                <AwayNote />
+                                <GpsNote />
+                            </>
+                        )}
                         {inside.map((s) => (
                             <span key={s.clientId} className="block">
                                 {s.name}, {distanceText(s.metres)} from your
@@ -250,6 +269,7 @@ export function EndgameBanner() {
                             {state.spot ? "Check spot" : "Set spot"}
                         </button>
                     ) : (
+                        !(away > 0) &&
                         (span || zoneView) && (
                             <button
                                 type="button"
@@ -264,7 +284,23 @@ export function EndgameBanner() {
                         )
                     )
                 }
-            />
+            >
+                {away > 0 && (
+                    <>
+                        <GpsWrong />
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={() => {
+                                showMyZone();
+                                topOpen.set(false);
+                            }}
+                        >
+                            See my zone
+                        </button>
+                    </>
+                )}
+            </Line>
         </>
     );
 }

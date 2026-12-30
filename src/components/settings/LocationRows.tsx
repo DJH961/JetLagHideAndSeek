@@ -3,10 +3,17 @@ import { useStore } from "@nanostores/react";
 import { Crosshair, LocateFixed, Radio } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { HELD } from "@/components/hider/spotRow";
 import { SwitchRow } from "@/components/tabs/parts";
 import { followMe } from "@/lib/context";
 import { hider } from "@/lib/hider";
-import { followGps, gpsError } from "@/lib/hiderController";
+import {
+    followAgain,
+    followGps,
+    gpsError,
+    spotMode,
+    stopFollowing,
+} from "@/lib/hiderController";
 import { locationState, shareLocation } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
@@ -46,6 +53,7 @@ export const LocationRows = () => {
     const $share = useStore(shareLocation);
     const { state } = useStore(locationState);
     const follow = useStore(followGps);
+    const mode = useStore(spotMode);
     const problem = useStore(gpsError);
     const blocked = useLocationBlocked();
     const sharing = $share && state !== "off";
@@ -78,14 +86,19 @@ export const LocationRows = () => {
                     icon={LocateFixed}
                     title="Keep my spot up to date"
                     hint={
-                        $hider.spot?.locked
-                            ? "Your spot is locked, GPS does not move it"
-                            : "With GPS, while the app is open"
+                        mode === "endgame"
+                            ? "Again once the endgame is over"
+                            : mode === "follows" || mode === "off"
+                              ? "With GPS, while the app is open"
+                              : `Not now. ${HELD[mode].text}`
                     }
-                    checked={follow}
+                    checked={
+                        follow && (mode === "follows" || mode === "endgame")
+                    }
                     onChange={(on) => {
                         gpsError.set(null);
-                        followGps.set(on);
+                        if (on) followAgain();
+                        else stopFollowing();
                     }}
                 />
             ) : (
