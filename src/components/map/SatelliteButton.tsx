@@ -1,23 +1,21 @@
 import { useStore } from "@nanostores/react";
-import { Map as MapIcon, Satellite } from "lucide-react";
+import { Satellite } from "lucide-react";
 
 import { onSatellite, toggleSatellite } from "@/lib/mapStyle";
 
-/** Between the satellite map and the usual one; says what a tap gives. */
+import { MapButton } from "./MapButton";
+
+/** Between the satellite map and the usual one; filled while on. */
 export const SatelliteButton = () => {
     const on = useStore(onSatellite);
-    const Icon = on ? MapIcon : Satellite;
     return (
-        <button
-            type="button"
-            aria-label={on ? "Map without satellite" : "Satellite map"}
+        <MapButton
+            icon={Satellite}
+            label="Satellite map"
+            text="Satellite"
+            on={on}
+            aria-pressed={on}
             onClick={toggleSatellite}
-            className="jl-satellite flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border border-input bg-card text-foreground shadow-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-            <Icon aria-hidden className="size-5" />
-            <span className="text-xs leading-none">
-                {on ? "Map" : "Satellite"}
-            </span>
-        </button>
+        />
     );
 };

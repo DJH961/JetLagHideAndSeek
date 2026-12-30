@@ -7,12 +7,7 @@ import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import {
-    MapContainer,
-    ScaleControl,
-    TileLayer,
-    ZoomControl,
-} from "react-leaflet";
+import { MapContainer, ScaleControl, TileLayer } from "react-leaflet";
 import { toast } from "react-toastify";
 
 import { zoneStatus } from "@/components/hider/stationsController";
@@ -71,11 +66,12 @@ import {
 
 import { DraggableMarkers } from "./DraggableMarkers";
 import { mapDrawn } from "./hider/zoneCache";
-import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
 import { fillContextMenu } from "./map/contextMenu";
 import { CornerButtons, ShowMeButton } from "./map/CornerButtons";
+import { LeaveFullscreen } from "./map/Fullscreen";
 import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
+import { MapButtons } from "./map/MapButton";
 import { attachMeasure } from "./map/measure";
 import { attachOverlays } from "./map/overlayLayers";
 import { attachRoundOver } from "./map/roundOver";
@@ -84,6 +80,7 @@ import { SatelliteButton } from "./map/SatelliteButton";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { attachWalk } from "./map/walkLayer";
+import { ZoomButtons } from "./map/ZoomButtons";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
 import { MapViews } from "./stations/MapViews";
@@ -281,14 +278,16 @@ export const Map = ({ className }: { className?: string }) => {
                         toastId: "satellite",
                     });
                 })}
-                <ZoomControl position="topright" />
                 <DraggableMarkers />
                 <CornerButtons>
-                    <SyncButton />
-                    <ShowMeButton />
-                    <MapViews />
-                    <SatelliteButton />
-                    <LeafletFullScreenButton />
+                    <ZoomButtons />
+                    <MapButtons>
+                        <SatelliteButton />
+                        <MapViews />
+                        <ShowMeButton />
+                        <SyncButton />
+                    </MapButtons>
+                    <LeaveFullscreen />
                 </CornerButtons>
                 <PolygonDraw />
                 <MapBar />

@@ -39,7 +39,9 @@ import {
     followGps,
     followSeekers,
     gpsIsWrong,
+    gpsNoteDue,
     gpsView,
+    handMayBeNoted,
     lockAdvice,
     lockSpot,
     metres,
@@ -351,11 +353,6 @@ describe("in the zone at 0:00", () => {
         };
         await see(700);
         expect(reminder.get()?.kind).toBe("left-zone");
-        // Setting the spot by hand does not silence it unnoticed
-        setSpot(north(100).lat, north(100).lng);
-        await see(700);
-        expect(reminder.get()?.kind).toBe("left-zone");
-        expect(notes()).toEqual([]);
         gpsIsWrong();
         await see(710);
         expect(reminder.get()).toBeNull();
@@ -375,6 +372,110 @@ describe("in the zone at 0:00", () => {
         setSpot(HOME.lat, HOME.lng);
         fix(2000);
         expect(zoneReminder.get()?.state).toBe("outside");
+    });
+});
+
+describe("a spot set by hand while GPS shows another place", () => {
+    const hand = () =>
+        flags
+            .get()
+            .filter((f) => f.id.startsWith("hand-"))
+            .map(({ title, at, by, ...rest }) => [title, at, by, rest.detail]);
+    const here = (m: number) => setSpot(north(m).lat, north(m).lng);
+    beforeEach(() => void setStation(station));
+
+    it("goes into the notes once, with nothing but the time", async () => {
+        await wait(40);
+        fix(0);
+        expect(handMayBeNoted.get()).toBe(true);
+        here(300);
+        const line = [
+            "The hiders set their spot by hand, GPS showed another place",
+            now(),
+            "",
+            undefined,
+        ];
+        expect(hand()).toEqual([line]);
+        expect(JSON.stringify(records.get())).not.toMatch(/Alpha|49\.6|300/);
+        // Small corrections, and GPS which wavers
+        await wait(0.1);
+        here(320);
+        fix(20);
+        here(290);
+        expect(handMayBeNoted.get()).toBe(false);
+        expect(hand()).toHaveLength(1);
+        // GPS found back, and is wrong again
+        await wait(1);
+        fix(290);
+        fix(292);
+        expect(handMayBeNoted.get()).toBe(true);
+        here(20);
+        expect(hand()).toHaveLength(2);
+    });
+
+    it("not during the hiding time, near GPS, or without a good one", async () => {
+        await wait(20);
+        fix(0);
+        here(300);
+        expect(handMayBeNoted.get()).toBe(false);
+        expect(hand()).toEqual([]);
+        // It was no news then, but is now
+        await wait(20);
+        fix(0, 45);
+        here(70);
+        expect(hand()).toEqual([]);
+        fix(0, 90);
+        here(400);
+        expect(handMayBeNoted.get()).toBe(false);
+        await wait(2);
+        here(300);
+        expect(hand()).toEqual([]);
+        fix(0);
+        await wait(2);
+        here(200);
+        expect(hand()).toEqual([]);
+        fix(0);
+        expect(here(200)).toBe(true);
+        expect(hand()).toHaveLength(1);
+    });
+
+    it("not while the Move card gives time to hide, nor from GPS", async () => {
+        await wait(40);
+        change({
+            pauses: [{ from: now(), to: now() + 10 * MINUTE, kind: "move" }],
+        });
+        fix(0);
+        here(300);
+        expect(hand()).toEqual([]);
+        await wait(11);
+        fix(0);
+        setSpot(north(200).lat, north(200).lng, 8);
+        expect(hand()).toEqual([]);
+        change({ foundAt: now() });
+        here(300);
+        expect(hand()).toEqual([]);
+    });
+
+    it("never together with the note that GPS is wrong", async () => {
+        await wait(40);
+        fix(700);
+        here(100);
+        expect(hand()).toHaveLength(1);
+        for (let i = 0; i < 14; i++) {
+            await wait(1 / 60);
+            fix(700);
+        }
+        expect(reminder.get()?.kind).toBe("left-zone");
+        // The warning is on, so that it takes the button to end it
+        here(150);
+        await wait(1 / 60);
+        fix(700);
+        expect(reminder.get()?.kind).toBe("left-zone");
+        expect(hand()).toHaveLength(1);
+        expect(gpsNoteDue.get()).toBe(false);
+        gpsIsWrong();
+        expect(reminder.get()).toBeNull();
+        expect(notes()).toEqual([]);
     });
 });
 

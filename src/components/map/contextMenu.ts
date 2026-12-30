@@ -13,6 +13,8 @@ import { tentacleDistance, tentacleKinds } from "@/lib/game/rules";
 import { mapsPointUrl } from "@/lib/googleMaps";
 import { hider, hidesLocation } from "@/lib/hider";
 import {
+    HAND_NOTED,
+    handIsNoted,
     isFixed,
     setSpot,
     setStation as chooseStation,
@@ -178,14 +180,19 @@ export const fillContextMenu = (map: L.Map) => {
                     autoClose: 2000,
                 });
             };
-            if (!hider.get().spot || isFixed(spotState.get())) return set();
+            const noted = handIsNoted(spot);
+            const locked = spotState.get() === "locked";
+            const known = !hider.get().spot || isFixed(spotState.get());
+            if (locked || (known && !noted)) return set();
             confirmAt(
                 map,
                 spot,
                 {
-                    title: "Move your spot here?",
-                    text: "Endgame answers count from it.",
-                    action: "Move it",
+                    title: known
+                        ? "Set your spot here?"
+                        : "Move your spot here?",
+                    text: noted ? HAND_NOTED : "Endgame answers count from it.",
+                    action: known ? "Set it" : "Move it",
                 },
                 set,
             );

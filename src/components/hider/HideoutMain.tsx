@@ -47,6 +47,8 @@ import { hider, locationHidden, runningEndgame } from "@/lib/hider";
 import {
     awayFromSpot,
     awayFromZone,
+    HAND_NOTED,
+    handIsNoted,
     isFixed,
     isOffMap,
     isSentCurrent,
@@ -223,7 +225,8 @@ const Warnings = () => {
                 >
                     Your spot was set{" "}
                     {agoText(Date.now() - state.spot!.updatedAt)}. Are you still
-                    there? It is fixed then.
+                    there? It is fixed then.{" "}
+                    {state.spot && handIsNoted(state.spot) && HAND_NOTED}
                 </Warning>
             )}
             {outside > 0 && (

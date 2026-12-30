@@ -353,15 +353,39 @@
     border-radius: 6px;
 }
 
-/* As the ones beside it, but wide enough for its word */
-.leaflet-container .jl-satellite {
-    min-width: 60px;
-    height: 44px;
-    padding: 0 3px;
+/* The map's own buttons, built like the choices in the tabs */
+.jl-corner {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
 }
 
-.leaflet-container .jl-satellite svg {
-    color: inherit;
+.jl-map-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px;
+}
+
+.jl-map-buttons:empty {
+    display: none;
+}
+
+.jl-map-button {
+    width: 52px;
+    height: 44px;
+}
+
+.leaflet-container .leaflet-right .leaflet-control-easyPrint {
+    border: 1px solid hsl(var(--input));
+    border-radius: 6px;
+}
+
+.leaflet-container .leaflet-right .leaflet-control-easyPrint a {
+    width: 56px;
+    height: 44px;
+    border-radius: 5px;
 }
 
 /* A low map: the buttons side by side, below the bars at the top */
@@ -384,23 +408,21 @@
     display: none;
 }
 
-/* A second row would cover what is left of the map */
-.leaflet-container .jl-corner-tight .jl-fullscreen {
-    display: none;
+.jl-corner-row > .jl-corner,
+.jl-corner-row .jl-map-buttons {
+    flex-direction: row;
 }
 
-.jl-corner-row > .jl-corner,
-.jl-corner-row > .leaflet-control-zoom {
-    display: flex;
-    flex-direction: row;
+.jl-corner-row .jl-map-button {
+    width: 50px;
 }
 
 /* The station views: beside their button, or below it in a row */
 .jl-views {
     position: absolute;
     top: 0;
-    right: 52px;
-    width: min(288px, calc(100vw - 76px));
+    right: 64px;
+    width: min(288px, calc(100vw - 88px));
     z-index: 1;
 }
 
@@ -444,17 +466,11 @@
  * The icons of Leaflet and its plugins as vectors (Lucide, like the rest of
  * the app): sharp on every screen and in the colour of the theme.
  */
-.leaflet-container .leaflet-control-zoom a > span {
-    display: none;
-}
-
 .leaflet-container .leaflet-draw-toolbar a,
 .leaflet-container .leaflet-control-easyPrint a {
     background-image: none !important;
 }
 
-.leaflet-container .leaflet-control-zoom-in::before,
-.leaflet-container .leaflet-control-zoom-out::before,
 .leaflet-container .leaflet-draw-toolbar a::before,
 .leaflet-container .leaflet-control-easyPrint a::before {
     content: "";
@@ -468,14 +484,6 @@
 
 .leaflet-container .leaflet-draw-toolbar a.leaflet-disabled::before {
     opacity: 0.4;
-}
-
-.leaflet-container .leaflet-control-zoom-in {
-    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'%3E%3C/path%3E%3Cpath d='M12 5v14'%3E%3C/path%3E%3C/svg%3E");
-}
-
-.leaflet-container .leaflet-control-zoom-out {
-    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'%3E%3C/path%3E%3C/svg%3E");
 }
 
 .leaflet-container .leaflet-draw-draw-polyline {

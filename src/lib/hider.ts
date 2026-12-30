@@ -58,6 +58,9 @@ export interface HiderState {
     /** What GPS says while I am where I should be, as it is wrong here.
      *  `zone` if I said so of the zone, not only of the spot. */
     gpsWrong?: { lat: number; lng: number; zone?: boolean };
+    /** What GPS said when the round notes last told of a spot set by hand
+     *  somewhere else. Only this phone knows where that was. */
+    handNoted?: { lat: number; lng: number };
     /** Told that seekers come near; again after they were far away. */
     nearAnswered?: boolean;
     /** The end of a hiding time for which choosing was put off. */

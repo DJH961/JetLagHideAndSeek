@@ -1,6 +1,7 @@
 import { useStore } from "@nanostores/react";
 import { Check } from "lucide-react";
 
+import { FullscreenRow } from "@/components/map/Fullscreen";
 import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { lineColourWords, showColourWords } from "@/lib/appearance";
 import { animateMapMovements, autoZoom, baseTileLayer } from "@/lib/context";
@@ -55,8 +56,9 @@ export const MapStylePage = () => {
                     />
                 ))}
             </Rows>
-            <Heading big>Lines and movement</Heading>
+            <Heading big>On the map</Heading>
             <Rows>
+                <FullscreenRow />
                 <SwitchRow
                     title="Write line colors as words"
                     hint="Like T1 (dark blue)"

@@ -29,7 +29,7 @@ import {
 } from "@/lib/context";
 import { startDivisions } from "@/lib/divisions";
 import { edition, formatDistance } from "@/lib/edition";
-import { dropFlag, raiseFlag } from "@/lib/game/flags";
+import { dropFlag, raiseFlag, takesFlags } from "@/lib/game/flags";
 import {
     hideEnd,
     hideEndNow,
@@ -336,7 +336,8 @@ export const setSpot = (
     // Where GPS sees me while I say that I am there
     const seen = whereSeen.get();
     // A warning which is on ends only by "My GPS is wrong", with its note
-    const warned = awayFromSpot.get() > 0 || !!awayWarning.get();
+    const warned = isWarned();
+    const noted = accuracy === undefined && handIsNoted({ lat, lng });
     const wrong =
         accuracy === undefined &&
         !warned &&
@@ -345,6 +346,7 @@ export const setSpot = (
         metres(seen, { lat, lng }) > SPOT_TOLERANCE;
     update({
         gpsWrong: wrong ? { lat: seen.lat, lng: seen.lng } : undefined,
+        ...(noted && seen && { handNoted: { lat: seen.lat, lng: seen.lng } }),
         ...(running && followed && { endgameLocked: true }),
         spot: {
             ...(same && old),
@@ -357,6 +359,13 @@ export const setSpot = (
         ...(running && { endgameSeen: runningEndgame(hider.get())!.from }),
         ...(lock === "agreed" && !stays && moveUsed()),
     });
+    if (noted) {
+        raiseFlag(`hand-${Math.round(gameNow())}`, {
+            title: "The hiders set their spot by hand, GPS showed another place",
+            side: "hiders",
+            by: "",
+        });
+    }
     return true;
 };
 
@@ -1398,7 +1407,12 @@ export const hiderOverlays = (
             onMove:
                 spotLock() === "locked" || !followGps.get()
                     ? undefined
-                    : (lat, lng) => setSpot(lat, lng),
+                    : (lat, lng) => {
+                          const noted = handIsNoted({ lat, lng });
+                          if (setSpot(lat, lng) && noted) {
+                              toast.info(HAND_NOTED, { toastId: "hand-noted" });
+                          }
+                      },
         });
     }
     return overlays;
@@ -1594,7 +1608,7 @@ const checkPlace = (here: LatLng, accuracy: number) => {
 export const gpsIsWrong = () => {
     const seen = whereSeen.get();
     if (!seen) return;
-    if (awayFromSpot.get() > 0 || awayFromZone.get() > 0 || awayWarning.get()) {
+    if (gpsNoteDue.get() && (isWarned() || awayFromZone.get() > 0)) {
         raiseFlag(`gps-${Math.round(gameNow())}`, {
             title: "The hiders said their GPS was wrong",
             side: "hiders",
@@ -1823,6 +1837,54 @@ const noteZone = ({ accuracy, ...here }: GpsFix) => {
 
 const spotFixedOrSpot = () => hider.get().spotFixed ?? hider.get().spot;
 
+/* What the round notes tell of a spot set by hand */
+
+const isWarned = () => awayFromSpot.get() > 0 || !!awayWarning.get();
+
+/** Whether GPS still shows the place of which the notes told already. */
+const atNoted = (noted: LatLng | undefined, fix: GpsFix) =>
+    !!noted && metres(noted, fix) <= EXACT_M + fix.accuracy;
+
+/** GPS which speaks against a spot set by hand elsewhere, if that is noted. */
+const speakingGps = () => {
+    const seen = whereSeen.get();
+    return seen &&
+        Date.now() - seen.at < SEEN_MS &&
+        seen.accuracy <= EXACT_M &&
+        takesFlags.get() &&
+        // Planning ahead is normal, also with the Move card
+        phaseOf(gameClock.get(), gameNow()) === "seeking" &&
+        !movingNow() &&
+        !atNoted(hider.get().handNoted, seen)
+        ? seen
+        : null;
+};
+
+/** Whether a spot set there by hand goes into the round notes. */
+export const handIsNoted = (at: LatLng) => {
+    const seen = speakingGps();
+    return !!seen && metres(seen, at) > SPOT_TOLERANCE + seen.accuracy;
+};
+
+/** Whether one far from GPS would, for the text before a place is chosen. */
+export const handMayBeNoted = computed(
+    [whereSeen, takesFlags, gameClock, hider, second],
+    () => !!speakingGps(),
+);
+
+export const HAND_NOTED =
+    "GPS shows another place. This goes into Round notes. The seekers can see it.";
+export const HAND_MAY_BE_NOTED =
+    "If GPS shows another place, this goes into Round notes. The seekers can see it.";
+
+/** Whether "My GPS is wrong" does. Not after a note of a spot set by hand
+ *  while GPS showed the same place, which says it already. */
+export const gpsNoteDue = computed(
+    [takesFlags, hider, whereSeen],
+    (takes, { handNoted }, seen) =>
+        takes && !(seen && atNoted(handNoted, seen)),
+);
+
 /** What GPS does, for the hider's own screen. */
 export const gpsView = atom<GpsView>({
     state: "off",
@@ -1850,6 +1912,16 @@ export const takeFix = (here: LatLng, accuracy = 0) => {
                 (!at && station && metres(station, fix) <= zoneMetres()))
         ) {
             update({ gpsWrong: undefined });
+        }
+        const { handNoted } = hider.get();
+        if (
+            handNoted &&
+            at &&
+            accuracy <= SPOT_TOLERANCE &&
+            metres(at, fix) <= SPOT_TOLERANCE &&
+            !atNoted(handNoted, fix)
+        ) {
+            update({ handNoted: undefined });
         }
         noteZone(fix);
     }

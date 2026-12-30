@@ -24,7 +24,6 @@ import { Note, Sheet } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";
 import { agoText } from "@/components/tabs/seekerCells";
 import { hidingRadiusUnits } from "@/lib/context";
-import { takesFlags } from "@/lib/game/flags";
 import { putOffStation } from "@/lib/game/hideDeadline";
 import {
     closeReminder,
@@ -45,6 +44,9 @@ import {
     correctSpot,
     findMe,
     gpsIsWrong,
+    gpsNoteDue,
+    HAND_MAY_BE_NOTED,
+    handMayBeNoted,
     isFixed,
     lockedAway,
     metresOutsideZone,
@@ -328,7 +330,7 @@ const IntoZone = (shown: Extract<Reminder, { kind: "zone" }>) => {
 };
 
 const GpsNote = () =>
-    useStore(takesFlags) && (
+    useStore(gpsNoteDue) && (
         <Note>
             &ldquo;My GPS is wrong&rdquo; goes into Round notes. The seekers can
             see it.
@@ -430,6 +432,7 @@ const WhereAreYou = ({
     const state = useStore(hider);
     const { spot } = state;
     const away = useStore(lockedAway);
+    const mayBeNoted = useStore(handMayBeNoted);
     const [problem, setProblem] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     useStore(second);
@@ -460,6 +463,7 @@ const WhereAreYou = ({
                 {reason} Answers now count from it, and you stay there. The
                 seekers do not see it.
             </Text>
+            {mayBeNoted && <Note>{HAND_MAY_BE_NOTED}</Note>}
             {problem && <Warning>{problem}</Warning>}
             <Pair>
                 <Button

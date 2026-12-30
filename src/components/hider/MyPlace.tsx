@@ -29,6 +29,8 @@ import { hidingRadiusUnits } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { hider, runningEndgame } from "@/lib/hider";
 import {
+    HAND_MAY_BE_NOTED,
+    handMayBeNoted,
     isFixed,
     lockSpot,
     setSpot,
@@ -301,6 +303,7 @@ export const MyPlace = () => {
 
 export const SpotByHand = () => {
     const { spot } = useStore(hider);
+    const mayBeNoted = useStore(handMayBeNoted);
     const [problem, setProblem] = useState<string | null>(null);
     const [typing, setTyping] = useState(false);
     const [text, setText] = useState("");
@@ -341,6 +344,11 @@ export const SpotByHand = () => {
                     onClick={paste}
                 />
             </Rows>
+            {mayBeNoted && (
+                <p className="px-4 text-[13px] text-muted-foreground">
+                    {HAND_MAY_BE_NOTED}
+                </p>
+            )}
             {problem && (
                 <p role="alert" className="px-4 text-[13px] text-destructive">
                     {problem}

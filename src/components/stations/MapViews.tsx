@@ -4,6 +4,7 @@ import { Route } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { shownLines } from "@/components/map/lineOverlay";
+import { MapButton } from "@/components/map/MapButton";
 import { panel } from "@/lib/appearance";
 import { openPage } from "@/lib/panelPages";
 import { stationSearch } from "@/lib/searchStation";
@@ -30,7 +31,7 @@ const Views = () => {
     const { view } = useStationView();
     const lines = useStore(shownLines).length;
     const box = useRef<HTMLDivElement>(null);
-    const { label, icon: Icon } = VIEWS.find((x) => x.value === view)!;
+    const { label, icon } = VIEWS.find((x) => x.value === view)!;
 
     useEffect(() => {
         if (!open) return;
@@ -49,21 +50,20 @@ const Views = () => {
 
     return (
         <div ref={box} className="relative">
-            <button
-                type="button"
-                aria-label={`Stations and lines on the map: ${label}`}
+            <MapButton
+                icon={icon}
+                label={`Stations and lines on the map: ${label}`}
+                text="Stations"
+                on={open}
                 aria-expanded={open}
                 onClick={() => setOpen(!open)}
-                className="leaflet-full-screen-specific-name relative flex size-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border border-input bg-card text-foreground shadow-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-                <Icon aria-hidden className="size-5" />
-                <span className="text-[11px] leading-none">{label}</span>
                 {lines > 0 && (
-                    <span className="absolute -right-1 -top-1 min-w-4 rounded-full border border-card bg-foreground px-1 text-center text-xs font-semibold leading-4 tabular-nums text-card">
+                    <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-foreground px-1 text-center text-[11px] font-semibold leading-4 tabular-nums text-card">
                         {lines}
                     </span>
                 )}
-            </button>
+            </MapButton>
             {open && (
                 <div className="jl-views flex flex-col gap-1 rounded-md border border-input bg-background p-1 text-foreground shadow-md">
                     <ViewChoice />
