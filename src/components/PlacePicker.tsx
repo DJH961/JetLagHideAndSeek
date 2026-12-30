@@ -178,6 +178,7 @@ export const PlacePicker = ({
     const change = (more: Partial<GameArea>) => {
         setEdited({ ...shown, ...more });
         setMissing(false);
+        setInputValue("");
     };
 
     const apply = (next: GameArea) => void changeArea(next);
@@ -248,6 +249,7 @@ export const PlacePicker = ({
         <Popover
             open={useTutorialStep(open, [1])}
             onOpenChange={(next) => {
+                setInputValue("");
                 if (next) setOpen(!stopForRest());
                 else if (finish(edited)) setOpen(false);
             }}
@@ -429,6 +431,7 @@ export const PlacePicker = ({
                         placeholder={
                             fresh ? "Search a place" : "Search a place to add"
                         }
+                        value={inputValue}
                         onValueChange={setInputValue}
                     />
                     <CommandList>

@@ -76,6 +76,20 @@ export const zoneKey = (list: Question[] = questions.get()) =>
         ]),
     );
 
+/**
+ * What the drawing of the map depends on. Not the station settings: the map
+ * is not drawn anew for them, so nothing may wait for that.
+ */
+export const mapKey = (list: Question[] = questions.get()) =>
+    digest(
+        JSON.stringify([
+            mapGeoLocation.get(),
+            additionalMapGeoLocations.get(),
+            polyGeoJSON.get(),
+            answered(list).map((q) => stringify([q.key, q.id, q.data])),
+        ]),
+    );
+
 /** The state the map shows; `failed` if an answer could not be loaded. */
 export const onMap = atom<{ key: string; failed: boolean } | null>(null);
 /** Notes what the map shows, unless an answer is still missing on it. */
@@ -83,7 +97,7 @@ export const mapDrawn = ({ source: list, loading }: MapSnapshot) => {
     if (answered(list).some((q) => loading.includes(q.key))) return;
     const status = questionStatus.get();
     const next = {
-        key: zoneKey(list),
+        key: mapKey(list),
         failed: answered(list).some((q) => status[q.key]),
     };
     const { key, failed } = onMap.get() ?? {};

@@ -20,13 +20,13 @@ export const AreaChangeBar = () => {
         <section
             role="status"
             data-area-change
-            className="pointer-events-auto flex min-h-[52px] w-full items-center gap-2 rounded-md border border-input bg-card py-1 pl-3 pr-1 text-card-foreground shadow-md"
+            className="pointer-events-auto flex min-h-[52px] w-[calc(100%-3.5rem)] flex-wrap items-center gap-x-2 self-start rounded-md border border-input bg-card py-1 pl-3 pr-1 text-card-foreground shadow-md"
         >
             <Icon
                 aria-hidden
                 className={`size-5 shrink-0 ${failed ? "text-destructive" : "animate-spin motion-reduce:animate-none"}`}
             />
-            <p className="min-w-0 flex-1 break-words leading-tight">
+            <p className="min-w-0 flex-[1_1_7rem] break-words leading-tight">
                 <span className="block text-[15px] font-semibold">
                     {failed
                         ? `Could not load ${change.name}`

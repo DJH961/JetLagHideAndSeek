@@ -250,7 +250,7 @@ function Total({
                     hint={
                         none
                             ? undefined
-                            : error || (out > 0 && `${out} left out by hand`)
+                            : error || (out > 0 && `${out} left out`)
                     }
                     end={
                         error && !none ? (

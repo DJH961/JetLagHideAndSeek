@@ -52,12 +52,25 @@ export const chooseTrains = async (packs: AreaPack[] = packsHere.get()) => {
     for (const pack of packs.filter((x) => x.timetable)) {
         await loadService(pack.id);
     }
+    const before = {
+        zoneOptions: displayHidingZonesOptions.get(),
+        useCustomStations: useCustomStations.get(),
+    };
+    const merged = mergeDuplicates.get();
     proposeStations({ zoneOptions: TRAIN_FILTERS, useCustomStations: false });
     mergeDuplicates.set(true);
-    const stations = await loadAllStations();
-    const wanted = await withTrains(stations);
-    // Never leaves a game without stations
-    if (!wanted.size) throw new Error("No train stations were found.");
+    let stations: StationPlace[];
+    let wanted: Set<string>;
+    try {
+        stations = await loadAllStations();
+        wanted = await withTrains(stations);
+        // Never leaves a game without stations
+        if (!wanted.size) throw new Error("No train stations were found.");
+    } catch (error) {
+        proposeStations(before);
+        mergeDuplicates.set(merged);
+        throw error;
+    }
     const disabled = disabledStations.get();
     const [on, off] = _.partition(
         stations.map((x) => x.properties.id),
@@ -116,7 +129,7 @@ export const TrainPreset = () => {
                 ) : (
                     <TrainFront aria-hidden className="size-4 shrink-0" />
                 )}
-                All train stations of {pack.name}
+                All stations with trains
             </button>
             <p role="status" className="px-4 text-[13px] text-muted-foreground">
                 {state.is === "busy"

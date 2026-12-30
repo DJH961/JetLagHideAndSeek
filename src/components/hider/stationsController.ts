@@ -60,6 +60,7 @@ import {
     hasKept,
     keepZones,
     keptZones,
+    mapKey,
     onMap,
     zoneKey,
 } from "./zoneCache";
@@ -521,12 +522,12 @@ const loadZones = () => {
     }
     if (!mapData) {
         // Not worked out yet, or nothing is left
-        const coming = mapGeoJSON.get() && onMap.get()?.key !== key;
+        const coming = mapGeoJSON.get() && onMap.get()?.key !== mapKey();
         zoneStatus.set(coming ? LOADING : IDLE);
         return;
     }
     // Each answer which arrives would start it all over
-    if (onMap.get()?.key !== key) {
+    if (onMap.get()?.key !== mapKey()) {
         waitingSince ??= Date.now();
         const left = waitingSince + ANSWERS_WAIT_MS - Date.now();
         if (left > 0) {
@@ -538,7 +539,7 @@ const loadZones = () => {
     waitingSince = null;
     // Only a list with every answer is worth remembering
     const shown = onMap.get();
-    const allOnMap = shown?.key === key && !shown.failed;
+    const allOnMap = shown?.key === mapKey() && !shown.failed;
 
     const controller = new AbortController();
     const { signal } = controller;
