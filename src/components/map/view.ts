@@ -38,21 +38,14 @@ const coversOfTop = () => {
 /** How far the bars and cards reach from the top and bottom of the map. */
 export const coversOf = (map: L.Map, sheet = coveredHeight(map)) => {
     const box = map.getContainer().getBoundingClientRect();
-    const heights = (elements: Element[], from: (rect: DOMRect) => number) =>
-        elements
-            .map((element) => element.getBoundingClientRect())
-            .filter((rect) => rect.width > 0 && rect.height > 0)
-            .map(from);
     const top = Math.max(
         0,
-        ...heights(coversOfTop(), (rect) => rect.bottom - box.top),
+        ...coversOfTop()
+            .map((element) => element.getBoundingClientRect())
+            .filter((rect) => rect.width > 0 && rect.height > 0)
+            .map((rect) => rect.bottom - box.top),
     );
-    const card = document.querySelector('[aria-label="Set up the game"]');
-    const bottom = Math.max(
-        sheet,
-        ...heights(card ? [card] : [], (rect) => box.bottom - rect.top),
-    );
-    return { top, bottom };
+    return { top, bottom: sheet };
 };
 
 /** Pixels hidden at the top and bottom of the map; a part is always free. */

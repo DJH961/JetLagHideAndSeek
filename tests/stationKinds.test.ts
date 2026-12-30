@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    hasSmallStops,
     isKind,
+    isSmallStop,
     kindsOn,
-    lacksHalts,
     STATION_KINDS,
     switchKind,
-    withHalts,
+    switchSmallStops,
 } from "@/maps/stationKinds";
 import { matchesFilter } from "@/maps/stations";
 
@@ -14,6 +15,7 @@ const found = (filters: string[], tags: Record<string, string>) =>
     filters.some((x) => matchesFilter(tags, x));
 const TRAIN = { railway: "station" };
 const METRO = { railway: "station", subway: "yes" };
+const SMALL = { railway: "halt" };
 const LIGHT = { railway: "halt", light_rail: "yes" };
 const BUS = { highway: "bus_stop" };
 
@@ -36,10 +38,7 @@ describe("the kinds of stations", () => {
         expect(found(next, METRO)).toBe(false);
         expect(found(next, TRAIN)).toBe(true);
         expect(found(next, LIGHT)).toBe(true);
-        expect(switchKind(next, "metro", true)).toEqual([
-            "[railway=station]",
-            "[railway=halt]",
-        ]);
+        expect(switchKind(next, "metro", true)).toEqual(["[railway=station]"]);
     });
 
     it("does not touch the other kinds", () => {
@@ -57,15 +56,20 @@ describe("the kinds of stations", () => {
         }
     });
 
-    it("tells when small train stops are missing", () => {
+    it("has small train stops as a kind of their own", () => {
         const before = ["[railway=station]"];
-        expect(lacksHalts(before)).toBe(true);
-        expect(withHalts(before)).toEqual([
-            "[railway=station]",
-            "[railway=halt]",
-        ]);
-        expect(lacksHalts(withHalts(before))).toBe(false);
-        expect(lacksHalts(["[highway=bus_stop]"])).toBe(false);
+        expect(hasSmallStops(before)).toBe(false);
+        const all = ["[railway=station]", "[railway=halt]"];
+        expect(switchSmallStops(before, true)).toEqual(all);
+        expect(switchSmallStops(all, false)).toEqual(before);
+        // Another kind does not bring back what was left out
+        const noMetro = switchKind(before, "metro", false);
+        expect(hasSmallStops(noMetro)).toBe(false);
+        expect(found(switchSmallStops(noMetro, true), SMALL)).toBe(true);
+        expect(hasSmallStops(switchKind(all, "metro", false))).toBe(true);
+        expect(hasSmallStops(switchKind([], "train", true))).toBe(true);
+        expect(isSmallStop(SMALL)).toBe(true);
+        expect(isSmallStop(LIGHT)).toBe(false);
     });
 
     it("knows the kind of a stop by its tags", () => {

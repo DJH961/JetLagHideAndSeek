@@ -516,9 +516,11 @@ const Setup = () => {
                     )}
                 </CellTable>
             </div>
-            <Rows>
-                <PrepareRow />
-            </Rows>
+            <div id={SETUP_SECTIONS.prepare}>
+                <Rows>
+                    <PrepareRow />
+                </Rows>
+            </div>
             <Heading
                 id={SETUP_SECTIONS.rules}
                 right={
@@ -562,7 +564,6 @@ const Area = () => (
                     </button>
                 }
             />
-            <PrepareRow details />
         </Rows>
     </>
 );

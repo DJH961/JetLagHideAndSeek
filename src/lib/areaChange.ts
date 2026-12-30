@@ -2,20 +2,25 @@
  * Choosing another game area: the new one is loaded first, and then everything
  * changes at once. If it cannot be loaded, the old one stays as it is.
  */
+import { persistentAtom } from "@nanostores/persistent";
 import * as turf from "@turf/turf";
 import { atom } from "nanostores";
 
 import { areaLabel } from "@/lib/areas";
 import {
     additionalMapGeoLocations,
+    displayHidingZonesOptions,
+    disregardedStations,
     mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
     questions,
+    trainStopsFromBefore,
 } from "@/lib/context";
-import { clearForNewArea } from "@/lib/game/clearing";
-import { isLocked } from "@/lib/game/ledger";
-import { expandBbox } from "@/lib/prepareArea";
+import { clearForNewArea, lostWithArea } from "@/lib/game/clearing";
+import { asks, gameClock, isLocked } from "@/lib/game/ledger";
+import { hider } from "@/lib/hider";
+import { currentAreaKey, expandBbox, isUntouchedArea } from "@/lib/prepareArea";
 import { stationsForArea } from "@/lib/readyArea";
 import {
     applyStations,
@@ -25,6 +30,8 @@ import {
     sameJson,
     type StationSettings,
 } from "@/lib/share/mapState";
+import { room } from "@/lib/share/roomSession";
+import { TRAIN_STATIONS, WITH_SMALL_STOPS } from "@/lib/trainStops";
 import { determineMapBoundaries } from "@/maps/api";
 import type { MapArea } from "@/maps/engine";
 
@@ -51,6 +58,102 @@ export const areaChange = atom<AreaChange | null>(null);
 
 /** Raised when the area is another one, for what still shows the old one. */
 export const areaSwitches = atom(0);
+
+/** What was just chosen, and what one can do about it. */
+export interface ChosenArea {
+    key: string;
+    name: string;
+    /** Only the first time an area is chosen on this phone. */
+    suggest: boolean;
+    undo: (() => void) | null;
+}
+
+export const chosenArea = atom<ChosenArea | null>(null);
+
+export const dropChosenArea = () => chosenArea.set(null);
+
+/** Keys of the areas whose set-up was suggested; the name is an older one. */
+const suggestedFor = persistentAtom<string[]>("setupCardClosed", [], {
+    encode: JSON.stringify,
+    decode: JSON.parse,
+});
+
+currentAreaKey.listen((key) => {
+    // Also when somebody else in the room changes it
+    if (chosenArea.get()?.key !== key) dropChosenArea();
+});
+
+const hasOwnStations = ({
+    useCustomStations,
+    customStations,
+    disabledStations,
+}: StationSettings) =>
+    useCustomStations ||
+    customStations.length > 0 ||
+    disabledStations.length > 0;
+
+/**
+ * Remembers the area as it is and changes it. What it says afterwards has an
+ * undo when there was more to the old area than one place, and when all of it
+ * can come back: not a round, and nothing the others in a room have lost.
+ */
+export const withUndo = (change: () => void) => {
+    const area = readGameArea();
+    const stations = readStations();
+    const boundary = mapGeoJSON.get();
+    const asked = questions.get();
+    const ignored = disregardedStations.get();
+    const hiding = hider.get();
+    const fromBefore = trainStopsFromBefore.get();
+    const lost = lostWithArea.get();
+    const onlyMine =
+        !room.get() &&
+        !gameClock.get() &&
+        asks.get().every((a) => asked.some((q) => q.key === a.key));
+    const matters =
+        !isUntouchedArea() &&
+        (!!lost ||
+            !!area.polygon ||
+            area.additionalLocations.length > 0 ||
+            hasOwnStations(stations));
+    change();
+    // Nobody has chosen the kinds of stations: a new area is a new game
+    if (
+        fromBefore &&
+        sameJson(displayHidingZonesOptions.get(), TRAIN_STATIONS)
+    ) {
+        displayHidingZonesOptions.set(WITH_SMALL_STOPS);
+    }
+
+    const key = currentAreaKey.get();
+    const known = suggestedFor.get();
+    const undo = () => {
+        dropChosenArea();
+        if (isLocked.get() || currentAreaKey.get() !== key) return;
+        // A question or a round since then belongs to the new area
+        if (lostWithArea.get()) return;
+        dropAreaChange();
+        if (area.location) mapGeoLocation.set(area.location);
+        additionalMapGeoLocations.set(area.additionalLocations);
+        polyGeoJSON.set(area.polygon as any);
+        applyStations(stations);
+        trainStopsFromBefore.set(fromBefore);
+        mapGeoJSON.set(boundary);
+        if (lost) {
+            disregardedStations.set(ignored);
+            hider.set(hiding);
+        }
+        questions.set([...asked]);
+        areaSwitches.set(areaSwitches.get() + 1);
+    };
+    chosenArea.set({
+        key,
+        name: areaTitle(readGameArea()),
+        suggest: !known.includes(key),
+        undo: matters && (!lost || onlyMine) ? undo : null,
+    });
+    suggestedFor.set([...known.filter((x) => x !== key), key].slice(-20));
+};
 
 let request: AbortController | null = null;
 
@@ -87,21 +190,27 @@ export const stationsAfter = (
 };
 
 /** Puts the area and all which goes with it in place. */
-export const switchArea = (next: GameArea, boundary: MapArea) => {
-    const stations = stationsAfter(polyGeoJSON.get(), next.polygon, boundary);
-    clearForNewArea();
-    if (next.location) mapGeoLocation.set(next.location);
-    additionalMapGeoLocations.set(next.additionalLocations);
-    polyGeoJSON.set(next.polygon as any);
-    if (stations) applyStations(stations);
-    mapGeoJSON.set(boundary as any);
-    questions.set([...questions.get()]);
-    areaSwitches.set(areaSwitches.get() + 1);
-};
+export const switchArea = (next: GameArea, boundary: MapArea) =>
+    withUndo(() => {
+        const stations = stationsAfter(
+            polyGeoJSON.get(),
+            next.polygon,
+            boundary,
+        );
+        clearForNewArea();
+        if (next.location) mapGeoLocation.set(next.location);
+        additionalMapGeoLocations.set(next.additionalLocations);
+        polyGeoJSON.set(next.polygon as any);
+        if (stations) applyStations(stations);
+        mapGeoJSON.set(boundary as any);
+        questions.set([...questions.get()]);
+        areaSwitches.set(areaSwitches.get() + 1);
+    });
 
 /** Resolves once the area is in place, or has failed. The latest one wins. */
 export const changeArea = async (next: GameArea): Promise<void> => {
     dropAreaChange();
+    dropChosenArea();
     if (next.polygon) {
         switchArea(next, next.polygon as MapArea);
         return;

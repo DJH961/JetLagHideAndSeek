@@ -1016,6 +1016,7 @@ export const STORED_KEYS = [
     "showTutorials",
     "stationGrouping",
     "stationsChosen",
+    "trainStopsFromBefore",
     "theme",
     "thunderforestApiKey",
     "useCustomStations",

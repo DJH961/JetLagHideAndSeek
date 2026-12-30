@@ -4,6 +4,7 @@ import {
     ChevronsUpDown,
     Minus,
     Pencil,
+    Plus,
     TriangleAlert,
     Undo2,
     X,
@@ -46,26 +47,21 @@ import {
 import {
     additionalMapGeoLocations,
     defaultUnit,
-    mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
-    questions,
 } from "@/lib/context";
 import { lostWithArea } from "@/lib/game/clearing";
 import { isLocked } from "@/lib/game/ledger";
 import { dropProposal, proposals, propose } from "@/lib/game/proposals";
-import { clearQuestions } from "@/lib/game/requests";
 import { stopForRest } from "@/lib/game/resting";
 import { areaText } from "@/lib/game/setupChange";
 import { drawArea } from "@/lib/mapOverlays";
 import { isUntouchedArea } from "@/lib/prepareArea";
 import { stationsForArea } from "@/lib/readyArea";
-import { applyStations, type GameArea, sameJson } from "@/lib/share/mapState";
+import { type GameArea, sameJson } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import {
-    CacheType,
-    clearCache,
     determineName,
     geocode,
     type OpenStreetMap,
@@ -74,8 +70,7 @@ import {
 } from "@/maps/api";
 
 import { AskBar } from "./game/AskBar";
-import { PrepareRow } from "./PrepareRow";
-import { Rows } from "./tabs/parts";
+import { PrepareLine } from "./PrepareRow";
 import { Button } from "./ui/button";
 
 export const PlacePicker = ({
@@ -112,8 +107,6 @@ export const PlacePicker = ({
         };
     const places = shown.additionalLocations;
     const [open, setOpen] = useState(false);
-    const [clearing, setClearing] = useState(false);
-    const count = useStore(questions).length;
     const [inputValue, setInputValue] = useState("");
     const debouncedValue = useDebounce<string>(inputValue);
     const [results, setResults] = useState<OpenStreetMap[]>([]);
@@ -169,8 +162,9 @@ export const PlacePicker = ({
                 .join("; ")
           : "Game area";
 
-    /** The next place replaces what is there, instead of adding to it. */
-    const fresh = !!shown.polygon || (!edited && isUntouchedArea());
+    /** A tapped place replaces the area; this is about the button beside it. */
+    const canAdd =
+        !!shown.location && !shown.polygon && (!!edited || !isUntouchedArea());
     const ready = findReady(debouncedValue).filter(
         (x) => x !== readyPackOf(shown.polygon),
     );
@@ -218,32 +212,11 @@ export const PlacePicker = ({
         return true;
     };
 
-    const clear = () => {
-        // Asked before it could change the area of a game
-        if (isLocked.get()) return;
-        // Only a drawing goes: a ready-made area loads anew like any other
-        if (!readyPackOf(polyGeoJSON.get())) {
-            const stations = stationsForArea(polyGeoJSON.get(), null);
-            polyGeoJSON.set(null);
-            if (stations) applyStations(stations);
-        }
-        mapGeoJSON.set(null);
-        clearQuestions();
-        clearCache(CacheType.ZONE_CACHE);
+    /** At once, unless it costs questions or the other side is asked. */
+    const choose = (next: GameArea) => {
+        setInputValue("");
+        if (finish(next)) setOpen(false);
     };
-    const lost = [
-        ...(count
-            ? [
-                  inRoom
-                      ? "your drafts"
-                      : `${count} question${count === 1 ? "" : "s"}`,
-              ]
-            : []),
-        ...($polyGeoJSON && !readyPackOf($polyGeoJSON)
-            ? ["the drawn area"]
-            : []),
-        "the saved map of the game area",
-    ];
 
     const picker = (
         <Popover
@@ -428,9 +401,7 @@ export const PlacePicker = ({
                 )}
                 <Command shouldFilter={false}>
                     <CommandInput
-                        placeholder={
-                            fresh ? "Search a place" : "Search a place to add"
-                        }
+                        placeholder="Search a place"
                         value={inputValue}
                         onValueChange={setInputValue}
                     />
@@ -455,7 +426,8 @@ export const PlacePicker = ({
                                     key={pack.id}
                                     value={pack.id}
                                     onSelect={() =>
-                                        change({
+                                        choose({
+                                            ...shown,
                                             // Stays for the way back
                                             location:
                                                 shown.location ??
@@ -463,7 +435,7 @@ export const PlacePicker = ({
                                             polygon: readyArea(pack),
                                         })
                                     }
-                                    className="min-h-10 cursor-pointer"
+                                    className="min-h-11 cursor-pointer"
                                 >
                                     <span className="flex min-w-0 flex-col">
                                         <span>
@@ -478,41 +450,31 @@ export const PlacePicker = ({
                                     </span>
                                 </CommandItem>
                             ))}
-                            {results.map((result) => (
-                                <CommandItem
-                                    key={`${result.properties.osm_id}${result.properties.name}`}
-                                    onSelect={() =>
-                                        change(
-                                            shown.location && !fresh
-                                                ? {
-                                                      additionalLocations: [
-                                                          ...places,
-                                                          {
-                                                              added: true,
-                                                              location: result,
-                                                              base: false,
-                                                          },
-                                                      ],
-                                                      polygon: null,
-                                                  }
-                                                : {
-                                                      location: result,
-                                                      additionalLocations: [],
-                                                      polygon: null,
-                                                  },
-                                        )
-                                    }
-                                    className="min-h-10 cursor-pointer"
-                                >
-                                    {(() => {
-                                        const _label = fullLabel(result);
-                                        const _num = (_placeSeen[_label] =
-                                            (_placeSeen[_label] || 0) + 1);
-                                        const detail = placeDetail(
-                                            result,
-                                            unit,
-                                        );
-                                        return (
+                            {results.map((result) => {
+                                const label = fullLabel(result);
+                                const num = (_placeSeen[label] =
+                                    (_placeSeen[label] || 0) + 1);
+                                const detail = placeDetail(result, unit);
+                                const same =
+                                    _placeLabelCounts[label] > 1
+                                        ? ` (${num})`
+                                        : "";
+                                return (
+                                    <div
+                                        key={`${result.properties.osm_id}${result.properties.name}`}
+                                        className="flex items-center gap-1"
+                                    >
+                                        <CommandItem
+                                            value={`${result.properties.osm_type}${result.properties.osm_id}`}
+                                            onSelect={() =>
+                                                choose({
+                                                    location: result,
+                                                    additionalLocations: [],
+                                                    polygon: null,
+                                                })
+                                            }
+                                            className="min-h-11 min-w-0 flex-1 cursor-pointer"
+                                        >
                                             <span className="flex min-w-0 flex-col">
                                                 <span>
                                                     <span className="font-semibold">
@@ -520,8 +482,7 @@ export const PlacePicker = ({
                                                     </span>
                                                     {" · "}
                                                     {placeKind(result)}
-                                                    {_placeLabelCounts[_label] >
-                                                        1 && ` (${_num})`}
+                                                    {same}
                                                 </span>
                                                 {detail && (
                                                     <span className="text-[13px] opacity-70">
@@ -529,31 +490,39 @@ export const PlacePicker = ({
                                                     </span>
                                                 )}
                                             </span>
-                                        );
-                                    })()}
-                                </CommandItem>
-                            ))}
+                                        </CommandItem>
+                                        {canAdd && (
+                                            <button
+                                                type="button"
+                                                aria-label={`Add ${label}${same} to the game area`}
+                                                className="flex h-11 shrink-0 items-center gap-1 rounded-md border border-input px-2 text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                onClick={() =>
+                                                    change({
+                                                        additionalLocations: [
+                                                            ...places,
+                                                            {
+                                                                added: true,
+                                                                location:
+                                                                    result,
+                                                                base: false,
+                                                            },
+                                                        ],
+                                                        polygon: null,
+                                                    })
+                                                }
+                                            >
+                                                <Plus
+                                                    className="size-4"
+                                                    aria-hidden
+                                                />
+                                                Add
+                                            </button>
+                                        )}
+                                    </div>
+                                );
+                            })}
                         </CommandGroup>
                     </CommandList>
-                    <Button
-                        variant="outline"
-                        className="m-1 font-normal text-destructive"
-                        // It would bring back the places under a drawn area
-                        disabled={gameLocked}
-                        onClick={() => {
-                            setOpen(false);
-                            setClearing(true);
-                        }}
-                    >
-                        {inRoom
-                            ? "Clear drafts and cache"
-                            : "Clear questions and cache"}
-                    </Button>
-                    {gameLocked && (
-                        <p className="px-2 pb-1 text-[13px] text-muted-foreground">
-                            Not during a game: it could change the area.
-                        </p>
-                    )}
                 </Command>
                 {edited && (
                     <div className="sticky bottom-0 flex gap-2 border-t bg-popover p-2 [&>button]:h-11 [&>button]:flex-1">
@@ -574,10 +543,8 @@ export const PlacePicker = ({
                         </Button>
                     </div>
                 )}
-                {!edited && !isUntouchedArea() && (
-                    <Rows>
-                        <PrepareRow />
-                    </Rows>
+                {!edited && !inputValue && !isUntouchedArea() && (
+                    <PrepareLine onOpen={() => setOpen(false)} />
                 )}
                 {!edited && <AskBar className="sticky bottom-0 m-1" />}
             </PopoverContent>
@@ -618,33 +585,6 @@ export const PlacePicker = ({
                             {asking && "draw" in asking
                                 ? "Draw a new one"
                                 : "Change and clear"}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-            <AlertDialog open={clearing} onOpenChange={setClearing}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>
-                            {inRoom
-                                ? "Clear drafts and cache?"
-                                : "Clear questions and cache?"}
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                            You lose{" "}
-                            {lost.length > 1
-                                ? `${lost.slice(0, -1).join(", ")} and ${lost[lost.length - 1]}`
-                                : lost[0]}
-                            . The area has to load again, which can take minutes
-                            when the map servers are slow.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel className="h-11">
-                            Keep
-                        </AlertDialogCancel>
-                        <AlertDialogAction className="h-11" onClick={clear}>
-                            Clear
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

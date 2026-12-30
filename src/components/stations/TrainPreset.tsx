@@ -17,7 +17,6 @@ import { askStationsAndFilter } from "@/lib/game/askedFilter";
 import { isLocked } from "@/lib/game/ledger";
 import { packsHere } from "@/lib/game/localCurses";
 import { proposeStations } from "@/lib/game/proposals";
-import { markStationsChosen } from "@/lib/prepareArea";
 import { cn } from "@/lib/utils";
 import type { StationPlace } from "@/maps/api";
 import { loadService } from "@/maps/service";
@@ -85,7 +84,6 @@ export const chooseTrains = async (packs: AreaPack[] = packsHere.get()) => {
         { kind: "reset" },
     );
     displayHidingZones.set(true);
-    markStationsChosen();
     return wanted.size;
 };
 

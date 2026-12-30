@@ -29,6 +29,7 @@ export const setGameTab = (tab: GameTab) => {
 export const SETUP_SECTIONS = {
     stations: "setup-stations",
     rules: "house-rules",
+    prepare: "setup-prepare",
 } as const;
 
 /** The pages behind the set-up. */
