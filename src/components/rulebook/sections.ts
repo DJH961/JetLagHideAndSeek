@@ -107,7 +107,7 @@ const houseSection = (
                 list: [
                     "Questions: other matching questions, no measuring, no tentacles, short lists for radar and thermometer, 20 other photos, and weather.",
                     "Asking and answering: no question twice until all others of its category were asked. Then the category starts afresh. A vetoed or randomized question does not count as asked.",
-                    `Cards and curses: 12 more curses, a veto to start with, and more cards for a "no".`,
+                    `Cards and curses: the curses of the expert expansion, a veto to start with, and more cards for a "no".`,
                     "The rules of Expert come from what players and viewers of the expert pack wrote down; check them against the real rule book.",
                 ],
             },
@@ -141,7 +141,7 @@ const houseSection = (
             {
                 heading: "Curses and the first veto",
                 text: [
-                    "The 12 more curses are a group of their own in the list. With cards in the app, one of each is in the deck, and the first veto comes out of it. No other card leaves the deck.",
+                    "The curses of the expert expansion are a group of their own in the list. With cards in the app, one of each is in the deck, and the first veto comes out of it. No other card leaves the deck.",
                 ],
             },
         ],
@@ -524,6 +524,7 @@ export const ruleSections = (
                         "Where a card is played on a die, you can roll it in the app.",
                         "Own curses can be saved before a game or typed during it.",
                         'While a question is open, "After the answer" plays it the moment the seekers see the answer, before their waiting question goes out.',
+                        "Which curses are in play is set in the set-up, under Cards and curses. Each group of them can be left out, and so can each curse.",
                         "Numbered cards: in the set-up, say what each number stands for, by hand or from a file.",
                     ],
                 },

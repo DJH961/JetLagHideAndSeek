@@ -131,8 +131,8 @@ export const SWITCHES = {
         hint: "One from the deck. With cards in the app it is in their hand at once",
     },
     xCurses: {
-        name: "12 more curses",
-        hint: "Such as Bermuda Triangle and Pocketwatch. With cards in the app, one of each is in the deck",
+        name: "Curses of the expert expansion",
+        hint: "12 of them, such as Bermuda Triangle and Pocketwatch",
     },
 } as const satisfies Partial<
     Record<keyof HouseRules, { name: string; hint: string }>

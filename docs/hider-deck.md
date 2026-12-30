@@ -19,7 +19,7 @@ Built on branch `feat/hider-deck` (PR 43), then merged on top of `feat/after-fir
 
 - `src/lib/game/hiderDeck.ts`: cards and counts, shuffle, draw, keep, discard, prices, played cards, curses which change the deck, worth of the hand. Tests in `tests/hiderDeck.test.ts`.
 - `src/components/deck/`: `GameCard` (faces), `CardTile` (a card on a tray, choosing), `DeckDraw` (draw, keep, too many), `Opening` (the pack opening), `Hand`, `DeckTask` (Empty Mind, Prophet), `CurseStar` and `Stage` (the hand held up, a curse being sent), `SendOff` (other cards being played), `BonusCards` (end screen), `DeckSettings`, `deck.css`.
-- Game > Set-up > House rules > Hider cards. The expansion and the curses of the area pack (such as Luxembourg) are separate switches; a change of sets counts from the next round once cards were drawn.
+- Game > Set-up > House rules > Hider cards. Which curses are in play is chosen on the page Curses beside it, by source (base game, expansion pack, expert expansion and, where the game area has any, regional curses) and one by one; a change of sets counts from the next round once cards were drawn.
 - "Card animations", below it and on by default, for this phone only. Off, or when the phone itself asks for less motion: no pack opening and no star, all drawn cards appear at once, and a played card shows still for a second (`motion.ts`).
 - Cards in the app off: the screens are as before. On: "Draw" replaces "I have drawn it", and the hand replaces "Play a curse" and "Powerup".
 - A new round (new `hidingFrom`) means a newly shuffled deck. The hand stays on the phone (`hiderDeck`, `hiderDeckSets`) and never enters the room.
@@ -71,7 +71,7 @@ Built on branch `feat/hider-deck` (PR 43), then merged on top of `feat/after-fir
 
 1. Try it on two or three real phones.
 2. Two hiders share one hand, but only one phone holds it. Showing it on both needs a way which seekers' phones cannot read, as they receive the room records.
-3. Taking single cards out of the deck, such as a curse which does not suit the place. The house rules can do so for the Luxembourg curses only.
+3. Taking single cards other than curses out of the deck.
 
 ## Decided by the owner (30 December 2026)
 

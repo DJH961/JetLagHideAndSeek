@@ -204,8 +204,16 @@ export const kindOf = (card: string): CardKind => {
         FIXED.get(id) ??
         (curse
             ? curseKind(curse)
-            : // Dealt by another version of the app
-              { ...FIXED.get("nothing")!, id, name: "Unknown card" })
+            : id.startsWith("curse-")
+              ? // Not loaded yet, or of another version of the app
+                {
+                    ...FIXED.get("nothing")!,
+                    id,
+                    type: "curse",
+                    name: "Curse",
+                    text: "What it says is not loaded yet. Go online for a moment.",
+                }
+              : { ...FIXED.get("nothing")!, id, name: "Unknown card" })
     );
 };
 

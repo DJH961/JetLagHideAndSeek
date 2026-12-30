@@ -190,6 +190,9 @@ const useHint = (kind: CardKind, others: string[]) => {
                 ? null
                 : { text: "At the end it copies your best time bonus." };
     }
+    if (kind.type === "curse" && !curseCard(kind.id.replace(/^curse-/, ""))) {
+        return { text: "What it says is not loaded yet." };
+    }
     if (kind.type === "bonus") {
         return { text: "Hold on to it until they find you." };
     }

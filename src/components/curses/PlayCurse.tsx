@@ -16,6 +16,7 @@ import {
 import { Note, Sheet } from "@/components/share/parts";
 import { type CastCost, castCost } from "@/lib/game/castCost";
 import { setSecret } from "@/lib/game/curseEffects";
+import { CURSE_TITLES } from "@/lib/game/curseGroups";
 import {
     activeCurses,
     cleanNumber,
@@ -42,11 +43,12 @@ import {
     asks,
     curseDeck,
     curseNext,
+    houseRules,
     replies,
     second,
     sizeNow,
 } from "@/lib/game/ledger";
-import { areaCardSets, curseChoice } from "@/lib/game/localCurses";
+import { curseChoice, isElsewhere } from "@/lib/game/localCurses";
 import { infoToSend } from "@/lib/game/mapInfo";
 import {
     formatClock,
@@ -752,7 +754,10 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
         if (!picking) setAway(false);
     }, [picking]);
     const own = useStore(ownCurses);
-    const deck = useStore(curseDeck)?.cards ?? [];
+    const { cardsOff = [] } = useStore(houseRules);
+    const deck = (useStore(curseDeck)?.cards ?? []).filter(
+        (c) => !c.card || !(cardsOff.includes(c.card) || isElsewhere(c.card)),
+    );
     const size = useStore(sizeNow);
     const typed = query.trim();
     const wanted = typed.toLowerCase();
@@ -774,11 +779,20 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
         [facts, ids.join()],
     );
     const sets = [
-        ...areaCardSets(found),
-        { title: "More curses", list: found.filter((c) => c.set === "expert") },
-        { title: "Base game", list: found.filter((c) => c.set === "base") },
         {
-            title: "Expansion",
+            title: CURSE_TITLES.area,
+            list: found.filter((c) => c.set === "area"),
+        },
+        {
+            title: CURSE_TITLES.expert,
+            list: found.filter((c) => c.set === "expert"),
+        },
+        {
+            title: CURSE_TITLES.base,
+            list: found.filter((c) => c.set === "base"),
+        },
+        {
+            title: CURSE_TITLES.expansion,
             list: found.filter((c) => c.set === "expansion"),
         },
     ];
@@ -843,7 +857,9 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
                                 </button>
                             </li>
                         )}
-                        {numbered.length > 0 && <Group title="Your cards" />}
+                        {numbered.length > 0 && (
+                            <Group title="Your numbered cards" />
+                        )}
                         {numbered.map((c) => (
                             <li key={c.number} className="flex">
                                 <Row
@@ -855,7 +871,7 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
                                 />
                             </li>
                         ))}
-                        {mine.length > 0 && <Group title="Own" />}
+                        {mine.length > 0 && <Group title="Your own" />}
                         {mine.map((c) => (
                             <li key={c.name} className="flex gap-1">
                                 <Row

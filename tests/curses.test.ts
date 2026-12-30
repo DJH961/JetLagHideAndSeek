@@ -1107,6 +1107,8 @@ describe("what each card needs", () => {
 
     it("asks for as many photos as the card", async () => {
         const { specs } = await newPhone();
+        const { loadAreaCards } = await import("@/lib/game/areaCards");
+        await loadAreaCards((await import("@/lib/areas")).AREA_PACKS);
         const wanted = (card: string, tools = {}) =>
             specs.shotsWanted({ card, tools });
         expect(wanted("mediocre-travel-agent")).toBe(3);
@@ -1248,7 +1250,9 @@ describe("the Long Shot", () => {
             from: { lat: 49.62, lng: 6.1 },
             to: { lat: 49.65, lng: 6.1, name: "Walferdange" },
         };
-        const id = hal.curses.play(draft({ card: "u-turn", name: "U-Turn", info }));
+        const id = hal.curses.play(
+            draft({ card: "u-turn", name: "U-Turn", info }),
+        );
         await all(hal, ann);
         // Not gone, only not drawn yet
         ann.mapInfo.dropGone();
@@ -1378,10 +1382,7 @@ describe("the Travel Agent", () => {
         // As the map draws it, where long lines do not stay straight
         const drawn = turf.toMercator(out);
         const isOut = (p: typeof south) =>
-            turf.booleanPointInPolygon(
-                turf.toMercator([p.lng, p.lat]),
-                drawn,
-            );
+            turf.booleanPointInPolygon(turf.toMercator([p.lng, p.lat]), drawn);
         expect([north, place, seekers, south].map(isOut)).toEqual([
             true,
             true,

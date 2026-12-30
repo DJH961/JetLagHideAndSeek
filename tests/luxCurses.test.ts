@@ -1,13 +1,15 @@
 import * as turf from "@turf/turf";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@nanostores/persistent", async () => {
     const { atom } = await import("nanostores");
     return { persistentAtom: (_: string, initial: unknown) => atom(initial) };
 });
 
+import { AREA_PACKS } from "@/lib/areas";
 import { mapGeoJSON, mapGeoLocation, polyGeoJSON } from "@/lib/context";
-import { canBeDone, CURSES, draftOf } from "@/lib/game/curses";
+import { areaCards, loadAreaCards } from "@/lib/game/areaCards";
+import { canBeDone, draftOf } from "@/lib/game/curses";
 import { curseChoice } from "@/lib/game/localCurses";
 
 const square = (lng: number, lat: number) =>
@@ -17,6 +19,7 @@ const square = (lng: number, lat: number) =>
 const shown = () => curseChoice.get().filter((c) => c.set === "area");
 const start = mapGeoLocation.get();
 
+beforeAll(() => loadAreaCards(AREA_PACKS));
 beforeEach(() => {
     mapGeoLocation.set(start);
     mapGeoJSON.set(null);
@@ -60,7 +63,7 @@ describe("the cards of Luxembourg", () => {
     });
 
     it("block questions until done, but for the Polyglot", () => {
-        for (const c of CURSES.filter((x) => x.set === "area")) {
+        for (const c of areaCards.get()) {
             const draft = draftOf(c, "small");
             expect(draft.number).toBe(c.number);
             expect(draft.task.length).toBeLessThanOrEqual(300);

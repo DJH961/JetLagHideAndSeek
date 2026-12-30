@@ -88,7 +88,7 @@ export const rulesSchema = z.object({
         )
         .max(MAX_RESTS)
         .optional(),
-    cardsOff: z.array(z.string().max(80)).max(100).optional(),
+    cardsOff: z.array(z.string().max(80)).max(200).optional(),
     appCards: z
         .object({
             sets: z.array(z.enum(["expansion", "area"])).optional(),

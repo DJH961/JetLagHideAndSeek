@@ -3,9 +3,9 @@
  * over, how many pictures it takes, what helps the seekers, and the finer rules
  * people argue about. Numbers in braces as in `taskText`.
  */
-import { AREA_PACKS } from "@/lib/areas";
 import type { GameSize } from "@/lib/edition";
 
+import { areaSpecs } from "./areaCards";
 import type { Curse, PhotoRef } from "./model";
 
 type BySize = [small: number, medium: number, large: number];
@@ -727,19 +727,12 @@ export const SPECS: Record<string, CurseSpec> = {
             "Take everything but time bonuses out of the deck of real cards.",
         ],
     },
-
-    /* The cards of the area packs */
-    ...Object.fromEntries(
-        AREA_PACKS.flatMap((pack) => pack.cards ?? []).map((card) => [
-            card.id,
-            (card.spec ?? { details: [] }) as unknown as CurseSpec,
-        ]),
-    ),
 };
 
 const NONE: CurseSpec = { details: [] };
 
-export const specOf = (card: string | undefined) => SPECS[card ?? ""] ?? NONE;
+export const specOf = (card: string | undefined) =>
+    SPECS[card ?? ""] ?? areaSpecs[card ?? ""] ?? NONE;
 
 const SIZES: GameSize[] = ["small", "medium", "large"];
 export const forSize = <T>(values: [T, T, T], size: GameSize) =>

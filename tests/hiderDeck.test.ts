@@ -5,6 +5,8 @@ vi.mock("@nanostores/persistent", async () => {
     return { persistentAtom: (_: string, initial: unknown) => atom(initial) };
 });
 
+import { AREA_PACKS } from "@/lib/areas";
+import { areaCards, loadAreaCards } from "@/lib/game/areaCards";
 import { setHouseRules } from "@/lib/game/clock";
 import { curseCard, CURSES } from "@/lib/game/curses";
 import {
@@ -83,8 +85,9 @@ describe("the printed sets", () => {
         }
         expect(KINDS.every((k) => kindOf(`${k.id}#1`) === k)).toBe(true);
     });
-    it("deals the curses of an area pack only with that set on", () => {
-        const local = cardsOf(["area"], CURSES);
+    it("deals the curses of an area pack only with that set on", async () => {
+        await loadAreaCards(AREA_PACKS);
+        const local = cardsOf(["area"], [...CURSES, ...areaCards.get()]);
         expect(local).toHaveLength(10);
         expect(local).toContain("curse-lux-1#1");
         expect(BASE.some((c) => local.includes(c))).toBe(false);

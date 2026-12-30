@@ -2,6 +2,12 @@
 import type { Edition, GameSize } from "@/lib/edition";
 import type { SetupPage } from "@/lib/gameTab";
 
+import {
+    type CurseGroup,
+    curseGroupsOf,
+    cursesText,
+    ownCursesText,
+} from "./curseGroups";
 import { appCardsText, distanceText } from "./flow";
 import { type HouseRules, UNDO_SECONDS } from "./model";
 import { photosInPlay } from "./photoRules";
@@ -33,6 +39,8 @@ export interface RuleLine {
     own?: string;
     /** Not touched by choosing Standard or Expert. */
     stays?: boolean;
+    /** What of a line which stays goes all the same. */
+    goes?: string;
 }
 
 export interface RuleGroup {
@@ -143,8 +151,8 @@ export const ruleGroups = (
     rules: HouseRules,
     size: GameSize,
     chosen: Edition,
-    /** Curse cards of the place: "All 6 on"; null where there are none. */
-    local: { title: string; text: string } | null = null,
+    /** By where they come from; without a place, none about it. */
+    curses: CurseGroup[] = curseGroupsOf(rules),
     /** How many numbered curse cards were entered. */
     numbered = 0,
 ): RuleGroup[] => {
@@ -167,7 +175,8 @@ export const ruleGroups = (
     ].filter(Boolean);
     const cards = appCardsText(
         rules.appCards && [
-            rules.appCards.sets ?? [],
+            // Which curses it has is said with the curses
+            [],
             !!rules.appCards.balanced,
         ],
     );
@@ -254,7 +263,7 @@ export const ruleGroups = (
                 },
                 {
                     title: "No question twice",
-                    text: rules.xOnce ? "On" : "Off, 2x cost",
+                    text: rules.xOnce ? "On" : "Off: again at 2x cost",
                     page: "asking",
                     own: rules.xOnce ? "no question twice" : undefined,
                 },
@@ -297,28 +306,24 @@ export const ruleGroups = (
                     own: rules.xVeto ? "a veto to start with" : undefined,
                 },
                 {
-                    title: "12 more curses",
-                    text: rules.xCurses ? "On" : "Off",
-                    page: "cards",
-                    own: rules.xCurses ? "12 more curses" : undefined,
-                },
-                {
-                    title: "Your curse cards",
+                    title: "Curses",
+                    // Which cards are left out stays, the new ones do not
                     stays: true,
-                    text: numbered ? `${numbered} numbered` : "None",
+                    goes: rules.xCurses
+                        ? "curses of the expert expansion"
+                        : undefined,
+                    text: cursesText(curses),
                     page: "curses",
-                    own: numbered ? `${numbered} numbered curses` : undefined,
+                    own: ownCursesText(curses),
                 },
-                ...(local
+                ...(numbered
                     ? [
                           {
-                              title: local.title,
+                              title: "Numbered curse cards",
                               stays: true,
-                              text: local.text,
-                              page: "local" as const,
-                              own: local.text.startsWith("All")
-                                  ? undefined
-                                  : `local curses ${local.text.toLowerCase()}`,
+                              text: `${numbered}`,
+                              page: "numbers" as const,
+                              own: `${numbered} numbered curses`,
                           },
                       ]
                     : []),
@@ -358,7 +363,7 @@ export const ruleGroups = (
 /** What goes when Standard or Expert is chosen, as lines of a list. */
 export const ownChoices = (groups: RuleGroup[]) =>
     groups.flatMap(({ title, lines }) => {
-        const own = lines.flatMap((x) => (!x.stays && x.own) || []);
+        const own = lines.flatMap((x) => x.goes ?? ((!x.stays && x.own) || []));
         return own.length ? [`${title}: ${own.join("; ")}`] : [];
     });
 

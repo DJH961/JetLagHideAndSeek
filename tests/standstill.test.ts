@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AREA_PACKS } from "@/lib/areas";
 import { mapGeoLocation } from "@/lib/context";
+import { loadAreaCards } from "@/lib/game/areaCards";
 import {
     continueGame,
     cutRest,
@@ -148,7 +150,8 @@ describe("the end of the game", () => {
 });
 
 describe("Luxembourg cards", () => {
-    it("are all on for the country, and those switched off are gone", () => {
+    it("are all on for the country, and those switched off are gone", async () => {
+        await loadAreaCards(AREA_PACKS);
         const old = mapGeoLocation.get();
         mapGeoLocation.set({
             ...old,

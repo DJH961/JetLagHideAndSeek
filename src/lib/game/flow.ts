@@ -39,6 +39,7 @@ import {
 } from "@/lib/share/roomSession";
 
 import { defaultTeam, joinNames, savedResult, startHiding } from "./clock";
+import { CURSES } from "./curses";
 import {
     agreements,
     curseDeck,
@@ -50,6 +51,7 @@ import {
     roundPlan,
     writeRecords,
 } from "./ledger";
+import { localCards } from "./localCurses";
 import {
     type Agreement,
     type CurseDeck,
@@ -203,7 +205,7 @@ export const SETUP_PARTS = {
     // Cards and curses
     appCards: "Hider cards",
     more: "Cards and curses",
-    cards: "Local curse cards",
+    cards: "Curses left out",
     deck: "Curse cards",
     // Rests and map edge
     rests: "Rest times",
@@ -406,9 +408,7 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
         ],
     ],
     rests: (rests) => [["Rest", rests?.join(" and ") || "none"]],
-    cards: (off) => [
-        ["Local curse cards", off?.length ? `without ${off.length}` : "all"],
-    ],
+    cards: (off) => [["Curses left out", `${countHere(off) || "none"}`]],
     appCards: (value) => [["Hider cards", appCardsText(value)]],
     distances: ([radar, thermometer, long, free, listedOnly]) => [
         ["Radar list", lengths(radar)],
@@ -420,14 +420,25 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     tentacles: (text) => [["Tentacles", text ?? "as in the rulebook"]],
 };
 
-/** "in the app, with the expansion, balanced". */
+/** Not those of a region the game is not in. */
+const countHere = (off: string[] = []) =>
+    off.filter(
+        (id) =>
+            CURSES.some((c) => c.id === id) ||
+            localCards.get().some((c) => c.id === id),
+    ).length;
+
+/** "in the app, with the expansion pack, balanced". */
 export const appCardsText = (value?: [string[], boolean]) =>
     !value
         ? "real cards"
         : [
               "in the app",
               ...value[0].map((set) =>
-                  set === "expansion" ? "with the expansion" : "local curses",
+                  set === "expansion"
+                      ? "with the expansion pack"
+                      : // Chosen for another place, it does nothing here
+                        localCards.get().length > 0 && "with regional curses",
               ),
               value[1] && "balanced",
           ]

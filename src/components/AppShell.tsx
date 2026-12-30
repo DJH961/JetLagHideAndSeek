@@ -16,9 +16,11 @@ import { StopStrip } from "@/components/stations/StopLines";
 import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
+import { areaCards } from "@/lib/game/areaCards";
 import { gameClock, startLedger } from "@/lib/game/ledger";
 import { blockedBy } from "@/lib/game/passenger";
 import { startPlaces } from "@/lib/game/places";
+import { startRegional } from "@/lib/game/regional";
 import { hider, hidesLocation } from "@/lib/hider";
 import { openPage, resetPages, startPhoneBack } from "@/lib/panelPages";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
@@ -161,6 +163,9 @@ export const AppShell = () => {
     useEffect(startWakeLock, []);
     useEffect(startRoomPrepare, []);
     useEffect(startLedger, []);
+    useEffect(startRegional, []);
+    // Shows the regional curses everywhere once they are loaded
+    useStore(areaCards);
 
     // Leaflet only notices window resizes by itself
     useEffect(() => {

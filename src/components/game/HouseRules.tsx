@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
+import { CurseChoice } from "@/components/curses/CurseChoice";
 import { CurseDeckSetup } from "@/components/curses/CurseDeck";
 import { DeckRules } from "@/components/deck/DeckRules";
 import {
@@ -27,6 +28,7 @@ import { ChoiceRow } from "@/components/tabs/ChoiceRow";
 import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { Segmented } from "@/components/ui/segmented";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
+import { curseGroups, cursesText } from "@/lib/game/curseGroups";
 import {
     type DistanceKind,
     distancesChange,
@@ -74,7 +76,6 @@ import { openSetupPage, type SetupPage } from "@/lib/gameTab";
 import { openPage } from "@/lib/panelPages";
 import { cn } from "@/lib/utils";
 
-import { LocalCards, useLocalCardsText } from "./LocalCards";
 import { Rests } from "./Rests";
 import { SavedRules } from "./SavedRules";
 
@@ -1037,7 +1038,7 @@ export const useRuleGroups = () =>
         useStore(houseRules),
         useStore(sizeNow),
         useStore(edition) ?? "metric",
-        useLocalCardsText(),
+        useStore(curseGroups),
         useStore(curseDeck)?.cards.length ?? 0,
     );
 
@@ -1057,40 +1058,24 @@ const Questions = () => (
     </Rows>
 );
 
-const CardRules = () => {
-    const local = useLocalCardsText();
-    const numbered = useStore(curseDeck)?.cards.length ?? 0;
-    return (
-        <>
-            <DeckRules />
-            <Heading>Drawing</Heading>
-            <Rows label="Drawing">
-                <RuleSwitch id="xNo" />
-                <RuleSwitch id="xVeto" />
-            </Rows>
-            <Heading>Curses</Heading>
-            <Rows label="Curses">
-                <RuleSwitch id="xCurses" />
-                <Row
-                    title="Your curse cards"
-                    hint={
-                        numbered
-                            ? `${numbered} numbered`
-                            : "Number the printed ones, or write your own"
-                    }
-                    onClick={() => openPage("share", "setup-curses")}
-                />
-                {local && (
-                    <Row
-                        title={local.title}
-                        hint={local.text}
-                        onClick={() => openPage("share", "setup-local")}
-                    />
-                )}
-            </Rows>
-        </>
-    );
-};
+const CardRules = () => (
+    <>
+        <DeckRules />
+        <Heading>Drawing</Heading>
+        <Rows label="Drawing">
+            <RuleSwitch id="xNo" />
+            <RuleSwitch id="xVeto" />
+        </Rows>
+        <Heading>Curses</Heading>
+        <Rows>
+            <Row
+                title="Which curses are in play?"
+                hint={cursesText(useStore(curseGroups))}
+                onClick={() => openPage("share", "setup-curses")}
+            />
+        </Rows>
+    </>
+);
 
 /** For what is not made of rows itself. */
 const Card = ({ children }: { children: ReactNode }) => (
@@ -1175,21 +1160,17 @@ export const RULE_PAGES: Partial<
         content: <CardRules />,
     },
     curses: {
-        title: "Your curse cards",
+        title: "Which curses are in play?",
+        rules: "curses",
+        content: <CurseChoice />,
+    },
+    numbers: {
+        title: "Own curses and card numbers",
         rules: "curses",
         content: (
             <Card>
                 <CurseDeckSetup />
             </Card>
-        ),
-    },
-    local: {
-        title: "Local curse cards",
-        rules: "curses",
-        content: (
-            <Rows>
-                <LocalCards />
-            </Rows>
         ),
     },
     map: {

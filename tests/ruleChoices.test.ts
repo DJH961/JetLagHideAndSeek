@@ -275,7 +275,9 @@ describe("in words", () => {
     });
     it("never calls a setting expert or of the show", () => {
         const all = ruleGroups(EXPERT, "large", "metric");
-        expect(JSON.stringify([all, choicesOf("matching")])).not.toMatch(
+        // But for the curses which come out of the box of that name
+        const said = JSON.stringify([all, choicesOf("matching")]);
+        expect(said.replace(/expert expansion/g, "")).not.toMatch(
             /expert|of the show/i,
         );
     });
@@ -319,6 +321,13 @@ describe("the way back from a page of the rules", () => {
         ]);
         back("share");
         expect(panelPages.get().share).toEqual(["setup", "setup-questions"]);
+        openSetupPage("numbers");
+        expect(panelPages.get().share).toEqual([
+            "setup",
+            "setup-cards",
+            "setup-curses",
+            "setup-numbers",
+        ]);
         openSetupPage("asking");
         expect(panelPages.get().share).toEqual(["setup", "setup-asking"]);
     });

@@ -7,12 +7,12 @@ import { persistentAtom } from "@nanostores/persistent";
 import * as turf from "@turf/turf";
 import { atom, computed } from "nanostores";
 
-import { AREA_PACKS } from "@/lib/areas";
 import { edition, type GameSize } from "@/lib/edition";
 import { hider } from "@/lib/hider";
 import { gameEvent } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
 
+import { areaCards } from "./areaCards";
 import { countedBy, isSpent, type Roll, rollsFor } from "./curseEffects";
 import {
     asks,
@@ -23,6 +23,7 @@ import {
     replies,
     writeRecords,
 } from "./ledger";
+import { localCards } from "./localCurses";
 import {
     type Curse,
     type CurseDeck,
@@ -110,20 +111,6 @@ const card =
 const base = card("base");
 const extra = card("expansion");
 const expert = card("expert");
-/** The cards of the area packs, in the order of their numbers. */
-const LOCAL: CurseCard[] = AREA_PACKS.flatMap((pack) =>
-    // The spec goes to `curseSpecs.ts`
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    (pack.cards ?? []).map(({ id, spec, ...c }, i) => ({
-        ...c,
-        id,
-        pack: pack.id,
-        set: "area" as const,
-        number: String(i + 1),
-        ends: c.minutes ? ("time" as const) : ("done" as const),
-    })),
-);
-
 const lifted = { ends: "lifted" } as const;
 const flat = (n: number): BySize => [n, n, n];
 const HALF: BySize = [30, 45, 60];
@@ -216,6 +203,7 @@ const EXPERT: CurseCard[] = [
     ),
 ];
 
+/** All but the regional ones, which are loaded where they are played. */
 export const CURSES: CurseCard[] = [
     base(
         "Luxury Car",
@@ -699,11 +687,12 @@ export const CURSES: CurseCard[] = [
         "No talking or writing to each other.",
         { minutes: [10, 20, 30] },
     ),
-    ...LOCAL,
 ];
 
 export const curseCard = (id: string | undefined) =>
-    id === undefined ? undefined : CURSES.find((c) => c.id === id);
+    id === undefined
+        ? undefined
+        : [...CURSES, ...areaCards.get()].find((c) => c.id === id);
 
 const SIZES: GameSize[] = ["small", "medium", "large"];
 
@@ -737,7 +726,8 @@ const plain = (text: string) =>
     text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 export const curseNamed = (name: string) =>
-    CURSES.find((c) => plain(c.name) === plain(name));
+    // Regional ones only where they are played
+    [...CURSES, ...localCards.get()].find((c) => plain(c.name) === plain(name));
 
 /** A numbered card as played now; a known curse fills what is left out. */
 export const deckDraft = (entry: DeckCard, size: GameSize): CurseDraft => {

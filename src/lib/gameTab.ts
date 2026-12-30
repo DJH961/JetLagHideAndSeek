@@ -51,7 +51,7 @@ export type SetupPage =
     | "weather"
     | "asking"
     | "curses"
-    | "local"
+    | "numbers"
     | "map";
 
 /** What lies between a page and the set-up. */
@@ -64,15 +64,15 @@ const BEHIND: Partial<Record<SetupPage, SetupPage>> = {
     photos: "questions",
     weather: "questions",
     curses: "cards",
-    local: "cards",
+    numbers: "curses",
 };
 
 /** One of them, with a way back to the set-up, one step at a time. */
 export const openSetupPage = (page: SetupPage) => {
     openPage("share", "setup", "full");
-    const between = BEHIND[page];
-    if (between) openPage("share", `setup-${between}`);
-    openPage("share", `setup-${page}`);
+    const way: SetupPage[] = [page];
+    for (let at = BEHIND[page]; at; at = BEHIND[at]) way.unshift(at);
+    way.forEach((x) => openPage("share", `setup-${x}`));
 };
 
 /** Opens the set-up of the game, at one of its sections. */
