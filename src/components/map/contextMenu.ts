@@ -169,7 +169,7 @@ export const fillContextMenu = (map: L.Map) => {
             enter({
                 id: "matching",
                 data: { ...spot, ...firstOf("matching") },
-            }),
+            } as any),
         );
         const metric = METRIC_IDS.find((id) =>
             isAsked(`weather:${id}`, houseRules.get()),
@@ -184,7 +184,7 @@ export const fillContextMenu = (map: L.Map) => {
                 enter({
                     id: "measuring",
                     data: { ...spot, ...firstOf("measuring") },
-                }),
+                } as any),
             );
         }
     }
