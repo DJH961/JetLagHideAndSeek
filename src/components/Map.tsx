@@ -34,6 +34,7 @@ import {
 } from "@/lib/context";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { startPhotoSpots } from "@/lib/game/photoSpotMap";
+import { gps, noGps } from "@/lib/gps";
 import { hider, hidesLocation } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
@@ -76,6 +77,7 @@ import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
 import { MapButtons } from "./map/MapButton";
 import { attachMeasure } from "./map/measure";
+import { NoGpsButton } from "./map/NoGps";
 import { attachOverlays } from "./map/overlayLayers";
 import { attachRoundOver } from "./map/roundOver";
 import { RoundOver } from "./map/RoundOverFrame";
@@ -219,7 +221,8 @@ export const Map = ({ className }: { className?: string }) => {
     // The dot for this phone is where the hider is
     const hidden = useStore(hidesLocation);
     const wantsMe = useStore(followMe);
-    const $followMe = wantsMe && !hidden;
+    // Without GPS `NoGps.tsx` draws me
+    const $followMe = !useStore(noGps) && wantsMe && !hidden;
     const $permanentOverlay = useStore(permanentOverlay);
     const $incoming = useStore(incoming);
     const map = useStore(leafletMapContext);
@@ -267,6 +270,7 @@ export const Map = ({ className }: { className?: string }) => {
                         <SatelliteButton />
                         <MapViews />
                         <ShowMeButton />
+                        <NoGpsButton />
                         <SyncButton />
                     </MapButtons>
                     <LeaveFullscreen />
@@ -739,13 +743,15 @@ export const Map = ({ className }: { className?: string }) => {
                 followMeMarkerRef.current = null;
             }
             if (geoWatchIdRef.current !== null) {
-                navigator.geolocation.clearWatch(geoWatchIdRef.current);
+                gps()?.clearWatch(geoWatchIdRef.current);
                 geoWatchIdRef.current = null;
             }
             return;
         }
 
-        geoWatchIdRef.current = navigator.geolocation.watchPosition(
+        const geolocation = gps();
+        if (!geolocation) return;
+        geoWatchIdRef.current = geolocation.watchPosition(
             (pos) => {
                 const lat = pos.coords.latitude;
                 const lng = pos.coords.longitude;
@@ -781,7 +787,7 @@ export const Map = ({ className }: { className?: string }) => {
                 followMeMarkerRef.current = null;
             }
             if (geoWatchIdRef.current !== null) {
-                navigator.geolocation.clearWatch(geoWatchIdRef.current);
+                gps()?.clearWatch(geoWatchIdRef.current);
                 geoWatchIdRef.current = null;
             }
         };

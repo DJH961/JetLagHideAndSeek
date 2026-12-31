@@ -69,6 +69,7 @@ import {
     measure,
     tentacleDistance,
 } from "@/lib/game/rules";
+import { handPlace, noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
@@ -90,6 +91,7 @@ import { TypeIcon } from "./TypeIcon";
 
 /** Seekers ask from where they are, so a room's live location comes first. */
 const ownLocation = () => {
+    if (noGps.get() && !hider.get().enabled) return handPlace.get();
     const fix = room.get() && !hider.get().enabled ? currentFix() : null;
     return fix && Date.now() - fix.at < LOCATION_FRESH_MS
         ? { lat: fix.lat, lng: fix.lng }

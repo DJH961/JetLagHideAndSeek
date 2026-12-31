@@ -15,6 +15,7 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { noGps } from "@/lib/gps";
 import { hider, type HiderState } from "@/lib/hider";
 import {
     isFixed,
@@ -180,6 +181,7 @@ export function StationSection({
     const { search, choice, near, finding, problem } = useStore(choosing);
     const zone = useStore(zoneState);
     const locked = isFixed(zone);
+    const without = useStore(noGps);
     const { station } = state;
 
     useEffect(() => {
@@ -243,18 +245,22 @@ export function StationSection({
                 </div>
             )}
             <Pair className="mx-2">
+                {!without && (
+                    <button
+                        type="button"
+                        className={station ? actionClass : primaryClass}
+                        onClick={findNearest}
+                        disabled={waits}
+                    >
+                        <LocateFixed className="size-4" aria-hidden />
+                        {waits ? "Finding…" : "Nearest to me"}
+                    </button>
+                )}
                 <button
                     type="button"
-                    className={station ? actionClass : primaryClass}
-                    onClick={findNearest}
-                    disabled={waits}
-                >
-                    <LocateFixed className="size-4" aria-hidden />
-                    {waits ? "Finding…" : "Nearest to me"}
-                </button>
-                <button
-                    type="button"
-                    className={actionClass}
+                    className={
+                        without && !station ? primaryClass : actionClass
+                    }
                     onClick={tapStation}
                 >
                     <MapPin className="size-4" aria-hidden />

@@ -64,6 +64,7 @@ import {
 import { movingNow } from "@/lib/game/move";
 import { stopForPause } from "@/lib/game/resting";
 import { undoReply } from "@/lib/game/undo";
+import { gps, gpsPermission, noGps } from "@/lib/gps";
 import {
     type EndgameSpan,
     hider,
@@ -216,14 +217,15 @@ export const spotHeld = computed([hider, gameClock, curses, second], holdsSpot);
  * | mode      | from                              | GPS moves it | out of it   |
  * | --------- | --------------------------------- | ------------ | ----------- |
  * | `follows` | the start, `followAgain`          | yes          | all below   |
- * | `hand`    | `setSpot` by hand                 | no           | GPS buttons |
- * | `off`     | `stopFollowing`                   | no           | GPS buttons |
- * | `ignored` | "My GPS is wrong"                 | no           | GPS buttons, GPS agrees |
- * | `lock`    | `lockSpot`, when seekers are near | no           | `followAgain`, by hand |
+ * | `hand`    | `setSpot` by hand                 | no           | `followAgain`, GPS now |
+ * | `off`     | `stopFollowing`                   | no           | `followAgain` |
+ * | `ignored` | "My GPS is wrong"                 | no           | `followAgain`, GPS agrees |
+ * | `lock`    | `lockSpot`, only by the hider     | no           | `unlockSpot`, `followAgain` |
  * | `endgame` | the endgame, with a known spot    | no           | its end     |
  *
- * After an endgame it is what it was before. A new station or round starts
- * with `follows`, or with `off` if the player wants no GPS.
+ * After a lock or an endgame it is what it was before. A new station or round
+ * starts with `follows`, or with `off` if the player wants no GPS. While they
+ * play without GPS, all that is not `lock` or `endgame` is `hand`.
  */
 export type SpotMode =
     | "follows"
@@ -236,12 +238,19 @@ export type SpotMode =
 const modeOf = (state: HiderState, follow: boolean): SpotMode =>
     holdsSpot()
         ? "endgame"
-        : (state.hold ??
-          (state.gpsWrong ? "ignored" : follow ? "follows" : "off"));
+        : state.locked
+          ? "lock"
+          : state.hold || noGps.get()
+            ? "hand"
+            : state.gpsWrong
+              ? "ignored"
+              : follow
+                ? "follows"
+                : "off";
 
 const modeNow = () => modeOf(hider.get(), followGps.get());
 export const spotMode = computed(
-    [hider, followGps, spotHeld],
+    [hider, followGps, spotHeld, noGps],
     (state, follow) => modeOf(state, follow),
 );
 
@@ -275,7 +284,7 @@ export const setStation = (station: HiderState["station"]) => {
         holdWatch.reset();
         spotAway.set(0);
         update({
-            hold: undefined,
+            ...FREE,
             endgameStopped: false,
             endgameInside: {},
             ...(lock === "agreed" && moveUsed()),
@@ -293,7 +302,7 @@ export const setStation = (station: HiderState["station"]) => {
     return true;
 };
 
-const FREE = { hold: undefined };
+const FREE = { hold: undefined, locked: undefined };
 
 /** So far from the fixed spot still counts as staying there, in metres. */
 export const SPOT_TOLERANCE = 30;
@@ -306,7 +315,7 @@ const FOLLOW_FRESH_MS = 2 * 60_000;
 /**
  * A position chosen by hand stays until GPS may move it again; one from GPS
  * leaves a lock as it is. In the endgame the spot stays there. False when it is
- * fixed already and this is another one.
+ * fixed or locked already and this is another one.
  */
 export const setSpot = (
     lat: number,
@@ -323,6 +332,13 @@ export const setSpot = (
         holdsSpot() && metres(state.spotFixed!, { lat, lng }) <= SPOT_TOLERANCE;
     if (lock === "locked" && !stays) {
         toast.info("Your spot is fixed. The seekers have to agree first.", {
+            toastId: "spot-locked",
+        });
+        return false;
+    }
+    // The endgame has its own rules, see above
+    if (state.locked && !running && !same) {
+        toast.info("Your spot is locked. Unlock it first.", {
             toastId: "spot-locked",
         });
         return false;
@@ -344,7 +360,7 @@ export const setSpot = (
     update({
         ...(byHand
             ? !same && { hold: "hand" as const }
-            : { gpsWrong: undefined, ...(state.hold === "hand" && FREE) }),
+            : { gpsWrong: undefined, hold: undefined }),
         // In a room that never goes without its note
         ...(against &&
             (!room.get() || noted || atNoted(state.handNoted, seen)) && {
@@ -394,7 +410,7 @@ export const removeHidingPlace = () => {
         endgameToldAt: undefined,
         spotFixed: undefined,
         gpsWrong: undefined,
-        hold: undefined,
+        ...FREE,
         basisOverrides: {},
     });
     return true;
@@ -434,9 +450,13 @@ const placeToFix = (): LatLng | null => {
         if (gpsView.get().state === "poor" || place) return null;
     }
     // An older one, or one from before a move, is asked for first
+    // One which the hider locked, or can only set by hand, does not age
     const fresh =
         !!spot &&
-        now - spot.updatedAt <= (follows ? FOLLOW_FRESH_MS : SPOT_FRESH_MS);
+        (!!state.locked ||
+            noGps.get() ||
+            now - spot.updatedAt <=
+                (follows ? FOLLOW_FRESH_MS : SPOT_FRESH_MS));
     return fresh &&
         (spot.accuracy ?? 0) <= POOR_M &&
         inZone(spot) &&
@@ -1399,7 +1419,7 @@ export const hiderOverlays = (
             label: "You",
             // A fixed one can't be dragged away
             onMove:
-                holdsSpot() || state.hold === "lock"
+                holdsSpot() || state.locked
                     ? undefined
                     : (lat, lng) => {
                           const noted = handIsNoted({ lat, lng });
@@ -1521,7 +1541,7 @@ const watchAgrees = (fix: GpsFix) => {
     if (fix.accuracy > EXACT_M) return;
     const spot = holdsSpot()
         ? state.spotFixed!
-        : state.hold === "hand"
+        : state.hold || state.locked
           ? state.spot
           : null;
     const gap = spot
@@ -1647,8 +1667,13 @@ export const trustGps = () => {
 /** Metres from me to a spot which GPS does not move, once I am away; else 0. */
 export const spotAway = atom(0);
 
-/** Seekers come near, so that locking is a good idea; metres to the border. */
-export const lockAdvice = atom<{ metres: number } | null>(null);
+/**
+ * When locking is a good idea, which only lights up its button: seekers come
+ * near, with the metres to the border, or the hider has not moved for a while.
+ */
+export const lockAdvice = atom<{ metres?: number } | null>(null);
+/** So long without moving. */
+export const SETTLED_MS = 5 * 60_000;
 
 let filter = newFilter();
 const stillness = newStillness();
@@ -1660,12 +1685,23 @@ let coming = false;
 /** So many times as far they are gone again, and the next time is news. */
 const GONE_FACTOR = 1.5;
 
-/** Only what GPS moves can be locked, or it reminds of setting a spot. */
-const mayLock = (state: HiderState) =>
+/** Only what moves with GPS needs it, or it reminds of setting a spot. */
+const adviseLock = (state: HiderState) =>
     state.enabled &&
     !!state.station &&
     (modeNow() === "follows" || !state.spot) &&
     !runningEndgame(state);
+
+const isSettled = (state: HiderState) => {
+    const since = stillness.since();
+    return (
+        !!state.spot &&
+        isSeeking() &&
+        gpsView.get().state === "good" &&
+        since !== null &&
+        Date.now() - since >= SETTLED_MS
+    );
+};
 
 /** Metres from the border to the nearest seeker; null without a fresh one. */
 const nearestSeeker = ({ station }: HiderState) => {
@@ -1713,7 +1749,9 @@ const weighNear = (state: HiderState) => {
 const weighOffer = () => {
     const state = hider.get();
     const near = weighNear(state);
-    const next = mayLock(state) ? near : null;
+    const next = !adviseLock(state)
+        ? null
+        : (near ?? (isSettled(state) ? {} : null));
     if (!_.isEqual(next, lockAdvice.get())) lockAdvice.set(next);
 };
 
@@ -1724,24 +1762,29 @@ export const declineLock = () => {
 };
 
 /**
- * The answer to the offer: the spot stays, at a mean of where GPS saw me here
- * and not at its latest position. Only from following GPS.
+ * The spot stays until the hider unlocks it. While it followed GPS, it is at a
+ * mean of where GPS saw me here and not at its latest position.
  */
 export const lockSpot = () => {
-    if (modeNow() === "follows") {
-        const { spot } = hider.get();
-        const place = stillness.place(Date.now());
-        if (spot) {
-            update({
-                hold: "lock",
-                spot: {
-                    ...spot,
-                    ...(place && { ...place, updatedAt: Date.now() }),
-                },
-            });
-        }
-    }
+    const { spot } = hider.get();
+    const follows = modeNow() === "follows";
+    if (!spot || modeNow() === "endgame") return;
+    const place = follows && stillness.place(Date.now());
+    holdWatch.reset();
+    spotAway.set(0);
+    update({
+        locked: true,
+        spot: { ...spot, ...(place && { ...place, updatedAt: Date.now() }) },
+    });
     declineLock();
+};
+
+/** Back to what it was before the lock. */
+export const unlockSpot = () => {
+    holdWatch.reset();
+    spotAway.set(0);
+    update({ locked: undefined });
+    lookNow?.();
 };
 
 /** Out of every state into following GPS; in the endgame, once it is over. */
@@ -1749,7 +1792,7 @@ export const followAgain = () => {
     holdWatch.reset();
     spotAway.set(0);
     followGps.set(true);
-    update({ hold: undefined, gpsWrong: undefined });
+    update({ ...FREE, gpsWrong: undefined });
     const last = filter.last();
     if (last && Date.now() - last.at < 15_000) followFix(last);
     else lookNow?.();
@@ -1928,9 +1971,9 @@ export const takeFix = (here: LatLng, accuracy = 0) => {
 const gpsAllowed = atom(false);
 const askWhetherAllowed = () => {
     if (typeof navigator === "undefined") return;
-    navigator.permissions
-        ?.query({ name: "geolocation" })
+    void gpsPermission()
         .then((status) => {
+            if (!status) return;
             const look = () => {
                 gpsAllowed.set(status.state === "granted");
                 // Allowed again after it was blocked
@@ -1959,6 +2002,7 @@ export const watchesGps = computed(
         gameClock,
         stationReminder,
         hideEndNow,
+        noGps,
     ],
     (
         { enabled, station },
@@ -1969,7 +2013,9 @@ export const watchesGps = computed(
         clock,
         reminder,
         end,
+        without,
     ) =>
+        !without &&
         enabled &&
         clock?.foundAt == null &&
         ((!!station && follow) ||
@@ -2009,11 +2055,11 @@ let wakeGps: ((force?: boolean) => void) | undefined;
 const isHidden = () => typeof document !== "undefined" && document.hidden;
 
 const watchGps = (exact: boolean) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
+    const geolocation = gps();
+    if (!geolocation) {
         gpsError.set("This device has no GPS. Tap the map or paste instead.");
         return undefined;
     }
-    const { geolocation } = navigator;
     const quiet = exact ? QUIET_MS : 60_000;
     let id: number | null = null;
     let stopped = false;
@@ -2094,13 +2140,10 @@ const watchGps = (exact: boolean) => {
         // Both events of coming back
         if (id !== null && Date.now() - startedAt < 1000) return;
         // Asking again must not nag with the browser's question
-        if (!blocked || !navigator.permissions) return restart();
-        navigator.permissions
-            .query({ name: "geolocation" })
-            .then(({ state }) => {
-                if (state === "granted") restart();
-            })
-            .catch(restart);
+        if (!blocked) return restart();
+        void gpsPermission().then((status) => {
+            if (!status || status.state === "granted") restart();
+        });
     };
     const beat = setInterval(() => {
         const now = Date.now();
@@ -2142,13 +2185,14 @@ const watchGps = (exact: boolean) => {
 const askGps = async (): Promise<GpsFix | string> => {
     const last = filter.last();
     if (last && Date.now() - last.at < 3000) return last;
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-        return "This device has no GPS.";
-    }
+    const geolocation = gps();
+    if (!geolocation) return "This device has no GPS.";
+    // Only its buttons on the map place the hider then
+    if (noGps.get()) return "You play without GPS. Tap on the map instead.";
     try {
         const { coords } = await new Promise<GeolocationPosition>(
             (resolve, reject) =>
-                navigator.geolocation.getCurrentPosition(resolve, reject, {
+                geolocation.getCurrentPosition(resolve, reject, {
                     enableHighAccuracy: true,
                     maximumAge: 0,
                     timeout: 20_000,
@@ -2262,6 +2306,25 @@ export const correctSpot = () => {
     return true;
 };
 
+/**
+ * "Play without GPS", on or off: nothing which GPS said stays, no warning and
+ * no "GPS is wrong". Only a lock does, which is the hider's own.
+ */
+const switchGps = () => {
+    filter.restart();
+    stillness.reset();
+    placeWatch.reset();
+    holdWatch.reset();
+    agreesSince = null;
+    whereSeen.set(null);
+    placeNow.set(null);
+    spotAway.set(0);
+    gpsError.set(null);
+    backWhere();
+    update({ gpsWrong: undefined, hold: undefined, handNoted: undefined });
+    weighOffer();
+};
+
 /** Keeps answers, the map overlay and GPS following up to date. */
 export const startHiderController = ({ debounceMs = 250 } = {}) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -2319,6 +2382,7 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
             mergeDuplicates,
             displayHidingZonesOptions,
         ].map((store) => store.listen(reload)),
+        noGps.listen(switchGps),
         isDark.listen(draw),
         hidesLocation.listen(draw),
         // With the place gone, as in a new round, nothing is left to hide

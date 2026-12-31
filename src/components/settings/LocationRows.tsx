@@ -1,11 +1,13 @@
 /** Everything about where this phone is, for both roles; within `Rows`. */
 import { useStore } from "@nanostores/react";
-import { Crosshair, LocateFixed, Radio } from "lucide-react";
+import { Crosshair, LocateFixed, LocateOff, MapPin, Radio } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { HELD } from "@/components/hider/spotRow";
-import { SwitchRow } from "@/components/tabs/parts";
+import { setNoGps } from "@/components/map/NoGps";
+import { Row, SwitchRow } from "@/components/tabs/parts";
 import { followMe } from "@/lib/context";
+import { gpsPermission, handPlace, noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
 import {
     followAgain,
@@ -14,6 +16,7 @@ import {
     spotMode,
     stopFollowing,
 } from "@/lib/hiderController";
+import { placeMe } from "@/lib/placeMe";
 import { locationState, shareLocation } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { turnOnLocation } from "@/lib/share/seekerLocation";
@@ -28,15 +31,12 @@ const useLocationBlocked = () => {
         let status: PermissionStatus | undefined;
         let gone = false;
         const read = () => setBlocked(status?.state === "denied");
-        navigator.permissions
-            ?.query({ name: "geolocation" })
-            .then((result) => {
-                if (gone) return;
-                status = result;
-                status.addEventListener("change", read);
-                read();
-            })
-            .catch(() => {});
+        void gpsPermission().then((result) => {
+            if (gone || !result) return;
+            status = result;
+            status.addEventListener("change", read);
+            read();
+        });
         return () => {
             gone = true;
             status?.removeEventListener("change", read);
@@ -44,6 +44,27 @@ const useLocationBlocked = () => {
     }, []);
     return blocked;
 };
+
+/** Where a seeker is, chosen on the map. */
+const PlaceRow = () => (
+    <Row
+        icon={MapPin}
+        title={useStore(handPlace) ? "Move my place" : "Set my place"}
+        hint="It counts wherever GPS would"
+        onClick={placeMe}
+    />
+);
+
+/** The one switch, for a page of its own. */
+export const NoGpsRow = () => (
+    <SwitchRow
+        icon={LocateOff}
+        title="Play without GPS"
+        hint="You place yourself on the map, for playing from afar"
+        checked={useStore(noGps)}
+        onChange={noGps.set}
+    />
+);
 
 export const LocationRows = () => {
     const $room = useStore(room);
@@ -56,11 +77,14 @@ export const LocationRows = () => {
     const mode = useStore(spotMode);
     const problem = useStore(gpsError);
     const blocked = useLocationBlocked();
+    const without = useStore(noGps);
     const sharing = $share && state !== "off";
     const shareHint = !sharing
         ? "Off. Teammates cannot see you, and hiders get no endgame warning."
         : {
-              waiting: "Finding your location",
+              waiting: without
+                  ? "Set your place on the map first"
+                  : "Finding your location",
               sharing:
                   "Teammates see you on their map. Hiders need it for the endgame warning.",
               blocked: "Blocked by the browser",
@@ -68,6 +92,36 @@ export const LocationRows = () => {
           }[state as "waiting" | "sharing" | "blocked" | "failed"];
     const trouble =
         blocked || state === "blocked" ? BLOCKED : hiding ? problem : null;
+
+    const share = (
+        <SwitchRow
+            icon={Radio}
+            title="Share with the room"
+            hint={shareHint}
+            checked={sharing}
+            onChange={(on) =>
+                on ? turnOnLocation() : shareLocation.set(false)
+            }
+        />
+    );
+    const own = (
+        <SwitchRow
+            icon={LocateOff}
+            title="Play without GPS"
+            hint="You place yourself on the map. For playing from afar or trying things out"
+            checked={without}
+            onChange={setNoGps}
+        />
+    );
+    if (without) {
+        return (
+            <>
+                {own}
+                {!hiding && <PlaceRow />}
+                {!hiding && $room && share}
+            </>
+        );
+    }
 
     return (
         <>
@@ -102,18 +156,9 @@ export const LocationRows = () => {
                     }}
                 />
             ) : (
-                $room && (
-                    <SwitchRow
-                        icon={Radio}
-                        title="Share with the room"
-                        hint={shareHint}
-                        checked={sharing}
-                        onChange={(on) =>
-                            on ? turnOnLocation() : shareLocation.set(false)
-                        }
-                    />
-                )
+                $room && share
             )}
+            {own}
             {trouble && (
                 <p
                     role="status"

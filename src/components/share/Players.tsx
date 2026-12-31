@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import {
     CircleArrowUp,
     EyeOff,
+    LocateOff,
     MapPin,
     MapPinOff,
     Search,
@@ -21,6 +22,7 @@ import { Heading, Pair, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { raiseFlag } from "@/lib/game/flags";
 import { gameNow, requests, solo, writeRecords } from "@/lib/game/ledger";
 import { agreeRequest } from "@/lib/game/requests";
+import { noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";
 import { olderPlayers } from "@/lib/share/appLevel";
@@ -55,6 +57,9 @@ const MY_LOCATION = {
     blocked: "location blocked",
     failed: "no GPS",
 };
+
+/** Fair for all: their place is one they chose. */
+const NO_GPS = "plays without GPS";
 
 /** Older than this, a phone's last sign of life is worth saying. */
 const QUIET_MS = 2 * 60_000;
@@ -101,12 +106,21 @@ const MyRow = ({ player }: { player: Player }) => {
     const { state } = useStore(locationState);
     const off = !$share || state === "off";
     const shown = off ? "off" : state;
+    const without = useStore(noGps);
     return (
         <div>
             <SwitchRow
                 lead={<PlayerMarker name={player.name} old={off} />}
                 title={nameOf(player)}
-                hint={<span role="status">Seeker, {MY_LOCATION[shown]}</span>}
+                hint={
+                    <span role="status">
+                        Seeker,{" "}
+                        {without && shown === "waiting"
+                            ? "not on the map yet"
+                            : MY_LOCATION[shown]}
+                        {without && `, ${NO_GPS}`}
+                    </span>
+                }
                 checked={!off}
                 onChange={(on) =>
                     on ? turnOnLocation() : shareLocation.set(false)
@@ -150,7 +164,11 @@ const PlayerRow = ({ player, now }: { player: Player; now: number }) => {
     const seeker = player.role !== "hider";
     const age = location ? now - location.at : Infinity;
     const fresh = seeker && age < LOCATION_FRESH_MS;
-    const Icon = seeker && location ? MapPin : MapPinOff;
+    const Icon = player.noGps
+        ? LocateOff
+        : seeker && location
+          ? MapPin
+          : MapPinOff;
     return (
         <Row
             lead={
@@ -171,6 +189,7 @@ const PlayerRow = ({ player, now }: { player: Player; now: number }) => {
                                 : `${Math.floor(age / 60_000)} min old`
                       }`
                     : "Hider, never shared",
+                player.noGps && NO_GPS,
                 !player.isMe &&
                     now - player.seenAt >= QUIET_MS &&
                     `seen ${ago(player.seenAt, now)}`,

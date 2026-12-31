@@ -18,8 +18,10 @@ import {
     HAND_NOTED,
     handIsNoted,
     isFixed,
+    lockSpot,
     setSpot,
     setStation as chooseStation,
+    spotMode,
     spotState,
 } from "@/lib/hiderController";
 import { room } from "@/lib/share/roomSession";
@@ -51,6 +53,8 @@ const confirmAt = (
     { lat, lng }: Spot,
     { title, text, action }: { title: string; text: string; action: string },
     run: () => void,
+    /** Another button beside it. */
+    also?: { action: string; run: () => void },
 ) => {
     const node = document.createElement("div");
     node.className = "jl-popup";
@@ -58,14 +62,19 @@ const confirmAt = (
     heading.textContent = title;
     const body = document.createElement("span");
     body.textContent = text;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = action;
-    button.onclick = () => {
-        map.closePopup();
-        run();
-    };
-    node.append(heading, body, button);
+    const buttons = document.createElement("div");
+    buttons.className = "flex gap-1 [&>button]:flex-1";
+    for (const choice of [{ action, run }, ...(also ? [also] : [])]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = choice.action;
+        button.onclick = () => {
+            map.closePopup();
+            choice.run();
+        };
+        buttons.append(button);
+    }
+    node.append(heading, body, buttons);
     L.popup({ closeButton: true, minWidth: 180 })
         .setLatLng([lat, lng])
         .setContent(node)
@@ -214,7 +223,9 @@ export const fillContextMenu = (map: L.Map) => {
                 });
             };
             const noted = handIsNoted(spot);
-            const locked = isFixed(spotState.get());
+            // Both say so themselves
+            const locked =
+                isFixed(spotState.get()) || spotMode.get() === "lock";
             const known = !hider.get().spot;
             if (locked || (known && !noted)) return set();
             confirmAt(
@@ -228,6 +239,14 @@ export const fillContextMenu = (map: L.Map) => {
                     action: known ? "Set it" : "Move it",
                 },
                 set,
+                spotMode.get() === "endgame"
+                    ? undefined
+                    : {
+                          action: "And lock it",
+                          run: () => {
+                              if (setSpot(spot.lat, spot.lng)) lockSpot();
+                          },
+                      },
             );
         });
     }

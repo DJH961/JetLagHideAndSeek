@@ -1000,6 +1000,8 @@ export const STORED_KEYS = [
     "overpassHost",
     "ownCurses",
     "permanentOverlay",
+    "placeWithoutGps",
+    "playWithoutGps",
     "polyGeoJSON",
     "preparedArea",
     "pushMember",

@@ -87,6 +87,8 @@ export const mapOverlays = map<{
     hider?: Overlay[];
     compare?: Overlay[];
     seekers?: Overlay[];
+    /** Where I am, for a seeker who plays without GPS. */
+    me?: Overlay[];
     reveals?: Overlay[];
     curses?: Overlay[];
     travel?: Overlay[];

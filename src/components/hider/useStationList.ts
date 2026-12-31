@@ -17,7 +17,9 @@ import {
     polyGeoJSON,
     useCustomStations,
 } from "@/lib/context";
+import { gps, noGps } from "@/lib/gps";
 import type { HiderState } from "@/lib/hider";
+import { handMayBeNoted, setSpot } from "@/lib/hiderController";
 import { mapPick } from "@/lib/mapOverlays";
 import type { StationPlace } from "@/maps/api";
 import { extractStationName } from "@/maps/geo-utils";
@@ -144,19 +146,22 @@ export const useAllStations = () => useStations(loadAllStations, null);
 
 export const currentPosition = () =>
     new Promise<{ lat: number; lng: number }>((resolve, reject) => {
-        if (!navigator.geolocation) {
+        const geolocation = gps();
+        if (!geolocation) {
             reject(new Error("This device has no GPS."));
             return;
         }
-        navigator.geolocation.getCurrentPosition(
+        geolocation.getCurrentPosition(
             ({ coords }) =>
                 resolve({ lat: coords.latitude, lng: coords.longitude }),
             (error) =>
                 reject(
                     new Error(
-                        error.code === 1
-                            ? "Location access is blocked. Allow it in your browser settings."
-                            : "No GPS position. Try again or tap on the map.",
+                        noGps.get()
+                            ? error.message
+                            : error.code === 1
+                              ? "Location access is blocked. Allow it in your browser settings."
+                              : "No GPS position. Try again or tap on the map.",
                     ),
                 ),
             { enableHighAccuracy: true, timeout: 20_000 },
@@ -188,3 +193,12 @@ export const pickOnMap = (
     });
     armed = mapPick.get().pick;
 };
+
+/** Tapped straight from any button; other ways are on "My place". */
+export const tapSpot = () =>
+    pickOnMap(
+        handMayBeNoted.get()
+            ? "Tap where you are. Far from GPS it goes into Round notes, which the seekers see"
+            : "Tap where you are",
+        (lat, lng) => void setSpot(lat, lng),
+    );
