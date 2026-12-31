@@ -56,7 +56,7 @@ export const BonusFix = ({
     const [percent, setPercent] = useState(0);
     if (minutes === null) {
         return (
-            <div className="flex gap-2">
+            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
                 <button
                     type="button"
                     className={cn(actionClass, "text-[13px]")}

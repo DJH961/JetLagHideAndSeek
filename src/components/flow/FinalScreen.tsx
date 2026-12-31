@@ -103,13 +103,14 @@ export const FinalScreen = () => {
                 <div className={sideBySide}>
                     <button
                         type="button"
-                        className={cn(actionClass, "text-[13px]")}
+                        className={actionClass}
+                        aria-label="Play on: not over yet"
                         onClick={() => {
                             continueGame();
                             finalScreen.set(false);
                         }}
                     >
-                        Not over yet
+                        Play on
                     </button>
                     <button
                         type="button"
@@ -128,7 +129,6 @@ export const FinalScreen = () => {
                 </div>
             }
         >
-            <Sparks />
             <div className="flex flex-col gap-3">
                 <h2 className="flex items-center justify-center gap-2 pt-2 text-[28px] font-black">
                     <Trophy aria-hidden className="size-7 shrink-0" />
@@ -140,7 +140,8 @@ export const FinalScreen = () => {
                     </p>
                 )}
                 {top && (
-                    <div className="flow-pop rounded-xl bg-primary p-4 text-center text-primary-foreground">
+                    <div className="relative rounded-md bg-primary p-4 text-center text-primary-foreground">
+                        <Sparks />
                         <Crown aria-hidden className="mx-auto size-9" />
                         <p className="break-words text-[28px] font-black leading-tight">
                             {joinNames(winners.map((r) => r.team))}
