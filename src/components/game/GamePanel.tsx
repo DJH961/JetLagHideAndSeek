@@ -203,8 +203,11 @@ const EndHidingTime = () => {
                 className={actionClass}
                 onClick={() => setAsking(true)}
             >
-                <FastForward aria-hidden className="size-4" />
-                End hiding time
+                <FastForward
+                    aria-hidden
+                    className="size-4 shrink-0 max-[359px]:hidden"
+                />
+                End early
             </button>
             {asking && (
                 <Sheet label="End hiding time" onDismiss={close}>

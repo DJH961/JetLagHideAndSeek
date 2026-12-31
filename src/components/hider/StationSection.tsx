@@ -245,6 +245,14 @@ export function StationSection({
                 </div>
             )}
             <Pair className="mx-2">
+                <button
+                    type="button"
+                    className={without && !station ? primaryClass : actionClass}
+                    onClick={tapStation}
+                >
+                    <MapPin className="size-4" aria-hidden />
+                    Tap on the map
+                </button>
                 {!without && (
                     <button
                         type="button"
@@ -256,16 +264,6 @@ export function StationSection({
                         {waits ? "Finding…" : "Nearest to me"}
                     </button>
                 )}
-                <button
-                    type="button"
-                    className={
-                        without && !station ? primaryClass : actionClass
-                    }
-                    onClick={tapStation}
-                >
-                    <MapPin className="size-4" aria-hidden />
-                    Tap on the map
-                </button>
             </Pair>
             <div className="mx-2">
                 <input

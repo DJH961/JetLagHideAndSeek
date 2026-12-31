@@ -142,7 +142,10 @@ export const Sign = ({
     );
 };
 
-/** Two buttons beside each other, the last of an odd number below. */
+/**
+ * Two or three buttons beside each other. What does not fit goes below, which
+ * is only so for three with large text, as the widths grow with it.
+ */
 export const Pair = ({
     children,
     className,
@@ -152,8 +155,7 @@ export const Pair = ({
 }) => (
     <div
         className={cn(
-            // Not counting the sheet which a button opened
-            "grid shrink-0 grid-cols-2 gap-1 [&>:not(dialog):last-of-type:nth-of-type(odd)]:col-span-2",
+            "flex shrink-0 flex-wrap gap-1 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-[5.25rem] [&>*]:px-2",
             className,
         )}
     >

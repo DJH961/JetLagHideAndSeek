@@ -90,6 +90,13 @@ export const BonusFix = ({
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
                 <button
                     type="button"
+                    className={actionClass}
+                    onClick={() => setMinutes(null)}
+                >
+                    Cancel
+                </button>
+                <button
+                    type="button"
                     className={primaryClass}
                     onClick={() => {
                         correctBonus(result.id, minutes, percent);
@@ -105,13 +112,6 @@ export const BonusFix = ({
                     }}
                 >
                     Save bonus
-                </button>
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() => setMinutes(null)}
-                >
-                    Cancel
                 </button>
             </div>
         </div>

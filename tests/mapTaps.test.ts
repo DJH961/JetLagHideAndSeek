@@ -224,7 +224,8 @@ describe("the long press menu", () => {
             latlng: { lat: 1, lng: 2, wrap: () => ({ lng: 2 }) },
         });
     };
-    const confirm = () => popups.at(-1).node.children[2].onclick();
+    // The first button of the row under the text
+    const confirm = () => popups.at(-1).node.children[2].children[0].onclick();
 
     it("asks before it rules out a country", () => {
         press("Exclude country");

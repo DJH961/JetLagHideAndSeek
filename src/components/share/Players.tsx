@@ -245,17 +245,6 @@ export const Players = () => {
     return (
         <>
             <Pair className="mx-2">
-                {!gone && (
-                    <button
-                        type="button"
-                        className={primaryClass}
-                        aria-expanded={inviting}
-                        onClick={() => setInviting(!inviting)}
-                    >
-                        <Share2 aria-hidden className="size-4 shrink-0" />
-                        Invite players
-                    </button>
-                )}
                 <button
                     type="button"
                     aria-haspopup="dialog"
@@ -269,6 +258,17 @@ export const Players = () => {
                     )}
                     Change my role
                 </button>
+                {!gone && (
+                    <button
+                        type="button"
+                        className={primaryClass}
+                        aria-expanded={inviting}
+                        onClick={() => setInviting(!inviting)}
+                    >
+                        <Share2 aria-hidden className="size-4 shrink-0" />
+                        Invite players
+                    </button>
+                )}
             </Pair>
             {inviting && (
                 <div className="mx-2 rounded-md border bg-card p-1.5">

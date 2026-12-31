@@ -18,6 +18,7 @@ import { useEdition } from "@/components/cards/shared";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { PlaceIcon } from "@/components/PlaceIcon";
 import { Sheet } from "@/components/share/parts";
+import { Pair } from "@/components/tabs/parts";
 import { TypeIcon } from "@/components/TypeIcon";
 import { showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
@@ -208,18 +209,20 @@ export const RandomDraw = ({ askKey }: { askKey: number }) => {
     return (
         <div className="flex flex-col gap-2">
             <p className="text-[15px] font-semibold">Draw the new question</p>
-            <button type="button" className={primaryClass} onClick={pick}>
-                <Dices aria-hidden className="size-5" />
-                Pick one at random
-            </button>
-            <button
-                type="button"
-                className={actionClass}
-                onClick={() => setChoosing(true)}
-            >
-                <ListChecks aria-hidden className="size-5" />
-                Enter the one you drew
-            </button>
+            <Pair>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => setChoosing(true)}
+                >
+                    <ListChecks aria-hidden className="size-5 shrink-0" />
+                    Enter it
+                </button>
+                <button type="button" className={primaryClass} onClick={pick}>
+                    <Dices aria-hidden className="size-5 shrink-0" />
+                    Random
+                </button>
+            </Pair>
             {choosing && (
                 <ChooseDrawn
                     askKey={askKey}
