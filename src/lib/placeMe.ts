@@ -6,9 +6,7 @@ import { mapPick } from "@/lib/mapOverlays";
 export const placeMe = () => {
     panel.set("map");
     mapPick.setKey("pick", {
-        hint: handPlace.get()
-            ? "Tap where you are now, or drag yourself"
-            : "Tap where you are",
+        hint: "Tap where you are",
         onPick: (lat, lng) => {
             mapPick.setKey("pick", undefined);
             handPlace.set({ lat, lng });

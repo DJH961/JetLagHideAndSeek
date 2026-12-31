@@ -42,7 +42,7 @@ export const loadMap = (text: string) => {
     });
 };
 
-const UndoMessage = ({ text, undo }: { text: string; undo: () => unknown }) => (
+export const UndoMessage = ({ text, undo }: { text: string; undo: () => unknown }) => (
     <div className="flex items-center justify-between gap-2">
         <span>{text}</span>
         <Button variant="outline" size="sm" onClick={() => undo()}>
