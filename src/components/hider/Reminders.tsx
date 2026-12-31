@@ -422,6 +422,7 @@ const LeftSpot = ({ metres }: { metres: number }) => {
 
 const Locked = () => {
     const byHand = runningEndgame(useStore(hider))?.by === "hand";
+    const without = useStore(noGps);
     return (
         <Pop
             icon={Lock}
@@ -430,7 +431,8 @@ const Locked = () => {
         >
             <Text>
                 {!byHand && "The seekers are in your zone. "}Stay at your spot
-                until they find you. You get a warning if you move away.
+                until they find you.
+                {!without && " You get a warning if you move away."}
             </Text>
             <Pair>
                 <Button onClick={correctSpot}>Correct it</Button>

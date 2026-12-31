@@ -174,10 +174,10 @@ export const spotLine = (
     const seen = spot ? `Last seen ${old}` : "Not set yet";
     if (state === "blocked") return `Location is blocked. ${seen}`;
     if (state === "poor" && accuracy !== null) {
-        return `GPS is poor, within ${distance(accuracy)}. ${seen}`;
+        return `GPS is poor, ±${distance(accuracy)}. ${seen}`;
     }
     if (state === "good" && at !== null && now - at <= GPS_NOW_MS) {
-        return `Follows GPS, within ${distance(accuracy ?? 0)}`;
+        return `Follows GPS, ±${distance(accuracy ?? 0)}`;
     }
     if (state === "lost") return `No GPS signal. ${seen}`;
     return `${seen}, looking for GPS`;

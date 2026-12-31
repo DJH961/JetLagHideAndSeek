@@ -222,7 +222,8 @@
     position: absolute;
     z-index: 1040;
     left: 8px;
-    right: 64px;
+    /* Clear of the buttons */
+    right: 76px;
     top: calc(env(safe-area-inset-top) + 104px);
     max-width: 420px;
     margin: 0 auto;
@@ -247,6 +248,19 @@
     border: 0;
     background: none;
     box-shadow: none;
+}
+
+/* Where those are a row, it is below them */
+main:has(.jl-corner-row) .jl-bar:not(.jl-bar-low) {
+    top: calc(env(safe-area-inset-top) + 160px);
+    right: 8px;
+}
+
+/* No map to tap on until the panel is smaller again */
+@media (max-width: 767px) {
+    [data-sheet="full"] main .jl-bar {
+        display: none;
+    }
 }
 
 /* It stays for long, so it is clear of the rows at the top */

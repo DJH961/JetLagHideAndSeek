@@ -35,8 +35,8 @@ export const HELD: Record<
 > = {
     hand: { icon: Hand, text: "Set by hand" },
     ignored: { text: "GPS is ignored, as you said it is wrong" },
-    lock: { icon: Lock, text: "Locked until you unlock it" },
-    endgame: { icon: Lock, text: "Stays for the endgame" },
+    lock: { icon: Lock, text: "Locked" },
+    endgame: { icon: Lock, text: "Locked" },
 };
 
 export const useSpotRow = (): SpotRow => {
@@ -50,14 +50,10 @@ export const useSpotRow = (): SpotRow => {
 
     if (mode === "endgame") return { mode, ...HELD.endgame };
     if (away > 0) {
-        const set =
-            mode === "off"
-                ? ""
-                : `${mode === "lock" ? "Locked" : HELD.hand.text}, `;
         return {
             mode,
             icon: TriangleAlert,
-            text: `${set}${distanceText(away)} away from you`,
+            text: `Spot ${distanceText(away)} away`,
             asks: mode === "lock" ? "unlock" : "follow",
         };
     }
