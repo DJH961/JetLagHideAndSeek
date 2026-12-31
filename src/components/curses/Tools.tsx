@@ -15,6 +15,7 @@ import {
 } from "@/components/hider/styles";
 import { clockTime } from "@/components/photo/util";
 import { Note } from "@/components/share/parts";
+import { Pair } from "@/components/tabs/parts";
 import { secrets } from "@/lib/game/curseEffects";
 import { lift, markDone, setTools } from "@/lib/game/curses";
 import { forSize, specOf, type Tool, WORDS } from "@/lib/game/curseSpecs";
@@ -222,7 +223,12 @@ const CoinTool = ({ curse, hiding }: Props<"coin">) => {
                             ? "Was the call right?"
                             : "Call it, the app flips the coin"}
                     </p>
-                    <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+                    <Pair>
+                        <Side
+                            text={real ? "Use the app" : "Real coin"}
+                            off={waiting}
+                            onTap={() => setReal(!real)}
+                        />
                         {real ? (
                             <>
                                 <Side
@@ -246,15 +252,7 @@ const CoinTool = ({ curse, hiding }: Props<"coin">) => {
                                 />
                             ))
                         )}
-                    </div>
-                    <button
-                        type="button"
-                        className={cn(actionClass, "text-[13px]")}
-                        disabled={waiting}
-                        onClick={() => setReal(!real)}
-                    >
-                        {real ? "Flip in the app" : "We flipped a real coin"}
-                    </button>
+                    </Pair>
                 </>
             )}
         </div>

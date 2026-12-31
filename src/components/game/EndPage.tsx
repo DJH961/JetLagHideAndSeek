@@ -15,7 +15,7 @@ import { useClockText } from "@/components/game/GameStrip";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { NewRoundSheet } from "@/components/NewRound";
 import { Sheet } from "@/components/share/parts";
-import { Heading, Row, Rows } from "@/components/tabs/parts";
+import { Heading, Pair, Row, Rows } from "@/components/tabs/parts";
 import { oldQuestions } from "@/lib/game/clearing";
 import {
     endGame,
@@ -98,22 +98,29 @@ export const LeaveSheet = ({ onClose }: { onClose: () => void }) => {
                     ? `${count === 1 ? "1 question is" : `${count} questions are`} left on this phone.${gone ? "" : " The room keeps them for the others."}`
                     : `${gone ? "" : "The others play on. "}The map stays on this phone.`}
             </p>
-            <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+            <Pair>
                 {count > 0 ? (
                     <>
                         <button
                             type="button"
                             className={actionClass}
+                            onClick={onClose}
+                        >
+                            Stay
+                        </button>
+                        <button
+                            type="button"
+                            className={actionClass}
                             onClick={leave(false)}
                         >
-                            Leave, keep them
+                            Leave, keep
                         </button>
                         <button
                             type="button"
                             className={primaryClass}
                             onClick={leave(true)}
                         >
-                            Leave and clear
+                            Leave, clear
                         </button>
                     </>
                 ) : (
@@ -134,12 +141,7 @@ export const LeaveSheet = ({ onClose }: { onClose: () => void }) => {
                         </button>
                     </>
                 )}
-            </div>
-            {count > 0 && (
-                <button type="button" className={actionClass} onClick={onClose}>
-                    Stay in the room
-                </button>
-            )}
+            </Pair>
         </Sheet>
     );
 };

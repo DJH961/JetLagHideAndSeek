@@ -236,6 +236,9 @@ const HiderCheck = ({ pending }: { pending: boolean }) => {
                         />
                     ))}
                 </Rows>
+                <button type="button" className={actionClass} onClick={cancel}>
+                    Cancel
+                </button>
                 <button
                     type="button"
                     className={primaryClass}
@@ -245,9 +248,6 @@ const HiderCheck = ({ pending }: { pending: boolean }) => {
                     }}
                 >
                     Send the check
-                </button>
-                <button type="button" className={actionClass} onClick={cancel}>
-                    Cancel
                 </button>
             </>
         );

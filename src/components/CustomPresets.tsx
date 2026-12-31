@@ -106,7 +106,7 @@ const CustomPresets: React.FC<Props> = ({ data, presetTypeHint }) => {
     return (
         <div className="p-2">
             {data && (
-                <div className="flex flex-col sm:flex-row gap-2 [&>*]:flex-1">
+                <div className="flex gap-2 [&>*]:h-auto [&>*]:min-h-11 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:whitespace-normal">
                     <Button onClick={handleSave}>Save as preset</Button>
                     <Button variant="ghost" onClick={handleApplyFromClipboard}>
                         Apply from clipboard

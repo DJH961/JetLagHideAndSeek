@@ -580,15 +580,15 @@ function AskedAlone({ questionKey }: { questionKey: number }) {
     const [last] = useStore(originals)(questionKey);
     const todo = useStore(draws).get(last?.key ?? NaN)?.todo;
     return (
-        <div className="flex flex-col gap-1 border-t border-border pt-1.5">
-            <p className="text-[13px]">
+        <div className="flex items-center gap-2 border-t border-border pt-1.5">
+            <p className="min-w-0 flex-1 text-[13px]">
                 {todo
                     ? "Drawn at random. Tell the seekers, and set it up as they ask it."
                     : "Your time to answer starts once they ask it."}
             </p>
             <button
                 type="button"
-                className={actionClass}
+                className={cn(actionClass, "shrink-0")}
                 onClick={() => {
                     commitPinMove();
                     if (!markAsked(questionKey)) {
@@ -599,7 +599,7 @@ function AskedAlone({ questionKey }: { questionKey: number }) {
                 }}
             >
                 <Timer className="size-4" aria-hidden />
-                They asked it now
+                Asked now
             </button>
         </div>
     );
@@ -986,6 +986,25 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                                 text={answerText(question, answer.label)}
                             />
                         )}
+                        {deadline !== null && (
+                            <button
+                                type="button"
+                                className={cn(
+                                    actionClass,
+                                    "min-h-12 min-w-0 flex-[1.3] px-2 py-1",
+                                )}
+                                disabled={loading || stopped}
+                                onClick={() =>
+                                    attempt(() =>
+                                        sendAnswer(questionKey, {
+                                            atDeadline: true,
+                                        }),
+                                    )
+                                }
+                            >
+                                <DeadlineLabel deadline={deadline} now={now} />
+                            </button>
+                        )}
                         <button
                             type="button"
                             // Only one filled button: a picked answer already is
@@ -1015,25 +1034,6 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                                 </span>
                             </span>
                         </button>
-                        {deadline !== null && (
-                            <button
-                                type="button"
-                                className={cn(
-                                    actionClass,
-                                    "min-h-12 min-w-0 flex-[1.3] px-2 py-1",
-                                )}
-                                disabled={loading || stopped}
-                                onClick={() =>
-                                    attempt(() =>
-                                        sendAnswer(questionKey, {
-                                            atDeadline: true,
-                                        }),
-                                    )
-                                }
-                            >
-                                <DeadlineLabel deadline={deadline} now={now} />
-                            </button>
-                        )}
                     </div>
                     {!correcting && (
                         <Mismatch

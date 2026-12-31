@@ -208,19 +208,19 @@ const Warnings = () => {
                         <>
                             <button
                                 type="button"
+                                className={actionClass}
+                                onClick={toSpot}
+                            >
+                                No, update it
+                            </button>
+                            <button
+                                type="button"
                                 className={primaryClass}
                                 onClick={() =>
                                     setSpot(state.spot!.lat, state.spot!.lng)
                                 }
                             >
                                 Yes, still there
-                            </button>
-                            <button
-                                type="button"
-                                className={actionClass}
-                                onClick={toSpot}
-                            >
-                                No, update it
                             </button>
                         </>
                     }
@@ -392,6 +392,14 @@ const PickStation = () => {
             <Pair>
                 <button
                     type="button"
+                    className={actionClass}
+                    onClick={() => openPage("hider", "place")}
+                >
+                    <Search className="size-4" aria-hidden />
+                    Choose
+                </button>
+                <button
+                    type="button"
                     className={primaryClass}
                     onClick={() => {
                         openPage("hider", "place");
@@ -400,14 +408,6 @@ const PickStation = () => {
                 >
                     <LocateFixed className="size-4" aria-hidden />
                     Nearest to me
-                </button>
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() => openPage("hider", "place")}
-                >
-                    <Search className="size-4" aria-hidden />
-                    Choose
                 </button>
             </Pair>
         </NeedsYou>

@@ -245,20 +245,20 @@ export function StationSection({
             <Pair className="mx-2">
                 <button
                     type="button"
+                    className={actionClass}
+                    onClick={tapStation}
+                >
+                    <MapPin className="size-4" aria-hidden />
+                    Tap on the map
+                </button>
+                <button
+                    type="button"
                     className={station ? actionClass : primaryClass}
                     onClick={findNearest}
                     disabled={waits}
                 >
                     <LocateFixed className="size-4" aria-hidden />
                     {waits ? "Finding…" : "Nearest to me"}
-                </button>
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={tapStation}
-                >
-                    <MapPin className="size-4" aria-hidden />
-                    Tap on the map
                 </button>
             </Pair>
             <div className="mx-2">
