@@ -18,6 +18,7 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { useAllStations } from "@/components/hider/useStationList";
+import { REGIONAL_ICONS } from "@/components/regionalIcons";
 import { Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import {
     type AreaPack,
@@ -168,11 +169,13 @@ function ReadyKinds({ pack }: { pack: AreaPack }) {
 /** Ships to add line by line, each with what the players must know. */
 function Ships({ pack }: { pack: AreaPack }) {
     const { stations } = useStationSettings();
+    const [open, setOpen] = useState(false);
     const ids = stations.map((x) => String(x.id));
     const [own, fixed] = _.partition(pack.ships ?? [], (x) =>
         hasSwitch(pack, x),
     );
     if (!own.length) return null;
+    const used = own.filter((x) => isShipOn(pack, x, ids)).length;
     const change = (ship: Ship, on: boolean) => {
         const { add, addOff, remove } = shipChange(pack, ship, on, ids);
         if (!on) {
@@ -193,10 +196,13 @@ function Ships({ pack }: { pack: AreaPack }) {
         }
     };
     return (
-        <>
-            <h3 className="px-4 pt-2 text-[15px] font-semibold">
-                Which ships can you use?
-            </h3>
+        <Fold
+            icon={REGIONAL_ICONS.pier}
+            title="Which ships can you use?"
+            hint={`${used || "None"} of ${own.length} on`}
+            open={open}
+            onToggle={() => setOpen(!open)}
+        >
             {fixed.length > 0 && (
                 <p className="px-4 text-[13px] text-muted-foreground">
                     Always there: {fixed.map((x) => x.name).join(", ")}.
@@ -247,7 +253,7 @@ function Ships({ pack }: { pack: AreaPack }) {
                     </div>
                 ))}
             </div>
-        </>
+        </Fold>
     );
 }
 

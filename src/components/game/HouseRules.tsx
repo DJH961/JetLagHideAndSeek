@@ -261,35 +261,6 @@ const PhotoChoice = () => {
                     )}
                 </form>
             </div>
-            {local.list.length > 0 && (
-                <div>
-                    <h4 className="text-[13px] font-semibold text-muted-foreground">
-                        {local.name}
-                    </h4>
-                    {local.list.map(({ subject, name }) => (
-                        <label key={subject} className={checkClass}>
-                            <input
-                                type="checkbox"
-                                className={boxClass}
-                                checked={isAsked(subject, rules)}
-                                onChange={(e) =>
-                                    requestRules(
-                                        switchQuestion(
-                                            subject,
-                                            e.target.checked,
-                                            rules,
-                                        ),
-                                        `${name} (photo): ${onOff(e.target.checked)}`,
-                                    )
-                                }
-                            />
-                            <span className="min-w-0 break-words py-1">
-                                {name}
-                            </span>
-                        </label>
-                    ))}
-                </div>
-            )}
             {GROUPS.map(([group, title]) => (
                 <div key={group}>
                     <h4 className="text-[13px] font-semibold text-muted-foreground">
@@ -298,6 +269,29 @@ const PhotoChoice = () => {
                     {bookPhotos(rules.xPhotos)
                         .filter((r) => groupOf(r) === group)
                         .map(box)}
+                    {group === "small" &&
+                        local.map(({ subject, name }) => (
+                            <label key={subject} className={checkClass}>
+                                <input
+                                    type="checkbox"
+                                    className={boxClass}
+                                    checked={isAsked(subject, rules)}
+                                    onChange={(e) =>
+                                        requestRules(
+                                            switchQuestion(
+                                                subject,
+                                                e.target.checked,
+                                                rules,
+                                            ),
+                                            `${name} (photo): ${onOff(e.target.checked)}`,
+                                        )
+                                    }
+                                />
+                                <span className="min-w-0 break-words py-1">
+                                    {name}
+                                </span>
+                            </label>
+                        ))}
                 </div>
             ))}
             <div>
@@ -643,10 +637,7 @@ const useLocalChoices = (kind: string) => {
     const rules = useStore(houseRules);
     useStore(regionHere);
     const pack = regionOn(rules);
-    return {
-        name: pack?.name,
-        list: pack ? localChoices(pack).filter((x) => x.kind === kind) : [],
-    };
+    return pack ? localChoices(pack).filter((x) => x.kind === kind) : [];
 };
 
 const Checks = ({ list }: { list: Choice[] }) => {
@@ -698,16 +689,8 @@ const QuestionList = ({ kind }: { kind: QuestionKind }) => {
                 </>
             )}
             <Rows label="More questions">
-                <Checks list={list.filter((x) => x.added)} />
+                <Checks list={[...list.filter((x) => x.added), ...local]} />
             </Rows>
-            {local.list.length > 0 && (
-                <>
-                    <Heading>{local.name}</Heading>
-                    <Rows label={local.name}>
-                        <Checks list={local.list} />
-                    </Rows>
-                </>
-            )}
             {changed && kind !== "weather" && (
                 <button
                     type="button"
@@ -927,7 +910,7 @@ const TentacleSwitches = () => {
     const level = tentacleLevel(useStore(sizeNow), rules);
     const now = tentacleDistances(useStore(edition) ?? "metric", rules);
     const changed = changedChoices(rules).some((x) => x.kind === "tentacles");
-    const local = useLocalChoices("tentacles").list;
+    const local = useLocalChoices("tentacles");
     return (
         <>
             {TENTACLE_FIELDS.filter(
