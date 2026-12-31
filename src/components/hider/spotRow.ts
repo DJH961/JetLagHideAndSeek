@@ -35,8 +35,8 @@ export const HELD: Record<
 > = {
     hand: { icon: Hand, text: "Set by hand" },
     ignored: { text: "GPS is ignored, as you said it is wrong" },
-    lock: { icon: Lock, text: "Locked, stays until you unlock it" },
-    endgame: { icon: Lock, text: "Stays here for the endgame" },
+    lock: { icon: Lock, text: "Locked until you unlock it" },
+    endgame: { icon: Lock, text: "Stays for the endgame" },
 };
 
 export const useSpotRow = (): SpotRow => {

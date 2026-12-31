@@ -422,6 +422,13 @@
     width: 50px;
 }
 
+/* Up to six of them side by side on the narrowest phone */
+@media (max-width: 359px) {
+    .jl-corner-row .jl-map-buttons:first-child .jl-map-button {
+        width: 36px;
+    }
+}
+
 /* The station views: beside their button, or below it in a row */
 .jl-views {
     position: absolute;

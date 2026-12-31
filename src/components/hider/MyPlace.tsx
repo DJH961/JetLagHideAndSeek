@@ -329,7 +329,7 @@ export const MyPlace = () => {
                         ? `${station.detail}, ${around}`
                         : `Your zone, ${around}`
                 }
-                right={<OwnBadges id={station.id} />}
+                right={locked && <OwnBadges id={station.id} />}
                 action={
                     !locked && (
                         <button

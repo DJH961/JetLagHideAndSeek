@@ -258,7 +258,9 @@ export function StationSection({
                 )}
                 <button
                     type="button"
-                    className={actionClass}
+                    className={
+                        without && !station ? primaryClass : actionClass
+                    }
                     onClick={tapStation}
                 >
                     <MapPin className="size-4" aria-hidden />

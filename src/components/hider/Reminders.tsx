@@ -319,7 +319,7 @@ const IntoZone = (shown: Extract<Reminder, { kind: "zone" }>) => {
                     <Pair>
                         <Button onClick={close}>Later</Button>
                         <Button main icon={MapPin} onClick={tapSpot}>
-                            Set on the map
+                            Set on map
                         </Button>
                     </Pair>
                 </>
@@ -499,7 +499,7 @@ const WhereAreYou = ({
                     </Button>
                 )}
                 <Button main={without} icon={MapPin} onClick={tapSpot}>
-                    Set on the map
+                    Set on map
                 </Button>
             </Pair>
             <Pair className="-mt-2">
