@@ -22,7 +22,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { distanceText } from "@/components/EndgameBanner";
 import { Note, Sheet } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";
-import { agoText } from "@/components/tabs/seekerCells";
+import { agoText } from "@/components/tabs/seekerCellTexts";
 import { hidingRadiusUnits } from "@/lib/context";
 import { hideEndNow, putOffStation } from "@/lib/game/hideDeadline";
 import {

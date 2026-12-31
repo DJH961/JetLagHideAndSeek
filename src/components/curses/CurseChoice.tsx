@@ -24,7 +24,7 @@ const FOCUS =
 const firstSentence = (text: string) => text.replace(/([.!?]) .*$/s, "$1");
 
 const Source = ({ group }: { group: CurseGroup }) => {
-    const { id, title, hint, cards, on } = group;
+    const { title, hint, cards, on } = group;
     const [open, setOpen] = useState(false);
     const list = useId();
     const rules = useStore(houseRules);
@@ -70,28 +70,22 @@ const Source = ({ group }: { group: CurseGroup }) => {
                         </span>
                     </span>
                 </button>
-                {id === "base" ? (
-                    <span className="flex shrink-0 items-center px-4 text-[13px] text-muted-foreground">
-                        Always
-                    </span>
-                ) : (
-                    <button
-                        type="button"
-                        role="switch"
-                        aria-checked={on.length > 0}
-                        aria-label={title}
-                        className={cn("flex shrink-0 items-center px-4", FOCUS)}
-                        onClick={() =>
-                            choose(
-                                on.length ? [] : cards.map((c) => c.id),
-                                title,
-                                !on.length,
-                            )
-                        }
-                    >
-                        <SwitchMark checked={on.length > 0} />
-                    </button>
-                )}
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={on.length > 0}
+                    aria-label={title}
+                    className={cn("flex shrink-0 items-center px-4", FOCUS)}
+                    onClick={() =>
+                        choose(
+                            on.length ? [] : cards.map((c) => c.id),
+                            title,
+                            !on.length,
+                        )
+                    }
+                >
+                    <SwitchMark checked={on.length > 0} />
+                </button>
             </div>
             <div id={list} hidden={!open} className="border-t bg-muted/40 py-1">
                 {open &&

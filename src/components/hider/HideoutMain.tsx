@@ -32,7 +32,7 @@ import {
     Tiles,
 } from "@/components/tabs/parts";
 import { SeekerCells, useSeekerGroups } from "@/components/tabs/SeekerCells";
-import { agoText } from "@/components/tabs/seekerCells";
+import { agoText } from "@/components/tabs/seekerCellTexts";
 import {
     hidingRadiusUnits,
     mapGeoJSON,
