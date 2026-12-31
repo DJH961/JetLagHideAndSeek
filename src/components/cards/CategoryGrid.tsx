@@ -41,7 +41,6 @@ import {
 import { useEdition } from "./shared";
 
 const GROUPS: CategoryGroup[] = [
-    "Regional",
     "Transit",
     "Administrative divisions",
     "Coordinates",

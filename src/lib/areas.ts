@@ -48,6 +48,8 @@ const regionalQuestionSchema = z
         id: z.string().regex(/^[a-z0-9-]+$/),
         name: z.string().min(1),
         plural: z.string().min(1),
+        /** Where it stands in the menu, among the usual ones. */
+        group: z.enum(["Transit", "Places of interest", "Natural"]),
         /** Places, lines such as a shore, or how a station's name ends. */
         about: z.enum(["points", "lines", "ending"]),
         /** The key in `places.json`; absent for "ending". */

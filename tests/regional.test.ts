@@ -749,21 +749,46 @@ describe("what is shown", () => {
             createElement(component as ComponentType<object>, props),
         );
 
-    it("has the regional area only there", () => {
-        const page = () =>
-            renderToStaticMarkup(RULE_PAGES.questions!.content as any);
-        expect(page()).toContain("Regional questions");
-        expect(page()).not.toContain("Switched off here");
+    it("has its questions among those of their kind, only there", () => {
+        const kinds = [
+            "questions",
+            "matching",
+            "measuring",
+            "tentacles",
+            "photos",
+        ] as const;
+        const page = (kind: (typeof kinds)[number]) =>
+            renderToStaticMarkup(RULE_PAGES[kind]!.content as any);
+        expect(page("questions")).toContain("Lake Constance");
+        for (const kind of kinds.slice(1)) {
+            expect(page(kind)).not.toContain("Lake Constance");
+        }
         setHouseRules(ON);
-        expect(page()).toContain("Breweries within 25 km");
-        expect(page()).toContain("Switched off here");
-        expect(page()).toContain("A bakery counter");
-        const tentacles = () =>
-            renderToStaticMarkup(RULE_PAGES.tentacles!.content as any);
-        expect(tentacles()).toContain("Made for Lake Constance");
+        const own = {
+            matching: "Place name ending",
+            measuring: "Lake shore",
+            tentacles: "Breweries",
+            photos: "A bakery counter",
+        };
+        for (const [kind, name] of Object.entries(own)) {
+            expect(page(kind as keyof typeof own)).toContain(name);
+        }
+        // Each in the group of its reach
+        const all = page("tentacles");
+        const large = all.indexOf("Large, within 25 km");
+        const [near, far] = [all.slice(0, large), all.slice(large)];
+        expect(near).toContain("Döner places");
+        expect(near).not.toContain("Breweries");
+        expect(far).toContain("Breweries");
+        setHouseRules({
+            ...ON,
+            tentacleNear: { value: 3, unit: "kilometers" },
+        });
+        expect(page("tentacles")).toContain("Within 2 km");
         goBerlin();
-        expect(page()).not.toMatch(/Regional|Lake Constance/);
-        expect(tentacles()).not.toContain("Made for");
+        for (const kind of kinds) {
+            expect(page(kind)).not.toMatch(/Lake Constance|Döner|Breweries/);
+        }
     });
 
     it("draws a card for each kind", () => {

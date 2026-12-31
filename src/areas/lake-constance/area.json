@@ -34,6 +34,7 @@
     "questions": [
         {
             "id": "lc-doner",
+            "group": "Places of interest",
             "name": "Döner place",
             "plural": "Döner places",
             "about": "points",
@@ -47,6 +48,7 @@
         },
         {
             "id": "lc-bakery",
+            "group": "Places of interest",
             "name": "Bakery",
             "plural": "Bakeries",
             "about": "points",
@@ -60,6 +62,7 @@
         },
         {
             "id": "lc-ice-cream",
+            "group": "Places of interest",
             "name": "Ice cream parlour",
             "plural": "Ice cream parlours",
             "about": "points",
@@ -73,6 +76,7 @@
         },
         {
             "id": "lc-bathing",
+            "group": "Natural",
             "name": "Bathing spot",
             "plural": "Bathing spots",
             "about": "points",
@@ -86,6 +90,7 @@
         },
         {
             "id": "lc-castle",
+            "group": "Places of interest",
             "name": "Castle",
             "plural": "Castles",
             "about": "points",
@@ -101,6 +106,7 @@
         },
         {
             "id": "lc-brewery",
+            "group": "Places of interest",
             "name": "Brewery",
             "plural": "Breweries",
             "about": "points",
@@ -120,6 +126,7 @@
         },
         {
             "id": "lc-pier",
+            "group": "Transit",
             "name": "Ship pier",
             "plural": "Ship piers",
             "about": "points",
@@ -135,6 +142,7 @@
         },
         {
             "id": "lc-aldi",
+            "group": "Places of interest",
             "name": "Aldi or Hofer",
             "plural": "Aldi and Hofer shops",
             "about": "points",
@@ -150,6 +158,7 @@
         },
         {
             "id": "lc-shore",
+            "group": "Natural",
             "name": "Lake shore",
             "plural": "Lake shores",
             "about": "lines",
@@ -162,6 +171,7 @@
         },
         {
             "id": "lc-ending",
+            "group": "Transit",
             "name": "Place name ending",
             "plural": "Place name endings",
             "about": "ending",
@@ -299,8 +309,8 @@
             "name": "Whole lake: Konstanz, Überlingen, Bregenz",
             "ticket": "extra",
             "season": "Daily, 26 March to 10 October 2027",
-            "trips": "End to end twice a day, about 4 h; shorter parts more often",
-            "price": "Short hop 7.50 to 10.20 €, day pass 25 to 47.50 € (2027). 25% off the normal fare with the Bodensee Ticket",
+            "trips": "2 a day end to end (4 h), more on short parts",
+            "price": "day pass 25 to 47.50 € (2027)",
             "link": "https://www.bsb.de/",
             "lines": ["Ship Konstanz-Bregenz", "Ship Konstanz-Überlingen"],
             "stops": [
@@ -406,8 +416,8 @@
             "id": "rorschach-lindau",
             "name": "Rorschach-Lindau",
             "ticket": "extra",
-            "season": "Weekends and holidays 26 March to 2 May 2027, daily from 6 May to 12 September",
-            "trips": "5 a day each way, about 1 h; one goes via Bregenz",
+            "season": "Weekends from 26 March 2027, daily from 6 May",
+            "trips": "5 a day, about 1 h",
             "link": "https://www.bodensee-schiffe.ch/kursschifffahrt-fahrplaene/",
             "lines": ["Ship Rorschach-Lindau"],
             "stops": [
@@ -444,9 +454,9 @@
             "id": "untersee-rhine",
             "name": "Untersee and Rhine: Kreuzlingen-Schaffhausen",
             "ticket": "extra",
-            "season": "Thursday to Sunday and holidays from 26 March 2027, daily 1 May to 10 October",
-            "trips": "3 a day each way, 4 on Sundays and holidays",
-            "price": "Day pass CHF 49.50 (2027). 25% off the normal fare with the Bodensee Ticket",
+            "season": "Thursday to Sunday from 26 March 2027, daily from 1 May",
+            "trips": "3 a day, 4 on Sundays",
+            "price": "day pass CHF 49.50 (2027)",
             "link": "https://www.urh.ch/fahrplan",
             "lines": ["Ship Kreuzlingen-Schaffhausen"],
             "stops": [
@@ -565,9 +575,9 @@
             "id": "radolfzell-reichenau",
             "name": "Radolfzell-Reichenau",
             "ticket": "extra",
-            "season": "Wednesday to Sunday, 26 March to 10 October 2027",
-            "trips": "4 a day each way",
-            "price": "8.60 € single, day pass 17.20 € (2027). 25% off the normal fare with the Bodensee Ticket",
+            "season": "Wednesday to Sunday, from 26 March 2027",
+            "trips": "4 a day",
+            "price": "8.60 €, day pass 17.20 € (2027)",
             "link": "https://www.bsb.de/",
             "lines": ["Ship Radolfzell-Reichenau"],
             "stops": [
@@ -604,8 +614,8 @@
             "name": "Wallhausen-Überlingen",
             "ticket": "extra",
             "season": "Daily, 3 April to 3 October 2027",
-            "trips": "Nearly hourly by day, 9 each way, 7 on weekends and holidays",
-            "price": "6 € single (2026)",
+            "trips": "9 a day, 7 on weekends",
+            "price": "6 € (2026)",
             "link": "https://www.personenschifffahrt-bodensee.de/fahrpl%C3%A4ne",
             "lines": ["Ship Wallhausen-Überlingen"],
             "stops": [
@@ -630,7 +640,7 @@
             "ticket": "extra",
             "season": "All year",
             "trips": "About hourly",
-            "price": "14.30 € single (2026), no discount",
+            "price": "14.30 € (2026)",
             "link": "https://www.der-katamaran.de/",
             "lines": ["Catamaran Konstanz-Friedrichshafen"],
             "stops": [

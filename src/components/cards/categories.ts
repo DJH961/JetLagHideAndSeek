@@ -15,7 +15,6 @@ import {
 export type CategoryKind = "matching" | "measuring" | "tentacles";
 
 export type CategoryGroup =
-    | "Regional"
     | "Transit"
     | "Administrative divisions"
     | "Coordinates"
@@ -266,19 +265,14 @@ const REGIONAL = (["matching", "measuring", "tentacles"] as const).flatMap(
         AREA_PACKS.flatMap((pack) =>
             (pack.questions ?? [])
                 .filter((x) => x.kinds.some((y) => y.kind === kind))
-                .map(({ id, name, plural, about }) => ({
+                .map(({ id, name, plural, about, group }) => ({
                     kind,
                     pack: pack.id,
                     category:
                         kind === "tentacles"
-                            ? category(
-                                  "Regional",
-                                  `local:${id}`,
-                                  plural,
-                                  plural,
-                              )
+                            ? category(group, `local:${id}`, plural, plural)
                             : category(
-                                  "Regional",
+                                  group,
                                   `local:${id}`,
                                   name,
                                   REGIONAL_LINES[about](name),
@@ -327,7 +321,7 @@ export const findCategory = (kind: CategoryKind, value: string): Category => {
             ?.category ??
         // Of a newer app
         category(
-            "Regional",
+            "Places of interest",
             value,
             "Regional question",
             regionalById(localOf(value))?.question.name ?? "Regional question",

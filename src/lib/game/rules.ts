@@ -355,10 +355,23 @@ export const levelTentacles = (
         tentacleLevel(size, rules)
     ];
 
+/** Regional kinds which reach farther than this, in km, are large ones. */
+const NEAR_KM = 5;
+
+/** The level a kind belongs to, a regional one by its own reach. */
+export const levelOfTentacle = (kind: string): "near" | "far" => {
+    const own = regionalById(localOf(kind))?.question.kinds.find(
+        (x) => x.reach,
+    );
+    const near = own
+        ? own.reach! <= NEAR_KM
+        : (TENTACLE_KINDS.near as string[]).includes(kind);
+    return near ? "near" : "far";
+};
+
 /**
  * The kinds of place which can be asked, the usual first one first. Each has a
- * switch of its own within the level; those of a regional game have their own
- * reach, so they only need that there are tentacles at all.
+ * switch of its own within the level.
  */
 export const tentacleKinds = (
     size: GameSize | undefined,
@@ -366,9 +379,15 @@ export const tentacleKinds = (
 ): TentacleKind[] => {
     const usual = levelTentacles(size, rules);
     if (!usual.length) return [];
-    const own = regionOn(rules)?.questions ?? [];
-    return [...usual, ...own.map((x): LocalValue => `${LOCAL}${x.id}`)].filter(
-        (kind) => isAsked(subjectOfPlace("tentacles", kind), rules),
+    const own = (regionOn(rules)?.questions ?? [])
+        .map((x): LocalValue => `${LOCAL}${x.id}`)
+        .filter(
+            (kind) =>
+                levelOfTentacle(kind) === "near" ||
+                tentacleLevel(size, rules) === "both",
+        );
+    return [...usual, ...own].filter((kind) =>
+        isAsked(subjectOfPlace("tentacles", kind), rules),
     );
 };
 
@@ -385,9 +404,7 @@ export const tentacleDistances = (
 const tentacleReach = (size: GameSize | undefined, rules: TentacleRules) => {
     const kinds = tentacleKinds(size, rules);
     return (["near", "far"] as const).filter((level) =>
-        (TENTACLE_KINDS[level] as TentacleKind[]).some((x) =>
-            kinds.includes(x),
-        ),
+        kinds.some((x) => levelOfTentacle(x) === level),
     );
 };
 
@@ -405,7 +422,7 @@ export const tentacleDistance = (
     const near =
         kind === "custom"
             ? tentacleReach(size, rules).join() === "near"
-            : (TENTACLE_KINDS.near as string[]).includes(kind);
+            : levelOfTentacle(kind) === "near";
     return tentacleDistances(chosen, rules)[near ? "near" : "far"];
 };
 

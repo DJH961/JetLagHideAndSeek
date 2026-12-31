@@ -290,10 +290,10 @@ describe("kinds of tentacles", () => {
         expect(asked(back)).toContain("cinema");
         expect(asked(back)).not.toContain("museum");
         setHouseRules(back);
-        // One row each; the other two places show the same switch
-        expect(page().match(/type="checkbox"/g)).toHaveLength(8);
-        expect(page().match(/Only for Lake Constance/g)).toHaveLength(4);
-        expect(page()).toContain("Made for Lake Constance");
+        // One row each, with the five of the place in between
+        expect(page().match(/type="checkbox"/g)).toHaveLength(8 + 5);
+        expect(page().match(/Off for Lake Constance/g)).toHaveLength(3);
+        expect(page().match(/On for Lake Constance/g)).toHaveLength(1);
         // A medium game has no large ones, whatever was switched
         const metro = {
             ...on,

@@ -103,7 +103,8 @@ shows of them.
   `public/areas/<id>/places.json` exists: `points` by set (`[id, name, lat, lng]`)
   and `lines` by set (lists of `[lng, lat]`).
 - `questions`: questions about the place. `id` (never change or reuse it), `name`,
-  `plural`, `about` (`points`, `lines` such as a shore, or `ending` of station
+  `plural`, `group` (`Transit`, `Places of interest` or `Natural`, its place in the
+  menu), `about` (`points`, `lines` such as a shore, or `ending` of station
   names), `set` or `endings`, and `kinds`: `{ "kind": "tentacles", "reach": 25 }`,
   `matching` or `measuring`, each with a switch; `"off": true` starts it off.
 - `swapsOut`: questions with no use here, such as `"measuring:coastline"`. They

@@ -115,7 +115,7 @@ const Kind = ({
     onChange,
 }: {
     name: string;
-    count?: string;
+    count?: ReactNode;
     checked: boolean;
     onChange: (on: boolean) => void;
 }) => (
@@ -209,15 +209,23 @@ function Ships({ pack }: { pack: AreaPack }) {
                             <Kind
                                 name={ship.name}
                                 count={[
-                                    ship.ticket === "extra"
-                                        ? "Extra ticket"
-                                        : "In the ticket",
+                                    [
+                                        ship.ticket === "extra"
+                                            ? "Extra ticket"
+                                            : "In the ticket",
+                                        ship.price,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(": "),
                                     ship.season,
                                     ship.trips,
-                                    ship.price,
                                 ]
                                     .filter(Boolean)
-                                    .join(" · ")}
+                                    .map((line) => (
+                                        <span key={line} className="block">
+                                            {line}
+                                        </span>
+                                    ))}
                                 checked={isShipOn(pack, ship, ids)}
                                 onChange={(next) => change(ship, next)}
                             />

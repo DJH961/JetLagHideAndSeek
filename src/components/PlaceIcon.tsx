@@ -1,9 +1,12 @@
 import {
     ArrowUpFromLine,
+    Beer,
     Building2,
     BusFront,
     CaseSensitive,
+    Castle,
     Clapperboard,
+    Croissant,
     Droplets,
     Fence,
     FerrisWheel,
@@ -11,6 +14,7 @@ import {
     Flag,
     Globe,
     Hospital,
+    IceCreamCone,
     Landmark,
     LandPlot,
     LetterText,
@@ -27,6 +31,8 @@ import {
     Plane,
     Route,
     Sandwich,
+    Ship,
+    ShoppingCart,
     Signpost,
     Sprout,
     SquareDashed,
@@ -38,6 +44,7 @@ import {
     TramFront,
     Trees,
     Waves,
+    WavesLadder,
 } from "lucide-react";
 
 import { localOf, type LocalValue, regionalById } from "@/lib/game/rules";
@@ -107,10 +114,13 @@ const PLACE_ICONS: Record<Exclude<Base<PlaceValue>, LocalValue>, LucideIcon> = {
 /** Of regional questions, by the key of their places; else a plain pin. */
 const SET_ICONS: Record<string, LucideIcon> = {
     doner: Sandwich,
-    bakery: Store,
-    aldi: Store,
-    castle: Landmark,
-    bathing: Droplets,
+    bakery: Croissant,
+    icecream: IceCreamCone,
+    aldi: ShoppingCart,
+    castle: Castle,
+    brewery: Beer,
+    pier: Ship,
+    bathing: WavesLadder,
     shore: Waves,
 };
 

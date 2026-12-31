@@ -21,6 +21,7 @@ import {
     isExtra,
     isNewQuestion,
     kilometers,
+    levelOfTentacle,
     subjectOfPlace,
     TENTACLE_KINDS,
     tentacleKinds,
@@ -124,6 +125,30 @@ export const regionalChoices = (
         left: usual(pack.swapsOut),
     };
 };
+
+/** Those made for the place, by the name they have among others of the kind. */
+export const localChoices = (pack: AreaPack) => [
+    ...(pack.questions ?? []).flatMap(({ id, plural, kinds }) =>
+        kinds.map(({ kind, reach }) => ({
+            subject: `${kind}:${id}`,
+            kind: kind as RegionalChoice["kind"],
+            name: reach ? plural : findCategory(kind, `local:${id}`).name,
+            ...(reach && {
+                level: levelOfTentacle(`local:${id}`),
+                reach: reach * 1000,
+                reachText: formatDistance({ value: reach, unit: "kilometers" }),
+            }),
+        })),
+    ),
+    ...packPhotos(pack).map(({ id, name }) => ({
+        subject: photoSubject(id),
+        kind: "photo" as const,
+        name,
+        level: undefined,
+        reach: undefined,
+        reachText: undefined,
+    })),
+];
 
 /* What is chosen. The regional game is no part of it: its switches are apart */
 

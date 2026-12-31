@@ -4,6 +4,7 @@ import {
     Camera,
     CloudSun,
     type LucideIcon,
+    MapPin,
     Pencil,
     Plus,
     Radar as RadarIcon,
@@ -48,21 +49,16 @@ import {
     type PhotoRule,
 } from "@/lib/game/photoRules";
 import { proposals, proposePhotos } from "@/lib/game/proposals";
-import {
-    pickRegional,
-    regionHere,
-    regionOf,
-    switchRegion,
-} from "@/lib/game/regionalGame";
+import { regionHere, regionOf, switchRegion } from "@/lib/game/regionalGame";
 import { requestRules, requestSetup } from "@/lib/game/requests";
 import {
     changedChoices,
     choicesOf,
     LENGTH_COMPARE,
     type ListId,
+    localChoices,
     pickQuestions,
     type QuestionKind,
-    type RegionalChoice,
     regionalChoices,
     standardQuestions,
     SWITCHES,
@@ -75,7 +71,6 @@ import {
     freeDistance,
     hasShortList,
     isAsked,
-    levelTentacles,
     regionOn,
     tentacleDistances,
     type TentacleLevel,
@@ -121,6 +116,7 @@ const PhotoChoice = () => {
     const [editing, setEditing] = useState<string | null>(null);
     const own = ownPhotos(photos);
     const full = editing === null && own.length >= MAX_CUSTOM_PHOTOS;
+    const local = useLocalChoices("photo");
 
     const save = (change: Partial<NonNullable<Rules["photos"]>>) =>
         proposePhotos({ ...photos, ...change });
@@ -265,6 +261,35 @@ const PhotoChoice = () => {
                     )}
                 </form>
             </div>
+            {local.list.length > 0 && (
+                <div>
+                    <h4 className="text-[13px] font-semibold text-muted-foreground">
+                        {local.name}
+                    </h4>
+                    {local.list.map(({ subject, name }) => (
+                        <label key={subject} className={checkClass}>
+                            <input
+                                type="checkbox"
+                                className={boxClass}
+                                checked={isAsked(subject, rules)}
+                                onChange={(e) =>
+                                    requestRules(
+                                        switchQuestion(
+                                            subject,
+                                            e.target.checked,
+                                            rules,
+                                        ),
+                                        `${name} (photo): ${onOff(e.target.checked)}`,
+                                    )
+                                }
+                            />
+                            <span className="min-w-0 break-words py-1">
+                                {name}
+                            </span>
+                        </label>
+                    ))}
+                </div>
+            )}
             {GROUPS.map(([group, title]) => (
                 <div key={group}>
                     <h4 className="text-[13px] font-semibold text-muted-foreground">
@@ -598,133 +623,60 @@ const RuleSwitch = ({ id }: { id: SwitchId }) => {
     );
 };
 
-const Checks = ({ list }: { list: ReturnType<typeof choicesOf> }) => {
+/** A usual question which the regional game switches says so. */
+const regionHint = (subject: string, rules: Rules) => {
+    const pack = regionOf(subject, rules);
+    return pack && !localChoices(pack).some((x) => x.subject === subject)
+        ? `${isAsked(subject, rules) ? "On" : "Off"} for ${pack.name}`
+        : undefined;
+};
+
+interface Choice {
+    subject: string;
+    name: string;
+    kind: string;
+    hint?: string;
+}
+
+/** The questions of one kind made for this place; none without its game. */
+const useLocalChoices = (kind: string) => {
     const rules = useStore(houseRules);
     useStore(regionHere);
-    return list.map(({ subject, name, kind }) => (
-        <label key={subject} className={cn(checkClass, "px-4")}>
-            <input
-                type="checkbox"
-                className={boxClass}
-                checked={isAsked(subject, rules)}
-                onChange={(e) =>
-                    requestRules(
-                        switchQuestion(subject, e.target.checked, rules),
-                        // "Museum" is in more than one kind
-                        `${name}${kind === "tentacles" ? " (tentacles)" : ""}: ${onOff(e.target.checked)}`,
-                    )
-                }
-            />
-            <span className="min-w-0 break-words py-1">
-                {name}
-                {regionOf(subject, rules) && (
-                    <span className="block text-[13px] text-muted-foreground">
-                        Only for {regionOn(rules)!.name}
-                    </span>
-                )}
-            </span>
-        </label>
-    ));
-};
-
-const KIND_NAMES: Record<RegionalChoice["kind"], string> = {
-    matching: "Matching",
-    measuring: "Measuring",
-    tentacles: "Tentacles",
-    photo: "Photo",
-};
-
-/** The switches of the regional game, whatever kind of question they are. */
-const RegionalSwitches = ({
-    title,
-    list,
-}: {
-    title: string;
-    list: RegionalChoice[];
-}) => {
-    const rules = useStore(houseRules);
-    const size = useStore(sizeNow);
-    const pack = useStore(regionHere)!;
-    const hasLevel = (subject: string) => {
-        const [, id] = subject.split(":");
-        const level = levelTentacles(size, rules);
-        return pack.questions?.some((x) => x.id === id)
-            ? level.length > 0
-            : level.some((x) => x === id);
+    const pack = regionOn(rules);
+    return {
+        name: pack?.name,
+        list: pack ? localChoices(pack).filter((x) => x.kind === kind) : [],
     };
-    return (
-        <>
-            <Heading>{title}</Heading>
-            <Rows label={title}>
-                {list.map(({ subject, name, kind }) => {
-                    // Left out as a whole by another rule
-                    const none =
-                        (kind === "measuring" && rules.measuring === false) ||
-                        (kind === "tentacles" && !hasLevel(subject));
-                    return (
-                        <SwitchRow
-                            key={subject}
-                            title={name}
-                            hint={
-                                none
-                                    ? `${KIND_NAMES[kind]}, left out now by another rule`
-                                    : KIND_NAMES[kind]
-                            }
-                            disabled={none}
-                            checked={!none && isAsked(subject, rules)}
-                            onChange={(on) =>
-                                requestRules(
-                                    pickRegional(rules, pack, [subject], on),
-                                    `${name} (${kind}): ${onOff(on)}`,
-                                )
-                            }
-                        />
-                    );
-                })}
-            </Rows>
-        </>
-    );
 };
 
-/** Only in a place which has questions of its own. */
-const RegionalQuestions = () => {
+const Checks = ({ list }: { list: Choice[] }) => {
     const rules = useStore(houseRules);
-    const pack = useStore(regionHere);
-    if (!pack) return null;
-    const on = regionOn(rules) === pack;
-    const { added, left } = regionalChoices(pack);
-    return (
-        <>
-            <Heading>Regional questions</Heading>
-            <Rows>
-                <SwitchRow
-                    strong
-                    title={pack.name}
-                    hint="Questions made for this place. Some of the usual ones are switched off for them"
-                    checked={on}
-                    onChange={(next) =>
+    useStore(regionHere);
+    return list.map(
+        ({ subject, name, kind, hint = regionHint(subject, rules) }) => (
+            <label key={subject} className={cn(checkClass, "px-4")}>
+                <input
+                    type="checkbox"
+                    className={boxClass}
+                    checked={isAsked(subject, rules)}
+                    onChange={(e) =>
                         requestRules(
-                            switchRegion(rules, pack, next),
-                            `Regional questions of ${pack.name}: ${onOff(next)}`,
+                            switchQuestion(subject, e.target.checked, rules),
+                            // "Museum" is in more than one kind
+                            `${name}${kind === "tentacles" ? " (tentacles)" : ""}: ${onOff(e.target.checked)}`,
                         )
                     }
                 />
-            </Rows>
-            {on && (
-                <>
-                    <RegionalSwitches
-                        title="Made for this place"
-                        list={added}
-                    />
-                    {left.length > 0 && (
-                        <RegionalSwitches
-                            title="Switched off here"
-                            list={left}
-                        />
+                <span className="min-w-0 break-words py-1">
+                    {name}
+                    {hint && (
+                        <span className="block text-[13px] text-muted-foreground">
+                            {hint}
+                        </span>
                     )}
-                </>
-            )}
-        </>
+                </span>
+            </label>
+        ),
     );
 };
 
@@ -732,6 +684,7 @@ const RegionalQuestions = () => {
 const QuestionList = ({ kind }: { kind: QuestionKind }) => {
     const rules = useStore(houseRules);
     const list = choicesOf(kind);
+    const local = useLocalChoices(kind);
     const changed = changedChoices(rules).some((x) => x.kind === kind);
     return (
         <>
@@ -747,6 +700,14 @@ const QuestionList = ({ kind }: { kind: QuestionKind }) => {
             <Rows label="More questions">
                 <Checks list={list.filter((x) => x.added)} />
             </Rows>
+            {local.list.length > 0 && (
+                <>
+                    <Heading>{local.name}</Heading>
+                    <Rows label={local.name}>
+                        <Checks list={local.list} />
+                    </Rows>
+                </>
+            )}
             {changed && kind !== "weather" && (
                 <button
                     type="button"
@@ -872,19 +833,6 @@ const PhotoList = ({ id }: { id: ListId & "xPhotos" }) => {
     );
 };
 
-/** Those of the regional game, beside the ones of the rulebook. */
-const RegionalPhotos = () => {
-    const rules = useStore(houseRules);
-    useStore(regionHere);
-    const pack = regionOn(rules);
-    const list = pack
-        ? regionalChoices(pack).added.filter((x) => x.kind === "photo")
-        : [];
-    return pack && list.length ? (
-        <RegionalSwitches title={`Made for ${pack.name}`} list={list} />
-    ) : null;
-};
-
 const TENTACLE_FIELDS = [
     { reach: "near", rule: "tentacleNear", label: "Small" },
     { reach: "far", rule: "tentacleFar", label: "Large" },
@@ -979,6 +927,7 @@ const TentacleSwitches = () => {
     const level = tentacleLevel(useStore(sizeNow), rules);
     const now = tentacleDistances(useStore(edition) ?? "metric", rules);
     const changed = changedChoices(rules).some((x) => x.kind === "tentacles");
+    const local = useLocalChoices("tentacles").list;
     return (
         <>
             {TENTACLE_FIELDS.filter(
@@ -989,7 +938,21 @@ const TentacleSwitches = () => {
                     <Fragment key={reach}>
                         <Heading>{title}</Heading>
                         <Rows label={title}>
-                            <Checks list={tentaclesOf(reach)} />
+                            <Checks
+                                list={[
+                                    ...tentaclesOf(reach),
+                                    ...local
+                                        .filter((x) => x.level === reach)
+                                        .map((x) => ({
+                                            ...x,
+                                            // Their reach does not change
+                                            hint:
+                                                x.reach !== metres(now[reach])
+                                                    ? `Within ${x.reachText}`
+                                                    : undefined,
+                                        })),
+                                ]}
+                            />
                         </Rows>
                     </Fragment>
                 );
@@ -1010,20 +973,6 @@ const TentacleSwitches = () => {
             )}
         </>
     );
-};
-
-/** Those of the regional game, which have their own reach. */
-const RegionalTentacles = () => {
-    const rules = useStore(houseRules);
-    useStore(regionHere);
-    const pack = regionOn(rules);
-    if (!pack) return null;
-    const own = regionalChoices(pack).added.filter(
-        (x) => x.kind === "tentacles",
-    );
-    return own.length ? (
-        <RegionalSwitches title={`Made for ${pack.name}`} list={own} />
-    ) : null;
 };
 
 const Answers = () => {
@@ -1234,25 +1183,50 @@ export const useRuleGroups = () => {
     );
 };
 
+/** Only in a place which has questions of its own. */
+const RegionalSwitch = () => {
+    const rules = useStore(houseRules);
+    const pack = useStore(regionHere);
+    if (!pack) return null;
+    const on = regionOn(rules) === pack;
+    const { left } = regionalChoices(pack);
+    const added = localChoices(pack);
+    const text = on
+        ? `${added.filter((x) => isAsked(x.subject, rules)).length} questions made for it, ${left.filter((x) => !isAsked(x.subject, rules)).length} usual ones off`
+        : `${added.length} questions made for it, in place of ${left.length} usual ones`;
+    return (
+        <SwitchRow
+            icon={MapPin}
+            title={pack.name}
+            hint={text}
+            checked={on}
+            onChange={(next) =>
+                requestRules(
+                    switchRegion(rules, pack, next),
+                    `Regional questions of ${pack.name}: ${onOff(next)}`,
+                )
+            }
+        />
+    );
+};
+
 const Questions = () => (
-    <>
-        <Rows>
-            {useRuleGroups()
-                .find((x) => x.id === "questions")!
-                // The regional ones are chosen here, below
-                .lines.filter((x) => x.page !== "questions")
-                .map(({ title, text, page }) => (
-                    <Row
-                        key={page}
-                        icon={ICONS[page]}
-                        title={title}
-                        hint={text}
-                        onClick={() => openPage("share", `setup-${page}`)}
-                    />
-                ))}
-        </Rows>
-        <RegionalQuestions />
-    </>
+    <Rows>
+        {useRuleGroups()
+            .find((x) => x.id === "questions")!
+            // The regional ones have their switch here
+            .lines.filter((x) => x.page !== "questions")
+            .map(({ title, text, page }) => (
+                <Row
+                    key={page}
+                    icon={ICONS[page]}
+                    title={title}
+                    hint={text}
+                    onClick={() => openPage("share", `setup-${page}`)}
+                />
+            ))}
+        <RegionalSwitch />
+    </Rows>
 );
 
 const CardRules = () => (
@@ -1322,7 +1296,6 @@ export const RULE_PAGES: Partial<
                     <Tentacles />
                 </Rows>
                 <TentacleSwitches />
-                <RegionalTentacles />
             </>
         ),
     },
@@ -1332,7 +1305,6 @@ export const RULE_PAGES: Partial<
         content: (
             <>
                 <PhotoList id="xPhotos" />
-                <RegionalPhotos />
                 <div className="border-y bg-card">
                     <PhotoChoice />
                 </div>
