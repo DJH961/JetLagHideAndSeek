@@ -1,6 +1,8 @@
 /** Numbers from the rulebook of the home game. */
 import * as turf from "@turf/turf";
+import _ from "lodash";
 
+import { AREA_PACKS, type AreaPack, type RegionalQuestion } from "@/lib/areas";
 import {
     type Distance,
     type Edition,
@@ -186,15 +188,126 @@ export const distanceProblem = (
         : "Not a size in the house rules";
 };
 
+/* The regional game: questions of the place itself, see `areas.ts` */
+
+const LOCAL = "local:";
+
+/** How lists name a regional question: "local:" and its id. */
+export type LocalValue = `local:${string}`;
+
+/** The id of a regional question, undefined for any other. */
+export const localOf = (value: string | undefined) =>
+    value?.startsWith(LOCAL) ? value.slice(LOCAL.length) : undefined;
+
+/** What a list calls the kind of this question: "museum", "local:brewery". */
+export const valueOf = (data: object): string => {
+    const { type, locationType, local } = data as Record<string, string>;
+    const value = locationType ?? type;
+    return value === "local" ? `${LOCAL}${local}` : value;
+};
+
+/** The fields of a question which say what it is about, from `valueOf`. */
+export const kindFields = (kind: string, value: string | undefined) => {
+    const local = localOf(value);
+    return {
+        [kind === "tentacles" ? "locationType" : "type"]:
+            local === undefined ? value : "local",
+        ...(local !== undefined && { local }),
+    };
+};
+
+/** Of all packs, wherever the game is: old questions keep their name. */
+const REGIONAL = new Map(
+    AREA_PACKS.flatMap((pack) =>
+        (pack.questions ?? []).map(
+            (question) => [question.id, { pack, question }] as const,
+        ),
+    ),
+);
+
+export const regionalById = (
+    id: string | undefined,
+): { pack: AreaPack; question: RegionalQuestion } | undefined =>
+    REGIONAL.get(id ?? "");
+
+/** Whether it is about how the name of a station ends. */
+export const isEnding = ({ id, data }: { id: string; data: object }) => {
+    const { type, local } = data as Record<string, string>;
+    return (
+        id === "matching" &&
+        type === "local" &&
+        regionalById(local)?.question.about === "ending"
+    );
+};
+
+const kindOfSubject = (pack: AreaPack, subject: string) => {
+    const [kind, id] = subject.split(":");
+    return pack.questions
+        ?.find((x) => x.id === id)
+        ?.kinds.find((x) => x.kind === kind);
+};
+
+let readRegion = (): AreaPack | null => null;
+
+/** `regionalGame.ts` tells where the game is, which needs the map. */
+export const readRegionFrom = (read: () => AreaPack | null) => {
+    readRegion = read;
+};
+
+type RegionalRules = Pick<HouseRules, "regional">;
+
+/** The pack whose regional game is played now, else null. */
+export const regionOn = ({ regional }: RegionalRules): AreaPack | null => {
+    // Without a choice nothing has to be worked out
+    if (!regional || !Object.values(regional).some((x) => x.on)) return null;
+    const pack = readRegion();
+    return pack && regional[pack.id]?.on ? pack : null;
+};
+
+/** Whether the pack decides about this question, until a switch does. */
+export const isRegional = (pack: AreaPack, subject: string) =>
+    subject.startsWith("photo:") ||
+    !!kindOfSubject(pack, subject) ||
+    !!pack.swapsOut?.includes(subject) ||
+    !!pack.swapsIn?.includes(subject);
+
+/** How a question of the regional game starts; undefined: as elsewhere. */
+export const regionalStart = (pack: AreaPack, subject: string) => {
+    const own = kindOfSubject(pack, subject);
+    if (own) return !own.off;
+    if (pack.swapsOut?.includes(subject)) return false;
+    if (
+        pack.swapsIn?.includes(subject) ||
+        pack.photos?.some((x) => `photo:${x.id}` === subject)
+    ) {
+        return true;
+    }
+    return undefined;
+};
+
+/** What the level and the distances of tentacles say, whatever is switched. */
+export const tentacleSetting = <T extends TentacleRules>(rules: T) =>
+    _.omit(rules, "picks", "regional");
+
+/** The rules without their regional game. */
+export const withoutRegion = <T extends RegionalRules>(rules: T): T =>
+    rules.regional ? (_.omit(rules, "regional") as T) : rules;
+
 /* Tentacles: which can be asked, and how far they reach */
 
 export type TentacleLevel = NonNullable<HouseRules["tentacles"]>;
 type TentacleRules = Pick<
     HouseRules,
-    "tentacles" | "tentacleNear" | "tentacleFar" | "smallTentacles"
+    | "tentacles"
+    | "tentacleNear"
+    | "tentacleFar"
+    | "smallTentacles"
+    | "picks"
+    | "extras"
+    | "regional"
 >;
 
-const TENTACLE_KINDS = {
+export const TENTACLE_KINDS = {
     near: ["museum", "library", "cinema", "hospital"],
     far: ["theme_park", "zoo", "aquarium", "metro"],
 } satisfies Record<"near" | "far", TentacleKind[]>;
@@ -212,12 +325,12 @@ export const tentacleLevel = (
 export const hasTentacles = (
     size: GameSize | undefined,
     rules: TentacleRules,
-) => tentacleLevel(size, rules) !== "none";
+) => tentacleKinds(size, rules).length > 0;
 
 /** The categories of the investigation book in use, as in its menu. */
 export const askTypes = (
     size: GameSize | undefined,
-    rules: TentacleRules & Pick<HouseRules, "measuring" | "picks">,
+    rules: TentacleRules & Pick<HouseRules, "measuring">,
 ): AskType[] => [
     "radius",
     "thermometer",
@@ -228,16 +341,36 @@ export const askTypes = (
     "photo",
 ];
 
-/** The kinds of place which can be asked, the usual first one first. */
-export const tentacleKinds = (
+const ALL_TENTACLES: TentacleKind[] = [
+    ...TENTACLE_KINDS.far,
+    ...TENTACLE_KINDS.near,
+];
+
+/** The usual kinds which the level allows, switched off or not. */
+export const levelTentacles = (
     size: GameSize | undefined,
     rules: TentacleRules,
 ): TentacleKind[] =>
-    ({
-        none: [],
-        near: TENTACLE_KINDS.near,
-        both: [...TENTACLE_KINDS.far, ...TENTACLE_KINDS.near],
-    })[tentacleLevel(size, rules)];
+    ({ none: [], near: TENTACLE_KINDS.near, both: ALL_TENTACLES })[
+        tentacleLevel(size, rules)
+    ];
+
+/**
+ * The kinds of place which can be asked, the usual first one first. Each has a
+ * switch of its own within the level; those of a regional game have their own
+ * reach, so they only need that there are tentacles at all.
+ */
+export const tentacleKinds = (
+    size: GameSize | undefined,
+    rules: TentacleRules,
+): TentacleKind[] => {
+    const usual = levelTentacles(size, rules);
+    if (!usual.length) return [];
+    const own = regionOn(rules)?.questions ?? [];
+    return [...usual, ...own.map((x): LocalValue => `${LOCAL}${x.id}`)].filter(
+        (kind) => isAsked(subjectOfPlace("tentacles", kind), rules),
+    );
+};
 
 /** Both distances, whether they can be asked or not. */
 export const tentacleDistances = (
@@ -248,6 +381,16 @@ export const tentacleDistances = (
     far: rules.tentacleFar ?? EDITIONS[chosen].tentacles.far,
 });
 
+/** The levels of which at least one kind can be asked. */
+const tentacleReach = (size: GameSize | undefined, rules: TentacleRules) => {
+    const kinds = tentacleKinds(size, rules);
+    return (["near", "far"] as const).filter((level) =>
+        (TENTACLE_KINDS[level] as TentacleKind[]).some((x) =>
+            kinds.includes(x),
+        ),
+    );
+};
+
 /** How far a question about this kind of place reaches. */
 export const tentacleDistance = (
     chosen: Edition,
@@ -255,9 +398,13 @@ export const tentacleDistance = (
     size: GameSize | undefined,
     rules: TentacleRules,
 ): Distance => {
+    const own = regionalById(localOf(kind))?.question.kinds.find(
+        (x) => x.reach,
+    );
+    if (own) return { value: own.reach!, unit: "kilometers" };
     const near =
         kind === "custom"
-            ? tentacleLevel(size, rules) === "near"
+            ? tentacleReach(size, rules).join() === "near"
             : (TENTACLE_KINDS.near as string[]).includes(kind);
     return tentacleDistances(chosen, rules)[near ? "near" : "far"];
 };
@@ -268,10 +415,8 @@ export const offeredTentacles = (
     size: GameSize | undefined,
     rules: TentacleRules,
 ): Distance[] => {
-    const { near, far } = tentacleDistances(chosen, rules);
-    return { none: [], near: [near], both: [near, far] }[
-        tentacleLevel(size, rules)
-    ];
+    const distances = tentacleDistances(chosen, rules);
+    return tentacleReach(size, rules).map((level) => distances[level]);
 };
 
 /** "none", "2 km" or "2 + 25 km". */
@@ -289,13 +434,18 @@ export const tentacleText = (
         : texts.join(" + ");
 };
 
-type RulesInForce = { size?: GameSize; rules: TentacleRules };
+type RulesInForce = {
+    size?: GameSize;
+    rules: TentacleRules;
+};
 let readRules = (): RulesInForce => ({ rules: {} });
 
 /** The ledger tells where to read them, as the schema cannot import it. */
 export const readRulesFrom = (read: () => RulesInForce) => {
     readRules = read;
 };
+
+export const rulesInForce = () => readRules().rules;
 
 /** The same for the game of now. */
 export const tentacleDistanceNow = (
@@ -335,12 +485,12 @@ export const subjectOf = (question: Question): string => {
         case "weather":
             return `weather:${data.metric}`;
         case "tentacles":
-            return `tentacles:${data.locationType}`;
+            return subjectOfPlace("tentacles", valueOf(data));
         case "matching":
         case "measuring": {
-            const type = String(data.type).replace(/-full$/, "");
-            const level = DIVISIONS.includes(type) && data.cat?.adminLevel;
-            return `${question.id}:${type}${level ? `:${level}` : ""}`;
+            const subject = subjectOfPlace(question.id, valueOf(data));
+            const level = DIVISIONS.includes(data.type) && data.cat?.adminLevel;
+            return `${subject}${level ? `:${level}` : ""}`;
         }
     }
 };
@@ -387,13 +537,26 @@ export const isNewQuestion = (subject: string) => {
 
 /** As in `subjectOf`, without the level of a division. */
 export const subjectOfPlace = (kind: string, value: string) =>
-    `${kind}:${value.replace(/-full$/, "")}`;
+    `${kind}:${localOf(value) ?? value.replace(/-full$/, "")}`;
 
-type AskedRules = Pick<HouseRules, "picks" | "extras">;
+type AskedRules = Pick<HouseRules, "picks" | "extras" | "regional">;
 
-/** Whether a question, by subject, is in play: matching, measuring, weather. */
+/**
+ * Whether a question, by subject, is in play: matching, measuring, weather and
+ * tentacles; in a regional game also the photos of the place. What is chosen
+ * there comes first, then what it switches by itself, then the usual rules.
+ * Tentacles also need their level, see `tentacleKinds`.
+ */
 export const isAsked = (subject: string, rules: AskedRules): boolean => {
     const [kind, value] = subject.split(":");
+    const pack = regionOn(rules);
+    const here =
+        pack &&
+        (rules.regional![pack.id].picks?.[subject] ??
+            regionalStart(pack, subject));
+    if (typeof here === "boolean") return here;
+    // Of another place, or while its game is off
+    if (REGIONAL.has(value)) return false;
     return (
         rules.picks?.[subject] ??
         (!isNewQuestion(subject) && (hasExtras(rules) || !isExtra(kind, value)))

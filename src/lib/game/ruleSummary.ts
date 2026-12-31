@@ -1,4 +1,5 @@
 /** The house rules in words, in the four groups of the set-up. */
+import { regionalCategories } from "@/components/cards/categories";
 import type { Edition, GameSize } from "@/lib/edition";
 import type { SetupPage } from "@/lib/gameTab";
 
@@ -16,15 +17,21 @@ import {
     choicesOf,
     LENGTH_COMPARE,
     PRESET_NAMES,
+    type QuestionChoice,
     type QuestionKind,
+    regionalChoices,
 } from "./ruleChoices";
 import {
     answerMinutes,
     freeDistance,
     hasShortList,
     isAsked,
+    levelTentacles,
     offeredDistances,
+    regionOn,
+    tentacleSetting,
     tentacleText,
+    withoutRegion,
 } from "./rules";
 
 export type RuleGroupId = "questions" | "asking" | "cards" | "map";
@@ -56,23 +63,30 @@ export const RULE_GROUPS: Record<RuleGroupId, string> = {
     map: "Rests and map edge",
 };
 
+/** "with A, with B", or "3 more" when that would be long. */
+const some = (list: QuestionChoice[], word: "with" | "without") =>
+    !list.length
+        ? ""
+        : list.length <= 2
+          ? list.map((x) => `${word} ${x.name}`).join(", ")
+          : `${list.length} ${word === "with" ? "more" : "fewer"}`;
+
 const questionLine = (
     kind: QuestionKind,
     title: string,
-    rules: HouseRules,
+    allRules: HouseRules,
 ): RuleLine => {
     const all = choicesOf(kind);
+    // The regional game is said in a line of its own
+    const rules = withoutRegion(allRules);
+    const count =
+        all.filter((x) => isAsked(x.subject, allRules)).length +
+        (kind === "weather" ? 0 : regionalCategories(kind, allRules).length);
     const on = all.filter((x) => isAsked(x.subject, rules));
     const more = on.filter((x) => !isAsked(x.subject, {}));
     const fewer = all.filter(
         (x) => isAsked(x.subject, {}) && !isAsked(x.subject, rules),
     );
-    const some = (list: typeof all, word: string) =>
-        !list.length
-            ? ""
-            : list.length <= 2
-              ? list.map((x) => `${word} ${x.name}`).join(", ")
-              : `${list.length} ${word === "with" ? "more" : "fewer"}`;
     const differs = [
         some(more, "with"),
         some(fewer, "without"),
@@ -104,9 +118,41 @@ const questionLine = (
     }
     return {
         title,
-        text: [`${on.length} questions`, ...differs].join(", "),
+        text: [`${count} questions`, ...differs].join(", "),
         page: kind,
         own: differs.length ? `${kind} ${differs.join(", ")}` : undefined,
+    };
+};
+
+const tentacleLine = (
+    all: HouseRules,
+    size: GameSize,
+    chosen: Edition,
+): RuleLine => {
+    const text = (rules: HouseRules | object) =>
+        tentacleText(chosen, size, rules);
+    const rules = withoutRegion(all);
+    const level = text(tentacleSetting(rules));
+    // Those the level leaves out are not missed one by one
+    const fewer = choicesOf("tentacles").filter(
+        ({ subject }) =>
+            levelTentacles(size, rules).some(
+                (x) => subject === `tentacles:${x}`,
+            ) && !isAsked(subject, rules),
+    );
+    const without = some(fewer, "without");
+    const own = [
+        level !== text({}) &&
+            (level === "none" ? "no tentacles" : `tentacles ${level}`),
+        without && (level === text({}) ? `tentacles ${without}` : without),
+    ].filter(Boolean);
+    return {
+        title: "Tentacles",
+        text: [upper(text(all)), text(all) !== "none" && without]
+            .filter(Boolean)
+            .join(", "),
+        page: "tentacles",
+        own: own.join(", ") || undefined,
     };
 };
 
@@ -147,6 +193,23 @@ const distanceLine = (
 
 const upper = (text: string) => text && text[0].toUpperCase() + text.slice(1);
 
+const regionalLine = (rules: HouseRules): RuleLine[] => {
+    const pack = regionOn(rules);
+    if (!pack) return [];
+    const { added } = regionalChoices(pack);
+    const on = added.filter((x) => isAsked(x.subject, rules)).length;
+    return [
+        {
+            title: "Regional questions",
+            // Stays with the place, whichever set is chosen
+            stays: true,
+            text: `${pack.name}, ${on} of ${added.length} in play`,
+            page: "questions",
+            own: `regional questions of ${pack.name}`,
+        },
+    ];
+};
+
 export const ruleGroups = (
     rules: HouseRules,
     size: GameSize,
@@ -156,12 +219,12 @@ export const ruleGroups = (
     /** How many numbered curse cards were entered. */
     numbered = 0,
 ): RuleGroup[] => {
-    const tentacles = tentacleText(chosen, size, rules);
-    const usualTentacles = tentacleText(chosen, size, {});
-    const photos = photosInPlay(size, rules.photos, rules.xPhotos);
-    const usualPhotos = photosInPlay(size);
+    const photos = photosInPlay(size, rules.photos, rules.xPhotos, rules);
+    const ownPhotos = photosInPlay(size, rules.photos, rules.xPhotos, {});
+    const usualPhotos = photosInPlay(size, undefined, false, {});
     const samePhotos =
-        photos.map((x) => x.id).join() === usualPhotos.map((x) => x.id).join();
+        ownPhotos.map((x) => x.id).join() ===
+        usualPhotos.map((x) => x.id).join();
     const minutes = answerMinutes("radius", size, rules);
     const photoMinutes = answerMinutes("photo", size, rules);
     const late = [
@@ -190,17 +253,7 @@ export const ruleGroups = (
                 questionLine("measuring", "Measuring", rules),
                 distanceLine("radius", "Radar", rules, size, chosen),
                 distanceLine("thermometer", "Thermometer", rules, size, chosen),
-                {
-                    title: "Tentacles",
-                    text: upper(tentacles),
-                    page: "tentacles",
-                    own:
-                        tentacles === usualTentacles
-                            ? undefined
-                            : tentacles === "none"
-                              ? "no tentacles"
-                              : `tentacles ${tentacles}`,
-                },
+                tentacleLine(rules, size, chosen),
                 {
                     title: "Photos",
                     text: `${photos.length} questions${rules.xPhotos ? ", the other list" : ""}`,
@@ -209,9 +262,10 @@ export const ruleGroups = (
                         ? "the other photos"
                         : samePhotos
                           ? undefined
-                          : `${photos.length} photos`,
+                          : `${ownPhotos.length} photos`,
                 },
                 questionLine("weather", "Weather", rules),
+                ...regionalLine(rules),
             ],
         },
         {

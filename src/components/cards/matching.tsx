@@ -7,7 +7,7 @@ import CustomInitDialog from "@/components/CustomInitDialog";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { lineReach } from "@/components/map/lineOverlay";
-import { PlaceIcon } from "@/components/PlaceIcon";
+import { PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
 import { defaultZoneLevel } from "@/lib/areas";
 import {
     customInitPreference,
@@ -15,7 +15,14 @@ import {
     updateQuestionData,
 } from "@/lib/context";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
-import { degreeStep, lengthStart } from "@/lib/game/rules";
+import {
+    degreeStep,
+    isEnding,
+    kindFields,
+    lengthStart,
+    regionalById,
+    valueOf,
+} from "@/lib/game/rules";
 import { isLineQuestion, lineFor, lineText } from "@/maps/lines";
 import {
     degreeBand,
@@ -27,7 +34,12 @@ import type { MatchingQuestion } from "@/maps/schema";
 import { answerText } from "./answerLabels";
 import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
-import { askedLine, findCategory, rememberCategory } from "./categories";
+import {
+    askedLine,
+    findCategory,
+    inSentence,
+    rememberCategory,
+} from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls, ZoneLevel } from "./CustomControls";
 import { Held } from "./Held";
@@ -44,6 +56,7 @@ const FROM_STATION = new Set<string>([
 ]);
 
 const referenceLabel = (data: MatchingQuestion) => {
+    if (isEnding({ id: "matching", data })) return "Seekers' station";
     switch (data.type) {
         case "zone":
         case "letter-zone":
@@ -66,6 +79,10 @@ const referenceLabel = (data: MatchingQuestion) => {
                 "matching",
                 data.type,
             ).name.toLowerCase()}`;
+        case "local":
+            return `Seekers' nearest ${inSentence(
+                findCategory("matching", valueOf(data)).name,
+            )}`;
     }
 };
 
@@ -87,6 +104,14 @@ const Degree = ({ data }: { data: MatchingQuestion }) => {
     );
 };
 
+/** The list which counts, as nobody could guess it. */
+const Endings = ({ list }: { list: string[] }) => (
+    <p className="text-[13px]">
+        The longest of these counts: {list.map((x) => `-${x}`).join(", ")}.
+        Names with none of them count as the same.
+    </p>
+);
+
 export const MatchingQuestionComponent = ({
     data,
     questionKey,
@@ -107,6 +132,8 @@ export const MatchingQuestionComponent = ({
         updateQuestionData(questionKey, patch);
     const question = { id: "matching", key: questionKey, data } as const;
     const line = (data as { line?: string }).line;
+    const ending =
+        isEnding(question) && data.type === "local" ? data.local : undefined;
     const reach = useStore(lineReach);
 
     const startCustom = (
@@ -129,29 +156,36 @@ export const MatchingQuestionComponent = ({
 
         if (!prefill) {
             cancelPrefill(questionKey);
-            update({ type, cat, geo: blank() });
+            update({ type, cat, local: undefined, geo: blank() });
             return;
         }
 
         runPrefill(questionKey, async () => {
             if (type === "custom-zone") {
                 const boundary = await determineMatchingBoundary(source);
-                return { type, cat, geo: boundary || undefined };
+                return {
+                    type,
+                    cat,
+                    local: undefined,
+                    geo: boundary || undefined,
+                };
             }
 
             const places =
                 source.type === "airport" ||
                 source.type === "major-city" ||
+                (source.type === "local" &&
+                    !isEnding({ id: "matching", data: source })) ||
                 source.type.endsWith("-full")
                     ? await findMatchingPlaces(source)
                     : blank();
-            return { type, cat, geo: places };
+            return { type, cat, local: undefined, geo: places };
         });
     };
 
     const setCategory = (value: string) => {
         rememberCategory("matching", value);
-        if (value === data.type) return;
+        if (value === valueOf(data)) return;
         if (value === "custom-zone" || value === "custom-points") {
             if ($customInitPref === "ask") {
                 setPendingCustomType(value);
@@ -163,7 +197,8 @@ export const MatchingQuestionComponent = ({
 
         cancelPrefill(questionKey);
         update({
-            type: value,
+            local: undefined,
+            ...kindFields("matching", value),
             // Zone questions need a level; on others it would change which
             // question of the book this counts as
             cat:
@@ -189,13 +224,13 @@ export const MatchingQuestionComponent = ({
             pickers={[
                 {
                     control: "category",
-                    icon: <PlaceIcon value={data.type} />,
+                    icon: <PlaceIcon value={valueOf(data) as PlaceValue} />,
                     label: askedLine("matching", data) ?? "",
                     content: (close) => (
                         <CategoryGrid
                             kind="matching"
                             at={data}
-                            value={data.type}
+                            value={valueOf(data)}
                             onPick={(value) => {
                                 close();
                                 setCategory(value);
@@ -289,9 +324,14 @@ export const MatchingQuestionComponent = ({
                             label={referenceLabel(data)}
                         />
                     )}
+                    {ending && (
+                        <Endings
+                            list={regionalById(ending)?.question.endings ?? []}
+                        />
+                    )}
                     {data.drag &&
                         !data.pinLocked &&
-                        FROM_STATION.has(data.type) && (
+                        (FROM_STATION.has(data.type) || ending) && (
                             <Held questionKey={questionKey} control="pin">
                                 <StationChoice
                                     type={data.type}

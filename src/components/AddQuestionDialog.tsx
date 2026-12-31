@@ -65,6 +65,7 @@ import {
     degreeStep,
     freeDistance,
     hasWeather,
+    kindFields,
     lengthStart,
     measure,
     tentacleDistance,
@@ -133,7 +134,7 @@ const categoryData = (
     if (kind === "tentacles") {
         return {
             ...centre,
-            locationType: value,
+            ...kindFields(kind, value),
             radius: reach.value,
             unit: reach.unit,
             ...(value === "custom" && { places: [] }),
@@ -141,7 +142,7 @@ const categoryData = (
     }
     return {
         ...centre,
-        type: value,
+        ...kindFields(kind, value),
         ...(value === "zone" || value === "letter-zone"
             ? {
                   cat: {

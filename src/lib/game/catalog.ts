@@ -4,7 +4,6 @@ import * as turf from "@turf/turf";
 
 import {
     askedLine,
-    CATEGORIES,
     categoriesOf,
     type CategoryKind,
 } from "@/components/cards/categories";
@@ -45,6 +44,7 @@ import {
     timesAsked,
 } from "./model";
 import { photosInPlay } from "./photoRules";
+import { regionHere } from "./regionalGame";
 import { timeText } from "./rests";
 import {
     type AskType,
@@ -119,7 +119,7 @@ const tentacles = (
     rules: HouseRules,
 ): Entry[] => {
     const kinds = tentacleKinds(size, rules);
-    return CATEGORIES.tentacles
+    return categoriesOf("tentacles", rules)
         .filter((c) => kinds.includes(c.value as TentacleKind))
         .map((c) => {
             const reach = tentacleDistance(
@@ -133,7 +133,7 @@ const tentacles = (
                 type: "tentacles",
                 value: c.value,
                 distance: reach,
-                subject: `tentacles:${c.value}`,
+                subject: subjectOfPlace("tentacles", c.value),
                 label: name,
                 name,
             };
@@ -200,7 +200,7 @@ export const catalog = (
     ...places("matching", at, rules),
     ...(rules.measuring === false ? [] : places("measuring", at, rules)),
     ...weather().filter((x) => isAsked(x.subject, rules)),
-    ...photosInPlay(size, photos, rules.xPhotos).map(
+    ...photosInPlay(size, photos, rules.xPhotos, rules).map(
         (rule): Entry => ({
             type: "photo",
             subject: `photo:${rule.id}`,
@@ -291,6 +291,7 @@ const expertBook = (type: AskType, rules: HouseRules) => {
         place,
         mapGeoJSON.get(),
         polyGeoJSON.get(),
+        rules.regional && regionHere.get(),
     ];
     if (!bookOf || bookOf.key.some((x, i) => x !== key[i])) {
         // The middle of the game, so that every phone finds the same divisions
@@ -466,8 +467,9 @@ export const queuedText = (
 
 /** What has been asked, for `stateOf`. */
 export const useAsked = (): Asked => {
-    // Some curses keep questions from being asked
+    // Some curses keep questions from being asked, and a region has its own
     useStore(curses);
+    useStore(regionHere);
     return {
         asks: useStore(asks),
         replies: useStore(replies),

@@ -10,7 +10,11 @@ import {
     type GameSize,
 } from "@/lib/edition";
 import { DEFAULT_RULES, type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
-import { bookPhotos, PHOTO_GENERAL } from "@/lib/game/photoRules";
+import {
+    bookPhotos,
+    PHOTO_GENERAL,
+    regionalPhotos,
+} from "@/lib/game/photoRules";
 import { PRESET_NAMES, presetOf } from "@/lib/game/ruleChoices";
 import {
     answerMinutes,
@@ -63,8 +67,9 @@ const photoTime = () =>
         (size) => `${SIZE_NAMES[size]} ${answerMinutes("photo", size)}`,
     ).join(", ");
 
-const photoParts = ({ xPhotos, photos }: HouseRules): Part[] =>
+const photoParts = ({ xPhotos, photos, regional }: HouseRules): Part[] =>
     [
+        ...regionalPhotos({ regional }),
         ...bookPhotos(xPhotos),
         ...bookPhotos(!xPhotos).filter((x) => photos?.picked?.[x.id]),
     ].map((rule) => ({
@@ -336,7 +341,7 @@ export const ruleSections = (
                 {
                     text: [
                         "Of all places of one kind within reach of the seekers: which one is nearest to you? The hiders name it. If the hider is not within that reach, they say so.",
-                        "Not in small games. A house rule can change this, and the distances.",
+                        "Not in small games. House rules can change this, the distances, and which kinds there are.",
                     ],
                 },
                 {

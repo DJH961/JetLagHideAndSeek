@@ -1,7 +1,9 @@
 /** The photo questions of the rulebook, in our own words. */
+import { AREA_PACKS, type AreaPack } from "@/lib/areas";
 import type { GameSize } from "@/lib/edition";
 
-import type { CustomPhoto, PhotoSettings } from "./model";
+import type { CustomPhoto, HouseRules, PhotoSettings } from "./model";
+import { isAsked, regionOn, rulesInForce } from "./rules";
 
 export interface PhotoRule {
     id: string;
@@ -332,11 +334,24 @@ export const ownPhotos = (photos?: PhotoSettings): PhotoRule[] =>
         must: must ? [must] : [],
     }));
 
+/** Those of an area pack, for its regional game. */
+export const packPhotos = (pack: AreaPack | null): PhotoRule[] =>
+    (pack?.photos ?? []).map((x) => ({ ...x, sizes: ALL }));
+
+/** Those which can be asked in the regional game. */
+export const regionalPhotos = (rules: Pick<HouseRules, "regional">) =>
+    packPhotos(regionOn(rules)).filter((x) =>
+        isAsked(photoSubject(x.id), rules),
+    );
+
 /** Also finds those which are not in play any more. */
 export const ruleOfSubject = (subject: string, photos?: PhotoSettings) =>
-    [...PHOTO_RULES, ...EXPERT_PHOTOS, ...ownPhotos(photos)].find(
-        (rule) => photoSubject(rule.id) === subject,
-    );
+    [
+        ...PHOTO_RULES,
+        ...EXPERT_PHOTOS,
+        ...AREA_PACKS.flatMap(packPhotos),
+        ...ownPhotos(photos),
+    ].find((rule) => photoSubject(rule.id) === subject);
 
 export const isInPlay = (
     rule: PhotoRule,
@@ -351,17 +366,25 @@ export const isInPlay = (
 
 const isExpertPhoto = (rule: PhotoRule) => EXPERT_PHOTOS.includes(rule);
 
-/** What may be asked: the players' own first, then the rulebook's. */
+/**
+ * What may be asked: the players' own first, then those of the regional game,
+ * then the rulebook's.
+ */
 export const photosInPlay = (
     size: GameSize,
     photos?: PhotoSettings,
     expert = false,
-) =>
-    [
-        ...ownPhotos(photos),
-        ...bookPhotos(expert),
-        ...bookPhotos(!expert),
-    ].filter((rule) => isInPlay(rule, size, photos, expert));
+    /** Whose regional game counts; without them, that of the game of now. */
+    rules: Pick<HouseRules, "regional"> = rulesInForce(),
+) => {
+    const inPlay = (list: PhotoRule[]) =>
+        list.filter((rule) => isInPlay(rule, size, photos, expert));
+    return [
+        ...inPlay(ownPhotos(photos)),
+        ...regionalPhotos(rules),
+        ...inPlay([...bookPhotos(expert), ...bookPhotos(!expert)]),
+    ];
+};
 
 /** How the question is named in lists. */
 export const photoLabel = (rule: PhotoRule) => `Photo: ${rule.name}`;

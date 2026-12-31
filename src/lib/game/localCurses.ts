@@ -2,39 +2,13 @@
 import * as turf from "@turf/turf";
 import { computed } from "nanostores";
 
-import {
-    AREA_PACKS,
-    type AreaPack,
-    inPack,
-    readyPackOf,
-    shareInPack,
-} from "@/lib/areas";
-import {
-    additionalMapGeoLocations,
-    mapGeoJSON,
-    mapGeoLocation,
-    polyGeoJSON,
-} from "@/lib/context";
-import type { OpenStreetMap } from "@/maps/api";
+import { AREA_PACKS, type AreaPack, inPack, readyPackOf } from "@/lib/areas";
+import { mapGeoJSON, mapGeoLocation, polyGeoJSON } from "@/lib/context";
 
 import { areaCards } from "./areaCards";
 import { CURSES } from "./curses";
 import { houseRules } from "./ledger";
-
-/** The place as a box; its middle is lat first, and so is its extent. */
-const boxOf = ({ properties, geometry }: OpenStreetMap) => {
-    const [lat, lng] = geometry.coordinates;
-    const [y1, x1, y2, x2] =
-        properties.extent?.length === 4
-            ? (properties.extent as number[])
-            : [lat, lng, lat, lng];
-    return turf.bboxPolygon([
-        Math.min(x1, x2),
-        Math.min(y1, y2),
-        Math.max(x1, x2),
-        Math.max(y1, y2),
-    ]);
-};
+import { homes } from "./regionalGame";
 
 /**
  * The packs, and the parts of them, which the game is played in, by the middle
@@ -93,42 +67,16 @@ export const packsHere = computed(playedIn, (where): AreaPack[] =>
     AREA_PACKS.filter((x) => holds(where, x.id)),
 );
 
-/**
- * The packs whose curses belong to the game, with the parts of them it is
- * played in: most of its area lies there. An area which only reaches in, or
- * mostly lies elsewhere, has none.
- */
-const regions = computed(
-    [
-        playedIn,
-        mapGeoJSON,
-        polyGeoJSON,
-        mapGeoLocation,
-        additionalMapGeoLocations,
-    ],
-    (where, loaded, drawn, place, more): string => {
-        const packs = AREA_PACKS.filter((x) => x.cards);
-        const known = drawn ?? loaded;
-        const area = known?.features.length
-            ? known
-            : // Until the borders are loaded
-              turf.featureCollection(
-                  [
-                      place,
-                      ...more.filter((x) => x.added).map((x) => x.location),
-                  ].map(boxOf),
-              );
-        const here = packs.filter((x) => shareInPack(x, area) > 0.5);
-        return [
-            ...here.map((x) => x.id),
-            ...where
-                .split(" ")
-                .filter((x) =>
-                    here.some((pack) => x.startsWith(`${pack.id}/`)),
-                ),
-        ].join(" ");
-    },
-);
+/** The packs whose curses belong to the game, with the parts it is played in. */
+const regions = computed([playedIn, homes], (where, all): string => {
+    const here = AREA_PACKS.filter((x) => x.cards && holds(all, x.id));
+    return [
+        ...here.map((x) => x.id),
+        ...where
+            .split(" ")
+            .filter((x) => here.some((pack) => x.startsWith(`${pack.id}/`))),
+    ].join(" ");
+});
 
 /** The packs whose curses the game has. */
 export const regionalPacks = computed(regions, (where): AreaPack[] =>

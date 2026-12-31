@@ -44,7 +44,13 @@ import {
     writeRecords,
 } from "./ledger";
 import { type Ask, type DrawMark, overlap, undoMs } from "./model";
-import { degreeStep, lengthStart, MINUTE, subjectOf } from "./rules";
+import {
+    degreeStep,
+    kindFields,
+    lengthStart,
+    MINUTE,
+    subjectOf,
+} from "./rules";
 
 export type DrawOption = Pick<
     Entry,
@@ -308,7 +314,7 @@ const addDrawn = (draw: Draw) => {
             data = {
                 lat,
                 lng,
-                locationType: value,
+                ...kindFields(type, value),
                 radius: distance!.value,
                 unit: distance!.unit,
             };
@@ -319,7 +325,7 @@ const addDrawn = (draw: Draw) => {
             data = {
                 lat,
                 lng,
-                type: value,
+                ...kindFields(type, value),
                 ...degreeStep(value, sizeNow.get()),
                 ...(level !== undefined && { cat: { adminLevel: level } }),
                 ...lengthStart(value!, houseRules.get()),

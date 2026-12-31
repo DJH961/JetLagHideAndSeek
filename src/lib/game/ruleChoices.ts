@@ -3,12 +3,18 @@
  * the two sets "Standard" and "Expert". Expert is no rule of its own, only a
  * set of those which also can be chosen singly.
  */
-import { CATEGORIES } from "@/components/cards/categories";
-import type { GameSize } from "@/lib/edition";
+import {
+    CATEGORIES,
+    type CategoryKind,
+    findCategory,
+} from "@/components/cards/categories";
+import type { AreaPack } from "@/lib/areas";
+import { formatDistance, type GameSize } from "@/lib/edition";
 import { METRIC_IDS, METRICS } from "@/maps/weather";
 
 import type { HouseRules } from "./model";
-import { photosInPlay } from "./photoRules";
+import { packPhotos, photosInPlay, photoSubject } from "./photoRules";
+import { pickRegional, regionOf } from "./regionalGame";
 import {
     freeDistance,
     isAsked,
@@ -16,10 +22,13 @@ import {
     isNewQuestion,
     kilometers,
     subjectOfPlace,
+    TENTACLE_KINDS,
+    tentacleKinds,
     tentacleLevel,
+    withoutRegion,
 } from "./rules";
 
-export type QuestionKind = "matching" | "measuring" | "weather";
+export type QuestionKind = "matching" | "measuring" | "weather" | "tentacles";
 
 export interface QuestionChoice {
     subject: string;
@@ -58,18 +67,98 @@ export const QUESTION_CHOICES: QuestionChoice[] = [
         group: "Weather",
         added: true,
     })),
+    ...CATEGORIES.tentacles
+        .filter(({ group }) => group !== "Custom")
+        .map(({ group, name, value }) => ({
+            subject: subjectOfPlace("tentacles", value),
+            name,
+            kind: "tentacles" as const,
+            group,
+            added: false,
+        })),
 ];
 
 export const choicesOf = (kind: QuestionKind) =>
     QUESTION_CHOICES.filter((x) => x.kind === kind);
 
-type QuestionRules = Pick<HouseRules, "picks" | "extras" | "measuring">;
+/* The regional game */
+
+export interface RegionalChoice {
+    subject: string;
+    name: string;
+    kind: CategoryKind | "photo";
+}
+
+/** What a pack brings and what it leaves out, each with a switch. */
+export const regionalChoices = (
+    pack: AreaPack,
+): { added: RegionalChoice[]; left: RegionalChoice[] } => {
+    const usual = (subjects: string[] = []) =>
+        subjects.flatMap(
+            (subject) =>
+                QUESTION_CHOICES.find((x) => x.subject === subject) ?? [],
+        ) as RegionalChoice[];
+    return {
+        added: [
+            ...(pack.questions ?? []).flatMap(({ id, kinds }) =>
+                kinds.map(({ kind, reach }): RegionalChoice => {
+                    const { name } = findCategory(kind, `local:${id}`);
+                    return {
+                        subject: `${kind}:${id}`,
+                        name: reach
+                            ? `${name} within ${formatDistance({ value: reach, unit: "kilometers" })}`
+                            : name,
+                        kind,
+                    };
+                }),
+            ),
+            ...usual(pack.swapsIn),
+            ...packPhotos(pack).map(
+                ({ id, name }): RegionalChoice => ({
+                    subject: photoSubject(id),
+                    name,
+                    kind: "photo",
+                }),
+            ),
+        ],
+        left: usual(pack.swapsOut),
+    };
+};
+
+/* What is chosen. The regional game is no part of it: its switches are apart */
+
+type QuestionRules = Pick<
+    HouseRules,
+    "picks" | "extras" | "measuring" | "regional"
+>;
+
+/** The tentacles of one reach. */
+export const tentaclesOf = (reach: "near" | "far") =>
+    choicesOf("tentacles").filter(({ subject }) =>
+        TENTACLE_KINDS[reach].some((x) => subject === `tentacles:${x}`),
+    );
 
 /** Those whose answer is not as in a standard game. */
 export const changedChoices = (rules: QuestionRules) =>
     QUESTION_CHOICES.filter(
-        ({ subject }) => isAsked(subject, rules) !== isAsked(subject, {}),
+        ({ subject }) =>
+            isAsked(subject, withoutRegion(rules)) !== isAsked(subject, {}),
     );
+
+/**
+ * The rules after switching a question: in the regional game for one it
+ * decides about, else as everywhere.
+ */
+export const switchQuestion = (
+    subject: string,
+    on: boolean,
+    rules: Pick<HouseRules, "picks" | "extras" | "regional">,
+): Pick<HouseRules, "picks" | "regional"> => {
+    const pack = regionOf(subject, rules);
+    return pack
+        ? pickRegional(rules, pack, [subject], on)
+        : pickQuestions([subject], on, rules);
+};
 
 /** `picks` after switching some; only what differs from the usual is kept. */
 export const pickQuestions = (
@@ -90,11 +179,12 @@ export const pickQuestions = (
 /** One kind as in a standard game again; the others stay as they are. */
 export const standardQuestions = (
     kind: QuestionKind,
-    rules: Pick<HouseRules, "picks" | "extras">,
+    rules: Pick<HouseRules, "picks" | "extras" | "regional">,
 ): Pick<HouseRules, "picks" | "extras"> => {
     const all = [...QUESTION_CHOICES.map((x) => x.subject), LENGTH_COMPARE];
+    const others = withoutRegion(rules);
     const on = all.filter((x) =>
-        isAsked(x, x.startsWith(`${kind}:`) ? {} : rules),
+        isAsked(x, x.startsWith(`${kind}:`) ? {} : others),
     );
     const off = all.filter((x) => !on.includes(x));
     return {
@@ -104,12 +194,14 @@ export const standardQuestions = (
 };
 
 /** Picks which change something: "+weather:wind", "-matching:sea". */
-export const pickCodes = (rules: QuestionRules) =>
-    [...QUESTION_CHOICES.map((x) => x.subject), LENGTH_COMPARE]
+export const pickCodes = (all: QuestionRules) => {
+    const rules = withoutRegion(all);
+    return [...QUESTION_CHOICES.map((x) => x.subject), LENGTH_COMPARE]
         .filter(
             (x) => isAsked(x, rules) !== isAsked(x, { extras: rules.extras }),
         )
         .map((x) => `${isAsked(x, rules) ? "+" : "-"}${x}`);
+};
 
 /* Rules which are on or off, beside the list of questions */
 
@@ -253,14 +345,20 @@ export const withPreset = (rules: HouseRules, preset: Preset): HouseRules => {
 };
 
 /** All a set decides in one text, however it was written down. */
-const decided = (rules: HouseRules, size: GameSize) => {
+const decided = (all: HouseRules, size: GameSize) => {
+    const rules = withoutRegion(all);
     const level = tentacleLevel(size, rules);
+    const tentacles = tentacleKinds(size, rules).map((x) =>
+        subjectOfPlace("tentacles", x),
+    );
     const list = (kind: "radius" | "thermometer") =>
         rules.distances?.[kind]?.map(kilometers) ?? null;
     return JSON.stringify([
         QUESTION_CHOICES.map(
             (x) =>
                 (x.kind !== "measuring" || rules.measuring !== false) &&
+                // Only within the level
+                (x.kind !== "tentacles" || tentacles.includes(x.subject)) &&
                 isAsked(x.subject, rules),
         ),
         // Only counts for a question which can be asked
@@ -280,7 +378,7 @@ const decided = (rules: HouseRules, size: GameSize) => {
         !!rules.longRadars,
         level,
         level !== "none" && [rules.tentacleNear, rules.tentacleFar],
-        photosInPlay(size, rules.photos, rules.xPhotos).map((x) => x.id),
+        photosInPlay(size, rules.photos, rules.xPhotos, rules).map((x) => x.id),
         rules.minutes ?? null,
         rules.photoMinutes ?? null,
         rules.clockStops !== false,

@@ -40,6 +40,7 @@ import {
     Waves,
 } from "lucide-react";
 
+import { localOf, type LocalValue, regionalById } from "@/lib/game/rules";
 import type {
     MatchingQuestion,
     MeasuringQuestion,
@@ -50,12 +51,13 @@ import type {
 export type PlaceValue =
     | MatchingQuestion["type"]
     | MeasuringQuestion["type"]
-    | TentacleQuestion["locationType"];
+    | TentacleQuestion["locationType"]
+    | LocalValue;
 
 /** Variants against the whole area share the icon of the station-only one. */
 type Base<T> = T extends `${infer B}-full` ? B : T;
 
-const PLACE_ICONS: Record<Base<PlaceValue>, LucideIcon> = {
+const PLACE_ICONS: Record<Exclude<Base<PlaceValue>, LocalValue>, LucideIcon> = {
     airport: Plane,
     "major-city": Building2,
     city: Building2,
@@ -99,6 +101,30 @@ const PLACE_ICONS: Record<Base<PlaceValue>, LucideIcon> = {
     "custom-points": MapPin,
     "custom-measure": MapPinPlus,
     custom: MapPinPlus,
+    local: MapPin,
+};
+
+/** Of regional questions, by the key of their places; else a plain pin. */
+const SET_ICONS: Record<string, LucideIcon> = {
+    doner: Sandwich,
+    bakery: Store,
+    aldi: Store,
+    castle: Landmark,
+    bathing: Droplets,
+    shore: Waves,
+};
+
+const iconOf = (value: PlaceValue) => {
+    const local = localOf(value);
+    if (local === undefined) {
+        return PLACE_ICONS[
+            value.replace(/-full$/, "") as keyof typeof PLACE_ICONS
+        ];
+    }
+    const question = regionalById(local)?.question;
+    return question?.about === "ending"
+        ? LetterText
+        : (SET_ICONS[question?.set ?? ""] ?? MapPin);
 };
 
 export const PlaceIcon = ({
@@ -108,6 +134,6 @@ export const PlaceIcon = ({
     value: PlaceValue;
     className?: string;
 }) => {
-    const Icon = PLACE_ICONS[value.replace(/-full$/, "") as Base<PlaceValue>];
+    const Icon = iconOf(value);
     return <Icon aria-hidden className={`shrink-0 ${className}`} />;
 };

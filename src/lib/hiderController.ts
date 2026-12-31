@@ -63,6 +63,7 @@ import {
 } from "@/lib/game/model";
 import { movingNow } from "@/lib/game/move";
 import { stopForPause } from "@/lib/game/resting";
+import { regionalById } from "@/lib/game/rules";
 import { undoReply } from "@/lib/game/undo";
 import { gps, gpsPermission, noGps } from "@/lib/gps";
 import {
@@ -1209,9 +1210,10 @@ export const answerText = (question: Question, label: string) => {
             ? formatDistance({ value: data.radius, unit: data.unit })
             : question.id === "thermometer"
               ? ""
-              : String(data.type ?? data.locationType ?? "")
+              : (regionalById(data.local)?.question.name ??
+                String(data.type ?? data.locationType ?? "")
                     .replace(/-full$/, "")
-                    .replace(/[_-]/g, " ");
+                    .replace(/[_-]/g, " "));
     return `${[QUESTION_LABELS[question.id], detail].filter(Boolean).join(" ")}: ${label}`;
 };
 

@@ -4,7 +4,8 @@
  * area. What is sent is the box around the game area only. The landmass is a
  * question of every game, see `landmass.ts`.
  *
- * Countries: Natural Earth, as in the package world-atlas. Seas:
+ * Countries: those of an area pack, where the game is within one that has them,
+ * else Natural Earth, as in the package world-atlas, up to 1 km off. Seas:
  * `scripts/build-seas.py`. Ecoregions: RESOLVE 2017, CC BY 4.0. Heights:
  * see `heights.ts`.
  */
@@ -15,6 +16,7 @@ import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
 import { isAsked } from "@/lib/game/rules";
 
 import type { RequestOptions } from "./api/types";
+import { areaCountries, zonePackAt } from "./areaZones";
 import { gameBox, loadFile, type Spot } from "./gameBox";
 import { inBackground } from "./heavy";
 import { heightAt, heightBand, sameHeight } from "./heights";
@@ -84,14 +86,28 @@ const sourceOf = (type: Mapped, box: Box, options: RequestOptions) => {
 
 const found = createMemo<{ name: string; region: Area | null } | null>(20);
 
-const nearestOf = (type: Mapped, pin: Spot, options: RequestOptions) => {
+/** `seekers` decide which data counts, so that both sides have the same. */
+const nearestOf = async (
+    type: Mapped,
+    pin: Spot,
+    options: RequestOptions,
+    seekers = pin,
+) => {
     const box = gameBox(pin);
-    return found([type, pin.lat, pin.lng, ...box].join(), async () =>
+    const pack =
+        type === "foreign-country"
+            ? zonePackAt(seekers.lat, seekers.lng)
+            : undefined;
+    // A pack of one country has no others to compare
+    const own =
+        pack && !pack.country ? await areaCountries(pack.id) : undefined;
+    const key = [type, pin.lat, pin.lng, ...box, own ? pack!.id : ""].join();
+    return found(key, async () =>
         inBackground(
             "nearestAt",
             [
                 type,
-                await sourceOf(type, box, options),
+                own ?? (await sourceOf(type, box, options)),
                 box,
                 { lat: pin.lat, lng: pin.lng },
             ],
@@ -121,7 +137,7 @@ export const natureName = async (
     pin = at,
 ): Promise<string | null> => {
     if (type !== "elevation") {
-        return (await nearestOf(type, at, options))?.name ?? null;
+        return (await nearestOf(type, at, options, pin))?.name ?? null;
     }
     const height = await heightAt(at, pin, options);
     const [low, high] = heightBand(height).map(Math.round);

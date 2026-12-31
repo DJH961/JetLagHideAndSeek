@@ -10,7 +10,7 @@ import { copyCoordinates } from "@/lib/copyCoordinates";
 import { edition, EDITIONS, EXPERT_DISTANCES } from "@/lib/edition";
 import { enterAsked, gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
-import { hasShortList, isAsked } from "@/lib/game/rules";
+import { hasShortList, isAsked, kindFields } from "@/lib/game/rules";
 import { tentacleDistance, tentacleKinds } from "@/lib/game/rules";
 import { mapsPointUrl } from "@/lib/googleMaps";
 import { hider, hidesLocation } from "@/lib/hider";
@@ -44,7 +44,7 @@ const listed = (type: "radius" | "thermometer") =>
 /** The first one in play, as the usual one may be left out. */
 const firstOf = (kind: "matching" | "measuring") => {
     const [first] = categoriesOf(kind, houseRules.get());
-    return first && { type: first.value };
+    return first && kindFields(kind, first.value);
 };
 
 /** Asks at the place itself, as the finger may just have rested there. */
@@ -167,7 +167,7 @@ export const fillContextMenu = (map: L.Map) => {
                     id: "tentacles",
                     data: {
                         ...spot,
-                        locationType: kind,
+                        ...kindFields("tentacles", kind),
                         radius: value,
                         unit,
                     } as any,

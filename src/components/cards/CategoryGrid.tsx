@@ -24,7 +24,7 @@ import {
     useAsked,
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
-import { tentacleKinds } from "@/lib/game/rules";
+import { localOf, subjectOfPlace, tentacleKinds } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 import type { TentacleKind } from "@/maps/schema";
 
@@ -34,11 +34,14 @@ import {
     type Category,
     type CategoryGroup,
     type CategoryKind,
+    findCategory,
     recentCategories,
+    regionalCategories,
 } from "./categories";
 import { useEdition } from "./shared";
 
 const GROUPS: CategoryGroup[] = [
+    "Regional",
     "Transit",
     "Administrative divisions",
     "Coordinates",
@@ -110,7 +113,13 @@ export const CategoryGrid = ({
     const custom = useStore(defaultCustomQuestions);
     const kinds = kind === "tentacles" ? tentacleKinds(size, rules) : null;
     const inBook = categoriesOf(kind, rules);
-    const all = CATEGORIES[kind].filter(
+    const regional = regionalCategories(kind, rules);
+    const drafted = localOf(value) !== undefined && findCategory(kind, value!);
+    const all = [
+        ...CATEGORIES[kind],
+        ...regional,
+        ...(drafted && !regional.includes(drafted) ? [drafted] : []),
+    ].filter(
         (x) =>
             x.group !== "Old" &&
             // Asked or drafted before the rule changed
@@ -133,10 +142,9 @@ export const CategoryGrid = ({
                 state: stateOf(x.subject, game),
             }));
         if (own.length === 0) {
-            const type = item.value.replace(/-full$/, "");
             return {
                 level: undefined,
-                state: stateOf(`${kind}:${type}`, game),
+                state: stateOf(subjectOfPlace(kind, item.value), game),
             };
         }
         const state = bestOf(own.map((x) => x.state));
@@ -155,7 +163,8 @@ export const CategoryGrid = ({
             "Recently used",
             recent
                 .flatMap((x) => all.filter((c) => c.value === x))
-                .filter((c) => stateFor(c).status === "open"),
+                .filter((c) => stateFor(c).status === "open")
+                .slice(0, 4),
         ],
         ...groups.map(
             (group) =>

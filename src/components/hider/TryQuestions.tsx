@@ -18,7 +18,7 @@ import {
 import { atom } from "nanostores";
 import { type ReactNode, useEffect, useState } from "react";
 
-import { CATEGORIES } from "@/components/cards/categories";
+import { findCategory } from "@/components/cards/categories";
 import { LineChoice } from "@/components/cards/LineChoice";
 import { NumberInput } from "@/components/cards/NumberInput";
 import { BUTTON, FIELD, useEdition } from "@/components/cards/shared";
@@ -438,8 +438,7 @@ export const TryKind = ({ type }: { type: TryType }) => {
     }
 
     const groupOf = (entry: Entry) =>
-        CATEGORIES[type].find((x) => x.value === entry.value)?.group ??
-        "Places of interest";
+        findCategory(type, entry.value!)?.group ?? "Places of interest";
     return (
         <>
             <SeekersAt />

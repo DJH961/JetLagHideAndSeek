@@ -16,6 +16,7 @@ import {
     mapGeoLocation,
     polyGeoJSON,
 } from "@/lib/context";
+import { valueOf } from "@/lib/game/rules";
 import {
     fetchCoastline,
     findAdminBoundary,
@@ -25,7 +26,12 @@ import {
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
-import { areaBorders, areaDivision, zonePackAt } from "@/maps/areaZones";
+import {
+    areaBorders,
+    areaDivision,
+    areaLands,
+    zonePackAt,
+} from "@/maps/areaZones";
 import {
     arcBufferToPoint,
     arcDistance,
@@ -36,8 +42,13 @@ import {
 } from "@/maps/geo-utils";
 import { safeUnion } from "@/maps/geo-utils";
 import { areMany } from "@/maps/geo-utils/areMany";
-import { inBackground, splitInBackground } from "@/maps/heavy";
+import {
+    inBackground,
+    splitByForeignInBackground,
+    splitInBackground,
+} from "@/maps/heavy";
 import { closerToSea } from "@/maps/heights";
+import { regionalShapes } from "@/maps/regional";
 import type { APILocations, MeasuringQuestion } from "@/maps/schema";
 
 import { createMemo, createSharedMemo } from "./memo";
@@ -213,6 +224,19 @@ const hasAllBorders = (
         : null;
 };
 
+/**
+ * The countries around, where the app knows several: a national border is then
+ * as far as the next country's land. So water which is nobody's has no border,
+ * yet the other shore counts. Null for all other divisions.
+ */
+export const landsAround = async (
+    at: { lat: number; lng: number },
+    adminLevel: number,
+) => {
+    const pack = adminLevel === 2 ? zonePackAt(at.lat, at.lng) : undefined;
+    return pack && !pack.country ? await areaLands(pack.id) : null;
+};
+
 export const determineMeasuringBoundary = async (
     question: MeasuringQuestion,
     options: RequestOptions = {},
@@ -372,6 +396,8 @@ export const determineMeasuringBoundary = async (
 
             return combinePoints(data.elements);
         }
+        case "local":
+            return regionalShapes(question.local);
         case "custom-measure":
             if (!(question as any).geo?.features?.length) return false;
             return turf.combine(
@@ -453,6 +479,7 @@ const bufferedDeterminer = async (
                 ? turf.bbox(area)
                 : undefined,
         geo: (question as any).geo,
+        local: (question as any).local,
         adminLevel: (question as any).cat?.adminLevel,
     });
     return buffers(key, async () => {
@@ -480,7 +507,10 @@ const bufferedDeterminer = async (
     });
 };
 
-const splits = createSharedMemo<Awaited<ReturnType<typeof splitAtBorders>>>();
+const splits = createSharedMemo<
+    | Awaited<ReturnType<typeof splitAtBorders>>
+    | { closer: unknown; farther: unknown }
+>();
 
 /** Both answers at once; null where the general way has to do. */
 const splitByBorder = async (
@@ -499,6 +529,16 @@ const splitByBorder = async (
         mapData,
         [lat, lng, adminLevel].join(),
         async (signal) => {
+            const lands = await landsAround(question, adminLevel);
+            if (lands) {
+                const { closer, further } = await splitByForeignInBackground(
+                    lands,
+                    { lat, lng },
+                    safeUnion(mapData),
+                    signal,
+                );
+                return { closer, farther: further };
+            }
             let division;
             const own = hasAllBorders(question, adminLevel);
             if (own) {
@@ -538,16 +578,18 @@ const splitByMany = async (
     mapData: any,
 ) => {
     const { type, lat, lng } = question;
-    if (type !== "water" && !type.endsWith("-full")) return null;
+    // These also may be few: the hider's distances are worked out this way
+    const always = type === "water" || type === "local";
+    if (!always && !type.endsWith("-full")) return null;
     const features = await determineMeasuringBoundary(
         question,
         options,
         mapData,
     );
-    if (!features || (type !== "water" && !areMany(features))) return null;
+    if (!features || (!always && !areMany(features))) return null;
     return manySplits(
         mapData,
-        [type, lat, lng].join(),
+        [valueOf(question), lat, lng].join(),
         (signal) =>
             splitInBackground(
                 features,

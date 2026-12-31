@@ -5,6 +5,7 @@ import osmtogeojson from "osmtogeojson";
 
 import { mapGeoJSON } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
+import { isEnding, regionalById } from "@/lib/game/rules";
 import {
     fetchCoastline,
     findAdminBoundary,
@@ -20,7 +21,7 @@ import {
 } from "@/maps/api";
 import type { MapArea } from "@/maps/engine";
 import { allStops, arcDistance, extractStationName } from "@/maps/geo-utils";
-import { metresInBackground } from "@/maps/heavy";
+import { metresInBackground, metresToForeignInBackground } from "@/maps/heavy";
 import { heightAt } from "@/maps/heights";
 import { landmassName } from "@/maps/landmass";
 import { insideOf, metroAround } from "@/maps/metro";
@@ -28,8 +29,15 @@ import { isNatureType, natureName } from "@/maps/nature";
 import {
     determineMeasuringBoundary,
     findAdminZoneInfo,
+    landsAround,
 } from "@/maps/questions/measuring";
 import { hasNone } from "@/maps/questions/none";
+import {
+    endingOf,
+    regionalPoints,
+    regionalShapes,
+    stationEnding,
+} from "@/maps/regional";
 import type { APILocations, Question, Units } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
 
@@ -244,11 +252,20 @@ const referenceFor = async (
                 options,
             );
             if (!info) return null;
-            const outline: any = turf.polygonToLine(info.boundary);
-            const lines =
-                outline.type === "FeatureCollection"
-                    ? outline.features
-                    : [outline];
+            const lands = await landsAround(pin, data.cat?.adminLevel ?? 4);
+            if (lands) {
+                const [distance] = await metresToForeignInBackground(
+                    lands,
+                    [pin],
+                    options.signal,
+                );
+                return { name: `${info.name} border`, distance, point: null };
+            }
+            // The same lines as for the answer
+            const lines: any[] = await determineMeasuringBoundary(
+                { ...structuredClone(data), lat: pin.lat, lng: pin.lng },
+                options,
+            );
             const distances = await Promise.all(
                 lines.map((line: any) => metersTo(pin, line)),
             );
@@ -361,6 +378,32 @@ const referenceFor = async (
         case "same-length-station":
         case "same-train-line":
             return station(pin, options);
+        case "local": {
+            const own = regionalById(data.local)?.question;
+            if (!own) return null;
+            if (own.about === "ending") {
+                const found = await station(pin, options);
+                return (
+                    found && {
+                        ...found,
+                        name: stationEnding(found.name, own.endings!),
+                    }
+                );
+            }
+            if (own.about === "points") {
+                return nearestPlace(
+                    pin,
+                    (await regionalPoints(data.local)).map((x) =>
+                        fromFeature(x, own.name),
+                    ),
+                );
+            }
+            const [distance] = await metresInBackground(
+                await regionalShapes(data.local),
+                [pin],
+            );
+            return { name: own.name, distance, point: null };
+        }
         case "same-line":
         case "same-mode":
             // About the line, wherever the pin is
@@ -583,6 +626,11 @@ const matchingPlaces = async (
         );
         return found.map((x: any) => toPlace(fromElement(x, "Major city")));
     }
+    if (type === "local") {
+        return (await regionalPoints(data.local)).map((x) =>
+            toPlace(fromFeature(x, "Unnamed place")),
+        );
+    }
     if (type === "custom-points") {
         return featureList(data.geo).map((x, i) =>
             toPlace(fromFeature(x, `Custom point ${i + 1}`)),
@@ -625,7 +673,12 @@ const matchingPlaces = async (
     );
 };
 
-const stationZone = async (pin: Pin, type: string, options: RequestOptions) => {
+const stationZone = async (
+    pin: Pin,
+    type: string,
+    options: RequestOptions,
+    endings?: string[],
+) => {
     // Also the ones already ruled out, as for the answer
     const stations = await loadStations(options.signal);
     const places = allStops(stations).map((x) =>
@@ -637,12 +690,21 @@ const stationZone = async (pin: Pin, type: string, options: RequestOptions) => {
     );
     // Stations which give the same answer don't count as a change
     return nearestZone(pin, places, (place) => {
+        if (endings) return endingOf(place.name, endings) ?? "";
         if (type === "same-first-letter-station") {
             return place.name[0].toUpperCase();
         }
         if (type === "same-length-station") return String(place.name.length);
         return place.id;
     });
+};
+
+const inGame = (place: Feature<any>) => {
+    const area = mapGeoJSON.get();
+    return (
+        !area?.features.length ||
+        insideOf(area as MapArea)(place.geometry.coordinates)
+    );
 };
 
 const tentacleZone = async (
@@ -666,25 +728,28 @@ const tentacleZone = async (
     const features: any[] =
         data.locationType === "custom"
             ? featureList(data.places)
-            : (
-                  await findTentacleLocations(
-                      {
-                          lat: data.lat,
-                          lng: data.lng,
-                          radius: reach + 3 * EDGE_WARNING_METRES,
-                          unit: "meters",
-                          locationType: data.locationType,
-                      },
-                      "Determining tentacle locations...",
-                      options,
-                  )
-              ).features.filter((x) => {
-                  const area = mapGeoJSON.get();
-                  return (
-                      !area?.features.length ||
-                      insideOf(area as MapArea)(x.geometry.coordinates)
-                  );
-              });
+            : data.locationType === "local"
+              ? (await regionalPoints(data.local)).filter(
+                    (x) =>
+                        turf.distance([data.lng, data.lat], x, {
+                            units: "meters",
+                        }) <=
+                            (reach + 3 * EDGE_WARNING_METRES) * 1.02 &&
+                        inGame(x),
+                )
+              : (
+                    await findTentacleLocations(
+                        {
+                            lat: data.lat,
+                            lng: data.lng,
+                            radius: reach + 3 * EDGE_WARNING_METRES,
+                            unit: "meters",
+                            locationType: data.locationType,
+                        },
+                        "Determining tentacle locations...",
+                        options,
+                    )
+                ).features.filter(inGame);
     const places = _.uniqBy(
         await Promise.all(
             features.map(async (x) => {
@@ -744,6 +809,10 @@ const matchingZone = async (
             return null;
     }
     if (isNatureType(data.type)) return null;
+    if (isEnding({ id: "matching", data })) {
+        const { endings } = regionalById(data.local)!.question;
+        return stationZone(pin, data.type, options, endings);
+    }
     const places = await matchingPlaces(data, options);
     return places && nearestZone(pin, places);
 };

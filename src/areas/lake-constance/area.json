@@ -14,8 +14,7 @@
         {
             "level": 6,
             "label": "2nd division: district",
-            "noun": "district",
-            "missing": "No district here: some cantons have none. Choose another zone level."
+            "noun": "district"
         },
         {
             "level": 8,
@@ -28,6 +27,7 @@
         "version": "2026-12-31",
         "modes": ["train", "ferry", "funicular"]
     },
+    "zones": true,
     "placeData": {
         "version": "2026-12-31"
     },

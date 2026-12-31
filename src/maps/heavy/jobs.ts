@@ -5,7 +5,12 @@
 import type { Feature } from "geojson";
 import osmtogeojson from "osmtogeojson";
 
-import { metresToNearest, splitByDistance } from "@/maps/geo-utils/many";
+import {
+    metresToForeign,
+    metresToNearest,
+    splitByDistance,
+    splitByForeign,
+} from "@/maps/geo-utils/many";
 import type { Shape } from "@/maps/geo-utils/rings";
 
 import { landAt, nearestAt } from "./land";
@@ -41,6 +46,12 @@ export const jobs = {
         })),
     splitByDistance: (list: Kept, at: Spot, area: Shape) =>
         splitByDistance(listOf(list), at, area),
+    splitByForeign: (list: Kept, at: Spot, area: Shape) =>
+        splitByForeign(listOf(list), at, area),
+    metresToForeign: (list: Kept, spots: Spot[]) => {
+        const lands = listOf(list);
+        return spots.map((x) => metresToForeign(lands, x));
+    },
     metresToNearest: (list: Kept, spots: Spot[]) => {
         const features = listOf(list);
         return spots.map((x) => metresToNearest(features, x));

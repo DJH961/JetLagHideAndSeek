@@ -3,7 +3,7 @@ import * as React from "react";
 
 import CustomInitDialog from "@/components/CustomInitDialog";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
-import { PlaceIcon } from "@/components/PlaceIcon";
+import { PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
 import { defaultZoneLevel } from "@/lib/areas";
 import {
     customInitPreference,
@@ -11,6 +11,7 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { kindFields, valueOf } from "@/lib/game/rules";
 import {
     determineMeasuringBoundary,
     findAdminZoneInfo,
@@ -20,7 +21,12 @@ import type { MeasuringQuestion } from "@/maps/schema";
 import { answerText } from "./answerLabels";
 import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
-import { askedLine, findCategory, rememberCategory } from "./categories";
+import {
+    askedLine,
+    findCategory,
+    inSentence,
+    rememberCategory,
+} from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls, ZoneLevel } from "./CustomControls";
 import { Held } from "./Held";
@@ -39,6 +45,10 @@ const referenceLabel = (data: MeasuringQuestion) => {
             return "Seekers' nearest high-speed line";
         case "custom-measure":
             return "Seekers' nearest item";
+        case "local":
+            return `Seekers' nearest ${inSentence(
+                findCategory("measuring", valueOf(data)).name,
+            )}`;
         default:
             return `Seekers' nearest ${findCategory(
                 "measuring",
@@ -97,6 +107,7 @@ export const MeasuringQuestionComponent = ({
         const source: any = data;
         const geo = (features: unknown) => ({
             type: "custom-measure",
+            local: undefined,
             geo: {
                 ...(source.geo ?? { type: "FeatureCollection" }),
                 features,
@@ -116,7 +127,7 @@ export const MeasuringQuestionComponent = ({
 
     const setCategory = (value: string) => {
         rememberCategory("measuring", value);
-        if (value === data.type) return;
+        if (value === valueOf(data)) return;
         if (value === "custom-measure") {
             if ($customInitPref === "ask") {
                 setCustomDialogOpen(true);
@@ -127,7 +138,8 @@ export const MeasuringQuestionComponent = ({
         }
         cancelPrefill(questionKey);
         update({
-            type: value,
+            local: undefined,
+            ...kindFields("measuring", value),
             // A level left over would change which question of the book
             // this counts as
             cat:
@@ -147,13 +159,13 @@ export const MeasuringQuestionComponent = ({
             pickers={[
                 {
                     control: "category",
-                    icon: <PlaceIcon value={data.type} />,
+                    icon: <PlaceIcon value={valueOf(data) as PlaceValue} />,
                     label: askedLine("measuring", data) ?? "",
                     content: (close) => (
                         <CategoryGrid
                             kind="measuring"
                             at={data}
-                            value={data.type}
+                            value={valueOf(data)}
                             onPick={(value) => {
                                 close();
                                 setCategory(value);

@@ -2,6 +2,7 @@
 import { lineQuestionText } from "@/components/cards/answerLabels";
 import { askedLine, findCategory } from "@/components/cards/categories";
 import { formatDistance } from "@/lib/edition";
+import { valueOf } from "@/lib/game/rules";
 import { hider, type HiderState } from "@/lib/hider";
 import { curseTitle, QUESTION_LABELS } from "@/lib/questionStyle";
 import { questionHash } from "@/maps/hiderAnswer";
@@ -32,7 +33,7 @@ export function questionTitle(question: Question): string {
                 unit: data.unit,
             });
             const places =
-                findCategory("tentacles", data.locationType)?.name ??
+                findCategory("tentacles", valueOf(data))?.name ??
                 words(data.locationType);
             return `${places} within ${reach}`;
         }

@@ -20,7 +20,7 @@ import {
 import { atom } from "nanostores";
 import { useEffect } from "react";
 
-import { CATEGORIES } from "@/components/cards/categories";
+import { CATEGORIES, categoriesOf } from "@/components/cards/categories";
 import { Die } from "@/components/curses/Die";
 import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
 import { Line, lineMain } from "@/components/game/Line";
@@ -55,13 +55,14 @@ import {
 import {
     type Curse,
     deadlineOf,
+    type HouseRules,
     isRevealed,
     pauseAt,
     phaseOf,
     type Reply,
 } from "@/lib/game/model";
 import { restDues, restNews } from "@/lib/game/rests";
-import { answerMinutes } from "@/lib/game/rules";
+import { answerMinutes, localOf } from "@/lib/game/rules";
 import { handPlace, noGps } from "@/lib/gps";
 import { hider, hidesLocation } from "@/lib/hider";
 import {
@@ -746,6 +747,17 @@ const watchPrompt = () => {
     return () => stops.forEach((stop) => stop());
 };
 
+/** Of the regional questions which can be asked, for the service worker. */
+const regionalNames = (rules: HouseRules) =>
+    (["tentacles", "matching", "measuring"] as const).flatMap((type) =>
+        categoriesOf(type, rules)
+            .filter((c) => localOf(c.value) !== undefined)
+            .map((c) => [
+                `${type}:${c.value}`,
+                type === "tentacles" ? c.name : c.line,
+            ]),
+    );
+
 /** Keeps what the service worker needs for a closed app. */
 const watchPushContext = () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -795,6 +807,7 @@ const watchPushContext = () => {
                         ]),
                     )
                     .concat(
+                        regionalNames(rules),
                         METRIC_IDS.map((id) => [
                             `weather:${id}`,
                             METRICS[id].name,

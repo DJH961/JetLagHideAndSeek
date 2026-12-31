@@ -1,6 +1,6 @@
 /** Players whose app is too old for what is played; never stops anything. */
 import type { HouseRules } from "@/lib/game/model";
-import { isNewQuestion } from "@/lib/game/rules";
+import { isNewQuestion, regionOn } from "@/lib/game/rules";
 import { teamText } from "@/lib/team";
 
 import { APP_LEVEL, type Player } from "./gameRoom";
@@ -8,12 +8,19 @@ import { APP_LEVEL, type Player } from "./gameRoom";
 /** Not heard of for so long: probably no longer playing. */
 export const AWAY_MS = 60 * 60_000;
 
-export const levelNeeded = (rules: HouseRules) =>
-    Object.entries(rules.picks ?? {}).some(
+export const levelNeeded = (rules: HouseRules) => {
+    if (
+        regionOn(rules) ||
+        Object.keys(rules.picks ?? {}).some((x) => x.startsWith("tentacles:"))
+    ) {
+        return 2;
+    }
+    return Object.entries(rules.picks ?? {}).some(
         ([subject, on]) => on && isNewQuestion(subject),
     )
         ? 1
         : 0;
+};
 
 /** Those behind the newest app in the room. An unknown level is no reason. */
 export const olderPlayers = (all: readonly Player[], now: number) => {

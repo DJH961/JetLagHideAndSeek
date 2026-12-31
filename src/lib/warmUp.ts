@@ -6,14 +6,24 @@
 import * as turf from "@turf/turf";
 
 import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
+import { houseRules } from "@/lib/game/ledger";
+import { regionHere } from "@/lib/game/regionalGame";
+import { regionOn } from "@/lib/game/rules";
 import type { RequestOptions } from "@/maps/api";
 import { loadOperators } from "@/maps/geo-utils/operators";
 import { heightAt } from "@/maps/heights";
 import { landmassName } from "@/maps/landmass";
 import { prepareMetro } from "@/maps/metro";
 import { prepareWaters } from "@/maps/questions/measuring";
+import { loadAreaPlaces } from "@/maps/regional";
 
 import { currentAreaKey, missingAhead, preparedArea } from "./prepareArea";
+
+/** The places of the regional game, while one is on; nothing else has any. */
+const loadRegional = async () => {
+    const pack = regionOn(houseRules.get());
+    if (pack?.placeData) await loadAreaPlaces(pack);
+};
 
 /**
  * Whether all of it is here now. Rejects only when aborted: each question says
@@ -37,6 +47,7 @@ export const loadAhead = async (
         () => prepareWaters({ signal, onData: () => {} }),
         () => heightAt(middle, middle, { signal }),
         () => landmassName(middle, { signal }),
+        loadRegional,
     ];
     let complete = true;
     for (const step of steps) {
@@ -96,17 +107,26 @@ export const startWarmUp = () => {
         check();
     };
 
+    // Small, so also for an area which was not prepared
+    const regional = () => {
+        if (navigator.onLine) loadRegional().catch(() => {});
+    };
+
     const stops = [
+        regionHere.subscribe(regional),
+        houseRules.listen(regional),
         preparedArea.subscribe(anew),
         currentAreaKey.listen(anew),
         mapGeoJSON.listen(() => check()),
     ];
     window.addEventListener("online", anew);
+    window.addEventListener("online", regional);
     return () => {
         clearTimeout(timer);
         running?.controller.abort();
         running = null;
         stops.forEach((stop) => stop());
         window.removeEventListener("online", anew);
+        window.removeEventListener("online", regional);
     };
 };

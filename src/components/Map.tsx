@@ -34,6 +34,7 @@ import {
 } from "@/lib/context";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { startPhotoSpots } from "@/lib/game/photoSpotMap";
+import { regionHere } from "@/lib/game/regionalGame";
 import { gps, noGps } from "@/lib/gps";
 import { hider, hidesLocation } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
@@ -671,10 +672,11 @@ export const Map = ({ className }: { className?: string }) => {
         const stopRoom = room.listen((next, previous) => {
             if (!next !== !previous) fillContextMenu(map);
         });
-        const stopRules = [gameClock, houseRules, sizeNow].map((store) =>
-            (store as { listen: (run: () => void) => () => void }).listen(() =>
-                fillContextMenu(map),
-            ),
+        const stopRules = [gameClock, houseRules, sizeNow, regionHere].map(
+            (store) =>
+                (store as { listen: (run: () => void) => () => void }).listen(
+                    () => fillContextMenu(map),
+                ),
         );
         return () => {
             stopRules.forEach((stop) => stop());

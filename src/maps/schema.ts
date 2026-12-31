@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { defaultUnit } from "@/lib/context";
 import { edition, EDITIONS } from "@/lib/edition";
-import { tentacleDistanceNow } from "@/lib/game/rules";
+import { tentacleDistanceNow, valueOf } from "@/lib/game/rules";
 
 import { ICON_COLORS } from "./api/constants";
 import { METRIC_IDS } from "./weather";
@@ -102,7 +102,9 @@ const fillTentacleRadius = (data: unknown) => {
     const { radius, unit, locationType } = (data ?? {}) as any;
     if (!isBlank(radius) || !unitsSchema.safeParse(unit).success) return data;
 
-    const fallback = defaultTentacle(locationType ?? "theme_park");
+    const fallback = defaultTentacle(
+        locationType ? (valueOf(data as object) as TentacleKind) : "theme_park",
+    );
     return {
         ...(data as object),
         radius: turf.convertLength(
@@ -204,6 +206,10 @@ const tentacleLocationsFifteen = z.union([
     z.literal("aquarium").describe("Aquariums"),
 ]);
 
+/** Questions of an area pack; `local` is the id of one of its `questions`. */
+const localSchema = z.literal("local").describe("Regional Question");
+const localIdSchema = z.string().regex(/^[a-z0-9-]+$/);
+
 /** Lines, not places: see `metro.ts`. */
 const metroSchema = z.literal("metro").describe("Metro Lines");
 
@@ -270,8 +276,14 @@ const customTentacleQuestionSchema = baseTentacleQuestionSchema.extend({
     places: z.array(pointFeatureSchema),
 });
 
+const localTentacleQuestionSchema = baseTentacleQuestionSchema.extend({
+    locationType: localSchema,
+    local: localIdSchema,
+});
+
 export const tentacleQuestionSchema = z.union([
     customTentacleQuestionSchema.describe(NO_GROUP),
+    localTentacleQuestionSchema.describe(NO_GROUP),
     tentacleQuestionSpecificSchemaFifteen.describe("15 Miles (Typically)"),
     tentacleQuestionSpecificSchemaOne.describe("1 Mile (Typically)"),
 ]);
@@ -409,8 +421,14 @@ const customMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
     geo: z.any(),
 });
 
+const localMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
+    type: localSchema,
+    local: localIdSchema,
+});
+
 export const matchingQuestionSchema = z.union([
     zoneMatchingQuestionsSchema.describe(NO_GROUP),
+    localMatchingQuestionSchema.describe(NO_GROUP),
     ordinaryMatchingQuestionSchema.describe(NO_GROUP),
     customMatchingQuestionSchema.describe(NO_GROUP),
     hidingZoneMatchingQuestionsSchema.describe("Hiding Zone Mode"),
@@ -536,8 +554,14 @@ const customMeasuringQuestionSchema = baseMeasuringQuestionSchema.extend({
     geo: z.any(),
 });
 
+const localMeasuringQuestionSchema = baseMeasuringQuestionSchema.extend({
+    type: localSchema,
+    local: localIdSchema,
+});
+
 export const measuringQuestionSchema = z.union([
     ordinaryMeasuringQuestionSchema.describe(NO_GROUP),
+    localMeasuringQuestionSchema.describe(NO_GROUP),
     customMeasuringQuestionSchema.describe(NO_GROUP),
     hidingZoneMeasuringQuestionsSchema.describe("Hiding Zone Mode"),
     homeGameMeasuringQuestionsSchema.describe("Hiding Zone Mode"),
@@ -593,7 +617,11 @@ export type ThermometerQuestion = z.infer<typeof thermometerQuestionSchema>;
 export type TentacleQuestion = z.infer<typeof tentacleQuestionSchema>;
 export type APILocations = z.infer<typeof apiLocationSchema>;
 /** What tentacles can be about, besides custom places. */
-export type TentacleKind = APILocations | z.infer<typeof metroSchema>;
+export type TentacleKind =
+    | APILocations
+    | z.infer<typeof metroSchema>
+    /** A regional one, see `valueOf` in `rules.ts`. */
+    | `local:${string}`;
 export type MatchingQuestion = z.infer<typeof matchingQuestionSchema>;
 export type HomeGameMatchingQuestions = z.infer<
     typeof homeGameMatchingQuestionsSchema

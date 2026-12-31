@@ -135,3 +135,28 @@ export const metresInBackground = (
         () => [keptOf(features), spots.map(({ lat, lng }) => ({ lat, lng }))],
         signal,
     );
+
+/** As `splitInBackground`, by the way to the next country. */
+export const splitByForeignInBackground = (
+    lands: Feature<any>[],
+    at: { lat: number; lng: number },
+    area: Args<"splitByForeign">[2],
+    signal?: AbortSignal,
+) =>
+    run(
+        "splitByForeign",
+        () => [keptOf(lands), { lat: at.lat, lng: at.lng }, area],
+        signal,
+    );
+
+/** Metres from each spot to the next country. */
+export const metresToForeignInBackground = (
+    lands: Feature<any>[],
+    spots: { lat: number; lng: number }[],
+    signal?: AbortSignal,
+) =>
+    run(
+        "metresToForeign",
+        () => [keptOf(lands), spots.map(({ lat, lng }) => ({ lat, lng }))],
+        signal,
+    );

@@ -29,6 +29,7 @@ export const ReferenceLine = ({
     const data = question.data as any;
     const request = JSON.stringify([
         data.type,
+        data.local,
         data.lat,
         data.lng,
         data.cat?.adminLevel,
