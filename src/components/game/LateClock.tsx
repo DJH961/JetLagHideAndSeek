@@ -52,13 +52,15 @@ const useLateClock = () => {
     const late = stoppingNow(now);
     const mine = undoableResumes(now);
     const name = (list: { key: number }[]) =>
-        nameOf(list.map((x) => numberOf.get(x.key)));
+        nameOf(list.map((x) => numberOf.get(x.key))).replace(/^./, (x) =>
+            x.toUpperCase(),
+        );
     if (late.length) {
         return {
             stopped: true,
             keys: late.map((x) => x.key),
-            title: `Clock stopped: ${name(late)} late`,
-            detail: "Resume lets it run on anyway",
+            title: "Clock stopped",
+            detail: `${name(late)} late`,
         };
     }
     if (!mine.length) return null;
@@ -67,7 +69,7 @@ const useLateClock = () => {
         stopped: false,
         keys: mine.map((x) => x.key),
         title: "Clock runs again",
-        detail: `${name(mine).replace(/^./, (x) => x.toUpperCase())} still open`,
+        detail: `${name(mine)} still open`,
         seconds: Math.ceil(left / 1000),
     };
 };

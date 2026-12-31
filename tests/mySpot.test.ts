@@ -523,12 +523,12 @@ it("says how true the spot is", () => {
             START,
             (m) => `${m} m`,
         );
-    expect(say("good", START - 5000)).toBe("Follows GPS, within 8 m");
+    expect(say("good", START - 5000)).toBe("Follows GPS, ±8 m");
     expect(say("good", START - 3 * MINUTE)).toBe(
         "Last seen 3 min ago, looking for GPS",
     );
     expect(say("poor", START, 300)).toBe(
-        "GPS is poor, within 300 m. Last seen 3 min ago",
+        "GPS is poor, ±300 m. Last seen 3 min ago",
     );
     expect(say("blocked", null)).toBe(
         "Location is blocked. Last seen 3 min ago",

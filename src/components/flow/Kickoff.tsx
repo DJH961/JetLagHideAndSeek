@@ -56,7 +56,7 @@ export const Kickoff = ({
         <Screen label="The game starts" onDismiss={leave} onTap={leave}>
             <div className="flex min-h-full flex-col items-center justify-center gap-4 text-center">
                 <Icon aria-hidden className="flow-pop size-20" />
-                <h2 className="flow-rise text-[32px] font-bold leading-tight">
+                <h2 className="flow-rise text-balance text-[32px] font-bold leading-tight">
                     {hidesText(hiders)}
                     {results.get().length === 0 && " first"}
                 </h2>
@@ -69,7 +69,7 @@ export const Kickoff = ({
                     </p>
                 )}
                 <p
-                    className="flow-rise rounded-md bg-primary px-4 py-3 text-[20px] font-semibold text-primary-foreground"
+                    className="flow-rise text-balance rounded-md bg-primary px-4 py-3 text-[20px] font-semibold text-primary-foreground"
                     style={{ animationDelay: "0.55s" }}
                 >
                     {hiding
@@ -78,7 +78,7 @@ export const Kickoff = ({
                 </p>
                 {many && (
                     <p
-                        className="flow-rise text-[17px]"
+                        className="flow-rise text-balance text-[17px]"
                         style={{ animationDelay: "0.55s" }}
                     >
                         {hiding

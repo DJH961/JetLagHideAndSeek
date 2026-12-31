@@ -233,11 +233,16 @@ const PHOTO_ASK = "q:ask-";
 const QUEUED = "q:queued-";
 /** The clock runs on without an answer: the first tap counts. */
 const RESUMED = "q:resume-";
+/** Its round note, which has to name the same player. */
+const RESUME_NOTE = "q:flag-resume-";
 const RULES = "q:rules";
 const CURSE = "q:curse-";
 
 const combinable: Combinable = (key, base, value) =>
-    key === RULES || key.startsWith(CURSE) || key.startsWith(RESUMED)
+    key === RULES ||
+    key.startsWith(CURSE) ||
+    key.startsWith(RESUMED) ||
+    key.startsWith(RESUME_NOTE)
         ? value !== null
         : key.startsWith(PHOTO_ASK)
           ? base === null
@@ -1201,6 +1206,11 @@ const mergeInto =
             const [a, b] = [mine, theirs] as (Resumed | null)[];
             // An undo, or another question under this key: the later one
             if (!a || !b || a.asked !== b.asked) return undefined;
+            return a.at < b.at ? a : b;
+        }
+        if (key.startsWith(RESUME_NOTE)) {
+            const [a, b] = [mine, theirs] as ({ at: number } | null)[];
+            if (!a || !b) return undefined;
             return a.at < b.at ? a : b;
         }
         const result = mergeQuestion(base, mine, theirs, options);

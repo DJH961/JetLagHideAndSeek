@@ -60,7 +60,7 @@ export const NoGpsRow = () => (
     <SwitchRow
         icon={LocateOff}
         title="Play without GPS"
-        hint="You place yourself on the map, for playing from afar"
+        hint="You place yourself on the map"
         checked={useStore(noGps)}
         onChange={noGps.set}
     />
@@ -108,7 +108,7 @@ export const LocationRows = () => {
         <SwitchRow
             icon={LocateOff}
             title="Play without GPS"
-            hint="You place yourself on the map. For playing from afar or trying things out"
+            hint="You place yourself on the map"
             checked={without}
             onChange={setNoGps}
         />

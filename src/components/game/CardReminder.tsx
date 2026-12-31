@@ -71,12 +71,12 @@ export const noCardsReason = (
     rules: HouseRules = DEFAULT_RULES,
 ) => {
     if (reply.reward) return null;
-    if (reply.outcome === "veto") return "you vetoed it";
+    if (reply.outcome === "veto") return "You vetoed it";
     // They come with the answer to the new question
     if (reply.outcome === "randomize") return null;
     if (reply.die && reply.die <= 3) return `Fortuna rolled ${reply.die}`;
     return rules.noCards !== false && isLate(ask, reply, clock, reply.at)
-        ? "the answer was late"
+        ? "The answer was late"
         : (cardEffect(ask).none ?? null);
 };
 

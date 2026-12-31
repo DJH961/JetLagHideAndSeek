@@ -4,6 +4,7 @@ import { LocateOff } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
 
+import { UndoMessage } from "@/components/settings/mapFile";
 import { handPlace, noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
 import { mapOverlays } from "@/lib/mapOverlays";
@@ -43,10 +44,14 @@ export const NoGpsButton = () => {
             on
             onClick={() => {
                 noGps.set(false);
-                toast.info("GPS is on again", {
-                    toastId: "no-gps",
-                    autoClose: 3000,
-                });
+                // One tap on the map, and maybe not meant: the place is kept
+                toast.info(
+                    <UndoMessage
+                        text="GPS is on again"
+                        undo={() => noGps.set(true)}
+                    />,
+                    { toastId: "no-gps", autoClose: 8000 },
+                );
             }}
         />
     );

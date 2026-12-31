@@ -314,6 +314,7 @@ export const MyPlace = () => {
     if (!station || ((choice || changing) && !locked)) {
         return <StationSection state={state} inRoom={inRoom} />;
     }
+    const paste = !isFixed(spot) && mode !== "lock" && !without;
     const around = `${formatDistance({ value: radius, unit })} around it`;
     return (
         <>
@@ -349,24 +350,26 @@ export const MyPlace = () => {
                     <MoveStatus state={zone} locked="" />
                 </div>
             )}
-            <Rows>
-                {!isFixed(spot) && mode !== "lock" && !without && (
-                    <Row
-                        icon={ClipboardPaste}
-                        strong
-                        title="Paste my spot"
-                        onClick={() => openPage("hider", "spot")}
-                    />
-                )}
-                {locked && (
-                    <Row
-                        icon={TrainFront}
-                        strong
-                        title="Change my station"
-                        onClick={() => openPage("hider", "change")}
-                    />
-                )}
-            </Rows>
+            {(paste || locked) && (
+                <Rows>
+                    {paste && (
+                        <Row
+                            icon={ClipboardPaste}
+                            strong
+                            title="Paste my spot"
+                            onClick={() => openPage("hider", "spot")}
+                        />
+                    )}
+                    {locked && (
+                        <Row
+                            icon={TrainFront}
+                            strong
+                            title="Change my station"
+                            onClick={() => openPage("hider", "change")}
+                        />
+                    )}
+                </Rows>
+            )}
         </>
     );
 };
