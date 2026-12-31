@@ -359,7 +359,7 @@ const Finish = ({ clock }: { clock: GameClock }) => {
                         writeRecords({ "q:bonus": null });
                         raiseFlag("unfound", {
                             title: wasFound
-                                ? "Not found after all"
+                                ? "Not found yet"
                                 : "The round goes on",
                             detail: "The clock runs again",
                         });

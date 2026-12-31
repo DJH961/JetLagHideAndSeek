@@ -251,7 +251,7 @@ const Count = ({ clock }: { clock: GameClock }) => {
                             }}
                         >
                             {clock.stoppedBy === undefined
-                                ? "Not found after all"
+                                ? "Not found yet"
                                 : "Go on playing"}
                         </button>
                         <button
