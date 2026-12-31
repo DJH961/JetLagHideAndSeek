@@ -41,6 +41,80 @@ const readyStationSchema = z.object({
     seasonal: z.boolean().optional(),
 });
 
+/** A question of the place itself, asked while its regional game is on. */
+const regionalQuestionSchema = z
+    .object({
+        /** Kept in records and in the house rules; never change it. */
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        name: z.string().min(1),
+        plural: z.string().min(1),
+        /** Places, lines such as a shore, or how a station's name ends. */
+        about: z.enum(["points", "lines", "ending"]),
+        /** The key in `places.json`; absent for "ending". */
+        set: z.string().optional(),
+        /** Endings of station names; none of them counts as one of its own. */
+        endings: z.array(z.string().min(1)).optional(),
+        /** Each is one question with a switch of its own. */
+        kinds: z
+            .array(
+                z
+                    .object({
+                        kind: z.enum(["matching", "measuring", "tentacles"]),
+                        /** Tentacles: how far they reach, in km. */
+                        reach: z.number().positive().optional(),
+                        /** Starts switched off. */
+                        off: z.boolean().optional(),
+                    })
+                    .strict()
+                    .refine((x) => (x.kind === "tentacles") === !!x.reach),
+            )
+            .min(1),
+    })
+    .strict()
+    .refine((x) => (x.about === "ending" ? !!x.endings : !!x.set));
+
+const regionalPhotoSchema = z
+    .object({
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        name: z.string().min(1),
+        must: z.array(z.string()),
+        note: z.string().optional(),
+    })
+    .strict();
+
+/** Ships which the players can add to a ready-made area, line by line. */
+const shipSchema = z
+    .object({
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        name: z.string().min(1),
+        /** Whether the ticket of the area covers it. */
+        ticket: z.enum(["included", "extra"]),
+        season: z.string().optional(),
+        trips: z.string().optional(),
+        price: z.string().optional(),
+        link: z.string().url().optional(),
+        /** Names of its lines in `lines.json`. */
+        lines: z.array(z.string()),
+        stops: z
+            .array(
+                readyStationSchema
+                    .pick({ id: true, name: true, lat: true, lng: true })
+                    .extend({
+                        /** Belongs to this listed station, so adds none. */
+                        at: z.string().optional(),
+                        /** Stays off when the line is switched on. */
+                        off: z.boolean().optional(),
+                    })
+                    .strict(),
+            )
+            .min(2),
+    })
+    .strict();
+
+export type RegionalQuestion = z.infer<typeof regionalQuestionSchema>;
+export type RegionalPhoto = z.infer<typeof regionalPhotoSchema>;
+export type Ship = z.infer<typeof shipSchema>;
+
 export const manifestSchema = z
     .object({
         id: z.string().regex(/^[a-z0-9-]+$/),
@@ -81,12 +155,29 @@ export const manifestSchema = z
             .object({
                 version: z.string(),
                 /** What the file holds, when that is not everything. */
-                modes: z.array(z.enum(["train", "tram", "bus"])).optional(),
+                modes: z
+                    .array(
+                        z.enum(["train", "tram", "bus", "ferry", "funicular"]),
+                    )
+                    .optional(),
             })
             .strict()
             .optional(),
         /** `public/areas/<id>/service.json`. */
         timetable: z.object({ credit: z.string() }).strict().optional(),
+        /** `public/areas/<id>/places.json`, for `questions`. */
+        placeData: z.object({ version: z.string() }).strict().optional(),
+        questions: z.array(regionalQuestionSchema).optional(),
+        /** Subjects which start switched off while the regional game is on. */
+        swapsOut: z
+            .array(z.string().regex(/^(matching|measuring|tentacles):[\w-]+$/))
+            .optional(),
+        /** Subjects which start on with it, though they are off elsewhere. */
+        swapsIn: z
+            .array(z.string().regex(/^(matching|measuring|tentacles):[\w-]+$/))
+            .optional(),
+        photos: z.array(regionalPhotoSchema).optional(),
+        ships: z.array(shipSchema).optional(),
         cardRegions: z
             .record(
                 z.string(),

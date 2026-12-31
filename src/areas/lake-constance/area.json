@@ -25,6 +25,225 @@
     ],
     "defaultLevel": 4,
     "lineData": { "version": "2026-12-29", "modes": ["train"] },
+    "placeData": {
+        "version": "2026-12-31"
+    },
+    "questions": [
+        {
+            "id": "lc-doner",
+            "name": "Döner place",
+            "plural": "Döner places",
+            "about": "points",
+            "set": "doner",
+            "kinds": [
+                {
+                    "kind": "tentacles",
+                    "reach": 2
+                }
+            ]
+        },
+        {
+            "id": "lc-bakery",
+            "name": "Bakery",
+            "plural": "Bakeries",
+            "about": "points",
+            "set": "bakery",
+            "kinds": [
+                {
+                    "kind": "tentacles",
+                    "reach": 2
+                }
+            ]
+        },
+        {
+            "id": "lc-ice-cream",
+            "name": "Ice cream parlour",
+            "plural": "Ice cream parlours",
+            "about": "points",
+            "set": "icecream",
+            "kinds": [
+                {
+                    "kind": "tentacles",
+                    "reach": 2
+                }
+            ]
+        },
+        {
+            "id": "lc-bathing",
+            "name": "Bathing spot",
+            "plural": "Bathing spots",
+            "about": "points",
+            "set": "bathing",
+            "kinds": [
+                {
+                    "kind": "tentacles",
+                    "reach": 2
+                }
+            ]
+        },
+        {
+            "id": "lc-castle",
+            "name": "Castle",
+            "plural": "Castles",
+            "about": "points",
+            "set": "castle",
+            "kinds": [
+                {
+                    "kind": "matching"
+                },
+                {
+                    "kind": "measuring"
+                }
+            ]
+        },
+        {
+            "id": "lc-brewery",
+            "name": "Brewery",
+            "plural": "Breweries",
+            "about": "points",
+            "set": "brewery",
+            "kinds": [
+                {
+                    "kind": "tentacles",
+                    "reach": 25
+                },
+                {
+                    "kind": "matching"
+                },
+                {
+                    "kind": "measuring"
+                }
+            ]
+        },
+        {
+            "id": "lc-pier",
+            "name": "Ship pier",
+            "plural": "Ship piers",
+            "about": "points",
+            "set": "pier",
+            "kinds": [
+                {
+                    "kind": "matching"
+                },
+                {
+                    "kind": "measuring"
+                }
+            ]
+        },
+        {
+            "id": "lc-aldi",
+            "name": "Aldi or Hofer",
+            "plural": "Aldi and Hofer shops",
+            "about": "points",
+            "set": "aldi",
+            "kinds": [
+                {
+                    "kind": "matching"
+                },
+                {
+                    "kind": "measuring"
+                }
+            ]
+        },
+        {
+            "id": "lc-shore",
+            "name": "Lake shore",
+            "plural": "Lake shores",
+            "about": "lines",
+            "set": "shore",
+            "kinds": [
+                {
+                    "kind": "measuring"
+                }
+            ]
+        },
+        {
+            "id": "lc-ending",
+            "name": "Place name ending",
+            "plural": "Place name endings",
+            "about": "ending",
+            "endings": [
+                "ingen",
+                "hausen",
+                "hofen",
+                "stetten",
+                "kirchen",
+                "ikon",
+                "wil",
+                "weiler",
+                "wiler",
+                "heim",
+                "dorf",
+                "stadt",
+                "burg",
+                "berg",
+                "bach",
+                "ach",
+                "au",
+                "feld",
+                "horn",
+                "kirch",
+                "see",
+                "egg",
+                "furt",
+                "ried",
+                "zell",
+                "stein",
+                "wald",
+                "hafen",
+                "anz",
+                "enz",
+                "ans",
+                "ems",
+                "en"
+            ],
+            "kinds": [
+                {
+                    "kind": "matching"
+                }
+            ]
+        }
+    ],
+    "swapsOut": [
+        "matching:major-city",
+        "matching:landmass",
+        "matching:aquarium",
+        "matching:sea",
+        "measuring:city",
+        "measuring:coastline",
+        "measuring:highspeed-measure-shinkansen",
+        "measuring:seven11",
+        "tentacles:cinema",
+        "tentacles:hospital",
+        "tentacles:aquarium",
+        "tentacles:metro"
+    ],
+    "swapsIn": ["matching:foreign-country"],
+    "photos": [
+        {
+            "id": "lc-menu",
+            "name": "A Döner menu board",
+            "must": ["Prices readable", "Name and address of the shop covered"],
+            "note": "A menu in the window counts as well."
+        },
+        {
+            "id": "lc-fountain",
+            "name": "A village fountain or statue",
+            "must": [
+                "All of it in the picture",
+                "Names and other writing covered"
+            ]
+        },
+        {
+            "id": "lc-bakery-counter",
+            "name": "A bakery counter",
+            "must": [
+                "Taken from outside, through the window",
+                "Name of the bakery covered"
+            ],
+            "note": "Names of breads and pastries may stay."
+        }
+    ],
     "ready": {
         "aliases": ["Bodensee", "Lac de Constance", "Lago di Costanza"],
         "detail": "Germany, Switzerland, Austria",

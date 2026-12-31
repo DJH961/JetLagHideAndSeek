@@ -206,8 +206,9 @@ const hasAllBorders = (
     adminLevel: number,
 ) => {
     const pack = zonePackAt(lat, lng);
-    // Below the country itself, whose outline is its only border
-    return adminLevel > 2 && pack?.levels?.some((x) => x.level === adminLevel)
+    // The outline of a country is its only border, but a pack may have several
+    return (adminLevel > 2 || !pack?.country) &&
+        pack?.levels?.some((x) => x.level === adminLevel)
         ? pack.id
         : null;
 };

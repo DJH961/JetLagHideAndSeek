@@ -524,6 +524,12 @@ export interface HouseRules {
      * division: "matching:sea", "weather:wind". See `isAsked` in `rules.ts`.
      */
     picks?: Record<string, boolean>;
+    /**
+     * The regional game by area pack, and what is switched on or off in it. It
+     * counts only while the game is played there, so nothing of it follows into
+     * another area.
+     */
+    regional?: Record<string, { on: boolean; picks?: Record<string, boolean> }>;
     /** Only `false` leaves out all measuring questions. */
     measuring?: boolean;
     /** Only the first four levels of divisions. */
