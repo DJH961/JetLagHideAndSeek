@@ -68,9 +68,9 @@ export const usePreload = () => {
             inRoom && !stopped
                 ? "Loads by itself while you are in this room."
                 : stopped
-                  ? "Stopped. Each question loads its own, with a signal."
-                  : "Optional: for all questions at once. Else each loads its own, with a signal.",
-        action: "Preload",
+                  ? "Stopped. Each question now loads its own data and needs a signal."
+                  : "Optional. Without it, each question loads its own data and needs a signal.",
+        action: inRoom && !stopped ? "Load now" : "Preload",
         act: () => void prepareArea(),
     };
 };
