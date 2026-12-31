@@ -20,6 +20,7 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { crowdedOut } from "@/lib/game/crossing";
+import type { Resumed } from "@/lib/game/model";
 import { hider, INITIAL_HIDER } from "@/lib/hider";
 import { questionHash } from "@/maps/hiderAnswer";
 import { type Question, questionSchema } from "@/maps/schema";
@@ -229,11 +230,13 @@ const ANSWER_FIELDS = [
 const PHOTO_ASK = "q:ask-";
 /** When the list sent a question: of the same phone as the question itself. */
 const QUEUED = "q:queued-";
+/** The clock runs on without an answer: the first tap counts. */
+const RESUMED = "q:resume-";
 const RULES = "q:rules";
 const CURSE = "q:curse-";
 
 const combinable: Combinable = (key, base, value) =>
-    key === RULES || key.startsWith(CURSE)
+    key === RULES || key.startsWith(CURSE) || key.startsWith(RESUMED)
         ? value !== null
         : key.startsWith(PHOTO_ASK)
           ? base === null
@@ -1192,6 +1195,12 @@ const mergeInto =
         // The first one counts, as with a question two phones sent at once
         if (key.startsWith(PHOTO_ASK) || key.startsWith(QUEUED)) {
             return theirs ?? undefined;
+        }
+        if (key.startsWith(RESUMED)) {
+            const [a, b] = [mine, theirs] as (Resumed | null)[];
+            // An undo, or another question under this key: the later one
+            if (!a || !b || a.asked !== b.asked) return undefined;
+            return a.at < b.at ? a : b;
         }
         const result = mergeQuestion(base, mine, theirs, options);
         const value = result && normalize(key, result.value);

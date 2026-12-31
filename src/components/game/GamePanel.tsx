@@ -66,6 +66,7 @@ import { teamText } from "@/lib/team";
 import { BonusFix } from "./BonusFix";
 import { FoundButton } from "./FoundButton";
 import { useClockText } from "./GameStrip";
+import { LateClock } from "./LateClock";
 
 const seekText = (names: string[]) =>
     names.length
@@ -276,7 +277,7 @@ const State = ({ icon: Icon, text }: { icon: LucideIcon; text: string }) => (
 
 const Running = ({ clock }: { clock: GameClock }) => {
     // The strip above the map has the time already
-    const { phase, paused, late, Icon } = useClockText(clock);
+    const { phase, paused, Icon } = useClockText(clock);
     const pause = useStore(standstill);
     const { xVeto } = useStore(houseRules);
     const hiding = useStore(hider).enabled;
@@ -287,11 +288,9 @@ const Running = ({ clock }: { clock: GameClock }) => {
         ? pause?.kind === "rest"
             ? "Rest: nobody asks, answers or plans"
             : "Paused: nobody asks or answers"
-        : late
-          ? "Clock stopped until the late answer"
-          : phase === "hiding"
-            ? "Questions start after the hiding time"
-            : null;
+        : phase === "hiding"
+          ? "Questions start after the hiding time"
+          : null;
     return (
         <Sign
             {...(hidersText(clock) === "Hiders"
@@ -302,6 +301,7 @@ const Running = ({ clock }: { clock: GameClock }) => {
             right={seekers.length > 0 && <PlayerMarkers names={seekers} />}
         >
             {state && <State icon={Icon} text={state} />}
+            <LateClock className="pl-1.5" />
             {phase === "hiding" && xVeto && hiding && (
                 <State
                     icon={CircleSlash}

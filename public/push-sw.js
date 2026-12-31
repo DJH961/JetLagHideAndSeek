@@ -497,7 +497,9 @@ const newsFrom = (records, ctx, now) => {
             );
         } else if (key.startsWith("q:flag-")) {
             const mine = (it.side === "hiders") === hiding;
-            if (mine || it.at > now || now - it.at > NEWS_MS) continue;
+            if ((mine && !it.all) || it.at > now || now - it.at > NEWS_MS) {
+                continue;
+            }
             say(
                 it.at,
                 `flag-${it.id}-${it.at}`,

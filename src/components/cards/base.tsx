@@ -23,6 +23,7 @@ import { DeleteQuestion, trashDraft } from "@/components/game/DeleteQuestion";
 import { DieLine } from "@/components/game/DieLine";
 import { EndgameFlag } from "@/components/game/EndgameFlag";
 import { DrawnTodo, Instead, RandomizedFlag } from "@/components/game/Instead";
+import { LateClock } from "@/components/game/LateClock";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
@@ -173,13 +174,16 @@ const LateNote = ({ askKey }: { askKey: number }) => {
         ),
     );
     const rules = useStore(houseRules);
-    const effect =
-        rules.clockStops !== false
-            ? " The hiders' clock stands still."
-            : rules.noCards !== false
-              ? " No cards for the hiders."
-              : "";
-    return late ? <p className="text-[13px]">Time is up.{effect}</p> : null;
+    const hiding = useStore(hider).enabled;
+    const effect = rules.noCards !== false ? " No cards for the hiders." : "";
+    if (!late) return null;
+    return (
+        <>
+            <p className="text-[13px]">Time is up.{effect}</p>
+            {/* Hiders have it beside their answer */}
+            {!hiding && <LateClock askKey={askKey} />}
+        </>
+    );
 };
 
 /** Submits a draft, or lets it wait until asking is allowed. */

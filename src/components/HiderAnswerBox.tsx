@@ -14,6 +14,7 @@ import {
 import { useState } from "react";
 import { toast } from "react-toastify";
 
+import { LateClock } from "@/components/game/LateClock";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { pickAnswer } from "@/lib/answerPreviews";
@@ -41,7 +42,6 @@ import {
     type Ask,
     cardsFor,
     type GameClock,
-    isLate,
     type Reply,
 } from "@/lib/game/model";
 import { originals } from "@/lib/game/replaced";
@@ -386,34 +386,27 @@ function OpenHead({
     const reply = useStore(replies).find((r) => r.key === ask.key);
     const effect = cardEffect(ask);
     const cards = cardsFor(ask, reply, clock, now, rules, effect);
-    const stopped =
-        !reply &&
-        !!clock &&
-        rules.clockStops !== false &&
-        isLate(ask, undefined, clock, now);
     // By house rule a "no" gives more; the better answer is not known yet
     const more =
         rules.xNo && !reply && PUNISHED.includes(ask.type) && !freeRadars()
             ? cardsFor(ask, reply, clock, now, rules, { ...effect, no: true })
             : null;
     const head = (
-        <div className="flex items-center gap-3">
-            <Countdown askKey={ask.key} className="shrink-0 text-2xl" />
-            {cards && !stopped ? (
-                <CardCount cards={cards} />
-            ) : (
-                <p className="min-w-0 flex-1 text-right text-[13px] font-semibold leading-snug text-destructive">
-                    {!cards &&
-                        !stopped &&
-                        (effect.none ??
-                            "Late: you draw no cards for this one.")}
-                    {!cards && stopped && "No cards. "}
-                    {stopped && "Your hiding time stands still until you send."}
-                </p>
-            )}
-        </div>
+        <>
+            <div className="flex items-center gap-3">
+                <Countdown askKey={ask.key} className="shrink-0 text-2xl" />
+                {cards ? (
+                    <CardCount cards={cards} />
+                ) : (
+                    <p className="min-w-0 flex-1 text-right text-[13px] font-semibold leading-snug text-destructive">
+                        {effect.none ?? "Late: no cards"}
+                    </p>
+                )}
+            </div>
+            {!reply && <LateClock askKey={ask.key} />}
+        </>
     );
-    if (!more || stopped) return head;
+    if (!more) return head;
     return (
         <div>
             {head}

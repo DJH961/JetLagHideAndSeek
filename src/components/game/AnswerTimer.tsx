@@ -150,8 +150,9 @@ export const AnswerTimer = () => {
                         id={`answer-${ask.key}`}
                         rank={held ? RANK.sent : RANK.answer}
                         Icon={Icon}
-                        text={short}
-                        end={end}
+                        // The row has little room
+                        text={late ? "Late" : short}
+                        end={late ? end.replace(" late", "") : end}
                         tone={tone}
                         about={late ? ["late"] : undefined}
                         onTap={open}
