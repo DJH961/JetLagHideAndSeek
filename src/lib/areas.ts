@@ -435,20 +435,35 @@ export const readyArea = (pack: AreaPack): MapArea => ({
     ],
 });
 
-/** Only the listed stations; those with trains on a few days are left out. */
-export const readyStations = (pack: AreaPack) => ({
-    useCustomStations: true,
-    includeDefaultStations: false,
-    customStations: pack.ready!.stations.map(({ id, name, lat, lng }) => ({
-        id,
-        name,
-        lat,
-        lng,
-    })),
-    disabledStations: pack
-        .ready!.stations.filter((x) => x.seasonal)
-        .map((x) => x.id),
-});
+/** The stops of a ship which are not among the listed stations anyway. */
+export const piersOf = (pack: AreaPack, ship: Ship) =>
+    ship.stops.filter(
+        (stop) => !pack.ready?.stations.some((x) => x.id === stop.id),
+    );
+
+/**
+ * Only the listed stations, with the ships which the ticket covers; those with
+ * trains on a few days are left out.
+ */
+export const readyStations = (pack: AreaPack) => {
+    const piers = _.uniqBy(
+        (pack.ships ?? [])
+            .filter((x) => x.ticket === "included")
+            .flatMap((x) => piersOf(pack, x)),
+        "id",
+    );
+    return {
+        useCustomStations: true,
+        includeDefaultStations: false,
+        customStations: [...pack.ready!.stations, ...piers].map(
+            ({ id, name, lat, lng }) => ({ id, name, lat, lng }),
+        ),
+        disabledStations: [
+            ...pack.ready!.stations.filter((x) => x.seasonal),
+            ...piers.filter((x) => x.off),
+        ].map((x) => x.id),
+    };
+};
 
 /** The Stations panel's types, as the map's tags. */
 const TYPE_TAGS: Record<string, Record<string, string>> = {
@@ -467,16 +482,39 @@ export const readyTypes = (pack: AreaPack) =>
 
 const listed = _.memoize(
     () =>
-        new Map(
-            AREA_PACKS.flatMap((x) => x.ready?.stations ?? []).map((x) => [
-                x.id,
-                x,
+        new Map<string, { types: string[] }>(
+            AREA_PACKS.flatMap((pack) => [
+                ...(pack.ships ?? []).flatMap((ship) =>
+                    piersOf(pack, ship).map(
+                        (x): [string, { types: string[] }] => [
+                            x.id,
+                            { types: ["Ferry"] },
+                        ],
+                    ),
+                ),
+                ...(pack.ready?.stations ?? []).map((x) => [x.id, x] as const),
             ]),
         ),
 );
 
 /**
- * The tags of a listed station, none for any other. Looked up and not saved
+ * The listed stations, and of the ships' piers those among `stations`. Piers
+ * which belong to a listed station are part of it.
+ */
+const typed = (pack: AreaPack, stations: string[]) => [
+    ...pack.ready!.stations,
+    ..._.uniqBy(
+        (pack.ships ?? []).flatMap((ship) =>
+            piersOf(pack, ship)
+                .filter((x) => !x.at && stations.includes(x.id))
+                .map((x) => ({ id: x.id, types: ["Ferry"], seasonal: x.off })),
+        ),
+        "id",
+    ),
+];
+
+/**
+ * The tags of a listed station or pier, none for any other. Looked up and not saved
  * with the list, so lists from before the types have them too.
  */
 export const listedTags = (id: string): Record<string, string> =>
@@ -486,8 +524,14 @@ export const listedTags = (id: string): Record<string, string> =>
     );
 
 /** How many stations of a type there are, and how many take part. */
-export const typeCount = (pack: AreaPack, type: string, disabled: string[]) => {
-    const all = pack.ready!.stations.filter((x) => x.types.includes(type));
+export const typeCount = (
+    pack: AreaPack,
+    type: string,
+    disabled: string[],
+    /** Ids of the stations of the game, for the piers of ships. */
+    stations: string[] = [],
+) => {
+    const all = typed(pack, stations).filter((x) => x.types.includes(type));
     return {
         all: all.length,
         on: all.filter((x) => !disabled.includes(x.id)).length,
@@ -495,8 +539,13 @@ export const typeCount = (pack: AreaPack, type: string, disabled: string[]) => {
 };
 
 /** A train station with a ferry does not tell whether ferries take part. */
-export const isTypeOn = (pack: AreaPack, type: string, disabled: string[]) =>
-    pack.ready!.stations.some(
+export const isTypeOn = (
+    pack: AreaPack,
+    type: string,
+    disabled: string[],
+    stations: string[] = [],
+) =>
+    typed(pack, stations).some(
         (x) =>
             x.types.length === 1 &&
             x.types[0] === type &&
@@ -512,9 +561,10 @@ export const switchType = (
     type: string,
     on: boolean,
     disabled: string[],
+    stations: string[] = [],
 ) => {
-    const ids = pack
-        .ready!.stations.filter(
+    const ids = typed(pack, stations)
+        .filter(
             (x) =>
                 x.types.includes(type) &&
                 disabled.includes(x.id) === on &&

@@ -11,6 +11,13 @@ more than one is fine, as the buses of a country can be 60 MB. A timetable only
 fills in lines the map does not have. Settings from
 `src/areas/<area>/build.json`: `iso` (country code), `relation` or `bbox`, and
 `linesBbox` [south, west, north, east], beyond which lines are cut off.
+Also from there, all optional:
+- `leaveOut`: lines not to take, each with the reason. `kept` only records why
+  others stay.
+- `colours`: `lines`, `colour` and `source` for lines without one on the map.
+- `routes`: ferries, funiculars and ships, which the map hardly has as lines:
+  `id` (made up, unique over all areas), `route`, `ref`, `colour`, and the map's
+  numbers of the `stops` (nodes) and `ways` in order.
 Source: OpenStreetMap contributors, ODbL. Standard library only.
 """
 
@@ -44,6 +51,21 @@ def out_of(area, name):
 
 
 def query_of(config):
+    routes = config.get("routes", [])
+    if not routes:
+        return routes_query(config)
+    ids = {
+        key: ",".join(str(x) for x in sorted({x for r in routes for x in r[key]}))
+        for key in ("stops", "ways")
+    }
+    return f"""{routes_query(config)}
+node(id:{ids["stops"]});
+out;
+way(id:{ids["ways"]});
+out geom;"""
+
+
+def routes_query(config):
     modes = "|".join(config.get("modes", ["bus", "tram", "train", "light_rail", "subway"]))
     if "bbox" in config:
         box = ",".join(str(x) for x in config["bbox"])
@@ -66,7 +88,7 @@ SIMPLIFY = 6
 """Metres a drawn line may be off."""
 JOIN = 25
 """Metres between two ways which still are one: no longer gap is drawn."""
-APART = {"train": 150, "tram": 60, "bus": 45}
+APART = {"train": 150, "tram": 60, "bus": 45, "ferry": 150, "funicular": 60}
 """Metres from the main way at which another direction is one of its own."""
 BRANCH = 200
 """Shorter side ways are left out, such as the other side of a square."""
@@ -282,7 +304,30 @@ def encode(path):
 
 
 def mode_of(route):
-    return route if route in ("bus", "tram") else "train"
+    return route if route in ("bus", "tram", "ferry", "funicular") else "train"
+
+
+def own_routes(config, nodes, ways):
+    """The `routes` of the settings, as the map's own relations look."""
+    out = {}
+    for r in config.get("routes", []):
+        missing = [x for x in r["stops"] if x not in nodes] + [
+            x for x in r["ways"] if x not in ways
+        ]
+        if missing:
+            sys.exit(f"{r['ref']}: not in the answers of the map server: {missing}")
+        out[r["id"]] = {
+            "id": r["id"],
+            "tags": {"route": r["route"], "ref": r["ref"], "colour": r.get("colour", "")},
+            "members": [
+                {"type": "node", "ref": x, "role": "stop", **nodes[x]} for x in r["stops"]
+            ]
+            + [
+                {"type": "way", "ref": x, "role": "", "geometry": ways[x]}
+                for x in r["ways"]
+            ],
+        }
+    return out
 
 
 def ref_of(tags):
@@ -419,16 +464,24 @@ def tell_apart(relations, names):
 
 def build(files, timetable, config=None, stations=()):
     config = config or {}
-    relations = {}
+    relations, places, ways_by_id = {}, {}, {}
     for name in files:
         with open(name, encoding="utf-8") as file:
             for element in json.load(file)["elements"]:
                 if element["type"] == "relation":
                     relations[element["id"]] = element
+                elif element["type"] == "node":
+                    places[element["id"]] = {"lat": element["lat"], "lon": element["lon"]}
+                elif element["type"] == "way":
+                    ways_by_id[element["id"]] = element["geometry"]
     if config.get("onlyAtStations"):
         relations = at_stations(relations, stations)
     if "networks" in config:
         tell_apart(relations, config["networks"])
+    out = config.get("leaveOut", {})
+    relations = {k: r for k, r in relations.items() if ref_of(r["tags"]) not in out}
+    relations.update(own_routes(config, places, ways_by_id))
+    colours = {x: c["colour"] for c in config.get("colours", []) for x in c["lines"]}
     nodes, node_at, kept = [], {}, []
     by_line = collections.defaultdict(list)
     for id_ in sorted(relations):
@@ -451,7 +504,7 @@ def build(files, timetable, config=None, stations=()):
             if m["type"] == "way" and "platform" not in m["role"] and m.get("geometry")
         ]
         paths = chain([w for w in ways if len(w) > 1])
-        colour = tags.get("colour", "")
+        colour = colours.get(ref) or tags.get("colour", "")
         colour = colour if re.fullmatch(r"#[\da-fA-F]{6}", colour) else ""
         kept.append([id_, tags["route"], ref, colour, stops])
         by_line[f"{mode} {ref}"].append((len(stops), paths, stops))
@@ -519,9 +572,11 @@ def check(line, source, drawn, main, ways, calls, timed):
 
 
 def report(checks):
-    for mode in ("train", "tram", "bus"):
+    for mode in APART:
         own = [c for c in checks if c["line"].startswith(mode + " ")]
         bad = [c for c in own if not good(c)]
+        if not own and mode in ("ferry", "funicular"):
+            continue
         print(f"{mode}: {len(own)} lines, {len(own) - len(bad)} ok")
         for c in bad:
             print("   ", {k: v for k, v in c.items() if v is not None})

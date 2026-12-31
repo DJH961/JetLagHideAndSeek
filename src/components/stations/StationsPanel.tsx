@@ -48,7 +48,14 @@ import {
     useStationData,
 } from "./stationData";
 import { StationPage } from "./StationPage";
-import { Folding, LineRow, MODE_NAMES, Paged, StationRow } from "./StationRows";
+import {
+    Folding,
+    LineRow,
+    lineTitle,
+    MODE_NAMES,
+    Paged,
+    StationRow,
+} from "./StationRows";
 import { LinesButton, ViewChoice } from "./StationViews";
 import { Notices, Status } from "./Status";
 
@@ -451,7 +458,7 @@ export function StationsPanel() {
                         content: <OutPage />,
                     },
                     line: !!line && {
-                        title: `${MODE_NAMES[line.mode][0]} ${line.ref}`,
+                        title: lineTitle(line),
                         rules: "hiding",
                         content: <LinePage line={line} />,
                     },

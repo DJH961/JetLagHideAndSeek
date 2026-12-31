@@ -33,7 +33,15 @@ export const MODE_NAMES: Record<LineMode, [string, string]> = {
     train: ["Train", "Trains"],
     tram: ["Tram", "Trams"],
     bus: ["Bus", "Buses"],
+    ferry: ["Ferry", "Ferries and ships"],
+    funicular: ["Funicular", "Funiculars"],
 };
+
+/** "Bus 14"; ferries and funiculars have names, not numbers. */
+export const lineTitle = ({ mode, ref }: Pick<Line, "mode" | "ref">) =>
+    mode === "ferry" || mode === "funicular"
+        ? ref
+        : `${MODE_NAMES[mode][0]} ${ref}`;
 
 /** More rows only when asked for: hundreds would slow a phone down. */
 export function Paged<T>({
@@ -206,7 +214,7 @@ export const ShowLine = ({
         <button
             type="button"
             aria-pressed={on}
-            aria-label={`${MODE_NAMES[line.mode][0]} ${line.ref} on the map`}
+            aria-label={`${lineTitle(line)} on the map`}
             onClick={() => {
                 onTap?.();
                 shownLines.set(switched(shownLines.get(), [line.id], !on));
@@ -445,11 +453,7 @@ export const LineRow = ({
                         </>
                     }
                     hint={title ? left : undefined}
-                    label={[
-                        `${MODE_NAMES[line.mode][0]} ${line.ref}`,
-                        way,
-                        left,
-                    ]
+                    label={[lineTitle(line), way, left]
                         .filter(Boolean)
                         .join(", ")}
                     arrow={open ? "up" : "down"}

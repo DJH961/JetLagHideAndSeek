@@ -8,5 +8,158 @@
         "ZVV": "Zurich",
         "Verkehrsverbund Vorarlberg": "Vorarlberg",
         "Verkehrsverbund Hegau-Bodensee": "Hegau"
-    }
+    },
+    "leaveOut": {
+        "EN 40462": "Night train: runs while nobody plays",
+        "EN 40465": "Night train: runs while nobody plays",
+        "EN 40467": "Night train: runs while nobody plays",
+        "EN 414": "Night train: runs while nobody plays",
+        "IC 87": "Bodensee Ticket tariff T791, valid from 13 December 2026: no IC between Singen and Schaffhausen, nor on to Tuttlingen",
+        "IC 4": "Stops at no second station of the zones Ost and West: Schaffhausen, then Zurich",
+        "IC1": "Stops at no second station of the zones Ost and West: St. Gallen, then zone Süd and Zurich"
+    },
+    "kept": {
+        "EC 98": "Bodensee Ticket tariff T791, valid from 13 December 2026: valid St. Gallen - Bregenz - Lindau, all its stations here",
+        "EC 99": "Bodensee Ticket tariff T791, valid from 13 December 2026: valid Lindau - Bregenz - St. Gallen, all its stations here",
+        "RJ": "Bodensee Ticket tariff T791, valid from 13 December 2026: valid in Austria and on to Buchs SG",
+        "RJX": "Bodensee Ticket tariff T791, valid from 13 December 2026: valid in Austria",
+        "IC5": "Bodensee Ticket tariff T791, valid from 13 December 2026: all trains in Switzerland, St. Gallen - Rorschach",
+        "IC8": "Bodensee Ticket tariff T791, valid from 13 December 2026: all trains in Switzerland, Frauenfeld - Romanshorn",
+        "IC81": "Bodensee Ticket tariff T791, valid from 13 December 2026: all trains in Switzerland, Frauenfeld - Romanshorn"
+    },
+    "colours": [
+        {
+            "lines": [
+                "S1 (Vorarlberg)",
+                "S2 (Vorarlberg)",
+                "S4 (Vorarlberg)",
+                "R1",
+                "R2",
+                "R5/S5",
+                "REX1",
+                "REX7/S7"
+            ],
+            "colour": "#000000",
+            "source": "OpenStreetMap, colour of the line there, #000"
+        },
+        {
+            "lines": ["RE 2"],
+            "colour": "#808080",
+            "source": "OpenStreetMap, colour of the line there, gray"
+        },
+        {
+            "lines": ["S5"],
+            "colour": "#2BC4F3",
+            "source": "de.wikipedia.org, S-Bahn St. Gallen, after the network map of Ostwind; OpenStreetMap has the colour of S3"
+        },
+        {
+            "lines": ["S62"],
+            "colour": "#979D54",
+            "source": "de.wikipedia.org, S-Bahn Schaffhausen"
+        },
+        {
+            "lines": ["S64"],
+            "colour": "#AF6584",
+            "source": "de.wikipedia.org, S-Bahn Schaffhausen"
+        },
+        {
+            "lines": ["S65"],
+            "colour": "#71AF57",
+            "source": "de.wikipedia.org, S-Bahn Schaffhausen"
+        }
+    ],
+    "routes": [
+        {
+            "id": 9100000001,
+            "route": "funicular",
+            "ref": "Mühleggbahn",
+            "stops": [289934269, 289934163],
+            "ways": [26562430, 26456417]
+        },
+        {
+            "id": 9100000002,
+            "route": "ferry",
+            "ref": "Ferry Konstanz-Meersburg",
+            "stops": [1944950861, 528141312],
+            "ways": [128352171]
+        },
+        {
+            "id": 9100000003,
+            "route": "ferry",
+            "ref": "Ferry Friedrichshafen-Romanshorn",
+            "stops": [6753150651, 2509270355],
+            "ways": [26255860]
+        },
+        {
+            "id": 9100000004,
+            "route": "ferry",
+            "ref": "Ship Konstanz-Bregenz",
+            "stops": [
+                296577611, 290061019, 434533897, 860974270, 3812445457,
+                2426556999, 308691320, 274071038, 4228028291, 4396669828,
+                274070990, 6637549789
+            ],
+            "ways": [
+                26468340, 1134952971, 25147850, 25147851, 48661276, 25147852,
+                25147853, 25147854, 25147855, 25147848, 25147847
+            ]
+        },
+        {
+            "id": 9100000005,
+            "route": "ferry",
+            "ref": "Ship Konstanz-Überlingen",
+            "stops": [
+                296577611, 434533897, 290061019, 1276757645, 264892288,
+                286470361
+            ],
+            "ways": [
+                26468340, 1134952971, 1134952973, 57772368, 1060836365,
+                848638211, 848638210
+            ]
+        },
+        {
+            "id": 9100000006,
+            "route": "ferry",
+            "ref": "Ship Rorschach-Lindau",
+            "stops": [26046771, 4396669828, 274070990, 6637549789],
+            "ways": [441977614, 25147848, 25147847, 1332842745, 1349846006]
+        },
+        {
+            "id": 9100000007,
+            "route": "ferry",
+            "ref": "Ship Kreuzlingen-Schaffhausen",
+            "stops": [
+                472313920, 277750352, 277753497, 277749333, 263765368, 52177312,
+                277747357, 277747264, 277746605, 277746593, 277746288,
+                277745554, 277744799, 574118504, 984761699, 277742975,
+                1832610278
+            ],
+            "ways": [
+                377312186, 1332894191, 25490099, 25489565, 25489521, 25489497,
+                25489481, 25489448, 25489405, 25489398, 25489385, 25489372,
+                25489346, 25489284, 25489986, 25489146
+            ]
+        },
+        {
+            "id": 9100000008,
+            "route": "ferry",
+            "ref": "Ship Radolfzell-Reichenau",
+            "stops": [945983847, 295077312, 52177312, 263765368],
+            "ways": [181050928, 1134952974, 25489521, 27291347]
+        },
+        {
+            "id": 9100000009,
+            "route": "ferry",
+            "ref": "Ship Wallhausen-Überlingen",
+            "stops": [1264238554, 2587000003],
+            "ways": [110793140]
+        },
+        {
+            "id": 9100000010,
+            "route": "ferry",
+            "ref": "Catamaran Konstanz-Friedrichshafen",
+            "stops": [281211321, 274071083],
+            "ways": [25782044]
+        }
+    ]
 }

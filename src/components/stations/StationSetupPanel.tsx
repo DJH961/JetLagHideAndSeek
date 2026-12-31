@@ -1,5 +1,6 @@
 /** Which stations count, for the set-up of the game. */
 import { useStore } from "@nanostores/react";
+import _ from "lodash";
 import {
     Check,
     ListChecks,
@@ -23,6 +24,7 @@ import {
     isTypeOn,
     readyPackOf,
     readyTypes,
+    type Ship,
     switchType,
     typeCount,
 } from "@/lib/areas";
@@ -42,6 +44,7 @@ import { isLocked } from "@/lib/game/ledger";
 import { proposals, proposeStations } from "@/lib/game/proposals";
 import type { StationDelta } from "@/lib/game/setupChange";
 import { setupOnMap } from "@/lib/game/setupPage";
+import { hasSwitch, isShipOn, shipChange } from "@/lib/ships";
 import { cn } from "@/lib/utils";
 import { parseCustomStationsFromText, type StationPlace } from "@/maps/api";
 import { allStops } from "@/maps/geo-utils";
@@ -137,19 +140,20 @@ const Kind = ({
 /** A ready-made area brings its own list: a kind switches its stations. */
 function ReadyKinds({ pack }: { pack: AreaPack }) {
     const off = useStore(disabledStations);
+    const listed = useStore(customStations).map((x) => String(x.id));
     return (
         <Checks>
             {readyTypes(pack).map((type) => {
-                const { on, all } = typeCount(pack, type, off);
+                const { on, all } = typeCount(pack, type, off, listed);
                 return (
                     <Kind
                         key={type}
                         name={type === "Train halt" ? "Small train stop" : type}
                         count={`${on} of ${all}`}
-                        checked={isTypeOn(pack, type, off)}
+                        checked={isTypeOn(pack, type, off, listed)}
                         onChange={(next) =>
                             askStationsAndFilter(
-                                switchType(pack, type, next, off),
+                                switchType(pack, type, next, off, listed),
                                 `${next ? "Use" : "Leave out"} type ${type}`,
                                 { kind: "hand" },
                             )
@@ -158,6 +162,84 @@ function ReadyKinds({ pack }: { pack: AreaPack }) {
                 );
             })}
         </Checks>
+    );
+}
+
+/** Ships to add line by line, each with what the players must know. */
+function Ships({ pack }: { pack: AreaPack }) {
+    const { stations } = useStationSettings();
+    const ids = stations.map((x) => String(x.id));
+    const [own, fixed] = _.partition(pack.ships ?? [], (x) =>
+        hasSwitch(pack, x),
+    );
+    if (!own.length) return null;
+    const change = (ship: Ship, on: boolean) => {
+        const { add, addOff, remove } = shipChange(pack, ship, on, ids);
+        if (!on) {
+            proposeStations({ remove });
+            return;
+        }
+        // Piers are merged with the station beside them
+        mergeDuplicates.set(true);
+        // Leaving one out is a request of its own, so not during a game
+        const start = isLocked.get() ? [] : addOff;
+        proposeStations({ add: [...add, ...start] });
+        if (start.length) {
+            askStationsAndFilter(
+                { off: start.map((x) => x.id) },
+                `Leave out ${start.map((x) => x.name).join(", ")}`,
+                { kind: "hand" },
+            );
+        }
+    };
+    return (
+        <>
+            <h3 className="px-4 pt-2 text-[15px] font-semibold">
+                Which ships can you use?
+            </h3>
+            {fixed.length > 0 && (
+                <p className="px-4 text-[13px] text-muted-foreground">
+                    Always there: {fixed.map((x) => x.name).join(", ")}.
+                </p>
+            )}
+            <div className="border-y bg-card px-4 py-1">
+                {own.map((ship) => (
+                    <div key={ship.id} className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1 py-1">
+                            <Kind
+                                name={ship.name}
+                                count={[
+                                    ship.ticket === "extra"
+                                        ? "Extra ticket"
+                                        : "In the ticket",
+                                    ship.season,
+                                    ship.trips,
+                                    ship.price,
+                                ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                checked={isShipOn(pack, ship, ids)}
+                                onChange={(next) => change(ship, next)}
+                            />
+                        </div>
+                        {ship.link && (
+                            <a
+                                href={ship.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Timetable: ${ship.name}`}
+                                className={cn(
+                                    actionClass,
+                                    "-mr-2 shrink-0 text-[13px]",
+                                )}
+                            >
+                                Timetable
+                            </a>
+                        )}
+                    </div>
+                ))}
+            </div>
+        </>
     );
 }
 
@@ -492,7 +574,12 @@ export function StationSetupPanel() {
             {!listOnly ? (
                 <MapKinds stations={found.stations} />
             ) : (
-                pack && <ReadyKinds pack={pack} />
+                pack && (
+                    <>
+                        <ReadyKinds pack={pack} />
+                        <Ships pack={pack} />
+                    </>
+                )
             )}
             <Total {...found} />
             <Fold

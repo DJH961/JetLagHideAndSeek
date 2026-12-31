@@ -2,6 +2,8 @@
 import * as turf from "@turf/turf";
 import _ from "lodash";
 
+import { type AreaPack, readyTypes } from "@/lib/areas";
+import { shipLinesOff } from "@/lib/ships";
 import {
     CacheType,
     getOverpassData,
@@ -16,11 +18,13 @@ import {
     linesWith,
     loadAreaLines,
     noteStops,
+    withoutLines,
 } from "@/maps/areaLines";
 import { allStops } from "@/maps/geo-utils";
 import { supersetBox } from "@/maps/stations";
 
-export type LineMode = "train" | "tram" | "bus";
+/** Ferries and funiculars only come from the lines of an area pack. */
+export type LineMode = "train" | "tram" | "bus" | "ferry" | "funicular";
 
 export interface Line {
     id: string;
@@ -37,10 +41,10 @@ export interface Line {
 /** Trains stop at a point on the track, some way from the station's own. */
 const STATION_REACH_METRES = 400;
 /** Trains last: within one city they stop at few stations. */
-const MODES: LineMode[] = ["tram", "bus", "train"];
+const MODES: LineMode[] = ["tram", "bus", "train", "funicular", "ferry"];
 
 const modeOf = (route: string): LineMode =>
-    route === "bus" ? "bus" : route === "tram" ? "tram" : "train";
+    MODES.find((mode) => mode === route) ?? "train";
 
 export const refOf = (tags: Record<string, string>) =>
     tags.ref?.trim() || tags.name?.split(":")[0].trim() || "";
@@ -78,7 +82,8 @@ export const ownLines = async (stops: StationPlace[]) => {
         ((p.railway === "tram_stop" || p.tram === "yes") &&
             !modes!.includes("tram"));
     if (modes && stops.some(missing)) return null;
-    return pack ? await loadAreaLines(pack) : null;
+    const data = pack && (await loadAreaLines(pack));
+    return data ? withoutLines(data, shipLinesOff(pack)) : null;
 };
 
 /** Further apart than this, in degrees, two routes never meet. */
@@ -407,13 +412,43 @@ const parts = (id: string) => {
     return { mode, ref: ref.join(" ") };
 };
 
-/** Which transport stops here, by the stop's own kind. */
-const modeAt = ({ properties: p }: StationPlace): LineMode =>
-    p.railway === "tram_stop" || p.tram === "yes"
-        ? "tram"
-        : p.railway
-          ? "train"
-          : "bus";
+/** Ferries and funiculars, where the pack of the area knows of them. */
+const rareModes = (pack?: AreaPack): LineMode[] => {
+    if (!pack) return [];
+    const types = readyTypes(pack);
+    return [
+        ...(types.includes("Ferry") || pack.ships?.length
+            ? (["ferry"] as const)
+            : []),
+        ...(types.includes("Funicular") ? (["funicular"] as const) : []),
+    ];
+};
+
+/** What one can ask for as a transport with these stations. */
+export const transportsAt = (places: StationPlace[]): LineMode[] => [
+    "train",
+    "tram",
+    "bus",
+    ...rareModes(linesPackFor(allStops(places))),
+];
+
+/** Which transport stops here, by the stop's own kind: trains and a ferry. */
+const modeAt = (
+    { properties: p }: StationPlace,
+    rare: LineMode[],
+): LineMode[] => {
+    const ferry = rare.includes("ferry") && p.amenity === "ferry_terminal";
+    const main =
+        p.railway === "tram_stop" || p.tram === "yes"
+            ? "tram"
+            : p.railway === "funicular" && rare.includes("funicular")
+              ? "funicular"
+              : p.railway
+                ? "train"
+                : "bus";
+    if (!ferry) return [main];
+    return main === "bus" ? ["ferry"] : [main, "ferry"];
+};
 
 /** Questions about the seekers' line or their transport. */
 const LINE_TYPES = ["same-line", "same-mode"];
@@ -430,11 +465,14 @@ export interface LineData {
     line?: string;
 }
 
-/** "Bus 14" or "Bus". */
+/** "Bus 14" or "Bus"; ferries and funiculars have names, not numbers. */
 export const lineText = ({ type, line = "" }: LineData) => {
     const { mode, ref } = parts(line);
     const name = mode[0]?.toUpperCase() + mode.slice(1);
-    return type === "same-mode" ? name : `${name} ${ref}`;
+    if (type === "same-mode") return name;
+    return ref && (mode === "ferry" || mode === "funicular")
+        ? ref
+        : `${name} ${ref}`;
 };
 
 /** `line` as far as it still fits after changing the type of question. */
@@ -470,9 +508,12 @@ export const askedAbout = async (
     });
     signal?.throwIfAborted();
     if (!isMode && lines.length === 0) return null;
+    const rare = isMode ? rareModes(linesPackFor(allStops(places))) : [];
     const reaches = (place: StationPlace) =>
         isMode
-            ? allStops([place]).some((stop) => modeAt(stop) === line)
+            ? allStops([place]).some((stop) =>
+                  modeAt(stop, rare).some((mode) => mode === line),
+              )
             : linesAt(lines, place).length > 0;
     return {
         lines,
