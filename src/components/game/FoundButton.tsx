@@ -32,7 +32,10 @@ export const FoundButton = ({
                 className={className}
                 onClick={() => setAt(Math.round(gameNow()))}
             >
-                <Flag aria-hidden className="size-4" />
+                <Flag
+                    aria-hidden
+                    className="size-4 shrink-0 max-[359px]:hidden"
+                />
                 {hiding ? "They found me" : (label ?? "Found")}
             </button>
             {at !== null && (

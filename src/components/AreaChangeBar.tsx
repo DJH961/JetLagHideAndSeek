@@ -61,8 +61,8 @@ const ChosenBar = () => {
             : stations === "failed"
               ? "Border loaded. Stations load when needed."
               : state === "ready"
-                ? "Border, stations and map data are loaded."
-                : "Border and stations are loaded.";
+                ? "Border, stations and map data loaded."
+                : "Border and stations loaded.";
     const running = !inRoom && (state === "loading" || state === "failed");
     const offer = !inRoom && state !== "ready" && (chosen.suggest || running);
     return (
@@ -73,7 +73,7 @@ const ChosenBar = () => {
                 onClick={dropChosenArea}
             >
                 <span className="block text-[15px] font-semibold">
-                    {chosen.name} is your game area
+                    Game area: {chosen.name}
                 </span>
                 <span
                     role="status"
@@ -100,15 +100,11 @@ const ChosenBar = () => {
                     {offer && (
                         <button
                             type="button"
-                            aria-label={
-                                state === "none"
-                                    ? undefined
-                                    : `${action}: map data`
-                            }
+                            aria-label={`${action}: map data`}
                             className={actionClass}
                             onClick={act}
                         >
-                            {state === "none" ? "Preload map data" : action}
+                            {action}
                         </button>
                     )}
                 </span>

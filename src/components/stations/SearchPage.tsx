@@ -188,14 +188,6 @@ export const SearchPage = () => {
             <Pair className="mx-2">
                 <button
                     type="button"
-                    className={actionClass}
-                    onClick={endSearch}
-                >
-                    <MapIcon aria-hidden className="size-4 shrink-0" />
-                    Whole map
-                </button>
-                <button
-                    type="button"
                     className={primaryClass}
                     disabled={!found}
                     aria-expanded={!!check}
@@ -203,6 +195,14 @@ export const SearchPage = () => {
                 >
                     <Check aria-hidden className="size-4 shrink-0" />
                     Does it fit?
+                </button>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={endSearch}
+                >
+                    <MapIcon aria-hidden className="size-4 shrink-0" />
+                    Whole map
                 </button>
             </Pair>
             {check && (

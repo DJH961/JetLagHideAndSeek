@@ -210,17 +210,23 @@ export const RandomDraw = ({ askKey }: { askKey: number }) => {
         <div className="flex flex-col gap-2">
             <p className="text-[15px] font-semibold">Draw the new question</p>
             <Pair>
+                <button type="button" className={primaryClass} onClick={pick}>
+                    <Dices
+                        aria-hidden
+                        className="size-5 shrink-0 max-[359px]:hidden"
+                    />
+                    At random
+                </button>
                 <button
                     type="button"
                     className={actionClass}
                     onClick={() => setChoosing(true)}
                 >
-                    <ListChecks aria-hidden className="size-5 shrink-0" />
-                    Enter it
-                </button>
-                <button type="button" className={primaryClass} onClick={pick}>
-                    <Dices aria-hidden className="size-5 shrink-0" />
-                    Random
+                    <ListChecks
+                        aria-hidden
+                        className="size-5 shrink-0 max-[359px]:hidden"
+                    />
+                    Enter yours
                 </button>
             </Pair>
             {choosing && (

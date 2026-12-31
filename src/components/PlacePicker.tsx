@@ -161,6 +161,8 @@ export const PlacePicker = ({
                 )
                 .join("; ")
           : "Game area";
+    /** Name and kind, when it is a single place. */
+    const onePlace = placeName.match(/^([^;]+)( \([^()]+\))$/);
 
     /** A tapped place replaces the area; this is about the button beside it. */
     const canAdd =
@@ -233,12 +235,22 @@ export const PlacePicker = ({
                     role="combobox"
                     aria-expanded={open}
                     className={cn(
-                        "h-11 justify-between bg-card px-3 shadow-md",
+                        "h-11 justify-between bg-card px-3 shadow-md max-[359px]:gap-1 max-[359px]:pl-2.5 max-[359px]:pr-1.5",
                         className,
                     )}
                     data-tutorial-id="place-picker"
                 >
-                    <span className="truncate">{placeName}</span>
+                    {/* The kind goes to a hidden line where it has no room */}
+                    <span className="flex h-5 min-w-0 flex-wrap overflow-hidden leading-5">
+                        <span className="max-w-full truncate">
+                            {onePlace ? onePlace[1] : placeName}
+                        </span>
+                        {onePlace && (
+                            <span className="whitespace-pre">
+                                {onePlace[2]}
+                            </span>
+                        )}
+                    </span>
                     <ChevronsUpDown className="opacity-60" aria-hidden />
                 </Button>
             </PopoverTrigger>

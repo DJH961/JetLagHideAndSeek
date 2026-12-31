@@ -427,18 +427,10 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                     </button>
                     <button
                         type="button"
-                        // Beside the one before, unless that pair is full
-                        className={
-                            types.length % 2
-                                ? `${BUTTON} col-span-2`
-                                : TYPE_BUTTON
-                        }
+                        className={`${BUTTON} col-span-2`}
                         onClick={() => setView("left")}
                     >
-                        <ListChecks
-                            aria-hidden
-                            className={types.length % 2 ? "size-4" : "size-7"}
-                        />
+                        <ListChecks aria-hidden className="size-4" />
                         What is left
                     </button>
                 </div>

@@ -609,7 +609,7 @@ export const ruleSections = (
                     heading: "Found",
                     text: [
                         `The seekers have spotted the hider and are within ${metric ? "1.5 m" : "5 feet"}. Either side taps it, and the clock stops at that tap.`,
-                        '"Not found after all" takes it back until the result is saved.',
+                        '"Not found yet" takes it back until the result is saved.',
                     ],
                 },
             ],

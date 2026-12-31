@@ -105,21 +105,21 @@ export const HoldControls = () => {
             <Pair className="mx-2">
                 <button
                     type="button"
-                    className={actionClass}
-                    disabled={rest}
-                    onClick={() => setOpen("powerup")}
-                >
-                    <WandSparkles className="size-4 shrink-0" aria-hidden />
-                    Powerup
-                </button>
-                <button
-                    type="button"
                     className={curseClass}
                     disabled={rest}
                     onClick={() => setOpen("curse")}
                 >
                     <Skull className="size-4 shrink-0" aria-hidden />
                     Play a curse
+                </button>
+                <button
+                    type="button"
+                    className={actionClass}
+                    disabled={rest}
+                    onClick={() => setOpen("powerup")}
+                >
+                    <WandSparkles className="size-4 shrink-0" aria-hidden />
+                    Powerup
                 </button>
             </Pair>
             <Traps />
