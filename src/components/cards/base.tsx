@@ -593,7 +593,7 @@ export const QuestionCard = ({
             type="button"
             aria-label={`Delete draft ${number || ""}`.trim()}
             onClick={() => stopForRest() || trashDraft(questionKey)}
-            className="flex size-11 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+            className="flex size-11 max-[359px]:w-8 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
             <Trash2 aria-hidden className="size-5" />
         </button>
@@ -643,7 +643,7 @@ export const QuestionCard = ({
             aria-label={`More actions for question ${number}`}
             onClick={() => setMore(!more)}
             className={cn(
-                "flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
+                "flex size-11 max-[359px]:w-8 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
                 more && "bg-background text-foreground",
             )}
         >
@@ -862,7 +862,7 @@ export const QuestionCard = ({
                         type="button"
                         onClick={showOnMap}
                         aria-label={`Show question ${number} on the map`}
-                        className="flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                        className="flex size-11 max-[359px]:w-9 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
                     >
                         <Disc number={number} kind={type} />
                     </button>
@@ -873,7 +873,7 @@ export const QuestionCard = ({
                         className="mr-1 size-[34px]"
                     />
                     <div className="min-w-0 flex-1">
-                        <h2 className="break-words text-[15px] font-semibold leading-tight">
+                        <h2 className="break-words text-[15px] font-semibold leading-tight max-[359px]:text-sm">
                             {title} <EndgameFlag askKey={questionKey} />
                             <RandomizedFlag askKey={questionKey} />
                         </h2>
@@ -911,7 +911,7 @@ export const QuestionCard = ({
                         aria-expanded
                         aria-label={`Collapse question ${number}`}
                         onClick={() => toggle(true)}
-                        className="flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                        className="flex size-10 max-[359px]:w-8 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
                     >
                         <ChevronUp aria-hidden className="size-5" />
                     </button>

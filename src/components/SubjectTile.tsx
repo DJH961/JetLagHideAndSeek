@@ -89,6 +89,14 @@ export const questionIcon = ({ id, data }: Question): LucideIcon => {
     );
 };
 
+/** A distance on a tile: the unit below its number. */
+export const DistanceText = ({ children }: { children: string }) =>
+    children.split(" ").map((part) => (
+        <span key={part} className="block leading-none">
+            {part}
+        </span>
+    ));
+
 export const SubjectTile = ({
     kind,
     icon: Icon,
@@ -119,7 +127,7 @@ export const SubjectTile = ({
                 "flex shrink-0 items-center justify-center rounded text-center",
                 asked && "stripes text-foreground",
                 off && "opacity-50",
-                text !== undefined && "font-clock leading-none",
+                text && "font-clock leading-none",
                 className,
             )}
             style={
@@ -129,11 +137,11 @@ export const SubjectTile = ({
                           backgroundColor: onBand
                               ? `color-mix(in srgb, ${fill} 80%, #000)`
                               : fill,
-                          color: text === undefined ? "#fff" : ink,
+                          color: text ? ink : "#fff",
                       }
             }
         >
-            {text !== undefined ? (
+            {text ? (
                 <span
                     className={cn(
                         asked &&
@@ -157,6 +165,7 @@ export const TileButton = ({
     name,
     label,
     note,
+    off,
     selected,
     disabled,
     expanded,
@@ -171,6 +180,8 @@ export const TileButton = ({
     label?: string;
     /** Such as "Asked, again costs 2x". */
     note?: string | null;
+    /** The note says why it cannot be asked here, not that it was asked. */
+    off?: boolean;
     selected?: boolean;
     disabled?: boolean;
     expanded?: boolean;
@@ -192,7 +203,8 @@ export const TileButton = ({
                 kind={kind}
                 icon={icon}
                 text={text}
-                asked={!!note && !selected}
+                asked={!!note && !off && !selected}
+                off={off}
                 className={cn(
                     "size-[62px] text-xl",
                     selected &&

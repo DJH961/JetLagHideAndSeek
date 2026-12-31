@@ -25,6 +25,7 @@ import {
 } from "@/components/icons";
 import { divisionOf } from "@/components/PlaceIcon";
 import {
+    DistanceText,
     entryIcon,
     questionIcon,
     SubjectTile,
@@ -234,7 +235,7 @@ const Choice = ({
         <TileButton
             kind={entry.type}
             icon={entryIcon(entry, divisionOf(at ?? undefined, entry.level))}
-            text={long ? entry.name : undefined}
+            text={long && <DistanceText>{entry.name}</DistanceText>}
             label={long ? entry.name : undefined}
             name={long ? undefined : entry.name}
             note={stateText(entry.state)}

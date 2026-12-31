@@ -27,7 +27,7 @@ import {
 import { questionNumber } from "@/lib/numbering";
 import { isPinMoving, movingPin } from "@/lib/pinMove";
 import { questionCommand } from "@/lib/questionStatus";
-import { kindStyle,type Pattern } from "@/lib/questionStyle";
+import { kindStyle, type Pattern } from "@/lib/questionStyle";
 import {
     areaText,
     offZoneMap,

@@ -84,7 +84,7 @@ import { BUTTON, BUTTON_SELECTED, FIELD, useEdition } from "./cards/shared";
 import { MetricGrid } from "./cards/weather";
 import { coveredHeight, TOP_INSET } from "./map/view";
 import { headerSlot } from "./PanelSheet";
-import { TileButton, TILES } from "./SubjectTile";
+import { DistanceText, TileButton, TILES } from "./SubjectTile";
 
 /** Seekers ask from where they are, so a room's live location comes first. */
 const ownLocation = () => {
@@ -433,9 +433,14 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                                 <TileButton
                                     key={entry.subject}
                                     kind={view}
-                                    text={formatDistance(entry.distance!)}
+                                    text={
+                                        <DistanceText>
+                                            {formatDistance(entry.distance!)}
+                                        </DistanceText>
+                                    }
                                     label={formatDistance(entry.distance!)}
                                     note={note}
+                                    off={!!problem}
                                     disabled={state.blocked || !!problem}
                                     onClick={() =>
                                         note

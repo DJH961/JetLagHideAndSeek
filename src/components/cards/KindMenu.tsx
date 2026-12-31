@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 
 import { ChevronRight } from "@/components/icons";
 import { placeIcon } from "@/components/PlaceIcon";
-import { entryIcon, SubjectTile } from "@/components/SubjectTile";
+import { DistanceText, entryIcon, SubjectTile } from "@/components/SubjectTile";
 import { TYPE_ICONS } from "@/components/TypeIcon";
 import { formatDistance } from "@/lib/edition";
 import {
@@ -110,14 +110,6 @@ const Entries = ({ kind }: { kind: Exclude<AskType, CategoryKind> }) => {
         </span>
     );
 };
-
-/** The unit below its number. */
-const DistanceText = ({ children }: { children: string }) =>
-    children.split(" ").map((part) => (
-        <span key={part} className="block">
-            {part}
-        </span>
-    ));
 
 export const KindMenu = ({
     types,
