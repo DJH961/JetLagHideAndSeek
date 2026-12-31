@@ -11,11 +11,12 @@ import { DieLine } from "@/components/game/DieLine";
 import { PhotoEndgameFlag } from "@/components/game/EndgameFlag";
 import { Instead, RandomizedFlag } from "@/components/game/Instead";
 import { LateClock } from "@/components/game/LateClock";
-import { NotSent, useDelivery } from "@/components/game/NotSent";
+import { Arrival, NotSent, useDelivery } from "@/components/game/NotSent";
 import { LateProof, ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
 import { RandomDraw } from "@/components/game/RandomDraw";
 import { ReplyActions } from "@/components/game/ReplyActions";
+import { SendingBar } from "@/components/game/SendingBar";
 import { UndoReply, useReplyUndo } from "@/components/game/Undo";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass } from "@/components/hider/styles";
@@ -28,6 +29,7 @@ import {
     hidesAlone,
     houseRules,
     replies,
+    replyStart,
     second,
     withdrawReply,
 } from "@/lib/game/ledger";
@@ -47,6 +49,7 @@ import {
     restoreDrafts,
 } from "@/lib/game/photos";
 import { RANDOM_PHOTO } from "@/lib/game/randomSpot";
+import { useSending } from "@/lib/game/sending";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { room } from "@/lib/share/roomSession";
@@ -88,15 +91,21 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
     const rules = useStore(houseRules);
     const clock = useStore(gameClock);
     const number = useStore(numbers).get(ask.key);
+    const sending = useSending("ask", ask.key);
 
     if (!reply) {
         return (
             <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[15px] font-semibold">
-                        <NotSent keys={[`q:ask-${ask.key}`]}>
-                            Waiting for the hiders
-                        </NotSent>
+                        {sending ? (
+                            "Waiting for the hiders"
+                        ) : (
+                            <NotSent keys={[`q:ask-${ask.key}`]}>
+                                Waiting for the hiders
+                                <Arrival what="ask" askKey={ask.key} />
+                            </NotSent>
+                        )}
                     </p>
                     <Countdown askKey={ask.key} />
                 </div>
@@ -204,6 +213,8 @@ const Hiders = ({
     const rule = ruleOfSubject(ask.subject, photos);
     const undo = useReplyUndo(ask.key);
     const delivery = useDelivery(`q:reply-${ask.key}`);
+    const sending = useSending("reply", ask.key);
+    const newest = useStore(asks).at(-1)?.key === ask.key;
 
     if (!reply || (changing && !revealed)) {
         return (
@@ -233,7 +244,7 @@ const Hiders = ({
                 {reply.outcome === "answered"
                     ? headline(
                           reply,
-                          delivery === "sent" && !alone
+                          delivery === "sent" && !sending && !alone
                               ? "Photo sent"
                               : "Your photo",
                       )
@@ -246,7 +257,11 @@ const Hiders = ({
             {reply.outcome === "randomize" && <RandomDraw askKey={ask.key} />}
             <ProofThumb askKey={ask.key} />
             <LateProof askKey={ask.key} />
-            <NotSent keys={[`q:reply-${ask.key}`]} />
+            {!sending && (
+                <NotSent keys={[`q:reply-${ask.key}`]}>
+                    {newest && <Arrival what="reply" askKey={ask.key} />}
+                </NotSent>
+            )}
             {reply.photos?.length ? (
                 <>
                     <Pictures photos={reply.photos} />
@@ -313,7 +328,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
     const final =
         revealed &&
         !!reply &&
-        Math.max(now, gameNow()) >= reply.at + undoMs(rules);
+        Math.max(now, gameNow()) >= replyStart(reply) + undoMs(rules);
 
     const sentAny = !!reply?.photos?.length;
 
@@ -376,7 +391,9 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                 highlighted && "ring-2 ring-ring",
             )}
         >
-            <div className="flex">
+            <div className="relative flex">
+                <SendingBar what="ask" askKey={askKey} />
+                <SendingBar what="reply" askKey={askKey} />
                 <button
                     type="button"
                     aria-expanded={!collapsed}

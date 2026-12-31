@@ -3,7 +3,7 @@ import * as turf from "@turf/turf";
 import { useEffect, useState } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
-import { Check, TriangleAlert } from "@/components/icons";
+import { Check, Send, TriangleAlert } from "@/components/icons";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { aimOf, metersBetween, type Place } from "@/lib/aim";
 import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";
@@ -102,6 +102,9 @@ const Pair = ({
             disabled={disabled}
             onClick={right[1]}
         >
+            {right[0] === "Send end" && (
+                <Send aria-hidden className="size-4 shrink-0" />
+            )}
             {right[0]}
         </button>
     </div>

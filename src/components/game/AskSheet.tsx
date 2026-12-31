@@ -263,7 +263,10 @@ export const AskSheet = () => {
                                 close();
                             }}
                         >
-                            {later ? "Queue it" : "Ask now"}
+                            {!later && (
+                                <Send aria-hidden className="size-4 shrink-0" />
+                            )}
+                            {later ? "Queue it" : "Send to hiders"}
                         </button>
                     </div>
                 </>

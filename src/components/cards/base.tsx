@@ -10,10 +10,11 @@ import { DieLine } from "@/components/game/DieLine";
 import { EndgameFlag } from "@/components/game/EndgameFlag";
 import { DrawnTodo, Instead, RandomizedFlag } from "@/components/game/Instead";
 import { LateClock } from "@/components/game/LateClock";
-import { NotSent, useDelivery } from "@/components/game/NotSent";
+import { Arrival, NotSent, useDelivery } from "@/components/game/NotSent";
 import { ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
 import { RandomDraw } from "@/components/game/RandomDraw";
+import { SendingBar } from "@/components/game/SendingBar";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
@@ -29,6 +30,7 @@ import {
     MapPin,
     MapPinOff,
     MoreHorizontal,
+    Send,
     Trash2,
 } from "@/components/icons";
 import { formatCoordinates } from "@/components/LatLngPicker";
@@ -72,6 +74,7 @@ import {
 import { deadlineOf, isRevealed } from "@/lib/game/model";
 import { resting, stopForRest } from "@/lib/game/resting";
 import { subjectOf } from "@/lib/game/rules";
+import { useSending } from "@/lib/game/sending";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { commitPinMove } from "@/lib/pinMove";
@@ -126,9 +129,11 @@ const FOOTER_BUTTON =
 const SEND_LIKE_FOOTER =
     "flex flex-1 basis-[22%] [&>button]:h-auto [&>button]:min-h-10 [&>button]:w-full [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs [&>button]:font-normal [&>button]:text-muted-foreground";
 
-const sentAt = (question?: Question) => {
-    const at = (question?.data as { submittedAt?: number })?.submittedAt;
-    if (at === undefined) return "";
+const sentAt = (question: Question | undefined, start: number | undefined) => {
+    const asked = (question?.data as { submittedAt?: number })?.submittedAt;
+    if (asked === undefined) return "";
+    // Later than asked if there was no connection
+    const at = start && Number.isFinite(start) ? start : asked;
     const time = new Date(at).toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
@@ -186,7 +191,7 @@ const LateNote = ({ askKey }: { askKey: number }) => {
     );
 };
 
-/** Submits a draft, or lets it wait until asking is allowed. */
+/** Sends a draft, or lets it wait until asking is allowed. */
 const DraftActions = ({
     question,
     lineMissing,
@@ -297,6 +302,9 @@ const DraftActions = ({
                     askOrExplain({ key: question.key });
                 }}
             >
+                {!blocked && !state.blocked && !problem && !lineMissing && (
+                    <Send aria-hidden className="size-4 shrink-0" />
+                )}
                 {state.blocked
                     ? state.curse
                         ? `Cursed off: ${state.curse}`
@@ -319,7 +327,7 @@ const DraftActions = ({
                                   : askWhen(blocked, number)
                               : start
                                 ? "Send start point"
-                                : "Submit to hiders"))}
+                                : "Send to hiders"))}
             </button>
         </>
     );
@@ -438,6 +446,14 @@ export const QuestionCard = ({
     const pinHidden = !!question?.data.pinHidden;
     const stage = inRoom && question ? stageOf(question) : null;
     const delivery = useDelivery(`q:${questionKey}`);
+    const sending = useSending("ask", questionKey);
+    const start = useStore(asks).find((a) => a.key === questionKey)?.start;
+    const sendingBar = (
+        <>
+            <SendingBar what="ask" askKey={questionKey} />
+            <SendingBar what="reply" askKey={questionKey} />
+        </>
+    );
     /** A hider writes this one for seekers who can't use the app. */
     const forSeekers =
         inRoom && $hider.enabled && seekersGone && stage === "draft";
@@ -773,7 +789,8 @@ export const QuestionCard = ({
     if (collapsed) {
         return (
             <section ref={root} className={cn(frame, "my-1")}>
-                <div className="flex items-stretch">
+                <div className="relative flex items-stretch">
+                    {sendingBar}
                     <button
                         type="button"
                         onClick={showOnMap}
@@ -862,6 +879,7 @@ export const QuestionCard = ({
                 {style && (
                     <PatternFill pattern={style.pattern} ink={style.ink} />
                 )}
+                {sendingBar}
                 <div className="relative flex items-center gap-1 px-1 py-0.5">
                     <button
                         type="button"
@@ -1107,6 +1125,7 @@ export const QuestionCard = ({
                             if (now) askForSeekers(now);
                         }}
                     >
+                        <Send aria-hidden className="size-4 shrink-0" />
                         Ask for the seekers
                     </button>
                 )}
@@ -1150,9 +1169,15 @@ export const QuestionCard = ({
                 {!$hider.enabled && stage === "submitted" && !closed && (
                     <div className="flex items-center justify-between gap-2">
                         <p className="min-w-0 text-[15px] font-semibold">
-                            <NotSent keys={[`q:${questionKey}`]}>
-                                Waiting for the hiders{sentAt(question)}
-                            </NotSent>
+                            {sending ? (
+                                "Waiting for the hiders"
+                            ) : (
+                                <NotSent keys={[`q:${questionKey}`]}>
+                                    Waiting for the hiders
+                                    {sentAt(question, start)}
+                                    <Arrival what="ask" askKey={questionKey} />
+                                </NotSent>
+                            )}
                         </p>
                         <DeleteQuestion
                             questionKey={questionKey}

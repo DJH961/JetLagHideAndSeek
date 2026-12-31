@@ -14,13 +14,12 @@ import { usePhoto } from "@/components/photo/Pictures";
 import { TypeIcon } from "@/components/TypeIcon";
 import { gameClock, gameNow, second } from "@/lib/game/ledger";
 import {
+    answerLeft,
     type Ask,
-    deadlineOf,
     formatClock,
     isRevealed,
     type PhotoRef,
     type Reply,
-    timeLeft,
 } from "@/lib/game/model";
 import type { PinColor } from "@/lib/questionStyle";
 import type { GameEvent } from "@/lib/share/gameEvents";
@@ -52,7 +51,7 @@ const Thumb = ({ photo }: { photo: PhotoRef | undefined }) => {
 const TimeLeft = ({ ask }: { ask: Ask }) => {
     useStore(second);
     const clock = useStore(gameClock);
-    const left = timeLeft(deadlineOf(ask, clock), gameNow(), clock);
+    const left = answerLeft(ask, gameNow(), clock);
     if (!Number.isFinite(left)) return <>Paused</>;
     return <>{formatClock(Math.max(0, left))} left</>;
 };

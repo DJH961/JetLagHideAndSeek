@@ -221,7 +221,7 @@ export const QuestionList = () => {
                 {items.length === 0 && running.length === 0 && (
                     <p className="p-4 text-[15px]">
                         {hiding
-                            ? "No questions yet. Questions appear here once the seekers submit them."
+                            ? "No questions yet. Questions appear here once the seekers send them."
                             : "No questions yet. Add the first one, or press and hold on the map."}
                     </p>
                 )}

@@ -20,6 +20,7 @@ import {
     queue,
     records,
     replyOf,
+    replyStart,
     undone,
     writeRecords,
 } from "./ledger";
@@ -44,7 +45,7 @@ export const askUndoLeft = (key: number, now = gameNow()) => {
     if (!room.get() || hider.get().enabled || !ask || replyOf(key)) return 0;
     const question = questions.get().find((q) => q.key === key);
     if (question && stageOf(question) !== "submitted") return 0;
-    return left(ask.at, now);
+    return left(ask.start ?? ask.at, now);
 };
 
 /** A map question becomes a draft again, a photo question is removed. */
@@ -138,7 +139,7 @@ export const replyUndoLeft = (key: number, now = gameNow()) => {
             name.startsWith(`q:draw-${key}_`) &&
             (value as { reply: number }).reply === told.at,
     );
-    return drawn ? 0 : left(told.at, now);
+    return drawn ? 0 : left(replyStart(told), now);
 };
 
 /** The question waits for an answer again, asked when it was. */

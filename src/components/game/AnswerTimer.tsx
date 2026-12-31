@@ -5,12 +5,11 @@ import { Camera, Hourglass, MessageCircleQuestion } from "@/components/icons";
 import { panelSize, showQuestion } from "@/lib/appearance";
 import { asks, gameClock, replies, second } from "@/lib/game/ledger";
 import {
+    answerLeft,
     type Ask,
-    deadlineOf,
     formatClock,
     isBeforeRound,
     isPaused,
-    timeLeft,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
@@ -82,7 +81,7 @@ export const useOpenAnswers = () => {
                   ]
                 : [];
         }
-        const left = timeLeft(deadlineOf(ask, clock), now, clock);
+        const left = answerLeft(ask, now, clock);
         const time =
             left === Infinity || (left > 0 && isPaused(clock, now))
                 ? "Paused"

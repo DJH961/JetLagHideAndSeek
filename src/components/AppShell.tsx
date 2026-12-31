@@ -22,6 +22,7 @@ import { startOwnPhotos } from "@/lib/game/ownPhotos";
 import { blockedBy } from "@/lib/game/passenger";
 import { startPlaces } from "@/lib/game/places";
 import { startRegional } from "@/lib/game/regional";
+import { watchSendings } from "@/lib/game/sending";
 import { hider, hidesLocation } from "@/lib/hider";
 import { openPage, resetPages, startPhoneBack } from "@/lib/panelPages";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
@@ -163,6 +164,7 @@ export const AppShell = () => {
     useEffect(startWakeLock, []);
     useEffect(startRoomPrepare, []);
     useEffect(startLedger, []);
+    useEffect(watchSendings, []);
     useEffect(startRegional, []);
     // Shows the regional curses everywhere once they are loaded
     useStore(areaCards);

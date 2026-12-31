@@ -3,11 +3,10 @@ import { useStore } from "@nanostores/react";
 import { Timer } from "@/components/icons";
 import { asks, gameClock, second } from "@/lib/game/ledger";
 import {
-    deadlineOf,
+    answerLeft,
     formatClock,
     isBeforeRound,
     isPaused,
-    timeLeft,
 } from "@/lib/game/model";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +23,9 @@ export const Countdown = ({
     const ask = useStore(asks).find((a) => a.key === askKey);
     // Questions from before there was a clock have no time
     if (!ask?.at || !now || isBeforeRound(ask, clock)) return null;
-    const left = timeLeft(deadlineOf(ask, clock), now, clock);
+    // It starts once the question was sent
+    if (ask.start === Infinity) return null;
+    const left = answerLeft(ask, now, clock);
     const stopped = isPaused(clock, now);
     const late = left < 0;
     return (

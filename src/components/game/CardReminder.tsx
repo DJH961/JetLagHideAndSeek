@@ -40,6 +40,7 @@ import {
     type Reply,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
+import { sendings } from "@/lib/share/handshake";
 import { room } from "@/lib/share/roomSession";
 
 import { CardCount, PlayingCards } from "./CardCount";
@@ -233,7 +234,11 @@ function DrawSheet() {
     const due = useCardsDue();
     const later = useStore(postponed);
     const limit = useStore(realHandLimit);
-    const next = due.find((d) => !later.includes(d.key));
+    const sending = useStore(sendings);
+    // Not before the bar on the card is done
+    const next = due.find(
+        (d) => !later.includes(d.key) && !(`reply-${d.key}` in sending),
+    );
     useNoCardsNotice();
     const list = useStore(asks);
     const answered = useStore(replies);
