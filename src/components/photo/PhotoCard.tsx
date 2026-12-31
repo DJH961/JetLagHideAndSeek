@@ -19,8 +19,10 @@ import { ReplyActions } from "@/components/game/ReplyActions";
 import { UndoReply, useReplyUndo } from "@/components/game/Undo";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass } from "@/components/hider/styles";
-import { BookOpen, Camera, ChevronDown, ChevronUp } from "@/components/icons";
-import { focusedQuestion, panel } from "@/lib/appearance";
+import { BookOpen, ChevronDown, ChevronUp } from "@/components/icons";
+import { PatternFill } from "@/components/PatternFill";
+import { entryIcon, SubjectTile } from "@/components/SubjectTile";
+import { colorblindMode, focusedQuestion, panel } from "@/lib/appearance";
 import {
     asks,
     gameClock,
@@ -49,6 +51,7 @@ import {
 import { RANDOM_PHOTO } from "@/lib/game/randomSpot";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
+import { kindStyle } from "@/lib/questionStyle";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
@@ -349,6 +352,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
         };
     }, [askKey]);
 
+    const style = kindStyle("photo", useStore(colorblindMode));
     const unsent =
         useDelivery(`q:${hiding ? "reply" : "ask"}-${askKey}`) === "unsent";
 
@@ -376,16 +380,34 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                 highlighted && "ring-2 ring-ring",
             )}
         >
-            <div className="flex">
+            <div
+                className="relative flex"
+                style={
+                    collapsed
+                        ? undefined
+                        : { backgroundColor: style.fill, color: style.ink }
+                }
+            >
+                {!collapsed && (
+                    <PatternFill pattern={style.pattern} ink={style.ink} />
+                )}
                 <button
                     type="button"
                     aria-expanded={!collapsed}
                     disabled={!known}
                     onClick={() => setChosen(collapsed)}
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="relative flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
-                    <Disc number={number} />
-                    <Camera aria-hidden className="size-5 shrink-0" />
+                    <Disc number={number} kind="photo" />
+                    <SubjectTile
+                        kind="photo"
+                        icon={entryIcon({
+                            type: "photo",
+                            subject: ask.subject,
+                        })}
+                        onBand={!collapsed}
+                        className="size-[34px]"
+                    />
                     <span className="min-w-0 flex-1 break-words">
                         <span className="block text-[15px] font-semibold leading-tight">
                             Photo: {name}{" "}
@@ -428,7 +450,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                         aria-label="Photo rules"
                         onClick={() => setRuled(!ruled)}
                         className={cn(
-                            "flex size-11 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                            "relative flex size-11 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                             ruled && "bg-accent text-accent-foreground",
                         )}
                     >
@@ -442,7 +464,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                 </div>
             )}
             {!collapsed && (
-                <div className="flex flex-col gap-2 px-2 pb-2">
+                <div className="flex flex-col gap-2 px-2 pb-2 pt-2">
                     {ruled && (
                         <PhotoRules
                             rule={ruleOfSubject(ask.subject, rules.photos)}

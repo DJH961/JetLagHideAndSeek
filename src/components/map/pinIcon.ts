@@ -1,27 +1,21 @@
 import * as L from "leaflet";
 
+import { SUBJECTS } from "@/components/icons/drawings";
+import { solidMarkup } from "@/components/icons/solid";
+import type { Kind } from "@/lib/kinds";
 import { PATTERN_SVG } from "@/lib/patterns";
 import type { Pattern } from "@/lib/questionStyle";
-import type { Question } from "@/maps/schema";
 
 export const DARK_INK = "#14202B";
 
-/** 10 by 10 drawings, told apart by shape alone. */
-const TYPE_MARKS: Record<Question["id"], string> = {
-    radius: '<circle cx="5" cy="5" r="4"/><circle cx="5" cy="5" r="1"/>',
-    thermometer:
-        '<path d="M4 6V2a1 1 0 0 1 2 0v4"/><circle cx="5" cy="7.5" r="1.8"/>',
-    tentacles: '<path d="M5 5V1M5 5 1.5 8.5M5 5l3.5 3.5"/>',
-    matching: '<circle cx="3.5" cy="5" r="3"/><circle cx="6.5" cy="5" r="3"/>',
-    weather:
-        '<path d="M3 7.5h4.2a1.9 1.9 0 0 0 .2-3.8 2.7 2.7 0 0 0-5.1.7A1.6 1.6 0 0 0 3 7.5Z"/>',
-    measuring: '<path d="M1 8h8M2 8V4M5 8V5.5M8 8V4"/>',
-};
+/** The badge: a tile with the icon of the kind, as on the cards. */
+const badge = (kind: Kind, fill: string) =>
+    `<rect x="29.5" y="-2.5" width="17" height="17" rx="3.5" fill="${fill}" stroke="${DARK_INK}" stroke-width="3"/><rect x="29.5" y="-2.5" width="17" height="17" rx="3.5" fill="${fill}" stroke="#fff" stroke-width="1.2"/><svg x="31" y="-1" width="14" height="14" viewBox="0 0 100 100" color="#fff">${solidMarkup(SUBJECTS[kind === "radius" ? "radar" : kind], `jl-badge-${++count}`)}</svg>`;
 
 const TEARDROP =
     "M22 50.5C22 50.5 5 32 5 19a17 17 0 1 1 34 0c0 13-17 31.5-17 31.5Z";
 
-let patternCount = 0;
+let count = 0;
 
 export const pinIcon = ({
     fill,
@@ -36,13 +30,13 @@ export const pinIcon = ({
     ink: string;
     pattern: Pattern;
     label: string;
-    type: Question["id"];
+    type: Kind;
     locked: boolean;
     focused: boolean;
 }) => {
     let overlay = "";
     if (pattern !== "solid") {
-        const id = `jl-pin-${++patternCount}`;
+        const id = `jl-pin-${++count}`;
         const { size, body } = PATTERN_SVG[pattern](ink);
         overlay = `<defs><pattern id="${id}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">${body}</pattern></defs><path d="${TEARDROP}" fill="url(#${id})"/>`;
     }
@@ -62,8 +56,7 @@ export const pinIcon = ({
 <path d="${TEARDROP}" fill="none" stroke="#fff" stroke-width="2"/>
 <circle cx="22" cy="19" r="12" fill="#fff"/>
 <text x="22" y="19" text-anchor="middle" dominant-baseline="central" font-size="${label.length > 2 ? 10 : 13}" font-weight="600" fill="${DARK_INK}">${label}</text>
-<circle cx="38" cy="5" r="7.5" fill="#fff" stroke="${DARK_INK}"/>
-<g transform="translate(33 0)" fill="none" stroke="${DARK_INK}" stroke-width="1.2" stroke-linecap="round">${TYPE_MARKS[type]}</g>${lock}
+${badge(type, fill)}${lock}
 </svg>`,
     });
 };

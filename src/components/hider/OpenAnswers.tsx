@@ -4,11 +4,11 @@ import { useStore } from "@nanostores/react";
 import { Disc } from "@/components/cards/Disc";
 import { useOpenAnswers } from "@/components/game/AnswerTimer";
 import { Camera, CircleHelp, Hourglass, Timer } from "@/components/icons";
+import { questionIcon, SubjectTile } from "@/components/SubjectTile";
 import { NeedsYou, Sign, SIGN_BUTTON } from "@/components/tabs/parts";
-import { TypeIcon } from "@/components/TypeIcon";
 import { colorblindMode } from "@/lib/appearance";
 import { questions } from "@/lib/context";
-import { pinStyle } from "@/lib/questionStyle";
+import { kindStyle } from "@/lib/questionStyle";
 
 import { actionClass, primaryClass } from "./styles";
 
@@ -49,19 +49,20 @@ export const OpenAnswers = () => {
                 />
             );
         }
-        const color =
-            question.id === "thermometer"
-                ? question.data.colorA
-                : question.data.color;
-        const { fill, ink } = pinStyle(color, colorblind);
+        const { fill, ink } = kindStyle(question.id, colorblind);
         return (
             <Sign
                 key={ask.key}
                 bandStyle={{ backgroundColor: fill, color: ink }}
                 disc={
                     <span className="flex shrink-0 items-center gap-1 pl-1">
-                        <Disc number={number} color={color} />
-                        <TypeIcon type={question.id} className="size-6" />
+                        <Disc number={number} kind={question.id} />
+                        <SubjectTile
+                            kind={question.id}
+                            icon={questionIcon(question)}
+                            onBand
+                            className="size-[34px]"
+                        />
                     </span>
                 }
                 title={ask.label}

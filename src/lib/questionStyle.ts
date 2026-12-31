@@ -1,6 +1,8 @@
-import { ICON_COLORS } from "@/maps/api/constants";
+import { type Kind, KIND_COLORS } from "@/lib/kinds";
+import type { ICON_COLORS } from "@/maps/api/constants";
 import type { Question, Questions } from "@/maps/schema";
 
+/** Saved with each question; only older apps show it. */
 export type PinColor = keyof typeof ICON_COLORS;
 export type Pattern =
     | "solid"
@@ -14,62 +16,33 @@ export type Pattern =
 
 interface PinStyle {
     fill: string;
-    /** Text and icons on `fill`; at least 4.5:1. */
+    /** Text on `fill`. */
     ink: string;
     pattern: Pattern;
     /** What friends without colourblind mode call it. */
     name: string;
 }
 
-const WHITE = "#FFFFFF";
-const INK = "#14202B";
-
-const STANDARD: Record<PinColor, Omit<PinStyle, "pattern" | "name">> = {
-    black: { fill: "#3D3D3D", ink: WHITE },
-    blue: { fill: "#1F6FB2", ink: WHITE },
-    gold: { fill: "#FFD326", ink: INK },
-    green: { fill: "#1F7A1D", ink: WHITE },
-    grey: { fill: "#6B6B6B", ink: WHITE },
-    orange: { fill: "#E8892B", ink: INK },
-    red: { fill: "#CB2B3E", ink: WHITE },
-    violet: { fill: "#9C2BCB", ink: WHITE },
-};
-
-/**
- * Same colour names as the standard set, so "the blue pin" is blue for
- * everyone, but with shades that differ in brightness. Chosen by search for
- * the largest smallest difference with protanopia (and deuteranopia).
- */
-const COLORBLIND: Record<PinColor, PinStyle> = {
-    black: { fill: "#060606", ink: WHITE, pattern: "solid", name: "black" },
-    blue: { fill: "#114A78", ink: WHITE, pattern: "diagonal", name: "blue" },
-    gold: { fill: "#F4DE1F", ink: INK, pattern: "dots", name: "yellow" },
-    green: {
-        fill: "#347848",
-        ink: WHITE,
-        pattern: "horizontal",
-        name: "green",
-    },
-    grey: { fill: "#BFBFBF", ink: INK, pattern: "vertical", name: "grey" },
-    orange: { fill: "#FF8D05", ink: INK, pattern: "grid", name: "orange" },
-    red: { fill: "#76191A", ink: WHITE, pattern: "zigzag", name: "red" },
-    violet: {
-        fill: "#B64BFA",
-        ink: "#000000",
-        pattern: "checks",
-        name: "purple",
-    },
+/** With colourblind mode each kind also has a pattern of its own. */
+const PATTERNS: Record<Kind, [Pattern, name: string]> = {
+    matching: ["diagonal", "dark blue"],
+    measuring: ["horizontal", "green"],
+    radius: ["dots", "orange"],
+    thermometer: ["vertical", "yellow"],
+    tentacles: ["checks", "purple"],
+    photo: ["grid", "light blue"],
+    weather: ["zigzag", "teal"],
 };
 
 /** The one source for the colour of a question's card and its pins. */
-export const pinStyle = (color: PinColor, colorblind: boolean): PinStyle =>
-    colorblind
-        ? COLORBLIND[color]
-        : {
-              ...STANDARD[color],
-              pattern: "solid",
-              name: COLORBLIND[color].name,
-          };
+export const kindStyle = (kind: Kind, colorblind: boolean): PinStyle => {
+    const [pattern, name] = PATTERNS[kind];
+    return {
+        ...KIND_COLORS[kind],
+        pattern: colorblind ? pattern : "solid",
+        name,
+    };
+};
 
 type NumberOf = (questions: Questions, key: number) => number;
 
@@ -112,9 +85,12 @@ const usedColors = (question: Question): PinColor[] =>
 
 /** The colour of its card, for a mark elsewhere. */
 export const colorOf = (question: Question | undefined, colorblind: boolean) =>
-    question && pinStyle(usedColors(question)[0], colorblind).fill;
+    question && kindStyle(question.id, colorblind).fill;
 
-/** The least used colours, so that neighbouring questions rarely share one. */
+/**
+ * The least used colours. This app shows the colour of the kind instead, but
+ * an older one in the same room still paints a question in its own.
+ */
 export const nextColors = (questions: Questions, count: number): PinColor[] => {
     const uses = questions.flatMap(usedColors);
     const amount = (color: PinColor) =>

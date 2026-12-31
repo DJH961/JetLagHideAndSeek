@@ -42,6 +42,7 @@ import { CustomControls } from "./CustomControls";
 import { DistancePicker } from "./DistancePicker";
 import { EdgeWarning } from "./EdgeWarning";
 import { Held } from "./Held";
+import { PinLine } from "./PinText";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import {
     ANSWER_INFO,
@@ -132,7 +133,6 @@ export const TentacleQuestionComponent = ({
         <QuestionCard
             questionKey={questionKey}
             type="tentacles"
-            color={data.color}
             pickers={[
                 {
                     control: "category",
@@ -168,7 +168,6 @@ export const TentacleQuestionComponent = ({
                     ),
                 },
             ]}
-            pin={data}
             answer={answerText(question)}
             sub={sub}
             className={className}
@@ -203,6 +202,7 @@ export const TentacleQuestionComponent = ({
             {data.locationType === "metro" && <MetroNote data={data} />}
             <EdgeWarning question={question} />
             <PlaceList question={question} disabled={!data.drag} />
+            <PinLine at={data} />
         </QuestionCard>
     );
 };

@@ -22,7 +22,6 @@ import {
     type Reply,
     timeLeft,
 } from "@/lib/game/model";
-import type { PinColor } from "@/lib/questionStyle";
 import type { GameEvent } from "@/lib/share/gameEvents";
 import { stageOf } from "@/lib/share/gameRoom";
 import { answerText, questionTitle } from "@/lib/share/send";
@@ -83,8 +82,7 @@ export const showGameToast = (
 ) => {
     const label =
         named ?? (question ? questionTitle(question) : (ask?.label ?? ""));
-    const color = (question?.data as { color?: PinColor } | undefined)?.color;
-    const disc = <Disc number={number} color={color} />;
+    const disc = <Disc number={number} kind={question?.id ?? "photo"} />;
     const kind = question ? (
         <TypeIcon type={question.id} className="size-5" />
     ) : (

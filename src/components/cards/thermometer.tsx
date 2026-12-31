@@ -32,6 +32,7 @@ import { answerText } from "./answerLabels";
 import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
 import { DistancePicker } from "./DistancePicker";
+import { PinText } from "./PinText";
 import { useDisplayUnit, useEdition } from "./shared";
 import {
     asDistance,
@@ -129,12 +130,7 @@ const Planned = ({
     const short = metersShort({ from, distance }, aim);
     const Icon = short > 0 ? TriangleAlert : Check;
     return (
-        <p
-            className={cn(
-                "flex items-center gap-1 px-2 pb-1.5 text-[13px] font-semibold tabular-nums",
-                short > 0 && "text-destructive",
-            )}
-        >
+        <p className="flex items-center gap-1 px-2 pb-1.5 text-[13px] font-semibold tabular-nums">
             <Icon aria-hidden className="size-4 shrink-0" />
             <span className="min-w-0">
                 {formatDistance(asDistance(metersBetween(from, aim), distance))}{" "}
@@ -321,14 +317,18 @@ export const ThermometerQuestionComponent = ({
 
     const wanted = twoSteps ? (data.distance ?? null) : distance;
 
+    const place = (end: "A" | "B") =>
+        end === "B" && live
+            ? live
+            : { lat: data[`lat${end}`], lng: data[`lng${end}`] };
+
     const half = (end: "A" | "B") => (
         <LatitudeLongitude
             banded
-            // The same sign as on the pin
+            // The same sign as on the pin; where they are is below
             label={`${number ? `${number}${end} ` : ""}${end === "A" ? "Start" : twoSteps && !running ? "Aim" : "End"}`}
-            colorName={data[`color${end}`]}
-            latitude={end === "B" && live ? live.lat : data[`lat${end}`]}
-            longitude={end === "B" && live ? live.lng : data[`lng${end}`]}
+            latitude={place(end).lat}
+            longitude={place(end).lng}
             onChange={(lat, lng) =>
                 update({
                     ...(lat !== null && { [`lat${end}`]: lat }),
@@ -412,7 +412,7 @@ export const ThermometerQuestionComponent = ({
                             Send this first
                         </p>
                         {half("A")}
-                        <div className="mx-2 mt-3 overflow-hidden rounded-md border border-dashed border-foreground/50">
+                        <div className="mx-2 mt-3 overflow-hidden rounded-md border border-dashed border-current">
                             <p className="px-2 py-1 text-[13px]">
                                 Just a plan, only for you
                             </p>
@@ -440,6 +440,13 @@ export const ThermometerQuestionComponent = ({
             {(!twoSteps || !hasNoWay(question)) && (
                 <Answers question={question} disabled={!data.drag} />
             )}
+            <p className="flex flex-wrap gap-x-3 text-xs">
+                <PinText at={place("A")} label="Start" />
+                <PinText
+                    at={place("B")}
+                    label={twoSteps && !running ? "Aim" : "End"}
+                />
+            </p>
         </QuestionCard>
     );
 };
