@@ -1,12 +1,9 @@
 import {
     ArrowUpFromLine,
-    Beer,
     Building2,
     BusFront,
     CaseSensitive,
-    Castle,
     Clapperboard,
-    Croissant,
     Droplets,
     Fence,
     FerrisWheel,
@@ -14,7 +11,6 @@ import {
     Flag,
     Globe,
     Hospital,
-    IceCreamCone,
     Landmark,
     LandPlot,
     LetterText,
@@ -31,8 +27,6 @@ import {
     Plane,
     Route,
     Sandwich,
-    Ship,
-    ShoppingCart,
     Signpost,
     Sprout,
     SquareDashed,
@@ -44,9 +38,9 @@ import {
     TramFront,
     Trees,
     Waves,
-    WavesLadder,
 } from "lucide-react";
 
+import { REGIONAL_ICONS } from "@/components/regionalIcons";
 import { localOf, type LocalValue, regionalById } from "@/lib/game/rules";
 import type {
     MatchingQuestion,
@@ -111,19 +105,6 @@ const PLACE_ICONS: Record<Exclude<Base<PlaceValue>, LocalValue>, LucideIcon> = {
     local: MapPin,
 };
 
-/** Of regional questions, by the key of their places; else a plain pin. */
-const SET_ICONS: Record<string, LucideIcon> = {
-    doner: Sandwich,
-    bakery: Croissant,
-    icecream: IceCreamCone,
-    aldi: ShoppingCart,
-    castle: Castle,
-    brewery: Beer,
-    pier: Ship,
-    bathing: WavesLadder,
-    shore: Waves,
-};
-
 const iconOf = (value: PlaceValue) => {
     const local = localOf(value);
     if (local === undefined) {
@@ -132,9 +113,9 @@ const iconOf = (value: PlaceValue) => {
         ];
     }
     const question = regionalById(local)?.question;
-    return question?.about === "ending"
-        ? LetterText
-        : (SET_ICONS[question?.set ?? ""] ?? MapPin);
+    const key = question?.about === "ending" ? "ending" : question?.set;
+    // A plain pin for places without a drawing
+    return REGIONAL_ICONS[key ?? ""] ?? MapPin;
 };
 
 export const PlaceIcon = ({
