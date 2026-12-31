@@ -843,7 +843,7 @@ const Answers = () => {
             <AnswerTimeRow />
             <SwitchRow
                 title="Late: clock stops"
-                hint="Until they answer"
+                hint="Until they answer or somebody resumes"
                 checked={rules.clockStops !== false}
                 onChange={(clockStops) =>
                     requestRules(
