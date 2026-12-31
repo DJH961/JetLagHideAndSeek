@@ -23,7 +23,12 @@ import {
 } from "./cache";
 import { OVERPASS_HOSTS } from "./constants";
 import { hasRuntimeError, requestOverpass } from "./request";
-import type { QuestionSpecificLocation, RequestOptions } from "./types";
+import type {
+    AdditionalMapGeoLocations,
+    OpenStreetMap,
+    QuestionSpecificLocation,
+    RequestOptions,
+} from "./types";
 import { CacheType, OverpassError } from "./types";
 
 const overpassBases = () => {
@@ -53,7 +58,7 @@ const usableData = async (response: Response): Promise<any> => {
 export const fetchOverpass = async (
     query: string,
     cacheType: CacheType,
-    { signal, cachedOnly, onData, priority }: RequestOptions,
+    { signal, cachedOnly, onData, priority, quiet }: RequestOptions,
     keyBase?: string,
 ): Promise<any> => {
     const encodedQuery = encodeURIComponent(query);
@@ -96,7 +101,7 @@ export const fetchOverpass = async (
             // Preparing collects its data and shows its failures itself
             (s) =>
                 requestOverpass(urls, s, {
-                    quiet: onData !== undefined,
+                    quiet: quiet ?? onData !== undefined,
                     priority: priority ?? (onData ? "low" : "normal"),
                 }),
             { signal },
@@ -447,15 +452,25 @@ export const findPlacesSpecificInZone = async (
     );
 };
 
-export const determineMapBoundaries = async (options: RequestOptions = {}) => {
+/** The boundary of the game area, or of another one before it is chosen. */
+export const determineMapBoundaries = async (
+    options: RequestOptions = {},
+    area?: {
+        location: OpenStreetMap | null;
+        additionalLocations: AdditionalMapGeoLocations[];
+    },
+) => {
+    const base = area?.location ?? mapGeoLocation.get();
+    const additional =
+        area?.additionalLocations ?? additionalMapGeoLocations.get();
     const mapGeoDatum = await Promise.all(
         [
             {
-                location: mapGeoLocation.get(),
+                location: base,
                 added: true,
                 base: true,
             },
-            ...additionalMapGeoLocations.get(),
+            ...additional,
         ].map(async (location) => ({
             added: location.added,
             data: await determineGeoJSON(

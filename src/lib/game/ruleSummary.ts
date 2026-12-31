@@ -1,0 +1,375 @@
+/** The house rules in words, in the four groups of the set-up. */
+import type { Edition, GameSize } from "@/lib/edition";
+import type { SetupPage } from "@/lib/gameTab";
+
+import {
+    type CurseGroup,
+    curseGroupsOf,
+    cursesText,
+    ownCursesText,
+} from "./curseGroups";
+import { appCardsText, distanceText } from "./flow";
+import { type HouseRules, UNDO_SECONDS } from "./model";
+import { photosInPlay } from "./photoRules";
+import { restText } from "./rests";
+import {
+    choicesOf,
+    LENGTH_COMPARE,
+    PRESET_NAMES,
+    type QuestionKind,
+} from "./ruleChoices";
+import {
+    answerMinutes,
+    freeDistance,
+    hasShortList,
+    isAsked,
+    offeredDistances,
+    tentacleText,
+} from "./rules";
+
+export type RuleGroupId = "questions" | "asking" | "cards" | "map";
+
+export interface RuleLine {
+    title: string;
+    /** What holds now. */
+    text: string;
+    /** Where it is changed. */
+    page: SetupPage;
+    /** What differs from a standard game, as part of a sentence. */
+    own?: string;
+    /** Not touched by choosing Standard or Expert. */
+    stays?: boolean;
+    /** What of a line which stays goes all the same. */
+    goes?: string;
+}
+
+export interface RuleGroup {
+    id: RuleGroupId;
+    title: string;
+    lines: RuleLine[];
+}
+
+export const RULE_GROUPS: Record<RuleGroupId, string> = {
+    questions: "Questions",
+    asking: "Asking and answering",
+    cards: "Cards and curses",
+    map: "Rests and map edge",
+};
+
+const questionLine = (
+    kind: QuestionKind,
+    title: string,
+    rules: HouseRules,
+): RuleLine => {
+    const all = choicesOf(kind);
+    const on = all.filter((x) => isAsked(x.subject, rules));
+    const more = on.filter((x) => !isAsked(x.subject, {}));
+    const fewer = all.filter(
+        (x) => isAsked(x.subject, {}) && !isAsked(x.subject, rules),
+    );
+    const some = (list: typeof all, word: string) =>
+        !list.length
+            ? ""
+            : list.length <= 2
+              ? list.map((x) => `${word} ${x.name}`).join(", ")
+              : `${list.length} ${word === "with" ? "more" : "fewer"}`;
+    const differs = [
+        some(more, "with"),
+        some(fewer, "without"),
+        kind === "matching" && rules.xLevels && "large divisions only",
+        kind === "matching" &&
+            isAsked("matching:same-length-station", rules) &&
+            !isAsked(LENGTH_COMPARE, rules) &&
+            "station names by same length only",
+    ].filter(Boolean);
+    if (kind === "measuring" && rules.measuring === false) {
+        return { title, text: "Left out", page: kind, own: "no measuring" };
+    }
+    if (kind === "weather") {
+        const text = !on.length
+            ? "Off"
+            : on.length === all.length
+              ? `All ${all.length}`
+              : on.map((x) => x.name).join(", ");
+        return {
+            title,
+            text,
+            page: kind,
+            own: on.length
+                ? on.length === all.length
+                    ? "weather"
+                    : `weather: ${text.toLowerCase()}`
+                : undefined,
+        };
+    }
+    return {
+        title,
+        text: [`${on.length} questions`, ...differs].join(", "),
+        page: kind,
+        own: differs.length ? `${kind} ${differs.join(", ")}` : undefined,
+    };
+};
+
+const distanceLine = (
+    type: "radius" | "thermometer",
+    title: string,
+    rules: HouseRules,
+    size: GameSize,
+    chosen: Edition,
+): RuleLine => {
+    const radar = type === "radius";
+    const free = freeDistance(type, rules);
+    const name = title.toLowerCase();
+    const own = [
+        rules.distances?.[type]
+            ? `own ${name} sizes`
+            : hasShortList(type, rules) && `short ${name} list`,
+        // The short radar list comes without
+        free !== freeDistance(type, radar ? { xRadar: rules.xRadar } : {}) &&
+            (free ? `any ${name} distance` : `listed ${name}s only`),
+        radar && rules.longRadars && "wide radars",
+    ].filter(Boolean);
+    return {
+        title,
+        text: [
+            offeredDistances(type, chosen, size, rules)
+                .map(distanceText)
+                .join(", "),
+            free && "or any distance",
+            radar && rules.longRadars && "also wider than the map",
+        ]
+            .filter(Boolean)
+            .join(", "),
+        page: radar ? "radar" : "thermometer",
+        own: own.join(", ") || undefined,
+    };
+};
+
+const upper = (text: string) => text && text[0].toUpperCase() + text.slice(1);
+
+export const ruleGroups = (
+    rules: HouseRules,
+    size: GameSize,
+    chosen: Edition,
+    /** By where they come from; without a place, none about it. */
+    curses: CurseGroup[] = curseGroupsOf(rules),
+    /** How many numbered curse cards were entered. */
+    numbered = 0,
+): RuleGroup[] => {
+    const tentacles = tentacleText(chosen, size, rules);
+    const usualTentacles = tentacleText(chosen, size, {});
+    const photos = photosInPlay(size, rules.photos, rules.xPhotos);
+    const usualPhotos = photosInPlay(size);
+    const samePhotos =
+        photos.map((x) => x.id).join() === usualPhotos.map((x) => x.id).join();
+    const minutes = answerMinutes("radius", size, rules);
+    const photoMinutes = answerMinutes("photo", size, rules);
+    const late = [
+        rules.clockStops === false && "clock runs on",
+        rules.noCards === false && "cards all the same",
+    ].filter(Boolean);
+    const undo = rules.undoSeconds ?? UNDO_SECONDS;
+    const randomize = [
+        rules.randomizeSame === false && "never the same question",
+        rules.randomizeTime === "rest" && "only the rest of the time",
+    ].filter(Boolean);
+    const cards = appCardsText(
+        rules.appCards && [
+            // Which curses it has is said with the curses
+            [],
+            !!rules.appCards.balanced,
+        ],
+    );
+    const rests = rules.rests ?? [];
+    return [
+        {
+            id: "questions",
+            title: RULE_GROUPS.questions,
+            lines: [
+                questionLine("matching", "Matching", rules),
+                questionLine("measuring", "Measuring", rules),
+                distanceLine("radius", "Radar", rules, size, chosen),
+                distanceLine("thermometer", "Thermometer", rules, size, chosen),
+                {
+                    title: "Tentacles",
+                    text: upper(tentacles),
+                    page: "tentacles",
+                    own:
+                        tentacles === usualTentacles
+                            ? undefined
+                            : tentacles === "none"
+                              ? "no tentacles"
+                              : `tentacles ${tentacles}`,
+                },
+                {
+                    title: "Photos",
+                    text: `${photos.length} questions${rules.xPhotos ? ", the other list" : ""}`,
+                    page: "photos",
+                    own: rules.xPhotos
+                        ? "the other photos"
+                        : samePhotos
+                          ? undefined
+                          : `${photos.length} photos`,
+                },
+                questionLine("weather", "Weather", rules),
+            ],
+        },
+        {
+            id: "asking",
+            title: RULE_GROUPS.asking,
+            lines: [
+                {
+                    title: "Time to answer",
+                    text: `${minutes} min, photos ${photoMinutes} min`,
+                    page: "asking",
+                    own:
+                        minutes !== answerMinutes("radius", size) ||
+                        photoMinutes !== answerMinutes("photo", size)
+                            ? `${minutes} min to answer, photos ${photoMinutes} min`
+                            : undefined,
+                },
+                {
+                    title: "Late answers",
+                    text:
+                        [
+                            rules.clockStops !== false && "Clock stops",
+                            rules.noCards !== false && "No cards",
+                        ]
+                            .filter(Boolean)
+                            .join(", ") || "No consequence",
+                    page: "asking",
+                    own: late.length ? `late: ${late.join(", ")}` : undefined,
+                },
+                {
+                    title: "After a veto",
+                    text: rules.xOnce
+                        ? "May be asked again"
+                        : rules.veto === "block"
+                          ? "Blocked"
+                          : "Again, 2x cost",
+                    page: "asking",
+                    own:
+                        rules.veto === "again" && !rules.xOnce
+                            ? "vetoed questions again at 2x cost"
+                            : undefined,
+                },
+                {
+                    title: "Randomize",
+                    text: `${rules.randomizeSame !== false ? "Can repeat" : "Never the same"}, ${rules.randomizeTime === "rest" ? "rest of the time" : "new time"}`,
+                    page: "asking",
+                    own: randomize.length
+                        ? `Randomize: ${randomize.join(", ")}`
+                        : undefined,
+                },
+                {
+                    title: "No question twice",
+                    text: rules.xOnce
+                        ? "On"
+                        : "Off. Asked again, a question costs 2x",
+                    page: "asking",
+                    own: rules.xOnce ? "no question twice" : undefined,
+                },
+                {
+                    title: "Undo",
+                    stays: true,
+                    text: undo ? `${undo} s` : "Off",
+                    page: "asking",
+                    own:
+                        undo === UNDO_SECONDS
+                            ? undefined
+                            : undo
+                              ? `undo ${undo} s`
+                              : "no undo",
+                },
+            ],
+        },
+        {
+            id: "cards",
+            title: RULE_GROUPS.cards,
+            lines: [
+                // Always said, as everybody has to know it
+                {
+                    title: "Hider cards",
+                    stays: true,
+                    text: upper(cards),
+                    page: "cards",
+                    own: rules.appCards ? `cards ${cards}` : cards,
+                },
+                {
+                    title: "More cards for a “no”",
+                    text: rules.xNo ? "On" : "Off",
+                    page: "cards",
+                    own: rules.xNo ? "more cards for a “no”" : undefined,
+                },
+                {
+                    title: "First card",
+                    text: rules.xVeto ? "A veto" : "None",
+                    page: "cards",
+                    own: rules.xVeto ? "a veto to start with" : undefined,
+                },
+                {
+                    title: "Curses",
+                    // Which cards are left out stays, the new ones do not
+                    stays: true,
+                    goes: rules.xCurses
+                        ? "curses of the expert expansion"
+                        : undefined,
+                    text: cursesText(curses),
+                    page: "curses",
+                    own: ownCursesText(curses),
+                },
+                ...(numbered
+                    ? [
+                          {
+                              title: "Numbered curse cards",
+                              stays: true,
+                              text: `${numbered}`,
+                              page: "numbers" as const,
+                              own: `${numbered} numbered curses`,
+                          },
+                      ]
+                    : []),
+            ],
+        },
+        {
+            id: "map",
+            title: RULE_GROUPS.map,
+            lines: [
+                {
+                    title: "Rest times",
+                    stays: true,
+                    text: rests.map(restText).join(", ") || "None planned",
+                    page: "map",
+                    own: rests.length
+                        ? `rest ${rests.map(restText).join(", ")}`
+                        : undefined,
+                },
+                {
+                    title: "Map edge",
+                    stays: true,
+                    text:
+                        rules.edge === "zone"
+                            ? "Full zone, also outside"
+                            : "Only inside",
+                    page: "map",
+                    own:
+                        rules.edge === "zone"
+                            ? "hiding also outside the map"
+                            : undefined,
+                },
+            ],
+        },
+    ];
+};
+
+/** What goes when Standard or Expert is chosen, as lines of a list. */
+export const ownChoices = (groups: RuleGroup[]) =>
+    groups.flatMap(({ title, lines }) => {
+        const own = lines.flatMap((x) => x.goes ?? ((!x.stays && x.own) || []));
+        return own.length ? [`${title}: ${own.join("; ")}`] : [];
+    });
+
+/** One line for a group: what differs, else "Standard". */
+export const groupSummary = ({ lines }: RuleGroup) =>
+    upper(lines.flatMap((x) => x.own ?? []).join("; ")) ||
+    PRESET_NAMES.standard;

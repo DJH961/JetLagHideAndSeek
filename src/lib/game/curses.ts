@@ -7,12 +7,12 @@ import { persistentAtom } from "@nanostores/persistent";
 import * as turf from "@turf/turf";
 import { atom, computed } from "nanostores";
 
-import { AREA_PACKS } from "@/lib/areas";
 import { edition, type GameSize } from "@/lib/edition";
 import { hider } from "@/lib/hider";
 import { gameEvent } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
 
+import { areaCards } from "./areaCards";
 import { countedBy, isSpent, type Roll, rollsFor } from "./curseEffects";
 import {
     asks,
@@ -23,6 +23,7 @@ import {
     replies,
     writeRecords,
 } from "./ledger";
+import { localCards } from "./localCurses";
 import {
     type Curse,
     type CurseDeck,
@@ -44,7 +45,7 @@ type BySize = [small: number, medium: number, large: number];
 export interface CurseCard {
     id: string;
     name: string;
-    set: "base" | "expansion" | "area";
+    set: "base" | "expansion" | "expert" | "area";
     /** The area pack of a local card. */
     pack?: string;
     /** As printed on the card. */
@@ -109,24 +110,100 @@ const card =
 
 const base = card("base");
 const extra = card("expansion");
-/** The cards of the area packs, in the order of their numbers. */
-const LOCAL: CurseCard[] = AREA_PACKS.flatMap((pack) =>
-    // The spec goes to `curseSpecs.ts`
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    (pack.cards ?? []).map(({ id, spec, ...c }, i) => ({
-        ...c,
-        id,
-        pack: pack.id,
-        set: "area" as const,
-        number: String(i + 1),
-        ends: c.minutes ? ("time" as const) : ("done" as const),
-    })),
-);
-
+const expert = card("expert");
 const lifted = { ends: "lifted" } as const;
 const flat = (n: number): BySize => [n, n, n];
 const HALF: BySize = [30, 45, 60];
 
+/**
+ * The curses of the expert pack which could be read so far, for expert mode.
+ * To add one: a line here, and what helps with it in `curseSpecs.ts`. Numbers
+ * are those of the show, a large game; others for small and medium games are
+ * not known.
+ */
+const EXPERT: CurseCard[] = [
+    expert(
+        "Bermuda Triangle",
+        "Any radar may be repeated, and a miss gives you nothing extra",
+        false,
+        "You may only ask photo and radar questions until a radar hits. Any radar may be asked as often as you like.",
+        { ...lifted, stops: "Only photo and radar" },
+    ),
+    expert(
+        "Rail Tycoon",
+        "Discard 1 random card",
+        false,
+        "The hiders draw and keep a card for every station you stop at until you next get off.",
+    ),
+    expert(
+        "Rochambeau",
+        "Discard at least 30 minutes of time bonuses",
+        false,
+        "Do not get off your train until you beat the hiders at rock paper scissors. One game between two stops.",
+    ),
+    expert(
+        "Connoisseur",
+        "Discard a card",
+        false,
+        "For the rest of the round the hiders draw one card more, not keep, for the category they name.",
+        lifted,
+    ),
+    expert(
+        "Thirsty Toad",
+        "Discard 2 curses",
+        false,
+        "For the rest of the round, hold a hand under water whenever you ask. Water you carry with you does not count.",
+        lifted,
+    ),
+    expert(
+        "Beholder",
+        "No reward for photo questions from now on",
+        false,
+        "For the rest of the round the hiders keep one card more for every question but photos. Photos give them none.",
+        lifted,
+    ),
+    expert(
+        "Snack Zone",
+        "Eat a snack made in this country",
+        true,
+        "Get a snack made in this country. Without agreeing first, each describes it with one word until it is the same word. One try every 15 min, no word twice.",
+    ),
+    expert(
+        "Fortuna",
+        "Discard 1 random card",
+        false,
+        "For the rest of the round the hiders may roll a die before they draw: 4 to 6 gives twice the cards, 1 to 3 none.",
+        lifted,
+    ),
+    expert(
+        "Gearhead",
+        "Photo of motor vehicles in your zone",
+        true,
+        "Photograph at least as many motor vehicles in one picture as the hiders did.",
+    ),
+    expert(
+        "William Tell",
+        "Take a bite of an apple",
+        true,
+        "Knock an apple off a partner's head from {3 m|10 feet} away. One try every 10 min.",
+    ),
+    expert(
+        "Pocketwatch",
+        "You can hold one card less",
+        false,
+        "For the rest of the round the hiders may keep all time bonuses they draw, as if they were one card.",
+        lifted,
+    ),
+    expert(
+        "Sandman",
+        "Discard all but time bonuses",
+        false,
+        "For the rest of the round there are only time bonuses in the hiders' deck.",
+        lifted,
+    ),
+];
+
+/** All but the regional ones, which are loaded where they are played. */
 export const CURSES: CurseCard[] = [
     base(
         "Luxury Car",
@@ -284,6 +361,8 @@ export const CURSES: CurseCard[] = [
         true,
         "Solve the maze of the hiders.",
     ),
+
+    ...EXPERT,
 
     extra(
         "Anonymous Benefactor",
@@ -608,11 +687,12 @@ export const CURSES: CurseCard[] = [
         "No talking or writing to each other.",
         { minutes: [10, 20, 30] },
     ),
-    ...LOCAL,
 ];
 
 export const curseCard = (id: string | undefined) =>
-    id === undefined ? undefined : CURSES.find((c) => c.id === id);
+    id === undefined
+        ? undefined
+        : [...CURSES, ...areaCards.get()].find((c) => c.id === id);
 
 const SIZES: GameSize[] = ["small", "medium", "large"];
 
@@ -646,7 +726,8 @@ const plain = (text: string) =>
     text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 export const curseNamed = (name: string) =>
-    CURSES.find((c) => plain(c.name) === plain(name));
+    // Regional ones only where they are played
+    [...CURSES, ...localCards.get()].find((c) => plain(c.name) === plain(name));
 
 /** A numbered card as played now; a known curse fills what is left out. */
 export const deckDraft = (entry: DeckCard, size: GameSize): CurseDraft => {
@@ -1147,7 +1228,7 @@ export const fail = (id: string, side: "seekers" | "hiders") => {
     const penalty: Penalty = {
         id: `curse-${id}-${count}`,
         minutes: -curse.failMinutes,
-        reason: `Curse of ${curse.name}`,
+        reason: `Curse of the ${curse.name}`,
         at: now,
         seekersAgree: side === "seekers",
         hidersAgree: true,

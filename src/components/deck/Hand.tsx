@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import { ChevronRight, Skull, Undo2 } from "lucide-react";
 import {
     type ComponentProps,
+    type CSSProperties,
     type ReactNode,
     useEffect,
     useState,
@@ -14,7 +15,6 @@ import { LayTrap } from "@/components/curses/Traps";
 import {
     actionClass,
     curseClass,
-    discardClass,
     primaryClass,
 } from "@/components/hider/styles";
 import { Sheet } from "@/components/share/parts";
@@ -44,8 +44,10 @@ import { resting } from "@/lib/game/resting";
 import { mapPick } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 
-import { cardGrid, CardPick, CardTile, HandTray, Tray } from "./CardTile";
+import { CardTile, columns, HandTray, Tray } from "./CardTile";
+import { Choose } from "./Choose";
 import { DeckTask } from "./DeckTask";
+import { useTitle } from "./handTitle";
 import { held, putOff } from "./held";
 import { casting, HeldCards } from "./Stage";
 
@@ -79,7 +81,6 @@ const PlayCard = ({
     useEffect(() => {
         if (!picking) setAway(false);
     }, [picking]);
-    const [paid, setPaid] = useState<string[]>([]);
     const [dud, setDud] = useState(false);
     const lose = () => {
         discard([card]);
@@ -133,40 +134,19 @@ const PlayCard = ({
     }
     const { discard: count, draw } = kind.swap!;
     return (
-        <Sheet label={kind.name} onDismiss={onClose}>
-            <h2 className="text-[17px] font-semibold">
-                Discard {count}, then draw {draw}
-            </h2>
-            <CardPick
-                cards={others}
-                chosen={paid}
-                purpose="discard"
-                empty="You have no other cards."
-                onChange={setPaid}
-            />
-            <button type="button" className={actionClass} onClick={onBack}>
-                Back
-            </button>
-            <button
-                type="button"
-                className={discardClass}
-                disabled={paid.length !== count}
-                onClick={() => {
-                    playSwap(card, kind, paid);
-                    onClose();
-                }}
-            >
-                Discard and draw
-            </button>
-        </Sheet>
+        <Choose
+            title={`Discard ${count}, then draw ${draw}`}
+            cards={others}
+            count={count}
+            purpose="discard"
+            away="Back"
+            onAway={onBack}
+            onDone={(paid) => {
+                playSwap(card, kind, paid);
+                onClose();
+            }}
+        />
     );
-};
-
-/** "Your cards, 4 of 6". */
-export const useTitle = () => {
-    const count = useStore(deckNow)?.hand.length ?? 0;
-    const limit = useStore(handLimit);
-    return `Your cards, ${count}${Number.isFinite(limit) ? ` of ${limit}` : ""}`;
 };
 
 /** What to do with a card which is not played by itself. */
@@ -189,6 +169,9 @@ const useHint = (kind: CardKind, others: string[]) => {
             return others.some((c) => canCopy(kindOf(c)))
                 ? null
                 : { text: "At the end it copies your best time bonus." };
+    }
+    if (kind.type === "curse" && !curseCard(kind.id.replace(/^curse-/, ""))) {
+        return { text: "What it says is not loaded yet." };
     }
     if (kind.type === "bonus") {
         return { text: "Hold on to it until they find you." };
@@ -231,18 +214,26 @@ const Held = ({
         );
     }
     if (step === "copy") {
+        const copies = others.filter((c) => canCopy(kindOf(c)));
         return (
             <Sheet label="Duplicate" onDismiss={close}>
                 <h2 className="text-[17px] font-semibold">
                     Play it as a copy of
                 </h2>
-                <Tray className={cardGrid}>
-                    {others
-                        .filter((c) => canCopy(kindOf(c)))
-                        .map((c) => (
+                <Tray>
+                    <div
+                        className="jl-row"
+                        style={
+                            {
+                                "--cols": columns(copies.length),
+                            } as CSSProperties
+                        }
+                    >
+                        {copies.map((c) => (
                             <CardTile
                                 key={c}
                                 card={c}
+                                mini={copies.length > 3}
                                 onTap={(e) =>
                                     held.set({
                                         card,
@@ -252,6 +243,7 @@ const Held = ({
                                 }
                             />
                         ))}
+                    </div>
                 </Tray>
                 <button
                     type="button"

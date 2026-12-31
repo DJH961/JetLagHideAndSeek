@@ -57,6 +57,7 @@ const LABELS = {
     tentacles: "Tentacles",
     matching: "Matching",
     measuring: "Measuring",
+    weather: "Weather",
 };
 
 const questionText = ({ id, data }, names = {}) => {
@@ -65,7 +66,12 @@ const questionText = ({ id, data }, names = {}) => {
         return `${name} ${distance({ value: data.radius, unit: data.unit })}`;
     }
     if (id === "thermometer") return name;
-    const kind = id === "tentacles" ? data.locationType : data.type;
+    const kind =
+        id === "tentacles"
+            ? data.locationType
+            : id === "weather"
+              ? data.metric
+              : data.type;
     const said =
         names[`${id}:${kind}`] ??
         String(kind ?? "")
@@ -87,6 +93,7 @@ const answerOf = ({ id, data }) => {
             : "Not within reach";
     }
     if (id === "measuring") return data.hiderCloser ? "Closer" : "Further";
+    if (id === "weather") return data.higher ? "Higher" : "Lower";
     const length = data.type === "same-length-station" && data.lengthComparison;
     if (length) return length[0].toUpperCase() + length.slice(1);
     return data.same ? "Same" : "Different";
@@ -490,7 +497,9 @@ const newsFrom = (records, ctx, now) => {
             );
         } else if (key.startsWith("q:flag-")) {
             const mine = (it.side === "hiders") === hiding;
-            if (mine || it.at > now || now - it.at > NEWS_MS) continue;
+            if ((mine && !it.all) || it.at > now || now - it.at > NEWS_MS) {
+                continue;
+            }
             say(
                 it.at,
                 `flag-${it.id}-${it.at}`,

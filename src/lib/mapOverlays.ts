@@ -65,6 +65,8 @@ export interface OverlaySplit {
     way?: boolean;
     /** Written at the end of the way. */
     label?: string;
+    /** Only an arrow: nothing is marked in the middle of the way. */
+    plain?: boolean;
     /** For a preview beside something which matters more. */
     faint?: boolean;
 }
@@ -85,9 +87,13 @@ export const mapOverlays = map<{
     hider?: Overlay[];
     compare?: Overlay[];
     seekers?: Overlay[];
+    /** Where I am, for a seeker who plays without GPS. */
+    me?: Overlay[];
     reveals?: Overlay[];
     curses?: Overlay[];
     travel?: Overlay[];
+    /** Where to take a random photo; known to this phone only. */
+    photo?: Overlay[];
     traps?: Overlay[];
     /** Where frozen seekers must stay; known to this phone only. */
     freeze?: Overlay[];

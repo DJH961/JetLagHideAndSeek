@@ -99,18 +99,18 @@ export const CurseStar = ({ off = Infinity }: { off?: number }) => {
 };
 
 /** An outline as if torn by hand, in percent of the box. */
-const torn = (seed: number, depth: number) => {
+const torn = (seed: number, depth: number, across = depth) => {
     let last = seed;
-    const next = () => {
+    const next = (most = depth) => {
         last = (last * 16807) % 2147483647;
-        return (last / 2147483647) * depth;
+        return (last / 2147483647) * most;
     };
     const steps = Array.from({ length: 24 }, (_, i) => 1.5 + (i / 23) * 97);
     const at = (x: number, y: number) => `${x.toFixed(2)}% ${y.toFixed(2)}%`;
     return `polygon(${[
-        ...steps.map((s) => at(s, next())),
+        ...steps.map((s) => at(s, next(across))),
         ...steps.map((s) => at(100 - next(), s)),
-        ...steps.map((s) => at(100 - s, 100 - next())),
+        ...steps.map((s) => at(100 - s, 100 - next(across))),
         ...steps.map((s) => at(next(), 100 - s)),
     ].join()})`;
 };
@@ -120,4 +120,6 @@ export const tornEdges = {
     "--torn-1": torn(7, 1.3),
     "--torn-2": torn(91, 1.3),
 } as CSSProperties;
+/** For a card which lies. */
+export const tornWide = { "--torn-1": torn(7, 0.8, 2.4) } as CSSProperties;
 export const tornLabel = { "--torn-2": torn(23, 7) } as CSSProperties;

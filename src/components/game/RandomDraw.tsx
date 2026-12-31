@@ -4,19 +4,41 @@
  */
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
-import { Camera, Check, CircleSlash, Dices } from "lucide-react";
+import {
+    Camera,
+    Check,
+    CircleSlash,
+    Dices,
+    ListChecks,
+    Pencil,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useEdition } from "@/components/cards/shared";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { PlaceIcon } from "@/components/PlaceIcon";
 import { Sheet } from "@/components/share/parts";
+import { Pair } from "@/components/tabs/parts";
 import { TypeIcon } from "@/components/TypeIcon";
 import { showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
-import { type Draw, type DrawOption, draws, makeDraw } from "@/lib/game/draw";
+import {
+    type Draw,
+    drawFixLeft,
+    type DrawOption,
+    draws,
+    makeDraw,
+    poolFor,
+} from "@/lib/game/draw";
 import { DRAW_MS, reelRows } from "@/lib/game/drawPick";
-import { asks, gameNow, replies } from "@/lib/game/ledger";
+import {
+    asks,
+    gameNow,
+    hidesAlone,
+    records,
+    replies,
+    second,
+} from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { cn } from "@/lib/utils";
@@ -37,38 +59,144 @@ const STAY_MS = 2000;
 /** A phone which opens the app this long after a draw only shows the result. */
 const REPLAY_MS = 30_000;
 
+/** Seconds in which the draw can still be corrected; 0 once it is too late. */
+const useFixLeft = (askKey: number) => {
+    useStore(draws);
+    useStore(replies);
+    useStore(records);
+    const now = useStore(second) || gameNow();
+    return Math.ceil(drawFixLeft(askKey, now) / 1000);
+};
+
 /** What was drawn, for both sides, in the card of the randomized question. */
-export const DrawnLine = ({ askKey }: { askKey: number }) => {
-    const draw = useStore(draws).get(askKey);
+const DrawnLine = ({ askKey, draw }: { askKey: number; draw: Draw }) => {
     const hiding = useStore(hider).enabled;
-    const made = useStore(questions).find((q) => q.key === draw?.key);
-    if (!draw) return null;
+    const alone = useStore(hidesAlone);
+    const made = useStore(questions).find((q) => q.key === draw.key);
+    const left = useFixLeft(askKey);
+    const [choosing, setChoosing] = useState(false);
     const waits =
         draw.todo &&
         !(made?.data as { submittedAt?: number } | undefined)?.submittedAt;
     return (
-        <p className="text-[13px]">
-            <span className="font-semibold">
-                Drawn: {draw.options[draw.index].label}
-            </span>
-            {waits &&
-                (hiding ? ". Waiting for the seekers" : `. ${draw.todo}`)}
-        </p>
+        <>
+            <p className="break-words text-[13px]">
+                <span className="font-semibold">
+                    Drawn: {draw.options[draw.index].label}
+                </span>
+                {draw.name &&
+                    `, ${draw.typed ? "entered " : ""}by ${draw.name}`}
+                {waits &&
+                    (alone
+                        ? ". Tell the seekers"
+                        : hiding
+                          ? ". Waiting for the seekers"
+                          : `. ${draw.todo}`)}
+            </p>
+            {left > 0 && (
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => setChoosing(true)}
+                >
+                    <Pencil aria-hidden className="size-4" />
+                    <span className="tabular-nums">
+                        Not this one? Change, {left} s
+                    </span>
+                </button>
+            )}
+            {choosing && (
+                <ChooseDrawn
+                    askKey={askKey}
+                    onClose={() => setChoosing(false)}
+                />
+            )}
+        </>
     );
 };
 
-/** Seekers, after a randomize: the button, and then what was drawn. */
+/** For one drawn with cards, dice or by voice: which question it was. */
+const ChooseDrawn = ({
+    askKey,
+    onClose,
+}: {
+    askKey: number;
+    onClose: () => void;
+}) => {
+    const edition = useEdition();
+    useStore(records);
+    const now = useStore(draws).get(askKey);
+    const [late, setLate] = useState(false);
+    const list = poolFor(askKey, edition);
+    const choose = (subject: string) => {
+        const made = makeDraw(askKey, edition, subject);
+        const taken =
+            typeof made === "object" &&
+            made.options[made.index].subject === subject;
+        // The other side was faster, or it was asked meanwhile
+        if (taken) onClose();
+        else setLate(true);
+    };
+    return (
+        <Sheet label="Which one was drawn?" onDismiss={onClose}>
+            <h2 className="text-[17px] font-semibold">Which one was drawn?</h2>
+            {late && (
+                <p role="alert" className="text-[15px] font-semibold">
+                    {now
+                        ? `Already drawn: ${now.options[now.index].label}`
+                        : "This one cannot be asked any more."}
+                </p>
+            )}
+            <ul className="-mx-1 flex max-h-[55dvh] flex-col divide-y divide-border overflow-y-auto">
+                {list.map((entry) => (
+                    <li key={entry.subject}>
+                        <button
+                            type="button"
+                            className="flex min-h-12 w-full items-center gap-3 px-2 py-1.5 text-left text-[15px] font-semibold leading-tight hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                            onClick={() => choose(entry.subject)}
+                        >
+                            <OptionIcon option={entry} />
+                            <span className="min-w-0 flex-1 break-words">
+                                {entry.name}
+                            </span>
+                        </button>
+                    </li>
+                ))}
+            </ul>
+            {!list.length && (
+                <p className="text-[15px]">
+                    No open question of this kind is left.
+                </p>
+            )}
+            <button type="button" className={actionClass} onClick={onClose}>
+                Cancel
+            </button>
+        </Sheet>
+    );
+};
+
+/** After a randomize, for both sides: draws or enters, then what it was. */
 export const RandomDraw = ({ askKey }: { askKey: number }) => {
     const edition = useEdition();
-    const drawn = useStore(draws).has(askKey);
-    if (drawn) return <DrawnLine askKey={askKey} />;
-    const draw = () => {
+    const hiding = useStore(hider).enabled;
+    const draw = useStore(draws).get(askKey);
+    const nothing = useNothingLeft(askKey);
+    const [choosing, setChoosing] = useState(false);
+    if (draw) return <DrawnLine askKey={askKey} draw={draw} />;
+    if (nothing) {
+        return (
+            <p className="text-[13px]">
+                No open question of this kind is left.
+            </p>
+        );
+    }
+    const pick = () => {
         const made = makeDraw(askKey, edition);
         if (made === "kept") {
+            const who = hiding ? "Answer" : "The hiders answer";
             noticeToast(CircleSlash, "No other one left", {
-                sentence:
-                    "No other question of this kind is left. The hiders answer the first one.",
-                detail: "Hiders answer the first one",
+                sentence: `No other question of this kind is left. ${who} the first one.`,
+                detail: `${who} the first one`,
             });
         }
         if (made === "none") {
@@ -79,11 +207,45 @@ export const RandomDraw = ({ askKey }: { askKey: number }) => {
         }
     };
     return (
-        <button type="button" className={primaryClass} onClick={draw}>
-            <Dices aria-hidden className="size-5" />
-            Draw a random question
-        </button>
+        <div className="flex flex-col gap-2">
+            <p className="text-[15px] font-semibold">Draw the new question</p>
+            <Pair>
+                <button type="button" className={primaryClass} onClick={pick}>
+                    <Dices
+                        aria-hidden
+                        className="size-5 shrink-0 max-[359px]:hidden"
+                    />
+                    At random
+                </button>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => setChoosing(true)}
+                >
+                    <ListChecks
+                        aria-hidden
+                        className="size-5 shrink-0 max-[359px]:hidden"
+                    />
+                    Enter yours
+                </button>
+            </Pair>
+            {choosing && (
+                <ChooseDrawn
+                    askKey={askKey}
+                    onClose={() => setChoosing(false)}
+                />
+            )}
+        </div>
     );
+};
+
+/** Drawn already, but no question was there to take its place. */
+const useNothingLeft = (askKey: number) => {
+    const mark = useStore(records)[`q:drawdone-${askKey}`] as
+        | { reply: number; key?: number }
+        | undefined;
+    const reply = useStore(replies).find((r) => r.key === askKey);
+    return !!mark && mark.key === undefined && mark.reply === reply?.at;
 };
 
 const ROW = 48;
@@ -113,7 +275,9 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
     );
     const [told, setTold] = useState("");
     const strip = useRef<HTMLDivElement>(null);
-    const hiding = useStore(hider).enabled;
+    const single = useStore(hidesAlone);
+    // Without a room the hider sees to the drawn question too
+    const hiding = useStore(hider).enabled && !single;
     const made = useStore(questions).some((q) => q.key === draw.key);
     const asked = useStore(asks).some((a) => a.key === draw.key);
     const drawn = options[index];
@@ -155,7 +319,13 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
         <Sheet label={title} onDismiss={close}>
             <div className="flex flex-col gap-2" onClick={close}>
                 <h2 className="text-[17px] font-semibold">{title}</h2>
-                {alone && <p className="text-[13px]">The last one left.</p>}
+                {draw.typed ? (
+                    <p className="text-[13px]">
+                        Entered by {draw.name ?? "you"}
+                    </p>
+                ) : (
+                    alone && <p className="text-[13px]">The last one left.</p>
+                )}
                 <div
                     aria-hidden
                     className="relative overflow-hidden"
@@ -199,9 +369,13 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
                 <p role="status" className="sr-only">
                     {told}
                 </p>
-                {done && draw.todo && (
+                {done && (single ? !draw.typed : draw.todo) && (
                     <p className="text-[15px] font-semibold">
-                        {hiding ? "Waiting for the seekers" : draw.todo}
+                        {single
+                            ? "Tell the seekers what was drawn"
+                            : hiding
+                              ? "Waiting for the seekers"
+                              : draw.todo}
                     </p>
                 )}
                 <div className="flex gap-2">

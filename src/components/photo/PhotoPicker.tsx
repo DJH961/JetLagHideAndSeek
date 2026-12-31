@@ -4,22 +4,29 @@ import { Camera, ClipboardCheck, Info, ListPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
+import { WhenAsking } from "@/components/cards/base";
 import { askOrExplain } from "@/components/game/AskSheet";
 import { choosePhotos } from "@/components/game/HouseRules";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { showQuestion } from "@/lib/appearance";
+import { isOut } from "@/lib/game/catalog";
 import { bannedBy } from "@/lib/game/curseEffects";
 import {
     asks,
     blockedNow,
     curses,
+    gameClock,
+    hidesAlone,
     houseRules,
+    isAskedAlone,
     queue,
     replies,
     second,
+    sendPhotoAsk,
     sizeNow,
 } from "@/lib/game/ledger";
-import { isVetoed, timesAsked } from "@/lib/game/model";
+import { timesAsked } from "@/lib/game/model";
 import {
     photoLabel,
     type PhotoRule,
@@ -48,6 +55,17 @@ const copy = async (text: string) => {
     }
 };
 
+/**
+ * For a hider without a room, who adds what the seekers ask: whether they can
+ * ask now. Null for everybody else.
+ */
+const useEnters = () => {
+    useStore(second);
+    const alone = useStore(hidesAlone);
+    const clock = useStore(gameClock);
+    return alone ? !clock || isAskedAlone() : null;
+};
+
 const Row = ({
     rule,
     open,
@@ -66,16 +84,19 @@ const Row = ({
     const size = useStore(sizeNow);
     const inRoom = !!useStore(room);
     const hiding = useStore(hider).enabled;
-    const times = timesAsked(subject, $asks, $replies);
+    const enters = useEnters();
     const rules = useStore(houseRules);
+    const times = rules.xOnce ? 0 : timesAsked(subject, $asks, $replies);
     useStore(curses);
     const cursed = bannedBy(subject);
-    const vetoed = !!cursed || isVetoed(subject, $asks, $replies, rules);
+    const vetoed = !!cursed || isOut(subject);
     const waiting = $queue?.photo?.subject === subject;
     const state = cursed
         ? `Cursed off: ${cursed}`
         : vetoed
-          ? "Vetoed, not again this round"
+          ? rules.xOnce
+              ? "Asked already, the others come first"
+              : "Vetoed, not again this round"
           : waiting
             ? "Waiting to be asked"
             : times > 0
@@ -84,16 +105,21 @@ const Row = ({
     const request = requestText(rule, answerMinutes("photo", size, rules));
 
     const ask = () => {
-        askOrExplain({
-            key: Math.random(),
-            photo: { subject, label: photoLabel(rule) },
-        });
+        const key = Math.random();
+        const photo = { subject, label: photoLabel(rule) };
+        if (enters) {
+            sendPhotoAsk(key, photo);
+            showQuestion(key, "questions");
+        } else askOrExplain({ key, photo });
         onClose();
     };
 
     /** One tap asks; only a repeat, which costs more, asks to be sure. */
     const pick = () => {
-        if (!inRoom) {
+        if (enters === false || (enters && (vetoed || times > 0))) {
+            onToggle();
+        } else if (enters) ask();
+        else if (!inRoom) {
             void copy(request);
             onClose();
         } else if (hiding || vetoed || waiting || times > 0) onToggle();
@@ -135,16 +161,22 @@ const Row = ({
             {open && (
                 <div className="flex flex-col gap-2 pb-2">
                     <Conditions rule={rule} />
-                    {inRoom && !hiding && times > 0 && !vetoed && !waiting && (
-                        <button
-                            type="button"
-                            className={primaryClass}
-                            onClick={ask}
-                        >
-                            <Camera aria-hidden className="size-4" />
-                            Ask again, hiders draw {times + 1}x
-                        </button>
-                    )}
+                    {(enters || (inRoom && !hiding)) &&
+                        times > 0 &&
+                        !vetoed &&
+                        !waiting && (
+                            <button
+                                type="button"
+                                className={primaryClass}
+                                onClick={ask}
+                            >
+                                <Camera aria-hidden className="size-4" />
+                                {enters
+                                    ? "Asked again, draw"
+                                    : "Ask again, hiders draw"}{" "}
+                                {times + 1}x
+                            </button>
+                        )}
                 </div>
             )}
         </li>
@@ -155,6 +187,7 @@ export const PhotoPicker = ({ onClose }: { onClose: () => void }) => {
     const size = useStore(sizeNow);
     const inRoom = !!useStore(room);
     const hiding = useStore(hider).enabled;
+    const enters = useEnters();
     const rules = useStore(houseRules);
     const [open, setOpen] = useState<string | null>(null);
     // What keeps them from asking changes with time
@@ -165,11 +198,15 @@ export const PhotoPicker = ({ onClose }: { onClose: () => void }) => {
         <div className="flex flex-col gap-2 text-foreground">
             <div className="flex items-center gap-2">
                 <p className="min-w-0 flex-1 text-[13px] text-muted-foreground">
-                    {!inRoom
-                        ? "Tap one to copy the request for the hiders."
-                        : hiding
-                          ? "Only the seekers ask."
-                          : `Tap one to ask for it. Hiders have ${answerMinutes("photo", size, rules)} minutes.`}
+                    {enters !== null
+                        ? enters
+                            ? "Tap the one the seekers asked for."
+                            : "The seekers cannot ask right now."
+                        : !inRoom
+                          ? "Tap one to copy the request for the hiders."
+                          : hiding
+                            ? "Only the seekers ask."
+                            : `Tap one to ask for it. Hiders have ${answerMinutes("photo", size, rules)} minutes.`}
                 </p>
                 <button
                     type="button"
@@ -189,8 +226,9 @@ export const PhotoPicker = ({ onClose }: { onClose: () => void }) => {
                     line.
                 </p>
             )}
+            <WhenAsking />
             <ul className="flex flex-col divide-y divide-border">
-                {photosInPlay(size, rules.photos).map((rule) => (
+                {photosInPlay(size, rules.photos, rules.xPhotos).map((rule) => (
                     <Row
                         key={rule.id}
                         rule={rule}

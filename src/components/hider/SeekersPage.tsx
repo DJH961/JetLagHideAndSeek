@@ -7,7 +7,7 @@ import { GoogleMapsLink } from "@/components/GoogleMapsLink";
 import { PlayerMarkers } from "@/components/tabs/markers";
 import { Row, Rows } from "@/components/tabs/parts";
 import { useSeekerGroups } from "@/components/tabs/SeekerCells";
-import { agoText, seekerCells } from "@/components/tabs/seekerCells";
+import { agoText, seekerCells } from "@/components/tabs/seekerCellTexts";
 import { copyCoordinates } from "@/lib/copyCoordinates";
 import { hider } from "@/lib/hider";
 

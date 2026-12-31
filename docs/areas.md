@@ -8,7 +8,8 @@ The two packs there now are good examples:
 
 - `luxembourg`: border, zone levels, offline zones and stations, lines,
   timetable, curse cards.
-- `lake-constance`: a ready-made game area with its own station list.
+- `lake-constance`: a ready-made game area with its own station list. The place
+  search finds it by its name or one of its `aliases`, like any other place.
 
 ## What works without a pack
 
@@ -40,46 +41,58 @@ local curse cards, its own time zone and a ready-made game area.
     "id": "liechtenstein",
     "name": "Liechtenstein",
     "version": "2026-12-29",
-    "border": [[9.47, 47.05], [9.64, 47.05], [9.64, 47.27], [9.47, 47.27], [9.47, 47.05]],
-    "cards": [
-        {
-            "id": "li-1",
-            "name": "Castle View",
-            "cost": "Discard 1 card",
-            "blocks": true,
-            "task": "Take a photo of a castle."
-        },
-        {
-            "id": "li-2",
-            "name": "Quiet Ride",
-            "cost": "You only need to know about it",
-            "blocks": false,
-            "task": "Do not talk on the bus for {10/20/30} minutes.",
-            "minutes": [10, 20, 30]
-        }
-    ]
+    "border": [
+        [9.47, 47.05],
+        [9.64, 47.05],
+        [9.64, 47.27],
+        [9.47, 47.27],
+        [9.47, 47.05]
+    ],
+    "cards": true
 }
+```
+
+`src/areas/liechtenstein/cards.json`:
+
+```json
+[
+    {
+        "id": "li-1",
+        "name": "Castle View",
+        "cost": "Discard 1 card",
+        "blocks": true,
+        "task": "Take a photo of a castle."
+    },
+    {
+        "id": "li-2",
+        "name": "Quiet Ride",
+        "cost": "You only need to know about it",
+        "blocks": false,
+        "task": "Do not talk on the bus for {10/20/30} minutes.",
+        "minutes": [10, 20, 30]
+    }
+]
 ```
 
 ## area.json
 
-| Field | Meaning |
-| --- | --- |
-| `id`, `name`, `version` | Required. The name appears in the app. |
-| `credits` | Where the data is from. |
-| `border` | Outline. Needed for levels, data files and cards; without it the outline of `ready` counts. A game belongs to the pack when the middle of its area is inside. |
-| `country` | ISO code, such as `LU`. |
-| `relation` | OpenStreetMap relation of the whole area. Needed for `stations`. |
-| `timeZone` | Such as `Europe/Vienna`. New rest times use it. |
-| `levels` | `[{ "level": 8, "label": "Commune", "noun": "commune" }]`. Optional per level: `note` (shown after the label), `missing` (message where a point has no such zone), `abroad` (its zones also count beyond the border). Only listed levels are offered. |
-| `defaultLevel` | Level a new zone question starts with. |
-| `zones` | `true`: `zones.json` is in the folder. |
-| `stations` | `true`: `stations.json` is in the folder, for a game over the whole `relation`. |
-| `lineData` | `{ "version": "2026-12-28" }`: `public/areas/<id>/lines.json` exists. Change the version with the file. `"modes": ["train"]` says that it holds only those. |
-| `timetable` | `{ "credit": "Timetable: ..., CC BY" }`: `public/areas/<id>/service.json` exists. |
-| `cards` | Curse cards: `id` (never change or reuse it), `name`, `cost`, `blocks`, `task` (at most 300 characters; `{a/b/c}` for small, medium, large), and optionally `minutes`, `region`, `spec`. |
-| `cardRegions` | `{ "city": { "label": "...", "bbox": [w, s, e, n], "maxKm": 20 } }`: cards with `"region": "city"` show only for a game within it. |
-| `ready` | A game area to pick: `outline`, `stations` (`id`, `name`, `lat`, `lng`, `types`, `seasonal`), `icon`. Types: Train, Train halt, Light rail, Funicular, Ferry. |
+| Field                   | Meaning                                                                                                                                                                                                                                                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `name`, `version` | Required. The name appears in the app.                                                                                                                                                                                                                                                                                                 |
+| `credits`               | Where the data is from.                                                                                                                                                                                                                                                                                                                |
+| `border`                | Outline. Needed for levels, data files and cards; without it the outline of `ready` counts. A game belongs to the pack when the middle of its area is inside.                                                                                                                                                                          |
+| `country`               | ISO code, such as `LU`.                                                                                                                                                                                                                                                                                                                |
+| `relation`              | OpenStreetMap relation of the whole area. Needed for `stations`.                                                                                                                                                                                                                                                                       |
+| `timeZone`              | Such as `Europe/Vienna`. New rest times use it.                                                                                                                                                                                                                                                                                        |
+| `levels`                | `[{ "level": 8, "label": "Commune", "noun": "commune" }]`. Optional per level: `note` (shown after the label), `missing` (message where a point has no such zone), `abroad` (its zones also count beyond the border). Only listed levels are offered.                                                                                  |
+| `defaultLevel`          | Level a new zone question starts with.                                                                                                                                                                                                                                                                                                 |
+| `zones`                 | `true`: `zones.json` is in the folder.                                                                                                                                                                                                                                                                                                 |
+| `stations`              | `true`: `stations.json` is in the folder, for a game over the whole `relation`.                                                                                                                                                                                                                                                        |
+| `lineData`              | `{ "version": "2026-12-28" }`: `public/areas/<id>/lines.json` exists. Change the version with the file. `"modes": ["train"]` says that it holds only those.                                                                                                                                                                            |
+| `timetable`             | `{ "credit": "Timetable: ..., CC BY" }`: `public/areas/<id>/service.json` exists.                                                                                                                                                                                                                                                      |
+| `cards`                 | `true`: `cards.json` is in the folder, the regional curses. A game has them when more than half of its area is inside; only then are they loaded. Each has `id` (never change or reuse it), `name`, `cost`, `blocks`, `task` (at most 300 characters; `{a/b/c}` for small, medium, large), and optionally `minutes`, `region`, `spec`. |
+| `cardRegions`           | `{ "city": { "label": "...", "bbox": [w, s, e, n], "maxKm": 20 } }`: cards with `"region": "city"` show only for a game within it.                                                                                                                                                                                                     |
+| `ready`                 | A game area to pick: `outline`, `stations` (`id`, `name`, `lat`, `lng`, `types`, `seasonal`), `aliases`, `detail`. Types: Train, Train halt, Light rail, Funicular, Ferry.                                                                                                                                                             |
 
 `spec` holds what the app adds to a card: `details` (finer rules), `tools`,
 `shots`, `noTransit` and so on, as in `src/lib/game/curseSpecs.ts`.
@@ -89,7 +102,11 @@ local curse cards, its own time zone and a ready-made game area.
 `build.json`, next to `area.json`:
 
 ```json
-{ "iso": "LU", "linesBbox": [49.33, 5.65, 50.25, 6.72], "zoneLevels": [2, 6, 8, 9] }
+{
+    "iso": "LU",
+    "linesBbox": [49.33, 5.65, 50.25, 6.72],
+    "zoneLevels": [2, 6, 8, 9]
+}
 ```
 
 Use `relation` instead of `iso` for an area which is not a country, or `bbox`

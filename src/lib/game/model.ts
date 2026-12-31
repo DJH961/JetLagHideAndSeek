@@ -6,7 +6,7 @@
  */
 import type { Distance, GameSize } from "@/lib/edition";
 
-import { type AskType, CARDS, MINUTE } from "./rules";
+import { type AskType, cardsOf, MINUTE } from "./rules";
 
 export interface Span {
     from: number;
@@ -44,6 +44,20 @@ export interface RestCut {
     to?: number;
 }
 
+/**
+ * Record `q:resume-<key>`: the clock runs on from `at`, though this question is
+ * still open. It never stops the clock again.
+ */
+export interface Resumed {
+    key: number;
+    /** When it was asked: the same one asked again is another one. */
+    asked: number;
+    at: number;
+    by: string;
+    /** The phone, which alone can undo it; none without a room. */
+    client?: string;
+}
+
 /** Record `q:game`. Absent until somebody starts the clock. */
 export interface GameClock {
     size: GameSize;
@@ -60,6 +74,8 @@ export interface GameClock {
     /** Who hides in this round, and what the result is saved under. */
     team: string;
     hiders: { clientId: string; name: string }[];
+    /** Late questions it runs on without; never part of a record. */
+    resumed?: Resumed[];
 }
 
 /**
@@ -107,6 +123,8 @@ export interface Reply {
     drawnAt?: number;
     /** Cards given all the same, as by a Gilded Inquiry. */
     reward?: { draw: number; keep: number };
+    /** What a hider rolled for Fortuna before drawing; 0: rather not. */
+    die?: number;
     /** For a randomize: what decides the draw. */
     seed?: number;
     /**
@@ -501,6 +519,28 @@ export interface Queue {
 export interface HouseRules {
     /** "block": out for the round. "again": as in the rulebook, at extra cost. */
     veto: "block" | "again";
+    /**
+     * Single questions switched on or off, by subject without the level of a
+     * division: "matching:sea", "weather:wind". See `isAsked` in `rules.ts`.
+     */
+    picks?: Record<string, boolean>;
+    /** Only `false` leaves out all measuring questions. */
+    measuring?: boolean;
+    /** Only the first four levels of divisions. */
+    xLevels?: boolean;
+    /** Fewer sizes of each. */
+    xRadar?: boolean;
+    xThermometer?: boolean;
+    /** 20 other photo questions in place of the usual ones. */
+    xPhotos?: boolean;
+    /** No question again before all others of its category were asked. */
+    xOnce?: boolean;
+    /** More cards for a "no". */
+    xNo?: boolean;
+    /** The hiders start with a veto. */
+    xVeto?: boolean;
+    /** 12 more curses. */
+    xCurses?: boolean;
     /** Absent: the photo questions of the rulebook for the size of the game. */
     photos?: PhotoSettings;
     /** How long a misclick can be taken back alone; 0 for never. */
@@ -643,6 +683,7 @@ export const isPaused = (clock: GameClock | null, now = Infinity) =>
 /** The clock as it is kept: planned rests are worked out anew each time. */
 export const clockToKeep = (clock: GameClock): GameClock => ({
     ...clock,
+    resumed: undefined,
     pauses: clock.pauses.filter((p) => !p.planned),
 });
 
@@ -726,12 +767,42 @@ export const isLate = (
     now: number,
 ) => (reply?.at ?? now) > deadlineOf(ask, clock);
 
+/** Since when the clock runs on without the answer to this question. */
+export const resumeOf = (ask: Ask, clock: GameClock | null) =>
+    clock?.resumed?.find((r) => r.key === ask.key && r.asked === ask.at);
+
+/** The late questions for which the clock stands still at this moment. */
+export const stoppingAsks = (
+    clock: GameClock | null,
+    asks: Ask[],
+    replies: Reply[],
+    now: number,
+    rules: HouseRules = DEFAULT_RULES,
+) =>
+    rules.clockStops === false ||
+    phaseOf(clock, now) !== "seeking" ||
+    isPaused(clock, now)
+        ? []
+        : asks.filter(
+              (ask) =>
+                  now > deadlineOf(ask, clock) &&
+                  !resumeOf(ask, clock) &&
+                  // One held back was sent in time
+                  !replies.some((r) => r.key === ask.key),
+          );
+
 /** How curses change what a question gives. */
 export interface CardEffect {
     /** Cards more to draw. */
     extra?: number;
     keepAll?: boolean;
+    /** Cards more to keep. */
+    keepMore?: number;
     triple?: boolean;
+    /** The seekers got a "no", which counts in expert mode. */
+    no?: boolean;
+    /** The hiders may roll a die for twice the cards or none. */
+    die?: boolean;
     /** Why there are none. */
     none?: string;
 }
@@ -751,11 +822,14 @@ export const cardsFor = (
     }
     if (rules.noCards !== false && isLate(ask, reply, clock, now)) return null;
     if (effect.none) return null;
-    const { draw, keep } = CARDS[ask.type];
-    const drawn = draw + (effect.extra ?? 0);
+    if (reply?.die && reply.die <= 3) return null;
+    const { draw, keep } = cardsOf(ask.type, rules.xNo, effect.no);
+    const twice = reply?.die ? 2 : 1;
+    const drawn = (draw + (effect.extra ?? 0)) * twice;
+    const kept = (keep + (effect.keepMore ?? 0)) * twice;
     return {
         draw: drawn,
-        keep: effect.keepAll ? drawn : keep,
+        keep: effect.keepAll ? drawn : Math.min(drawn, kept),
         times: ask.cost * (effect.triple ? 3 : 1),
     };
 };
@@ -763,7 +837,7 @@ export const cardsFor = (
 export interface HidingTime {
     /** On the clock, without pauses and late answers. */
     hidden: number;
-    /** Lost to late answers. The clock stands still until they are sent. */
+    /** Lost to late answers, until they are sent or somebody resumes. */
     late: number;
     penalty: number;
     /** Hidden minus penalties; bonuses come at the end. */
@@ -795,9 +869,13 @@ export const hidingTime = (
     const byKey = new Map(replies.map((r) => [r.key, r]));
     const stops = rules.clockStops !== false;
     const lateSpans = (stops ? asks : []).flatMap((ask): Span[] => {
-        const deadline = deadlineOf(ask, clock);
-        return Number.isFinite(deadline)
-            ? [{ from: deadline, to: byKey.get(ask.key)?.at ?? null }]
+        const from = deadlineOf(ask, clock);
+        const to = Math.min(
+            byKey.get(ask.key)?.at ?? Infinity,
+            resumeOf(ask, clock)?.at ?? Infinity,
+        );
+        return Number.isFinite(from)
+            ? [{ from, to: Number.isFinite(to) ? to : null }]
             : [];
     });
     const paused = overlap(clock.pauses, from, to);
@@ -841,8 +919,10 @@ export const isVetoed = (
     subject: string,
     asks: Ask[],
     replies: Reply[],
-    rules: HouseRules,
+    rules: Pick<HouseRules, "veto" | "xOnce">,
 ) =>
+    // There a vetoed question does not count as asked
+    !rules.xOnce &&
     rules.veto === "block" &&
     asks.some(
         (a) =>

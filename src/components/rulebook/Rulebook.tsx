@@ -8,6 +8,7 @@ import {
     ExternalLink,
     Flag,
     Layers,
+    ListChecks,
     type LucideIcon,
     MapPin,
     MessageCircleQuestion,
@@ -24,7 +25,8 @@ import { useEdition } from "@/components/cards/shared";
 import { PlayingCards } from "@/components/game/CardCount";
 import { actionClass, inputClass } from "@/components/hider/styles";
 import { TYPE_ICONS } from "@/components/TypeIcon";
-import { type AskType, CARDS } from "@/lib/game/rules";
+import { houseRules, sizeNow } from "@/lib/game/ledger";
+import { type AskType, CARDS, cardsOf } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 
 import { Picture } from "./Picture";
@@ -57,6 +59,7 @@ const ICONS: Record<string, LucideIcon> = {
     ...TYPE_ICONS,
     round: Route,
     hiding: MapPin,
+    house: ListChecks,
     asking: MessageCircleQuestion,
     photo: Camera,
     cards: Layers,
@@ -82,9 +85,9 @@ const Entry = ({
     onToggle: () => void;
 }) => {
     const Icon = ICONS[section.id] ?? BookOpen;
-    const cards = CARDS[section.id as AskType] as
-        | (typeof CARDS)[AskType]
-        | undefined;
+    const { xNo } = useStore(houseRules);
+    const type = section.id as AskType;
+    const cards = type in CARDS ? cardsOf(type, xNo) : undefined;
     return (
         <section data-rule={section.id} className="border-b border-border">
             <h2>
@@ -142,7 +145,11 @@ const Entry = ({
 
 const Book = ({ at }: { at: string }) => {
     const dialog = useRef<HTMLDialogElement>(null);
-    const sections = ruleSections(useEdition());
+    const sections = ruleSections(
+        useEdition(),
+        useStore(houseRules),
+        useStore(sizeNow),
+    );
     const [open, setOpen] = useState<string[]>([]);
     const [query, setQuery] = useState("");
     const found = searchSections(sections, query);

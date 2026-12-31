@@ -301,8 +301,7 @@ it("asks the same for a spot as for a zone, telling nothing of the endgame", asy
         hal.setSpot(old.lat, old.lng);
         if (endgame) hal.startEndgame();
         const before = new Set(Object.keys(ann.room.get()!.state.records));
-        hal.takeFix(at(north(old, 200)), 5);
-        hal.takeFix(at(north(old, 200)), 5);
+        sit(hal, old, 200, 8);
         hal.asking.requestZone();
         await all(hal, ann);
         const added = Object.entries(ann.room.get()!.state.records).filter(
@@ -359,33 +358,43 @@ it("lets an Untethered Spirit move in the zone, but not change it", async () => 
     expect(hal.setSpot(old.lat, old.lng)).toBe(false);
 }, 30_000);
 
+/** GPS `metres` north of `from` for so many seconds. */
+const sit = (
+    hal: Phone,
+    from: typeof old,
+    metres: number,
+    seconds = 40,
+    accuracy = 5,
+) => {
+    for (let i = 0; i < seconds; i += 2) {
+        vi.setSystemTime(Date.now() + 2000);
+        hal.takeFix(at(north(from, metres)), accuracy);
+    }
+};
+
 it("warns once when GPS leaves the spot, and keeps the spot", async () => {
     const { hal } = await inEndgame();
-    hal.followGps.set(true);
     const spot = hal.hider.get().spot!;
-    const fix = (metres: number, accuracy = 5) =>
-        hal.takeFix(at(north(old, metres)), accuracy);
-    fix(25);
-    fix(80, 60);
-    fix(80, 60);
-    // A single jump
-    fix(90);
-    fix(10);
+    let sounds = 0;
+    hal.warnedOf.listen(() => sounds++);
+    sit(hal, old, 25);
+    sit(hal, old, 90, 40, 80);
+    // A short jump
+    sit(hal, old, 90, 6);
+    sit(hal, old, 10);
     expect(hal.awayFromSpot.get()).toBe(0);
-    fix(80);
-    fix(90);
+    sit(hal, old, 90);
     expect(hal.awayFromSpot.get()).toBe(90);
-    fix(120);
-    expect(hal.leftSpot.get()).toBe(1);
+    expect(sounds).toBe(1);
     expect(hal.hider.get().spot).toMatchObject({
         lat: spot.lat,
         lng: spot.lng,
     });
-    fix(5);
+    sit(hal, old, 5);
     expect(hal.awayFromSpot.get()).toBe(0);
-    fix(80);
-    fix(80);
-    expect(hal.leftSpot.get()).toBe(2);
+    sit(hal, old, 80);
+    expect(hal.awayFromSpot.get()).toBe(80);
+    expect(sounds).toBe(1);
 }, 30_000);
 
 describe("what the seekers are told", () => {
@@ -393,25 +402,25 @@ describe("what the seekers are told", () => {
         Object.entries(phone.ledger.records.get())
             .filter(([key]) => key.startsWith("q:flag-"))
             .map(([, value]) => value as { title: string; detail?: string });
-    const later = (minutes: number) =>
-        vi.setSystemTime(Date.now() + minutes * 60_000);
 
-    it("not of a short walk out of the zone, but of a long or far one", async () => {
-        const { ann, hal } = await game();
+    const zoneOf = async () => {
         const { zoneRadius } = await import("@/lib/zoneRadius");
         const { hidingRadiusUnits } = await import("@/lib/context");
-        const zone = turf.convertLength(
+        return turf.convertLength(
             zoneRadius.get(),
             hidingRadiusUnits.get(),
             "meters",
         );
-        const out = (metres: number, accuracy = 5) =>
-            hal.takeFix(at(north(old, zone + metres)), accuracy);
+    };
+
+    it("not of a short walk out of the zone, but of a long or far one", async () => {
+        const { ann, hal } = await game();
+        const zone = await zoneOf();
+        const out = (metres: number, seconds = 40, accuracy = 5) =>
+            sit(hal, old, zone + metres, seconds, accuracy);
         out(30);
         expect(hal.awayFromZone.get()).toBe(0);
-        out(90);
-        later(1);
-        out(90);
+        out(90, 60);
         expect(hal.awayFromZone.get()).toBe(90);
         await all(hal, ann);
         expect(flagsOf(ann)).toEqual([]);
@@ -419,14 +428,10 @@ describe("what the seekers are told", () => {
         expect(hal.awayFromZone.get()).toBe(0);
 
         // GPS which is far off says nothing
-        for (let i = 0; i < 5; i++) out(400, 500);
-        later(5);
-        out(400, 500);
+        out(400, 6 * 60, 100);
         expect(flagsOf(hal)).toEqual([]);
 
-        out(90);
-        later(5);
-        out(90);
+        out(90, 5 * 60);
         expect(flagsOf(hal)).toHaveLength(1);
         await all(hal, ann);
         expect(flagsOf(ann)).toHaveLength(1);
@@ -434,17 +439,11 @@ describe("what the seekers are told", () => {
 
     it("and shows the hiders when, how far, and that it was sent", async () => {
         const { hal } = await game();
-        const { zoneRadius } = await import("@/lib/zoneRadius");
-        const { hidingRadiusUnits } = await import("@/lib/context");
-        const zone = turf.convertLength(
-            zoneRadius.get(),
-            hidingRadiusUnits.get(),
-            "meters",
-        );
-        const out = (metres: number) =>
-            hal.takeFix(at(north(old, zone + metres)), 5);
+        const zone = await zoneOf();
+        const out = (metres: number, seconds = 40) =>
+            sit(hal, old, zone + metres, seconds);
         expect(hal.awayWarning.get()).toBeNull();
-        const left = Date.now();
+        const left = Date.now() + 2000;
         out(90);
         expect(hal.awayWarning.get()).toEqual({
             from: "zone",
@@ -455,16 +454,27 @@ describe("what the seekers are told", () => {
         out(-50);
         expect(hal.awayWarning.get()).toBeNull();
         expect(hal.cameBack.get()?.sentAt).toBeUndefined();
-        out(90);
-        later(5);
-        out(90);
-        expect(hal.awayWarning.get()?.sentAt).toBe(Date.now());
+        out(90, 5 * 60);
+        expect(hal.awayWarning.get()?.sentAt).toBeDefined();
         expect(flagsOf(hal)).toHaveLength(1);
         out(-50);
-        expect(hal.cameBack.get()?.sentAt).toBe(Date.now());
+        expect(hal.cameBack.get()?.sentAt).toBeDefined();
         // Far off it does not wait
-        for (let i = 0; i < 3; i++) out(400);
-        expect(hal.awayWarning.get()?.sentAt).toBe(Date.now());
+        out(400);
+        expect(hal.awayWarning.get()?.sentAt).toBeDefined();
+    }, 30_000);
+
+    it("nothing more once the hider said that GPS is wrong", async () => {
+        const { hal } = await game();
+        const zone = await zoneOf();
+        sit(hal, old, zone + 90);
+        hal.gpsIsWrong();
+        expect(hal.awayWarning.get()).toBeNull();
+        sit(hal, old, zone + 400, 10 * 60);
+        expect(hal.awayFromZone.get()).toBe(0);
+        expect(flagsOf(hal).map((x) => x.title)).toEqual([
+            "The hiders said their GPS was wrong",
+        ]);
     }, 30_000);
 
     it("the same words in the endgame, and no place", async () => {
@@ -473,7 +483,7 @@ describe("what the seekers are told", () => {
             server.stored.clear();
             server.names.clear();
             const { ann, hal } = endgame ? await inEndgame() : await game();
-            for (let i = 0; i < 3; i++) hal.takeFix(at(north(old, 9000)), 5);
+            sit(hal, old, 9000);
             await all(hal, ann);
             const [flag] = flagsOf(ann);
             const seen = JSON.stringify(ann.room.get());
@@ -491,7 +501,7 @@ describe("what the seekers are told", () => {
         await all(hal, ann);
         ann.asking.agreeRequest(request(ann).id);
         await all(ann, hal);
-        for (let i = 0; i < 5; i++) hal.takeFix(at(north(old, 9000)), 5);
+        sit(hal, old, 9000);
         expect(flagsOf(hal)).toEqual([]);
     }, 30_000);
 

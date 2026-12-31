@@ -55,6 +55,7 @@ import {
     type Result,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
+import { openPage } from "@/lib/panelPages";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
@@ -62,7 +63,7 @@ import { cn } from "@/lib/utils";
 import { EndGameOrShow } from "./FinalScreen";
 import { KeptCheck } from "./KeptCheck";
 import { RulesIcon } from "./RulesIcon";
-import { Screen, sideBySide, Sparks } from "./Screen";
+import { endButtons, Screen, Sparks } from "./Screen";
 
 const COUNT_MS = 1600;
 
@@ -103,12 +104,19 @@ const useRound = (clock: GameClock) => {
     const inRoom = !!useStore(room);
     const enabled = useStore(hider).enabled;
     const count = askedInRound(useStore(asks), useStore(replies), clock);
-    const iHid = inRoom && isMyRound(clock.hiders.map((h) => h.clientId));
+    // Without a room only this phone plays, so the role tells
+    const iHid = inRoom
+        ? isMyRound(clock.hiders.map((h) => h.clientId))
+        : enabled;
     return {
         inRoom,
         enabled,
         iHid,
-        questions: `${count} ${count === 1 ? "question" : "questions"}`,
+        // Alone as a seeker, those entered by hand are not counted as asked
+        questions:
+            !count && !inRoom && !iHid
+                ? ""
+                : `${iHid ? "" : "after "}${count} ${count === 1 ? "question" : "questions"}${iHid ? " survived" : ""}`,
         headline:
             clock.stoppedBy !== undefined
                 ? "Round ended"
@@ -137,9 +145,14 @@ const Count = ({ clock }: { clock: GameClock }) => {
     const bonus = typed?.round === clock.hidingFrom ? typed.minutes : 0;
     const percent =
         (typed?.round === clock.hidingFrom ? typed.percent : 0) ?? 0;
-    const write = (minutes: number, percent: number) =>
+    const write = (minutes: number, percent: number, hand = false) =>
         writeRecords({
-            "q:bonus": { round: clock.hidingFrom, minutes, percent },
+            "q:bonus": {
+                round: clock.hidingFrom,
+                minutes,
+                percent,
+                ...(hand && { hand }),
+            },
         });
     const [skip, setSkip] = useState(false);
     const [here, setHere] = useState(false);
@@ -161,29 +174,46 @@ const Count = ({ clock }: { clock: GameClock }) => {
             ? handWorth(deck.hand, size, result.hidden)
             : null;
     const entered = typed?.round === clock.hidingFrom;
+    // Follows cards which are only drawn or discarded now, until typed over
+    const follows = !entered || !!typed?.hand;
     useEffect(() => {
-        if (fromHand && !entered) write(fromHand.minutes, fromHand.percent);
-    }, [!!fromHand, entered]);
+        if (!fromHand || !follows) return;
+        const same = fromHand.minutes === bonus && fromHand.percent === percent;
+        if (!entered || !same) {
+            write(fromHand.minutes, fromHand.percent, true);
+        }
+    }, [fromHand?.minutes, fromHand?.percent, entered, follows]);
 
-    const lines = [
-        ...$asks
-            .map((ask) => ({
-                key: `late-${ask.key}`,
-                label: `Late answer, ${ask.label}`,
-                ms: hidingTime(clock, [ask], $replies, [], gameNow(), rules)
-                    .late,
-            }))
-            .filter((l) => l.ms > 0),
-        ...$penalties
-            .filter((p) => isAgreed(p) && p.minutes > 0)
-            .map((p) => ({
-                key: p.id,
-                label: p.reason,
-                ms: p.minutes * 60_000,
-            })),
-    ];
+    // The hiding time above already leaves these out
+    const late = $asks
+        .map((ask) => ({
+            key: `late-${ask.key}`,
+            label: `Late answer, ${ask.label}`,
+            ms: hidingTime(clock, [ask], $replies, [], gameNow(), rules).late,
+        }))
+        .filter((l) => l.ms >= 1000);
+    const lines = $penalties
+        .filter((p) => isAgreed(p) && p.minutes > 0)
+        .map((p) => ({
+            key: p.id,
+            label: p.reason,
+            ms: p.minutes * 60_000,
+        }));
     const open = $penalties.filter((p) => !isAgreed(p));
     const side = mySide(enabled);
+    // As shown, in whole seconds, the parts add up to the total
+    const whole = (ms: number) => Math.floor(ms / 1000) * 1000;
+    const plain = result.bonus - result.share;
+    const off =
+        result.total > 0
+            ? whole(result.total) -
+              whole(result.hidden) -
+              plain -
+              whole(result.share) +
+              lines.reduce((sum, line) => sum + whole(line.ms), 0)
+            : 0;
+    const share = whole(result.share) + (percent > 0 ? off : 0);
+    if (!percent && lines.length) lines[0].ms = whole(lines[0].ms) - off;
     const delay = (i: number) => ({ animationDelay: `${1.6 + i * 0.35}s` });
 
     return (
@@ -193,58 +223,83 @@ const Count = ({ clock }: { clock: GameClock }) => {
             onTap={() => setSkip(true)}
             onDismiss={() => close(clock)}
             footer={
-                <div className={sideBySide}>
-                    <button
-                        type="button"
-                        className={cn(actionClass, "text-[13px]")}
-                        onClick={() => {
-                            if (undoFound()) writeRecords({ "q:bonus": null });
-                        }}
-                    >
-                        {clock.stoppedBy === undefined
-                            ? "Not found after all"
-                            : "Go on playing"}
-                    </button>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={() => close(clock)}
-                    >
-                        <MapIcon aria-hidden className="size-4 shrink-0" />
-                        Map
-                    </button>
-                    {enters && (
+                <>
+                    {/* Here, as the cards above it may be many */}
+                    {result.total !== result.hidden && (
+                        <div
+                            className="flow-pop flex items-center justify-between gap-3 pb-3"
+                            style={delay(lines.length + 1)}
+                        >
+                            <p className="min-w-0 text-[17px] font-semibold leading-tight">
+                                Total
+                                {result.bonus > 0 && (
+                                    <span className="block text-[13px] font-normal tabular-nums text-muted-foreground">
+                                        with {formatClock(plain + share)} bonus
+                                    </span>
+                                )}
+                            </p>
+                            <p className="shrink-0 text-[min(40px,11vw)] font-black leading-none tabular-nums">
+                                {formatClock(result.total)}
+                            </p>
+                        </div>
+                    )}
+                    <div className={endButtons}>
                         <button
                             type="button"
-                            className={primaryClass}
+                            className={cn(actionClass, "text-[13px]")}
                             onClick={() => {
-                                if (isKeptOpen(clock)) {
-                                    setMissed(true);
-                                    checks.current?.scrollIntoView({
-                                        block: "center",
-                                    });
-                                    return;
-                                }
-                                saveResult({ bonusMinutes: bonus, percent });
+                                if (undoFound())
+                                    writeRecords({ "q:bonus": null });
                             }}
                         >
-                            Save
+                            {clock.stoppedBy === undefined
+                                ? "Not found yet"
+                                : "Go on playing"}
                         </button>
-                    )}
-                </div>
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={() => close(clock)}
+                        >
+                            <MapIcon aria-hidden className="size-4 shrink-0" />
+                            Map
+                        </button>
+                        {enters && (
+                            <button
+                                type="button"
+                                className={primaryClass}
+                                onClick={() => {
+                                    if (isKeptOpen(clock)) {
+                                        setMissed(true);
+                                        checks.current?.scrollIntoView({
+                                            block: "center",
+                                        });
+                                        return;
+                                    }
+                                    saveResult({
+                                        bonusMinutes: bonus,
+                                        percent,
+                                    });
+                                }}
+                            >
+                                Save
+                            </button>
+                        )}
+                    </div>
+                </>
             }
         >
             <Sparks />
             <div className="flex flex-col gap-3">
-                <h2 className="flow-pop flex items-center justify-center gap-2 pt-2 text-[40px] font-black leading-tight max-[359px]:text-[28px]">
-                    <Flag aria-hidden className="size-9 shrink-0" />
-                    {headline}
+                <h2 className="flow-pop flex items-center justify-center gap-2 pt-2 text-[min(32px,7.6vw)] font-black leading-tight">
+                    <Flag aria-hidden className="size-[1em] shrink-0" />
+                    <span className="whitespace-nowrap">{headline}</span>
                     <RulesIcon section="results" />
                 </h2>
                 <p className="text-center text-[15px]">{hid}</p>
                 <Big>{formatClock(shown)}</Big>
                 <p className="text-center text-[15px] text-muted-foreground">
-                    {iHid ? `${questions} survived` : `after ${questions}`}
+                    {questions}
                 </p>
                 <div
                     ref={checks}
@@ -283,8 +338,11 @@ const Count = ({ clock }: { clock: GameClock }) => {
                     ) : (
                         <div className="flex items-center gap-2">
                             <p className="min-w-0 flex-1 text-[15px]">
-                                The hiders add them: {bonus} min
-                                {percent > 0 && ` and ${percent}%`} so far
+                                The hiders add them.{" "}
+                                <span className="whitespace-nowrap">
+                                    So far {bonus} min
+                                    {percent > 0 && ` and ${percent}%`}
+                                </span>
                             </p>
                             <button
                                 type="button"
@@ -320,7 +378,7 @@ const Count = ({ clock }: { clock: GameClock }) => {
                             {percent}% of {formatClock(result.hidden)}
                         </span>
                         <span className="shrink-0 tabular-nums">
-                            +{formatClock(result.share)}
+                            +{formatClock(share)}
                         </span>
                     </p>
                 )}
@@ -333,6 +391,23 @@ const Count = ({ clock }: { clock: GameClock }) => {
                         +{gain.minutes} min, {gain.reason}
                     </p>
                 ))}
+                {late.length > 0 && (
+                    <ul className="flex flex-col">
+                        {late.map((line) => (
+                            <li
+                                key={line.key}
+                                className="flex justify-between gap-3 py-1 text-[15px] text-muted-foreground"
+                            >
+                                <span className="min-w-0 break-words">
+                                    {line.label}
+                                </span>
+                                <span className="shrink-0 tabular-nums">
+                                    {formatClock(line.ms)} not counted
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 {lines.length > 0 && (
                     <ul className="flex flex-col">
                         {lines.map((line, i) => (
@@ -367,19 +442,6 @@ const Count = ({ clock }: { clock: GameClock }) => {
                         )}
                     </div>
                 ))}
-                {result.total !== result.hidden && (
-                    <div
-                        className="flow-pop border-t-4 border-double border-foreground pt-3"
-                        style={delay(lines.length + 1)}
-                    >
-                        <p className="text-center text-[13px] font-semibold text-muted-foreground">
-                            Total
-                            {result.bonus > 0 &&
-                                `, with ${formatClock(result.bonus)} bonus`}
-                        </p>
-                        <Big>{formatClock(result.total)}</Big>
-                    </div>
-                )}
             </div>
         </Screen>
     );
@@ -414,7 +476,7 @@ const Board = ({ result }: { result: Result }) => {
                         ref={current ? mine : undefined}
                         aria-current={current || undefined}
                         className={cn(
-                            "flex min-h-12 items-center gap-3 rounded-md px-3",
+                            "flex min-h-12 items-center gap-3 rounded-md px-3 py-1",
                             current
                                 ? "flow-drop bg-primary font-bold text-primary-foreground"
                                 : "flow-rise border border-border",
@@ -436,12 +498,12 @@ const Board = ({ result }: { result: Result }) => {
                             {rank}
                         </span>
                         <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px]">
+                            <span className="block break-words text-[15px] leading-tight">
                                 {r.team}
                             </span>
                             {r.names.length > 0 &&
                                 joinNames(r.names) !== r.team && (
-                                    <span className="block truncate text-[13px]">
+                                    <span className="block break-words text-[13px] leading-tight">
                                         {joinNames(r.names)}
                                     </span>
                                 )}
@@ -477,7 +539,7 @@ const PickNext = ({
             label="Next round"
             onDismiss={onBack}
             footer={
-                <div className={sideBySide}>
+                <div className={endButtons}>
                     <button
                         type="button"
                         className={actionClass}
@@ -575,13 +637,16 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
             onTap={() => setSkip(true)}
             onDismiss={leave}
             footer={
-                <div className={sideBySide}>
+                <div className={endButtons}>
                     <button
                         type="button"
                         className={actionClass}
                         onClick={leave}
                     >
-                        <MapIcon aria-hidden className="size-4 shrink-0" />
+                        <MapIcon
+                            aria-hidden
+                            className="size-4 shrink-0 max-[359px]:hidden"
+                        />
                         Map
                     </button>
                     {inRoom && iHid && enabled && station && (
@@ -591,8 +656,11 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                             disabled={shownSpot}
                             onClick={() => revealHiding()}
                         >
-                            <MapPin aria-hidden className="size-4 shrink-0" />
-                            {shownSpot ? "Spot shown" : "Show where we hid"}
+                            <MapPin
+                                aria-hidden
+                                className="size-4 shrink-0 max-[359px]:hidden"
+                            />
+                            {shownSpot ? "Spot shown" : "Show our spot"}
                         </button>
                     )}
                     <button
@@ -602,6 +670,7 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                             if (inRoom) return setPicking(true);
                             endScreen.set("off");
                             nextRound(null);
+                            openPage("share", "alone");
                         }}
                     >
                         Next round
@@ -621,7 +690,7 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                 </p>
                 <Big>{formatClock(result.total)}</Big>
                 <p className="text-center text-[13px] text-muted-foreground">
-                    {iHid ? `${questions} survived` : `after ${questions}`}
+                    {questions}
                 </p>
                 <Board result={result} />
                 <BonusFix result={result}>

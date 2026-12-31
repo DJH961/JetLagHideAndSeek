@@ -1,12 +1,40 @@
-/** Which cards of an area pack belong to the game, and where it is played. */
+/** Where the game is played, and which regional curses it has there. */
 import * as turf from "@turf/turf";
 import { computed } from "nanostores";
 
-import { AREA_PACKS, type AreaPack, inPack, readyPackOf } from "@/lib/areas";
-import { mapGeoJSON, mapGeoLocation, polyGeoJSON } from "@/lib/context";
+import {
+    AREA_PACKS,
+    type AreaPack,
+    inPack,
+    readyPackOf,
+    shareInPack,
+} from "@/lib/areas";
+import {
+    additionalMapGeoLocations,
+    mapGeoJSON,
+    mapGeoLocation,
+    polyGeoJSON,
+} from "@/lib/context";
+import type { OpenStreetMap } from "@/maps/api";
 
-import { type CurseCard, CURSES } from "./curses";
+import { areaCards } from "./areaCards";
+import { CURSES } from "./curses";
 import { houseRules } from "./ledger";
+
+/** The place as a box; its middle is lat first, and so is its extent. */
+const boxOf = ({ properties, geometry }: OpenStreetMap) => {
+    const [lat, lng] = geometry.coordinates;
+    const [y1, x1, y2, x2] =
+        properties.extent?.length === 4
+            ? (properties.extent as number[])
+            : [lat, lng, lat, lng];
+    return turf.bboxPolygon([
+        Math.min(x1, x2),
+        Math.min(y1, y2),
+        Math.max(x1, x2),
+        Math.max(y1, y2),
+    ]);
+};
 
 /**
  * The packs, and the parts of them, which the game is played in, by the middle
@@ -65,36 +93,68 @@ export const packsHere = computed(playedIn, (where): AreaPack[] =>
     AREA_PACKS.filter((x) => holds(where, x.id)),
 );
 
-const belongs = (c: CurseCard, where: string) =>
-    holds(where, c.region ? `${c.pack}/${c.region}` : c.pack!);
+/**
+ * The packs whose curses belong to the game, with the parts of them it is
+ * played in: most of its area lies there. An area which only reaches in, or
+ * mostly lies elsewhere, has none.
+ */
+const regions = computed(
+    [
+        playedIn,
+        mapGeoJSON,
+        polyGeoJSON,
+        mapGeoLocation,
+        additionalMapGeoLocations,
+    ],
+    (where, loaded, drawn, place, more): string => {
+        const packs = AREA_PACKS.filter((x) => x.cards);
+        const known = drawn ?? loaded;
+        const area = known?.features.length
+            ? known
+            : // Until the borders are loaded
+              turf.featureCollection(
+                  [
+                      place,
+                      ...more.filter((x) => x.added).map((x) => x.location),
+                  ].map(boxOf),
+              );
+        const here = packs.filter((x) => shareInPack(x, area) > 0.5);
+        return [
+            ...here.map((x) => x.id),
+            ...where
+                .split(" ")
+                .filter((x) =>
+                    here.some((pack) => x.startsWith(`${pack.id}/`)),
+                ),
+        ].join(" ");
+    },
+);
+
+/** The packs whose curses the game has. */
+export const regionalPacks = computed(regions, (where): AreaPack[] =>
+    AREA_PACKS.filter((x) => holds(where, x.id)),
+);
+
+/**
+ * The regional curses of the game, also those switched off. None anywhere
+ * else, and none before they are loaded.
+ */
+export const localCards = computed([regions, areaCards], (where, cards) =>
+    cards.filter((c) =>
+        holds(where, c.region ? `${c.pack}/${c.region}` : c.pack!),
+    ),
+);
 
 /** The curses to choose from. One which was played is known everywhere. */
 export const curseChoice = computed(
-    [playedIn, houseRules],
-    (where, { cardsOff = [] }) =>
-        CURSES.filter(
-            (c) =>
-                c.set !== "area" ||
-                (belongs(c, where) && !cardsOff.includes(c.id)),
+    [localCards, houseRules],
+    (local, { cardsOff = [], xCurses }) =>
+        [...CURSES, ...local].filter(
+            (c) => !cardsOff.includes(c.id) && (c.set !== "expert" || xCurses),
         ),
 );
 
-/** The cards of the place played in, also those switched off. */
-export const localCards = computed(playedIn, (where) =>
-    CURSES.filter((c) => c.set === "area" && belongs(c, where)),
-);
-
-/** The local cards under their headings: the pack's, then those of its parts. */
-export const areaCardSets = (found: CurseCard[]) =>
-    AREA_PACKS.filter((x) => x.cards?.length).flatMap((pack) => {
-        const own = found.filter((c) => c.pack === pack.id);
-        return [
-            { title: pack.name, list: own.filter((c) => !c.region) },
-            ...Object.entries(pack.cardRegions ?? {}).map(
-                ([region, { label }]) => ({
-                    title: label,
-                    list: own.filter((c) => c.region === region),
-                }),
-            ),
-        ];
-    });
+/** A regional card while the game is elsewhere: nothing shows of it. */
+export const isElsewhere = (id: string | undefined) =>
+    areaCards.get().some((c) => c.id === id) &&
+    !localCards.get().some((c) => c.id === id);

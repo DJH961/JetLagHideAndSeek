@@ -1,9 +1,10 @@
 /**
- * The draw after a Randomize. It is made once, kept in the room for all phones
- * to show, and the drawn question is asked when the reel has stopped.
+ * The draw after a Randomize. Either side makes it, at random or by entering what
+ * was drawn outside the app. It is made once, kept in the room for all phones to
+ * show, and the drawn question is asked when the reel has stopped.
  *
- * Record `q:draw-<randomized key>_<client>`: every seeker phone keeps its own,
- * and the earliest one counts, so that nothing is overwritten.
+ * Record `q:draw-<randomized key>_<client>`: every phone keeps its own, and the
+ * earliest one counts, so that nothing is overwritten. A correction outranks it.
  * Record `q:drawdone-<randomized key>`: the drawn question has been made.
  */
 import { computed } from "nanostores";
@@ -12,7 +13,9 @@ import { addQuestion, questions, updateQuestionData } from "@/lib/context";
 import { type Edition, formatDistance } from "@/lib/edition";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
+import { weatherField } from "@/lib/weather";
 import { isLineQuestion } from "@/maps/lines";
+import type { Metric } from "@/maps/weather";
 
 import {
     catalog,
@@ -21,13 +24,15 @@ import {
     entryProblem,
     listQuestions,
 } from "./catalog";
-import { DRAW_MS } from "./drawPick";
+import { drawTime } from "./drawPick";
 import {
+    aloneHooks,
     askOf,
     asks,
     dueHooks,
     gameClock,
     gameNow,
+    hidesAlone,
     houseRules,
     records,
     replies,
@@ -38,8 +43,8 @@ import {
     undone,
     writeRecords,
 } from "./ledger";
-import { type Ask, type DrawMark, overlap } from "./model";
-import { lengthStart, MINUTE, subjectOf } from "./rules";
+import { type Ask, type DrawMark, overlap, undoMs } from "./model";
+import { degreeStep, lengthStart, MINUTE, subjectOf } from "./rules";
 
 export type DrawOption = Pick<
     Entry,
@@ -61,23 +66,38 @@ export interface Draw {
     todo?: string;
     /** Time to answer in ms, if only what was left; else the full time. */
     rest?: number;
+    /** Entered by hand, as it was drawn outside the app. */
+    typed?: boolean;
+    /** Takes the place of an earlier draw, which was a mistake. */
+    fix?: boolean;
+    /** Who made it, in a room. */
+    name?: string;
 }
 
 /** A phone which wakes up later than this asks as of now, not of then. */
 const LATE_MS = 30_000;
 
-/** The one draw of each randomized question which counts: the one asked, or
- * else the earliest. */
+const markOf = (all: Record<string, unknown>, from: number) =>
+    all[`q:drawdone-${from}`] as DrawMark | undefined;
+
+/**
+ * The one draw of each randomized question which counts: the one asked and
+ * answered, else the latest correction, else the one asked, else the earliest.
+ */
 export const draws = computed([records, sentReplies], (all, sent) => {
     const found = new Map<number, Draw>();
     const list = Object.entries(all)
         .filter(([key]) => key.startsWith("q:draw-"))
         .map(([, value]) => value as Draw)
         .sort((a, b) => a.at - b.at || (a.by < b.by ? -1 : 1));
-    const asked = (draw: Draw) =>
-        (all[`q:drawdone-${draw.from}`] as DrawMark | undefined)?.key ===
-        draw.key;
-    list.sort((a, b) => Number(asked(b)) - Number(asked(a)));
+    const rank = (draw: Draw) => {
+        const asked = markOf(all, draw.from)?.key === draw.key;
+        if (asked && sent.some((r) => r.key === draw.key)) return 0;
+        return draw.fix ? 1 : asked ? 2 : 3;
+    };
+    list.sort(
+        (a, b) => rank(a) - rank(b) || (a.fix && b.fix ? b.at - a.at : 0),
+    );
     for (const draw of list) {
         const reply = sent.find((r) => r.key === draw.from);
         // A reply taken back takes its draw along
@@ -146,22 +166,46 @@ const todoFor = (from: number, entry: Entry) => {
     if (entry.type === "thermometer") {
         return `Send the start, then travel ${formatDistance(entry.distance!)}`;
     }
+    if (entry.type === "weather" && !weatherField(entry.value as Metric)) {
+        return "Load the weather, then submit";
+    }
     const line = { id: entry.type, data: { type: entry.value } };
     return isLineQuestion(line) ? "Choose your line, then submit" : undefined;
 };
 
+/** How long a draw can still be corrected, in ms. */
+export const drawFixLeft = (from: number, now = gameNow()) => {
+    const draw = draws.get().get(from);
+    if (!draw || gameClock.get()?.foundAt != null) return 0;
+    const mark = markOf(records.get(), from);
+    // Answered, or it could not be asked
+    if (replyOf(draw.key) || (mark?.reply === draw.reply && !mark.key)) {
+        return 0;
+    }
+    const window = undoMs(houseRules.get());
+    return Math.max(0, Math.min(window, draw.at + window - now));
+};
+
 /**
- * For seekers: draws the question which takes the place of `from`. A second
- * call gives the first draw.
+ * For both sides: draws the question which takes the place of `from`, or takes
+ * the one with the subject `typed`. A second call gives the first draw, unless
+ * it corrects it by hand in time.
  */
-export const makeDraw = (from: number, edition: Edition) => {
+export const makeDraw = (from: number, edition: Edition, typed?: string) => {
     const made = draws.get().get(from);
-    if (made) return made;
+    const fix = !!made && typed !== undefined;
+    if (made && (!fix || !drawFixLeft(from))) return made;
+    if (made && made.options[made.index].subject === typed) return made;
     const reply = replyOf(from);
     const ask = askOf(from);
     if (reply?.outcome !== "randomize" || !ask) return undefined;
     const listed = poolFor(from, edition);
-    const entry = drawRandom(ask.type, listed, reply.seed);
+    const entry =
+        typed === undefined
+            ? drawRandom(ask.type, listed, reply.seed)
+            : listed.find((x) => x.subject === typed);
+    // Asked or closed since the list was opened
+    if (!entry && typed !== undefined) return undefined;
     if (!entry && houseRules.get().randomizeSame === false) {
         // Nothing else is left: the old one is there to be answered
         writeRecords({ [`q:reply-${from}`]: null }, { soon: true });
@@ -180,15 +224,25 @@ export const makeDraw = (from: number, edition: Edition) => {
         houseRules.get().randomizeTime === "rest"
             ? restOf(ask, reply.at)
             : undefined;
+    // A clock which is behind must not lose to what it corrects
+    const at = Math.max(Math.round(gameNow()), (made?.at ?? 0) + 1);
+    const name = room.get()?.name;
     writeRecords(
         {
             [`q:draw-${from}_${by}`]: {
                 from,
                 reply: reply.at,
-                at: Math.round(gameNow()),
+                at,
                 by,
-                key: newKey(from, entry.subject),
-                options: listed.map(
+                // Never the key of a question which was taken away again
+                key: newKey(
+                    from,
+                    fix ? `${entry.subject}@${at}` : entry.subject,
+                ),
+                ...(name && { name }),
+                ...(typed !== undefined && { typed: true }),
+                ...(fix && { fix }),
+                options: (typed === undefined ? listed : [entry]).map(
                     ({
                         subject,
                         label,
@@ -207,7 +261,7 @@ export const makeDraw = (from: number, edition: Edition) => {
                         value,
                     }),
                 ),
-                index: listed.indexOf(entry),
+                index: typed === undefined ? listed.indexOf(entry) : 0,
                 ...(todo && { todo }),
                 ...(rest !== undefined && { rest }),
             } satisfies Draw,
@@ -258,11 +312,15 @@ const addDrawn = (draw: Draw) => {
                 radius: distance!.value,
                 unit: distance!.unit,
             };
+        } else if (type === "weather") {
+            const field = weatherField(value as Metric);
+            data = { lat, lng, metric: value, ...(field && { field }) };
         } else {
             data = {
                 lat,
                 lng,
                 type: value,
+                ...degreeStep(value, sizeNow.get()),
                 ...(level !== undefined && { cat: { adminLevel: level } }),
                 ...lengthStart(value!, houseRules.get()),
             };
@@ -277,18 +335,26 @@ const addDrawn = (draw: Draw) => {
 
 /** Makes and asks the drawn question, once the reel has stopped. */
 const askDrawn = (draw: Draw, now: number) => {
-    const reelEnd = draw.at + DRAW_MS;
+    const reelEnd = draw.at + drawTime(draw);
     const at = Math.round(now - reelEnd > LATE_MS ? now : reelEnd);
     const entry = draw.options[draw.index];
     const photo = entry.type === "photo";
+    let todo = !!draw.todo;
     if (photo) {
         if (!askOf(draw.key)) sendPhotoAsk(draw.key, entry, at);
     } else {
         if (!questionOf(draw.from)) return;
         if (!questionOf(draw.key)) addDrawn(draw);
         const question = questionOf(draw.key)!;
-        if (!draw.todo && room.get() && stageOf(question) === "draft") {
-            updateQuestionData(draw.key, { submittedAt: at, drag: false });
+        const asks = !!room.get() || hidesAlone.get();
+        // Drawn on a phone which had the weather, unlike this one
+        todo ||= question.id === "weather" && !question.data.field;
+        if (!todo && asks && stageOf(question) === "draft") {
+            updateQuestionData(draw.key, {
+                submittedAt: at,
+                // Alone nothing is locked, as the hider set the pin
+                ...(room.get() && { drag: false }),
+            });
         }
     }
     writeRecords(
@@ -296,11 +362,32 @@ const askDrawn = (draw: Draw, now: number) => {
             [`q:drawdone-${draw.from}`]: {
                 reply: draw.reply,
                 key: draw.key,
-                ...(draw.todo && { draft: true }),
+                ...(todo && { draft: true }),
             } satisfies DrawMark,
         },
         { soon: true },
     );
+};
+
+/** Takes a drawn question away again, unless it is answered. */
+const removeDrawn = (key: number) => {
+    if (replyOf(key)) return false;
+    const question = questionOf(key);
+    if (question && stageOf(question) === "answered") return false;
+    if (question) questions.set(questions.get().filter((q) => q.key !== key));
+    if (records.get()[`q:ask-${key}`]) {
+        writeRecords({ [`q:ask-${key}`]: null }, { soon: true });
+    }
+    return true;
+};
+
+/** Phones which had not heard of each other may have asked one each. */
+const removeOthers = ({ from, reply, key }: Draw) => {
+    for (const [name, value] of Object.entries(records.get())) {
+        if (!name.startsWith(`q:draw-${from}_`)) continue;
+        const other = value as Draw;
+        if (other.reply === reply && other.key !== key) removeDrawn(other.key);
+    }
 };
 
 /** A reply which was taken back after all: its drawn question goes too. */
@@ -313,16 +400,7 @@ const dropCrossed = () => {
             .get()
             .some((u) => u.key === from && u.reply === mark.reply);
         if (!crossed) continue;
-        const key = mark.key;
-        if (key !== undefined && !replyOf(key)) {
-            const question = questionOf(key);
-            if (question && stageOf(question) !== "answered") {
-                questions.set(questions.get().filter((q) => q.key !== key));
-            }
-            if (records.get()[`q:ask-${key}`]) {
-                writeRecords({ [`q:ask-${key}`]: null });
-            }
-        }
+        if (mark.key !== undefined) removeDrawn(mark.key);
         writeRecords({ [name]: null });
     }
 };
@@ -331,11 +409,17 @@ const dropCrossed = () => {
 export const askDue = (now = gameNow()) => {
     dropCrossed();
     for (const draw of draws.get().values()) {
-        const mark = records.get()[`q:drawdone-${draw.from}`] as
-            | DrawMark
-            | undefined;
-        if (mark?.reply === draw.reply || now < draw.at + DRAW_MS) continue;
-        if (!askOf(draw.from)) continue;
+        if (now < draw.at + drawTime(draw) || !askOf(draw.from)) continue;
+        const mark = markOf(records.get(), draw.from);
+        if (mark?.reply === draw.reply) {
+            if (mark.key === undefined) continue;
+            if (mark.key === draw.key) {
+                removeOthers(draw);
+                continue;
+            }
+            // Corrected after it was asked
+            if (!removeDrawn(mark.key)) continue;
+        }
         try {
             askDrawn(draw, now);
         } catch (error) {
@@ -351,3 +435,6 @@ export const askDue = (now = gameNow()) => {
 };
 
 dueHooks.push(askDue);
+
+/** Where the seekers have no app, the hider's phone asks it. */
+aloneHooks.push(askDue);

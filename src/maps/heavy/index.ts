@@ -95,7 +95,9 @@ const run = async <K extends keyof Jobs>(
     });
 };
 
-export const inBackground = <K extends "landAt" | "lowLand" | "toFeatures">(
+export const inBackground = <
+    K extends "landAt" | "landBetween" | "lowLand" | "nearestAt" | "toFeatures",
+>(
     job: K,
     args: Args<K>,
     signal?: AbortSignal,

@@ -62,7 +62,14 @@ export const AIRPORT_CARD = "planespotter";
 const AIRPORT_M = 15_000;
 
 /** The app itself does it once the curse is on. */
-const BY_APP = ["impressionable-consumer", "gilded-inquiry", "empty-mind"];
+const BY_APP = [
+    "impressionable-consumer",
+    "gilded-inquiry",
+    "empty-mind",
+    "bermuda-triangle",
+    "beholder",
+    "pocketwatch",
+];
 
 const far = (value: number) => formatDistance({ value, unit: "meters" });
 

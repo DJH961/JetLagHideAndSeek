@@ -21,6 +21,32 @@ export const Face = ({ value }: { value: number }) => (
     </span>
 );
 
+/** For a real die: which number it showed. */
+export const DieInput = ({
+    label,
+    onPick,
+}: {
+    label: string;
+    onPick: (value: number) => void;
+}) => (
+    <fieldset className="flex flex-col gap-1">
+        <legend className="mb-1 text-[15px] font-semibold">{label}</legend>
+        <div className="grid grid-cols-6 justify-items-center gap-1">
+            {[1, 2, 3, 4, 5, 6].map((value) => (
+                <button
+                    key={value}
+                    type="button"
+                    aria-label={String(value)}
+                    className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => onPick(value)}
+                >
+                    <Face value={value} />
+                </button>
+            ))}
+        </div>
+    </fieldset>
+);
+
 export const Die = ({ value }: { value: number }) => {
     const [shown, setShown] = useState(value);
     useEffect(() => {

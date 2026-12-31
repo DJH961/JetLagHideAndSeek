@@ -7,12 +7,13 @@ import {
     House,
     LocateFixed,
     Lock,
+    LockOpen,
     MapPin,
     MapPinOff,
     Search,
     TrainFront,
 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo } from "react";
 
 import {
     AwayNote,
@@ -21,7 +22,6 @@ import {
 } from "@/components/EndgameBanner";
 import { FoundButton } from "@/components/game/FoundButton";
 import { RunningThermometers } from "@/components/game/RunningThermometers";
-import { OwnBadges } from "@/components/stations/StopLines";
 import {
     Heading,
     NeedsYou,
@@ -32,8 +32,7 @@ import {
     Tiles,
 } from "@/components/tabs/parts";
 import { SeekerCells, useSeekerGroups } from "@/components/tabs/SeekerCells";
-import { agoText } from "@/components/tabs/seekerCells";
-import { panel } from "@/lib/appearance";
+import { agoText } from "@/components/tabs/seekerCellTexts";
 import {
     hidingRadiusUnits,
     mapGeoJSON,
@@ -43,13 +42,14 @@ import {
 import { hideEndNow } from "@/lib/game/hideDeadline";
 import { gameClock, houseRules, replies } from "@/lib/game/ledger";
 import { formatClock } from "@/lib/game/model";
+import { noGps } from "@/lib/gps";
 import { hider, locationHidden, runningEndgame } from "@/lib/hider";
 import {
     awayFromSpot,
     awayFromZone,
+    followAgain,
     HAND_NOTED,
     handIsNoted,
-    isFixed,
     isOffMap,
     isSentCurrent,
     isZoneEliminated,
@@ -58,23 +58,28 @@ import {
     rulingOutQuestions,
     setSpot,
     spotFromGps,
+    spotHeld,
     spotQuestions,
     spotState,
     startEndgame,
     unlockSpot,
+    zoneHeld,
     zoneState,
 } from "@/lib/hiderController";
 import { openPage } from "@/lib/panelPages";
 import { clockTick } from "@/lib/share/endgame";
+import { room } from "@/lib/share/roomSession";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { automaticBasis, hasFixedBasis } from "@/maps/hiderAnswer";
 
 import { MoveStatus } from "./AskToMove";
+import { GpsNote, GpsWrong } from "./GpsWrong";
 import { HiderCards } from "./HiderCards";
 import { OpenAnswers } from "./OpenAnswers";
-import { useSpotRow } from "./spotRow";
-import { findNearest } from "./stationChoice";
+import { type SpotRow, useSpotRow } from "./spotRow";
+import { findNearest, tapStation } from "./stationChoice";
 import { actionClass, primaryClass } from "./styles";
+import { tapSpot } from "./useStationList";
 import { Warning } from "./Warning";
 
 const toSpot = () => openPage("hider", "place");
@@ -137,7 +142,9 @@ const Warnings = () => {
     const answered = useStore(replies);
     const away = useStore(awayFromSpot);
     const zoneAway = useStore(awayFromZone);
-    const zone = useStore(zoneState);
+    const held = useStore(zoneHeld);
+    const inRoom = !!useStore(room);
+    const without = useStore(noGps);
     useStore(clockTick);
     const span = runningEndgame(state);
 
@@ -178,26 +185,24 @@ const Warnings = () => {
     /** An old spot, or one from another zone, is not fixed until confirmed. */
     const unconfirmed =
         // Nothing is fixed outside of a game
-        zone !== "free" &&
-        !!span &&
-        !!state.spot &&
-        !state.spotFixed &&
-        outside === 0;
+        held && !!span && !!state.spot && !state.spotFixed && outside === 0;
 
     return (
         <>
             {away > 0 && (
-                <Warning>
-                    You are {distanceText(away)} from your spot. Go back, or ask
-                    to change it.
+                <Warning actions={<GpsWrong />}>
+                    You are {distanceText(away)} from your spot. Go back
+                    {inRoom && ", or ask to change it"}.
                     <AwayNote />
+                    <GpsNote />
                 </Warning>
             )}
             {zoneAway > 0 && (
-                <Warning>
+                <Warning actions={<GpsWrong />}>
                     You are {distanceText(zoneAway)} outside your hiding zone.
                     Go back.
                     <AwayNote />
+                    <GpsNote />
                 </Warning>
             )}
             {unconfirmed && (
@@ -225,7 +230,7 @@ const Warnings = () => {
                 >
                     Your spot was set{" "}
                     {agoText(Date.now() - state.spot!.updatedAt)}. Are you still
-                    there? It is fixed then.{" "}
+                    there? It stays there then.{" "}
                     {state.spot && handIsNoted(state.spot) && HAND_NOTED}
                 </Warning>
             )}
@@ -241,9 +246,9 @@ const Warnings = () => {
                         <button
                             type="button"
                             className={primaryClass}
-                            onClick={takeGps}
+                            onClick={without ? tapSpot : takeGps}
                         >
-                            Use my GPS
+                            {without ? "Set it on the map" : "Use my GPS"}
                         </button>
                     }
                 >
@@ -310,12 +315,18 @@ const Moving = () => {
     );
 };
 
-/** The one thing to do for the spot, within the sign. */
-const SpotButton = ({ asks }: { asks: "lock" | "follow" | "gps" }) => {
+/** Always there: the lock, unless something else has to be done first. */
+const SpotButton = ({ row }: { row: SpotRow }) => {
+    const set = !!useStore(hider).spot;
+    const asks =
+        row.asks ?? (row.mode === "lock" ? "unlock" : set ? "lock" : "gps");
     const [Icon, label, go] = {
         lock: [Lock, "Lock", lockSpot] as const,
-        follow: [Crosshair, "Follow GPS", unlockSpot] as const,
-        gps: [LocateFixed, "Use GPS", takeGps] as const,
+        unlock: [LockOpen, "Unlock", unlockSpot] as const,
+        follow: [Crosshair, "Follow GPS", followAgain] as const,
+        gps: useStore(noGps)
+            ? ([MapPin, "Set spot", tapSpot] as const)
+            : ([LocateFixed, "Use GPS", takeGps] as const),
     }[asks];
     return (
         <button type="button" className={SIGN_BUTTON} onClick={() => void go()}>
@@ -331,11 +342,8 @@ const Place = () => {
     const span = runningEndgame(state);
     const clock = useStore(gameClock);
     const away = useStore(awayFromSpot);
-    const fixed = isFixed(useStore(spotState));
+    const fixed = useStore(spotHeld);
     const spot = useSpotRow();
-    // Lines are loaded for those who look, not for a closed panel
-    const [looked, setLooked] = useState(panel.get() === "hider");
-    if (useStore(panel) === "hider" && !looked) setLooked(true);
     const cells = seekers && (
         <SeekerCells
             groups={seekers.groups}
@@ -349,16 +357,11 @@ const Place = () => {
             title={state.station.name || "Unnamed stop"}
             subIcon={span ? Flag : spot.icon}
             sub={span ? endgameTask(state, away, fixed) : spot.text}
-            right={
-                !span &&
-                !spot.asks &&
-                looked && <OwnBadges id={state.station.id} />
-            }
             action={
                 span && clock && clock.foundAt == null ? (
                     <FoundButton className={SIGN_BUTTON} />
                 ) : (
-                    !span && spot.asks && <SpotButton asks={spot.asks} />
+                    !span && <SpotButton row={spot} />
                 )
             }
             onOpen={() => openPage("hider", "place")}
@@ -371,6 +374,7 @@ const Place = () => {
 /** The first thing for a hider, and pressing towards the end. */
 const PickStation = () => {
     const end = useStore(hideEndNow);
+    const without = useStore(noGps);
     return (
         <NeedsYou
             icon={TrainFront}
@@ -393,11 +397,16 @@ const PickStation = () => {
                     className={primaryClass}
                     onClick={() => {
                         openPage("hider", "place");
-                        void findNearest();
+                        if (without) tapStation();
+                        else void findNearest();
                     }}
                 >
-                    <LocateFixed className="size-4" aria-hidden />
-                    Nearest to me
+                    {without ? (
+                        <MapPin className="size-4" aria-hidden />
+                    ) : (
+                        <LocateFixed className="size-4" aria-hidden />
+                    )}
+                    {without ? "Tap it" : "Nearest to me"}
                 </button>
                 <button
                     type="button"

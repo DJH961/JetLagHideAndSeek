@@ -40,6 +40,8 @@ const plainOptions = (question: Question): { id: string; label: string }[] => {
                 : options("same", "different");
         case "measuring":
             return options("closer", "further");
+        case "weather":
+            return options("higher", "lower");
         case "tentacles":
             return [];
     }

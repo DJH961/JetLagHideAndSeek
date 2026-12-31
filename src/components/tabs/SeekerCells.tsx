@@ -14,7 +14,7 @@ import { players } from "@/lib/share/gameRoom";
 import { cn } from "@/lib/utils";
 
 import { PlayerMarkers } from "./markers";
-import { firstCells, restText } from "./seekerCells";
+import { firstCells, restText } from "./seekerCellTexts";
 
 /** The groups as they are now; null without a station or without seekers. */
 export const useSeekerGroups = () => {

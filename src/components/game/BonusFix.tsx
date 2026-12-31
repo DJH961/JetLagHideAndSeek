@@ -24,14 +24,17 @@ export const Percent = ({
     onChange: (percent: number) => void;
 }) => (
     <label className="flex items-center gap-2 text-[13px]">
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 text-balance">
             Percentage cards, of the hiding time
         </span>
         <input
             type="number"
             inputMode="numeric"
             min={0}
-            className={cn(inputClass, "w-20 text-center tabular-nums")}
+            className={cn(
+                inputClass,
+                "w-20 px-1 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none",
+            )}
             value={value === 0 ? "" : value}
             placeholder="0"
             onChange={(e) =>
@@ -90,6 +93,13 @@ export const BonusFix = ({
             <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
                 <button
                     type="button"
+                    className={actionClass}
+                    onClick={() => setMinutes(null)}
+                >
+                    Cancel
+                </button>
+                <button
+                    type="button"
                     className={primaryClass}
                     onClick={() => {
                         correctBonus(result.id, minutes, percent);
@@ -105,13 +115,6 @@ export const BonusFix = ({
                     }}
                 >
                     Save bonus
-                </button>
-                <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() => setMinutes(null)}
-                >
-                    Cancel
                 </button>
             </div>
         </div>

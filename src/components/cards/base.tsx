@@ -20,12 +20,14 @@ import { TrickMark } from "@/components/curses/TrickMark";
 import { askOrExplain, objectToBlock } from "@/components/game/AskSheet";
 import { Countdown } from "@/components/game/Countdown";
 import { DeleteQuestion, trashDraft } from "@/components/game/DeleteQuestion";
+import { DieLine } from "@/components/game/DieLine";
 import { EndgameFlag } from "@/components/game/EndgameFlag";
 import { DrawnTodo, Instead, RandomizedFlag } from "@/components/game/Instead";
+import { LateClock } from "@/components/game/LateClock";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
-import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
+import { RandomDraw } from "@/components/game/RandomDraw";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
@@ -52,9 +54,11 @@ import {
     stateOf,
     useAsked,
 } from "@/lib/game/catalog";
+import { specOf } from "@/lib/game/curseSpecs";
 import {
     asks,
     blockedNow,
+    curses,
     gameClock,
     gameNow,
     hold,
@@ -116,11 +120,11 @@ arrived.listen((added) => {
 });
 
 const FOOTER_BUTTON =
-    "inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground";
+    "inline-flex min-h-10 flex-1 basis-[22%] items-center justify-center gap-1 whitespace-nowrap rounded-md text-xs text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground";
 
 /** Makes the shared send button look like the other footer buttons. */
 const SEND_LIKE_FOOTER =
-    "flex flex-1 [&>button]:h-auto [&>button]:min-h-10 [&>button]:w-full [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs [&>button]:font-normal [&>button]:text-muted-foreground";
+    "flex flex-1 basis-[22%] [&>button]:h-auto [&>button]:min-h-10 [&>button]:w-full [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs [&>button]:font-normal [&>button]:text-muted-foreground";
 
 const sentAt = (question?: Question) => {
     const at = (question?.data as { submittedAt?: number })?.submittedAt;
@@ -170,13 +174,16 @@ const LateNote = ({ askKey }: { askKey: number }) => {
         ),
     );
     const rules = useStore(houseRules);
-    const effect =
-        rules.clockStops !== false
-            ? " The hiders' clock stands still."
-            : rules.noCards !== false
-              ? " No cards for the hiders."
-              : "";
-    return late ? <p className="text-[13px]">Time is up.{effect}</p> : null;
+    const hiding = useStore(hider).enabled;
+    const effect = rules.noCards !== false ? " No cards for the hiders." : "";
+    if (!late) return null;
+    return (
+        <>
+            <p className="text-[13px]">Time is up.{effect}</p>
+            {/* Hiders have it beside their answer */}
+            {!hiding && <LateClock askKey={askKey} />}
+        </>
+    );
 };
 
 /** Submits a draft, or lets it wait until asking is allowed. */
@@ -269,6 +276,7 @@ const DraftActions = ({
     }
     return (
         <>
+            <WhenAsking />
             {!state.blocked && state.times > 0 && (
                 <p className="text-[13px]">
                     Asked before: the hiders draw {state.cost} times.
@@ -292,11 +300,15 @@ const DraftActions = ({
                 {state.blocked
                     ? state.curse
                         ? `Cursed off: ${state.curse}`
-                        : CLOSED_TEXT.veto
+                        : state.status === "asked"
+                          ? "Asked already, the others come first"
+                          : CLOSED_TEXT.veto
                     : busy && anyway
                       ? `${busy} is still changing it. Send anyway?`
                       : lineMissing
-                        ? "Choose your line below"
+                        ? question.id === "weather"
+                            ? "Waiting for the weather"
+                            : "Choose your line below"
                         : (problem ??
                           (blocked
                               ? start
@@ -311,6 +323,21 @@ const DraftActions = ({
             </button>
         </>
     );
+};
+
+/** What a curse asks of the seekers at the very moment they ask. */
+export const WhenAsking = () => {
+    const list = useStore(curses).filter((c) => c.liftedAt === undefined);
+    return list.map((curse) => {
+        const text = specOf(curse.card).whenAsking;
+        return (
+            text && (
+                <p key={curse.id} className="text-[13px] font-semibold">
+                    {curse.name}: {text}
+                </p>
+            )
+        );
+    });
 };
 
 /** A part of the question which can be changed by tapping it. */
@@ -416,7 +443,10 @@ export const QuestionCard = ({
         inRoom && $hider.enabled && seekersGone && stage === "draft";
     const hiding = inRoom && $hider.enabled && !forSeekers;
     const lineMissing =
-        !!question && isLineQuestion(question) && !(question.data as any).line;
+        !!question &&
+        (question.id === "weather"
+            ? !question.data.field
+            : isLineQuestion(question) && !(question.data as any).line);
     /** In a room, only drafts of seekers can still be changed. */
     const fixed = hiding || (stage !== null && stage !== "draft");
     const rest = useStore(resting);
@@ -1113,10 +1143,8 @@ export const QuestionCard = ({
                         {!$hider.enabled && <ProofThumb askKey={questionKey} />}
                     </div>
                 )}
-                {$hider.enabled && closed === "randomize" && (
-                    <DrawnLine askKey={questionKey} />
-                )}
-                {!$hider.enabled && closed === "randomize" && question && (
+                {question && <DieLine askKey={questionKey} />}
+                {closed === "randomize" && question && (
                     <RandomDraw askKey={questionKey} />
                 )}
                 {!$hider.enabled && stage === "submitted" && !closed && (

@@ -2,7 +2,6 @@
  * Dice, coin, clocks, counters and lists for the curses which need them, as
  * said in `curseSpecs.ts`. They stand the same on every phone.
  */
-import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
 import { Dices, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -16,8 +15,9 @@ import {
 } from "@/components/hider/styles";
 import { clockTime } from "@/components/photo/util";
 import { Note } from "@/components/share/parts";
+import { Pair } from "@/components/tabs/parts";
 import { secrets } from "@/lib/game/curseEffects";
-import { markDone, setTools } from "@/lib/game/curses";
+import { lift, markDone, setTools } from "@/lib/game/curses";
 import { forSize, specOf, type Tool, WORDS } from "@/lib/game/curseSpecs";
 import {
     hangmanWait,
@@ -26,13 +26,20 @@ import {
     setWord,
     WORD_LENGTH,
 } from "@/lib/game/hangman";
-import { gameClock, gameNow, second, sizeNow } from "@/lib/game/ledger";
+import {
+    gameClock,
+    gameNow,
+    hidesAlone,
+    second,
+    sizeNow,
+} from "@/lib/game/ledger";
 import { after, type Curse, formatClock, overlap } from "@/lib/game/model";
 import { MINUTE } from "@/lib/game/rules";
 import { watchTime } from "@/lib/game/travelAgent";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
-import { Die } from "./Die";
+import { Die, DieInput } from "./Die";
 
 export const rollDie = () => 1 + Math.floor(Math.random() * 6);
 
@@ -51,13 +58,6 @@ const num = (curse: Curse, key: string) => Number(curse.tools?.[key] ?? 0);
 
 /* Dice */
 
-/** The last throw, on this phone. */
-const rolls = persistentAtom<Record<string, { n: number; values: number[] }>>(
-    "curseRolls",
-    {},
-    { encode: JSON.stringify, decode: JSON.parse },
-);
-
 const SAYS: Record<string, (sum: number) => string> = {
     "gambler-s-feet": (n) => `Take ${n} ${n === 1 ? "step" : "steps"}`,
     "jammed-door": (n) =>
@@ -68,7 +68,6 @@ const DOOR = "door-";
 export const DOOR_WAIT = { small: 5, medium: 10, large: 15 };
 
 const DiceTool = ({ curse, hiding, tool }: Props<"dice">) => {
-    const thrown = useStore(rolls)[curse.id];
     const now = useStore(second) || gameNow();
     const size = useStore(sizeNow);
     const doors = curse.card === "jammed-door";
@@ -83,50 +82,91 @@ const DiceTool = ({ curse, hiding, tool }: Props<"dice">) => {
             ),
         }))
         .filter(({ until }) => until > now);
-    const roll = () => {
-        const values = Array.from({ length: tool.dice }, rollDie);
-        rolls.set({
-            ...rolls.get(),
-            [curse.id]: { n: (thrown?.n ?? 0) + 1, values },
-        });
-        if (doors && values[0] + values[1] < 7) {
-            const old = Object.keys(curse.tools ?? {}).filter(
-                (key) =>
-                    key.startsWith(DOOR) && !waits.some((w) => w.key === key),
-            );
-            setTools(curse.id, {
+    const [entered, setEntered] = useState<number[] | null>(null);
+    const thrown = String(curse.tools?.rolled ?? "")
+        .split(",")
+        .filter(Boolean)
+        .map(Number);
+    const count = num(curse, "rolls");
+    // The same on every phone, whether the app rolled or a real die
+    const roll = (values: number[], typed: boolean) => {
+        setEntered(null);
+        const old = Object.keys(curse.tools ?? {}).filter(
+            (key) => key.startsWith(DOOR) && !waits.some((w) => w.key === key),
+        );
+        const shut = doors && values[0] + values[1] < 7;
+        setTools(curse.id, {
+            rolled: values.join(),
+            rolls: count + 1,
+            rolledBy: room.get()?.name ?? "",
+            typed: typed ? 1 : 0,
+            ...(shut && {
                 ...Object.fromEntries(old.map((key) => [key, undefined])),
                 [`${DOOR}${Math.round(gameNow())}`]: 1,
-            });
-        }
+            }),
+        });
     };
-    if (hiding && !waits.length) return null;
-    const sum = thrown?.values.reduce((a, b) => a + b, 0) ?? 0;
+    if (hiding && !waits.length && !thrown.length) return null;
+    const sum = thrown.reduce((a, b) => a + b, 0);
+    const by = curse.tools?.rolledBy;
     return (
         <div className="flex flex-col gap-2">
-            {!hiding && (
+            {thrown.length > 0 && (
                 <div className="flex items-center gap-3">
+                    {thrown.map((value, i) => (
+                        <Die key={`${count}-${i}`} value={value} />
+                    ))}
+                    <p
+                        role="status"
+                        className="min-w-0 flex-1 text-[17px] font-bold leading-tight"
+                    >
+                        {(SAYS[curse.card!] ?? String)(sum)}
+                        {by && (
+                            <span className="block text-[13px] font-normal text-muted-foreground">
+                                {curse.tools?.typed ? "Entered" : "Rolled"} by{" "}
+                                {by}
+                            </span>
+                        )}
+                    </p>
+                </div>
+            )}
+            {!hiding && entered && (
+                <DieInput
+                    key={entered.length}
+                    label={
+                        tool.dice > 1
+                            ? `Die ${entered.length + 1} of ${tool.dice} showed`
+                            : "Your die showed"
+                    }
+                    onPick={(value) => {
+                        const values = [...entered, value];
+                        if (values.length < tool.dice) setEntered(values);
+                        else roll(values, true);
+                    }}
+                />
+            )}
+            {!hiding && (
+                <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+                    <button
+                        type="button"
+                        className={actionClass}
+                        onClick={() => setEntered(entered ? null : [])}
+                    >
+                        {entered ? "Cancel" : "Enter a real roll"}
+                    </button>
                     <button
                         type="button"
                         className={primaryClass}
-                        onClick={roll}
+                        onClick={() =>
+                            roll(
+                                Array.from({ length: tool.dice }, rollDie),
+                                false,
+                            )
+                        }
                     >
                         <Dices aria-hidden className="size-5" />
                         Roll
                     </button>
-                    {thrown && (
-                        <>
-                            {thrown.values.map((value, i) => (
-                                <Die key={`${thrown.n}-${i}`} value={value} />
-                            ))}
-                            <p
-                                role="status"
-                                className="min-w-0 flex-1 text-[17px] font-bold leading-tight"
-                            >
-                                {(SAYS[curse.card!] ?? String)(sum)}
-                            </p>
-                        </>
-                    )}
                 </div>
             )}
             {waits.map(({ key, until }, i) => (
@@ -153,9 +193,13 @@ const CoinTool = ({ curse, hiding }: Props<"coin">) => {
         ? after(missed, COIN_WAIT[size] * MINUTE, pausesNow())
         : 0;
     const waiting = until > now;
+    const [real, setReal] = useState(false);
     const call = (side: "Heads" | "Tails") => {
         const landed = Math.random() < 0.5 ? "Heads" : "Tails";
-        const right = landed === side;
+        count(landed === side, landed);
+    };
+    const count = (right: boolean, landed: string) => {
+        setReal(false);
         setTools(curse.id, {
             last: landed,
             streak: right ? streak + 1 : 0,
@@ -173,23 +217,66 @@ const CoinTool = ({ curse, hiding }: Props<"coin">) => {
                       : `${streak} of 3 right`}
             </p>
             {!hiding && streak < 3 && (
-                <div className="flex gap-2 [&>button]:flex-1">
-                    {(["Heads", "Tails"] as const).map((side) => (
-                        <button
-                            key={side}
-                            type="button"
-                            className={actionClass}
-                            disabled={waiting}
-                            onClick={() => call(side)}
-                        >
-                            {side}
-                        </button>
-                    ))}
-                </div>
+                <>
+                    <p className="text-[13px]">
+                        {real
+                            ? "Was the call right?"
+                            : "Call it, the app flips the coin"}
+                    </p>
+                    <Pair>
+                        {real ? (
+                            <>
+                                <Side
+                                    text="Wrong"
+                                    off={waiting}
+                                    onTap={() => count(false, "Wrong")}
+                                />
+                                <Side
+                                    text="Right"
+                                    off={waiting}
+                                    onTap={() => count(true, "Right")}
+                                />
+                            </>
+                        ) : (
+                            (["Heads", "Tails"] as const).map((side) => (
+                                <Side
+                                    key={side}
+                                    text={side}
+                                    off={waiting}
+                                    onTap={() => call(side)}
+                                />
+                            ))
+                        )}
+                        <Side
+                            text={real ? "Use app" : "Real coin"}
+                            off={waiting}
+                            onTap={() => setReal(!real)}
+                        />
+                    </Pair>
+                </>
             )}
         </div>
     );
 };
+
+const Side = ({
+    text,
+    off,
+    onTap,
+}: {
+    text: string;
+    off: boolean;
+    onTap: () => void;
+}) => (
+    <button
+        type="button"
+        className={actionClass}
+        disabled={off}
+        onClick={onTap}
+    >
+        {text}
+    </button>
+);
 
 /* Clocks */
 
@@ -489,7 +576,11 @@ const MeldTool = ({ curse, hiding, tool }: Props<"meld">) => {
                             type="button"
                             className={primaryClass}
                             disabled={waiting || !!twice || !!curse.doneAt}
-                            onClick={() => markDone(curse.id)}
+                            onClick={() =>
+                                hidesAlone.get()
+                                    ? lift(curse.id)
+                                    : markDone(curse.id)
+                            }
                         >
                             Yes
                         </button>
@@ -508,7 +599,9 @@ const ListTool = ({ curse, hiding, tool }: Props<"list">) => (
                     type="checkbox"
                     className={boxClass}
                     // Those of Empty Mind are the hiders' to tick
-                    disabled={hiding !== (curse.card === "empty-mind")}
+                    disabled={
+                        !!room.get() && hiding !== (curse.card === "empty-mind")
+                    }
                     checked={num(curse, `c${i}`) === 1}
                     onChange={(e) =>
                         setTools(curse.id, {
@@ -597,6 +690,7 @@ const ReportTool = ({ curse, hiding, tool }: Props<"report">) => {
 const HangmanTool = ({ curse, hiding }: Props<"hangman">) => {
     const now = useStore(second) || gameNow();
     const mine = useStore(secrets)[curse.id];
+    const alone = useStore(hidesAlone);
     const [text, setText] = useState("");
     const { mask = "", letters = "", last = "" } = curse.tools ?? {};
     const tried = String(letters);
@@ -665,13 +759,14 @@ const HangmanTool = ({ curse, hiding }: Props<"hangman">) => {
                 {tried && `. Tried: ${[...tried].join(" ")}`}
                 {open && ". Waiting for the hiders"}
             </p>
-            {hiding ? (
+            {hiding && (
                 <Note>
                     {mine
-                        ? `Your word: ${mine}. This phone replies while the app is open.`
+                        ? `Your word: ${mine}. ${alone ? "Enter what the seekers try." : "This phone replies while the app is open."}`
                         : "The phone with the word replies."}
                 </Note>
-            ) : (
+            )}
+            {(!hiding || alone) && (
                 <form
                     className="flex gap-2"
                     onSubmit={(e) => {
@@ -724,14 +819,21 @@ const PARTS: { [T in Tool["type"]]: (props: Props<T>) => React.ReactNode } = {
     hangman: HangmanTool,
 };
 
+/** Those which stay the hiders' own, also without a room. */
+const HIDERS = new Set<Tool["type"]>(["list", "hangman"]);
+
 export const CurseTools = ({
     curse,
-    hiding,
+    hiding: hides,
 }: {
     curse: Curse;
     hiding: boolean;
-}) =>
-    (specOf(curse.card).tools ?? []).map((tool) => {
+}) => {
+    // Without a room the hider notes for the seekers what they do
+    const alone = useStore(hidesAlone);
+    return (specOf(curse.card).tools ?? []).map((tool) => {
+        const own = HIDERS.has(tool.type);
+        const hiding = hides && (!alone || own);
         const Part = PARTS[tool.type] as (
             props: Props<Tool["type"]>,
         ) => React.ReactNode;
@@ -739,3 +841,4 @@ export const CurseTools = ({
             <Part key={tool.type} curse={curse} hiding={hiding} tool={tool} />
         );
     });
+};

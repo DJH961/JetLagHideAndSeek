@@ -8,12 +8,14 @@ import { TrickMark } from "@/components/curses/TrickMark";
 import { CardsLine } from "@/components/game/CardReminder";
 import { Countdown } from "@/components/game/Countdown";
 import { DeleteQuestion } from "@/components/game/DeleteQuestion";
+import { DieLine } from "@/components/game/DieLine";
 import { PhotoEndgameFlag } from "@/components/game/EndgameFlag";
 import { Instead, RandomizedFlag } from "@/components/game/Instead";
+import { LateClock } from "@/components/game/LateClock";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { LateProof, ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
-import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
+import { RandomDraw } from "@/components/game/RandomDraw";
 import { ReplyActions } from "@/components/game/ReplyActions";
 import { UndoReply, useReplyUndo } from "@/components/game/Undo";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
@@ -23,6 +25,7 @@ import {
     asks,
     gameClock,
     gameNow,
+    hidesAlone,
     houseRules,
     replies,
     second,
@@ -37,14 +40,22 @@ import {
     undoMs,
 } from "@/lib/game/model";
 import { nameOfAsk, ruleOfSubject } from "@/lib/game/photoRules";
-import { clearDrafts } from "@/lib/game/photos";
+import {
+    clearDrafts,
+    drafts,
+    isOwnPhoto,
+    restoreDrafts,
+} from "@/lib/game/photos";
+import { RANDOM_PHOTO } from "@/lib/game/randomSpot";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
 import { Compose } from "./Compose";
 import { Musts, PhotoRules } from "./Conditions";
-import { Pictures } from "./Pictures";
+import { Pictures, useObjectUrl } from "./Pictures";
+import { RandomSpot } from "./RandomSpot";
 import { clockTime } from "./util";
 
 const rowClass = "flex flex-wrap gap-2 empty:hidden [&>button]:flex-1";
@@ -89,6 +100,7 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
                     </p>
                     <Countdown askKey={ask.key} />
                 </div>
+                {!reply && <LateClock askKey={ask.key} />}
                 <div className={rowClass}>
                     <DeleteQuestion
                         questionKey={ask.key}
@@ -141,6 +153,42 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
     );
 };
 
+/** Pictures which were chosen, but not sent in the app. */
+const KeptPhotos = ({ askKey }: { askKey: number }) => {
+    const list = useStore(drafts)[askKey] ?? [];
+    useEffect(() => {
+        void restoreDrafts(askKey, false);
+    }, [askKey]);
+    if (!list.length) return null;
+    return (
+        <div className="flex flex-col gap-1">
+            <ul className="flex gap-2">
+                {list.map((draft) => (
+                    <KeptPhoto key={draft.id} blob={draft.blob} />
+                ))}
+            </ul>
+            <p className="text-[13px] text-muted-foreground">
+                Saved on this phone only.
+            </p>
+        </div>
+    );
+};
+
+const KeptPhoto = ({ blob }: { blob: Blob }) => {
+    const url = useObjectUrl(blob);
+    return (
+        <li className="min-w-0 flex-1 overflow-hidden rounded-md border border-border">
+            {url && (
+                <img
+                    src={url}
+                    alt="Your photo"
+                    className="max-h-48 w-full object-contain"
+                />
+            )}
+        </li>
+    );
+};
+
 const Hiders = ({
     ask,
     reply,
@@ -151,6 +199,7 @@ const Hiders = ({
     revealed: boolean;
 }) => {
     const [changing, setChanging] = useState(false);
+    const alone = !useStore(room);
     const { photos } = useStore(houseRules);
     const rule = ruleOfSubject(ask.subject, photos);
     const undo = useReplyUndo(ask.key);
@@ -161,12 +210,14 @@ const Hiders = ({
             <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[15px] font-semibold">
-                        Send a photo
+                        {alone ? "Take a photo" : "Send a photo"}
                         {ask.cost > 1 && ` (asked again, cards ${ask.cost}x)`}
                     </p>
                     <Countdown askKey={ask.key} />
                 </div>
+                {!reply && <LateClock askKey={ask.key} />}
                 {rule && <Musts rule={rule} />}
+                {rule?.id === RANDOM_PHOTO && <RandomSpot askKey={ask.key} />}
                 <Compose
                     askKey={ask.key}
                     selfie={rule?.id === "you"}
@@ -182,7 +233,9 @@ const Hiders = ({
                 {reply.outcome === "answered"
                     ? headline(
                           reply,
-                          delivery === "sent" ? "Photo sent" : "Your photo",
+                          delivery === "sent" && !alone
+                              ? "Photo sent"
+                              : "Your photo",
                       )
                     : {
                           cannot: "You answered: I cannot answer",
@@ -190,11 +243,22 @@ const Hiders = ({
                           randomize: "You played randomize",
                       }[reply.outcome]}
             </p>
-            {reply.outcome === "randomize" && <DrawnLine askKey={ask.key} />}
+            {reply.outcome === "randomize" && <RandomDraw askKey={ask.key} />}
             <ProofThumb askKey={ask.key} />
             <LateProof askKey={ask.key} />
             <NotSent keys={[`q:reply-${ask.key}`]} />
-            {!!reply.photos?.length && <Pictures photos={reply.photos} />}
+            {reply.photos?.length ? (
+                <>
+                    <Pictures photos={reply.photos} />
+                    {reply.photos.some(isOwnPhoto) && (
+                        <p className="text-[13px] text-muted-foreground">
+                            Saved on this phone. Tap it to share or save it.
+                        </p>
+                    )}
+                </>
+            ) : (
+                <KeptPhotos askKey={ask.key} />
+            )}
             {!revealed && (
                 <p className="text-[13px]">
                     The seekers see it at the deadline,{" "}
@@ -234,6 +298,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
     const all = useStore(asks);
     const reply = useStore(replies).find((r) => r.key === askKey);
     const hiding = useStore(hider).enabled;
+    const alone = useStore(hidesAlone);
     const now = useStore(second);
     const [chosen, setChosen] = useState<boolean | null>(null);
     const ask = all.find((a) => a.key === askKey);
@@ -250,10 +315,12 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
         !!reply &&
         Math.max(now, gameNow()) >= reply.at + undoMs(rules);
 
+    const sentAny = !!reply?.photos?.length;
+
     useEffect(() => {
-        // Nothing can be changed any more
-        if (hiding && final) clearDrafts(askKey);
-    }, [hiding, final, askKey]);
+        // Nothing can be changed any more. What was not sent stays here
+        if (hiding && final && sentAny) clearDrafts(askKey);
+    }, [hiding, final, sentAny, askKey]);
 
     // Set by tapping its chip on the map, its timer or a notice
     useEffect(() => {
@@ -294,7 +361,10 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
     const status = unsent
         ? "Not sent yet, no connection"
         : known
-          ? headline(known, hiding ? "Photo sent" : OUTCOME.answered)
+          ? headline(
+                known,
+                alone ? "Your photo" : hiding ? "Photo sent" : OUTCOME.answered,
+            )
           : "Waiting for answer";
 
     return (
@@ -379,6 +449,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                             musts={!hiding || !!reply}
                         />
                     )}
+                    <DieLine askKey={askKey} />
                     {hiding ? (
                         <Hiders ask={ask} reply={reply} revealed={revealed} />
                     ) : (

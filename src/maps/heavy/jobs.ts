@@ -8,8 +8,8 @@ import osmtogeojson from "osmtogeojson";
 import { metresToNearest, splitByDistance } from "@/maps/geo-utils/many";
 import type { Shape } from "@/maps/geo-utils/rings";
 
-import { landAt } from "./land";
-import { lowLand } from "./lowLand";
+import { landAt, nearestAt } from "./land";
+import { landBetween, lowLand } from "./lowLand";
 
 type Spot = { lat: number; lng: number };
 /** Long lists stay in the worker; `features` only comes the first time. */
@@ -30,7 +30,9 @@ const listOf = ({ id, features }: Kept) => {
 
 export const jobs = {
     landAt,
+    landBetween,
     lowLand,
+    nearestAt,
     toFeatures: (elements: unknown[]): Feature<any>[] =>
         osmtogeojson({ elements }).features.map(({ geometry }) => ({
             type: "Feature",

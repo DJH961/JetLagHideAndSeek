@@ -16,7 +16,7 @@ import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 
 import { type CurseCard, curseCard, taskText } from "./curses";
-import { HAND_LIMIT } from "./hand";
+import { HAND_LIMIT, pocketwatches } from "./hand";
 import {
     asks,
     confirmDrawn,
@@ -177,8 +177,12 @@ export const DECK_CURSES = {
     prophet: { button: "Sort the top cards", cards: 10 },
     "5-minute-king": { button: "Take them out", cards: 0 },
     sniper: { button: "They failed: draw 5", cards: 5 },
+    sandman: { button: "Leave only time bonuses", cards: 0 },
+    "rail-tycoon": { button: "Draw for the stops", cards: 0 },
 } as const;
 export type DeckCurse = keyof typeof DECK_CURSES;
+/** They give their cards only when they are over. */
+const AT_THE_END: DeckCurse[] = ["sniper", "rail-tycoon"];
 
 const curseKind = (card: CurseCard): CardKind => ({
     id: `curse-${card.id}`,
@@ -200,8 +204,16 @@ export const kindOf = (card: string): CardKind => {
         FIXED.get(id) ??
         (curse
             ? curseKind(curse)
-            : // Dealt by another version of the app
-              { ...FIXED.get("nothing")!, id, name: "Unknown card" })
+            : id.startsWith("curse-")
+              ? // Not loaded yet, or of another version of the app
+                {
+                    ...FIXED.get("nothing")!,
+                    id,
+                    type: "curse",
+                    name: "Curse",
+                    text: "What it says is not loaded yet. Go online for a moment.",
+                }
+              : { ...FIXED.get("nothing")!, id, name: "Unknown card" })
     );
 };
 
@@ -280,6 +292,8 @@ interface Offer {
     key?: number;
     /** See `drawId`. */
     id?: string;
+    /** Pocketwatch: all time bonuses kept of it count as one card. */
+    asOne?: true;
 }
 
 export interface Round {
@@ -326,8 +340,15 @@ export const deal = (cards: string[], round: number): Round => ({
     played: [],
 });
 
+/** The one the hiders start with by house rule. */
+const FIRST_VETO = "veto#1";
+
 export const isUntouched = (r: Round) =>
-    !r.offer && r.hand.length + r.gone.length === 0;
+    !r.offer &&
+    r.gone.length === 0 &&
+    (r.hand.length === 0 ||
+        (r.hand.join() === FIRST_VETO &&
+            Object.keys(r.draws).length + r.played.length === 0));
 
 /** Fewer than asked for when the pile runs out: discards stay out. */
 export const drawFrom = (
@@ -345,10 +366,21 @@ export const drawFrom = (
     };
 };
 
+/** Whether so many may be kept, no more and no fewer. */
+export const canKeep = (
+    { cards, keep, asOne }: Pick<Offer, "cards" | "keep" | "asOne">,
+    chosen: string[],
+) => {
+    if (!asOne) return chosen.length === keep;
+    const others = chosen.filter((c) => kindOf(c).type !== "bonus").length;
+    const count = others + (chosen.length > others ? 1 : 0);
+    return count === keep || (count < keep && chosen.length === cards.length);
+};
+
 export const keepFrom = (r: Round, kept: string[]): Round => {
     const { offer } = r;
     const chosen = offer?.cards.filter((c) => kept.includes(c)) ?? [];
-    if (!offer || chosen.length !== offer.keep) return r;
+    if (!offer || !canKeep(offer, chosen)) return r;
     return {
         ...r,
         offer: null,
@@ -415,6 +447,13 @@ export const withoutFives = (r: Round): Round => ({
     gone: [...r.gone, ...r.pile.filter((c) => kindId(c) === FIVE)],
 });
 
+/** Sandman: from now on only time bonuses are drawn. */
+export const onlyBonuses = (r: Round): Round => ({
+    ...r,
+    pile: r.pile.filter((c) => kindOf(c).type === "bonus"),
+    gone: [...r.gone, ...r.pile.filter((c) => kindOf(c).type !== "bonus")],
+});
+
 /* What curses cost */
 
 export interface Price {
@@ -424,6 +463,10 @@ export interface Price {
     minutes?: BySize;
     /** Only the red ones, see `FIVE`. */
     fives?: boolean;
+    /** The app picks it. */
+    random?: boolean;
+    /** Of "hand": time bonuses stay. */
+    keepsBonuses?: boolean;
 }
 
 const BONUS_MINUTES: Record<string, BySize> = {
@@ -431,6 +474,7 @@ const BONUS_MINUTES: Record<string, BySize> = {
     runner: [4, 6, 10],
     "express-route": [10, 15, 20],
     "prosperous-home": [10, 15, 20],
+    rochambeau: [30, 30, 30],
 };
 const NUMBERS: Record<string, number> = { a: 1, two: 2, three: 3 };
 
@@ -440,10 +484,14 @@ export const priceOf = (card: CurseCard): Price | null => {
     const minutes = BONUS_MINUTES[card.id];
     if (minutes) return { count: 0, of: "bonus", minutes };
     if (/hand/i.test(card.cost)) return { count: "hand" };
+    if (/all but time bonuses/i.test(card.cost)) {
+        return { count: "hand", keepsBonuses: true };
+    }
     const [, amount, what] = /^discard (\S+) (.*)$/i.exec(card.cost) ?? [];
     if (!what) return null;
     return {
         count: NUMBERS[amount] ?? Number(amount),
+        ...(/^random card/i.test(what) && { random: true }),
         ...(/bonus/i.test(what)
             ? { of: "bonus", ...(/5.minute/i.test(what) && { fives: true }) }
             : /power-?up/i.test(what)
@@ -475,6 +523,12 @@ export const canPay = (card: string, price: Price, size: GameSize) => {
     );
 };
 
+/** What goes when a price of "hand" is paid. */
+export const wholePrice = (price: Price, others: string[]) =>
+    price.keepsBonuses
+        ? others.filter((c) => kindOf(c).type !== "bonus")
+        : others;
+
 /** `others`: the hand without the curse itself. */
 export const isPaid = (
     price: Price | null,
@@ -490,7 +544,9 @@ export const isPaid = (
     ) {
         return true;
     }
-    if (price.count === "hand") return chosen.length === others.length;
+    if (price.count === "hand") {
+        return chosen.length === wholePrice(price, others).length;
+    }
     if (!chosen.every((c) => others.includes(c) && canPay(c, price, size))) {
         return false;
     }
@@ -520,8 +576,14 @@ export const handWorth = (hand: string[], size: GameSize, hiddenMs: number) => {
 /** A house rule, so both sides know of it. Null: played with real cards. */
 export const deckSets = computed(
     houseRules,
-    ({ appCards }): DeckSet[] | null =>
-        appCards ? ["base", ...(appCards.sets ?? [])] : null,
+    ({ appCards, xCurses }): DeckSet[] | null =>
+        appCards
+            ? [
+                  "base",
+                  ...(appCards.sets ?? []),
+                  ...(xCurses ? (["expert"] as const) : []),
+              ]
+            : null,
 );
 
 const EMPTY: Round = {
@@ -546,16 +608,22 @@ export const deckCards = computed(
         cardsOf(sets ?? [], curses, appCards?.balanced),
 );
 /** Tells whether a deck was dealt from other cards than those of now. */
-const recipe = computed(deckCards, (cards) => {
+const recipe = computed([deckCards, houseRules], (cards, { xVeto }) => {
     let sum = 0;
     for (const c of cards.join()) sum = (sum * 31 + c.charCodeAt(0)) | 0;
-    return `${cards.length} ${sum}`;
+    return `${cards.length} ${sum}${xVeto ? " veto" : ""}`;
 });
 
-const freshFor = (round: number): Round => ({
-    ...deal(deckCards.get(), round),
-    from: recipe.get(),
-});
+const freshFor = (round: number): Round => {
+    const dealt = { ...deal(deckCards.get(), round), from: recipe.get() };
+    return houseRules.get().xVeto
+        ? {
+              ...dealt,
+              pile: dealt.pile.filter((c) => c !== FIRST_VETO),
+              hand: [FIRST_VETO],
+          }
+        : dealt;
+};
 
 /** Other rules count at once while nobody drew, else from the next round on. */
 const isStale = (r: Round) => r.from !== recipe.get() && isUntouched(r);
@@ -569,16 +637,17 @@ const current = (): Round => {
 
 const change = (step: (r: Round) => Round) => stored.set(step(current()));
 
-/** What to show; a round not dealt yet has an empty hand. */
+/** What to show; a round not dealt yet has an empty hand, or the first veto. */
 export const deckNow = computed(
-    [stored, gameClock, deckSets, recipe],
-    (r, clock, sets) =>
+    [stored, gameClock, deckSets, recipe, houseRules],
+    (r, clock, sets, _, { xVeto }) =>
         !sets
             ? null
             : (clock && clock.hidingFrom !== r.round) || isStale(r)
               ? {
                     ...EMPTY,
                     round: clock?.hidingFrom ?? r.round,
+                    hand: clock && xVeto ? [FIRST_VETO] : [],
                     pile: null,
                 }
               : r,
@@ -638,10 +707,12 @@ export const dealHere = () => {
 /** Curses of this round which are still a record, by card. */
 const cursesOn = (card: string) => curses.get().filter((c) => c.card === card);
 
-export const handLimit = computed([deckNow, curses], (r) =>
-    r?.boundless || cursesOn("open-mind").length
-        ? Infinity
-        : HAND_LIMIT + (r?.extra ?? 0),
+export const handLimit = computed(
+    [deckNow, curses, pocketwatches],
+    (r, _, less) =>
+        r?.boundless || cursesOn("open-mind").length
+            ? Infinity
+            : Math.max(0, HAND_LIMIT + (r?.extra ?? 0) - less),
 );
 
 /** After an Empty Mind nobody draws any more, also not by a powerup. */
@@ -662,6 +733,7 @@ export const drawForQuestion = (
             id: drawId(key),
             label,
             keep: cards.keep,
+            ...(pocketwatches.get() > 0 && { asOne: true }),
         }),
     );
 
@@ -733,7 +805,7 @@ export const takeBack = () =>
 
 /* Curses which change the deck */
 
-/** The next one to be settled; a Sniper only once the minute is over. */
+/** The next one to be settled; a Sniper, say, only once its minute is over. */
 export const deckTask = computed(
     [deckNow, records, second],
     (r): { by: string; card: DeckCurse } | null => {
@@ -745,7 +817,7 @@ export const deckTask = computed(
             const over =
                 curse.liftedAt !== undefined ||
                 gameNow() >= endOf(curse, gameClock.get()?.pauses);
-            if (card !== "sniper" || over) return { by, card };
+            if (over || !AT_THE_END.includes(card)) return { by, card };
         }
         return null;
     },
@@ -777,6 +849,17 @@ export const settleCurse = (
                 return sortTop(r, cards);
             case "5-minute-king":
                 return withoutFives(r);
+            case "sandman":
+                return onlyBonuses(r);
+            case "rail-tycoon": {
+                const curse = curses
+                    .get()
+                    .find((c) => `q:curse-${c.id}` === by);
+                const stops = Number(curse?.tools?.count ?? 0);
+                return stops > 0
+                    ? drawFrom(r, stops, { keep: stops, label: "Rail Tycoon" })
+                    : r;
+            }
             case "sniper":
                 return drawFrom({ ...r, boundless: true }, 5, {
                     keep: 5,

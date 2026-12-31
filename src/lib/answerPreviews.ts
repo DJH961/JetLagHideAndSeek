@@ -185,6 +185,7 @@ const ANSWER = [
     "none",
     "location",
     "hiderCloser",
+    "higher",
 ];
 
 const signatureOf = (question: Question, ignored: string[]) =>

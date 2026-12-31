@@ -1,7 +1,7 @@
 import type { WritableAtom } from "nanostores";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CastConfirm } from "@/components/curses/CastConfirm";
 import { Compose, PlayCurse } from "@/components/curses/PlayCurse";
@@ -16,6 +16,7 @@ import { SPECS } from "@/lib/game/curseSpecs";
 import { records as stored, second } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { type Player, players } from "@/lib/share/gameRoom";
+import { room } from "@/lib/share/roomSession";
 
 const records = stored as WritableAtom<Record<string, unknown>>;
 records.listen(() => {});
@@ -57,8 +58,11 @@ const of = (card: string, more: Partial<CastFacts> = {}) =>
     castCost(card, facts(more))!;
 
 it("knows every cost which is paid from the hand", () => {
-    const paid = CURSES.filter((c) =>
-        /card|bonus|power-?up|hand\b|Veto/i.test(c.cost),
+    const paid = CURSES.filter(
+        (c) =>
+            // It lowers how many they can hold, and takes none away
+            c.id !== "pocketwatch" &&
+            /card|bonus|power-?up|hand\b|Veto/i.test(c.cost),
     );
     expect(paid.length).toBeGreaterThan(20);
     for (const { id } of paid) expect(isDiscard(of(id))).toBe(true);
@@ -232,10 +236,12 @@ describe("on the screen", () => {
     beforeEach(() => {
         vi.spyOn(Date, "now").mockReturnValue(NOW);
         second.set(NOW);
+        room.set({ state: { records: {} } } as any);
         records.set({});
         hider.set({ ...hider.get(), ...facts().me, enabled: true });
         players.set([seeker(6)]);
     });
+    afterEach(() => room.set(null));
     const compose = (id: string) =>
         renderToStaticMarkup(
             createElement(Compose, {
@@ -246,7 +252,9 @@ describe("on the screen", () => {
             }),
         );
     const sendButton = (html: string) =>
-        html.match(/<button[^>]*>(?:<svg(?:(?!<button).)*?<\/svg>)?Send[^<]*/)![0];
+        html.match(
+            /<button[^>]*>(?:<svg(?:(?!<button).)*?<\/svg>)?Send[^<]*/,
+        )![0];
 
     it("marks what is not met, but it can be sent", () => {
         const html = compose("bridge-troll");
@@ -255,6 +263,16 @@ describe("on the screen", () => {
         // It must not look switched off
         expect(sendButton(html)).not.toMatch(/disabled=|dashed|text-muted/);
         expect(sendButton(compose("oracle"))).not.toContain("anyway");
+    });
+
+    it("sends nothing without a room", () => {
+        room.set(null);
+        records.set({});
+        for (const { id } of CURSES) {
+            const html = compose(id);
+            expect(html, id).toMatch(/Play (it|anyway…|now)</);
+            expect(html, id).not.toMatch(/>Send( anyway…| without photo)?</);
+        }
     });
 
     it("refuses no card at all, whatever is missing", () => {
@@ -289,7 +307,9 @@ describe("on the screen", () => {
                     onSend: () => {},
                 }),
             );
-        expect(ask("met")).toMatch(/Did you do this\?.*Pay it.*Back.*Yes, done/);
+        expect(ask("met")).toMatch(
+            /Did you do this\?.*Pay it.*Back.*Yes, done/,
+        );
         expect(ask("met")).not.toContain("Too near");
         expect(ask("met", "Discard a time bonus")).toMatch(
             /Have you discarded\?.*Casting cost.*Discard a time bonus.*Yes, discarded/,

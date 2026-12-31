@@ -142,7 +142,10 @@ export const Sign = ({
     );
 };
 
-/** Two buttons beside each other, the last of an odd number below. */
+/**
+ * Two or three buttons beside each other. What does not fit goes below, which
+ * is only so for three with large text, as the widths grow with it.
+ */
 export const Pair = ({
     children,
     className,
@@ -152,8 +155,7 @@ export const Pair = ({
 }) => (
     <div
         className={cn(
-            // Not counting the sheet which a button opened
-            "grid shrink-0 grid-cols-2 gap-1 [&>:not(dialog):last-of-type:nth-of-type(odd)]:col-span-2",
+            "flex shrink-0 flex-wrap gap-1 [&>:not(dialog)]:min-w-0 [&>:not(dialog)]:flex-1 [&>:not(dialog)]:basis-[5.25rem] [&>:not(dialog)]:px-2",
             className,
         )}
     >
@@ -353,7 +355,14 @@ export const Row = ({
     const Arrow = sign && ARROWS[sign];
     const Box = onClick ? "button" : "div";
     return (
-        <div className={cn("flex items-center", selected && "bg-accent")}>
+        <div
+            className={cn(
+                "flex items-center",
+                selected && "bg-accent",
+                // To the edge, also under what stands beside the button
+                end && "has-[>button:enabled:hover]:bg-accent",
+            )}
+        >
             <Box
                 {...(onClick && {
                     type: "button",

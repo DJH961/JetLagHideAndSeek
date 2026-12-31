@@ -24,6 +24,7 @@ import { metresInBackground } from "@/maps/heavy";
 import { heightAt } from "@/maps/heights";
 import { landmassName } from "@/maps/landmass";
 import { insideOf, metroAround } from "@/maps/metro";
+import { isNatureType, natureName } from "@/maps/nature";
 import {
     determineMeasuringBoundary,
     findAdminZoneInfo,
@@ -227,6 +228,13 @@ const referenceFor = async (
             return zone
                 ? { name: zoneName(zone), distance: null, point: null }
                 : null;
+        }
+        case "foreign-country":
+        case "elevation":
+        case "ecoregion":
+        case "sea": {
+            const name = await natureName(question.data.type, pin, options);
+            return name ? { name, distance: null, point: null } : null;
         }
         case "admin-measure": {
             const info = await findAdminZoneInfo(
@@ -729,10 +737,13 @@ const matchingZone = async (
         case "same-line":
         case "same-mode":
         case "street":
+        case "degree-lat":
+        case "degree-lng":
         case "landmass":
             // Islands lie further apart than a pin is off
             return null;
     }
+    if (isNatureType(data.type)) return null;
     const places = await matchingPlaces(data, options);
     return places && nearestZone(pin, places);
 };

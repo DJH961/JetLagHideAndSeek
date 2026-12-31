@@ -1,12 +1,13 @@
 /**
- * Heights above the sea for the question about sea level. Everybody gets the
- * same grid, so that the answer and the map agree. Terrain Tiles of AWS Open
+ * Heights above the sea for the questions about sea level and elevation.
+ * Everybody gets the same grid, so that the answer and the map agree. Terrain Tiles of AWS Open
  * Data: https://registry.opendata.aws/terrain-tiles/.
  */
 import type { RequestOptions } from "./api/types";
 import { gameBox, loadFile, type Spot } from "./gameBox";
+import { gridPoints, valueAt } from "./grid";
 import { inBackground } from "./heavy";
-import { gridPoints, type Heights } from "./heavy/lowLand";
+import type { Heights } from "./heavy/lowLand";
 import type { Box } from "./nearestShape";
 
 const TILE = 256;
@@ -115,23 +116,6 @@ const heightGrid = ([west, south, east, north]: Box) => {
     };
 };
 
-export const heightIn = (field: Heights, { lat, lng }: Spot) => {
-    const [west, south, east, north] = field.box;
-    const { columns, rows, values } = field;
-    const place = (share: number, count: number) => {
-        const x = Math.min(1, Math.max(0, share)) * (count - 1);
-        const low = Math.min(count - 2, Math.floor(x));
-        return [low, x - low];
-    };
-    const [i, x] = place((lng - west) / (east - west), columns);
-    const [j, y] = place((lat - south) / (north - south), rows);
-    const at = (column: number, row: number) => values[row * columns + column];
-    return (
-        (at(i, j) * (1 - x) + at(i + 1, j) * x) * (1 - y) +
-        (at(i, j + 1) * (1 - x) + at(i + 1, j + 1) * x) * y
-    );
-};
-
 let last: { key: string; heights: Heights } | null = null;
 const heightsAround = async (pin: Spot, options: RequestOptions) => {
     const box = gameBox(pin);
@@ -147,14 +131,33 @@ export const heightAt = async (
     at: Spot,
     pin: Spot,
     options: RequestOptions = {},
-) => heightIn(await heightsAround(pin, options), at);
+) => valueAt(await heightsAround(pin, options), at);
 
 /** Where it is at most as high above, or as deep below, as at the pin. */
 export const closerToSea = async (pin: Spot, options: RequestOptions = {}) => {
     const heights = await heightsAround(pin, options);
     return inBackground(
         "lowLand",
-        [heights, Math.abs(heightIn(heights, pin))],
+        [heights, Math.abs(valueAt(heights, pin))],
+        options.signal,
+    );
+};
+
+/** So much above and below counts as the same; at least so many metres. */
+const BAND = 0.3;
+const LEAST_BAND = 5;
+
+export const heightBand = (height: number): [number, number] => {
+    const by = Math.max(LEAST_BAND, Math.abs(height) * BAND);
+    return [height - by, height + by];
+};
+
+/** Where it is about as high as at the pin. */
+export const sameHeight = async (pin: Spot, options: RequestOptions = {}) => {
+    const heights = await heightsAround(pin, options);
+    return inBackground(
+        "landBetween",
+        [heights, ...heightBand(valueAt(heights, pin))],
         options.signal,
     );
 };

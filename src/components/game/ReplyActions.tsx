@@ -63,7 +63,7 @@ const ACTIONS: Record<
     cannot: {
         button: "I cannot answer",
         title: "Cannot answer?",
-        confirm: "Send: cannot answer",
+        confirm: "I cannot answer",
         label: "Cannot answer",
     },
 };

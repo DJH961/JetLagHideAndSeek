@@ -240,6 +240,16 @@ describe("the same words on the lock screen", () => {
             paused({ kind: "rest" }),
             paused({ to: NOW }),
             { "q:cut-9": theirs({ id: 9, at: NOW, by: "Ann" }) },
+            ...["hiders", "seekers"].map((side) => ({
+                "q:flag-resume-3": theirs({
+                    id: "resume-3",
+                    side,
+                    by: "Ann",
+                    at: NOW,
+                    title: "Hiding clock resumed",
+                    all: true,
+                }),
+            })),
             { "q:cut-9": theirs({ id: 9, at: NOW, by: "Ann", to: NOW + 9 }) },
             { "q:cut-9": theirs({ id: NOW + 9, at: NOW, by: "" }) },
         );

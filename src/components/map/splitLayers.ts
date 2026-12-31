@@ -52,7 +52,7 @@ const text = (
 export const splitLayers = (
     map: L.Map,
     renderer: L.Renderer,
-    { from, to, reach, way, label, faint }: OverlaySplit,
+    { from, to, reach, way, plain, label, faint }: OverlaySplit,
 ): L.Layer[] => {
     const a = [from.lng, from.lat];
     const b = [to.lng, to.lat];
@@ -128,17 +128,19 @@ export const splitLayers = (
         );
     }
     // Where the way crosses it
-    layers.push(
-        L.circleMarker(latLng(middle), {
-            renderer,
-            interactive: false,
-            radius: faint ? 2.5 : 4,
-            color: ink,
-            weight: faint ? 1.25 : 2,
-            fillColor: casing,
-            fillOpacity: 1,
-        }),
-    );
+    if (!plain) {
+        layers.push(
+            L.circleMarker(latLng(middle), {
+                renderer,
+                interactive: false,
+                radius: faint ? 2.5 : 4,
+                color: ink,
+                weight: faint ? 1.25 : 2,
+                fillColor: casing,
+                fillOpacity: 1,
+            }),
+        );
+    }
     const hasRoom = () =>
         map.project(latLng(a)).distanceTo(map.project(latLng(b))) >= ROOM_PX;
     // Below the marker of who travels

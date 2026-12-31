@@ -18,10 +18,12 @@ import { findTentacleLocations, nearestToQuestion } from "./api/places";
 import { QuestionSpecificLocation } from "./api/types";
 import { allStops, arcDistance, extractStationName } from "./geo-utils";
 import { areMany } from "./geo-utils/areMany";
+import { valueAt } from "./grid";
 import { metresInBackground } from "./heavy";
 import { heightAt } from "./heights";
 import { askedAbout, isLineQuestion, linesAt, lineText } from "./lines";
 import { incompleteIn, metroAround, nearestLines } from "./metro";
+import { isNatureType, natureName } from "./nature";
 import { canBeNone } from "./none";
 import {
     determineMatchingBoundary,
@@ -32,6 +34,7 @@ import { hasNone } from "./questions/none";
 import { tentaclePartition } from "./questions/tentacles";
 import type { Question, Units } from "./schema";
 import { loadStations } from "./stations";
+import { compareWeather, isWhole, METRICS, weatherText } from "./weather";
 
 export type HiderAnswer =
     | {
@@ -169,6 +172,7 @@ const IGNORED_FIELDS = new Set([
     "lengthComparison",
     "none",
     "hiderCloser",
+    "higher",
     "location",
 ]);
 
@@ -632,8 +636,11 @@ const determineMatching = async (
     if (
         data.type === "zone" ||
         data.type === "letter-zone" ||
+        data.type === "degree-lat" ||
+        data.type === "degree-lng" ||
         data.type === "landmass" ||
-        data.type === "custom-zone"
+        data.type === "custom-zone" ||
+        isNatureType(data.type)
     ) {
         const border = Math.min(
             ...parts.flatMap((part) =>
@@ -646,14 +653,37 @@ const determineMatching = async (
                     ),
             ),
         );
+        const { type } = data;
+        if (isNatureType(type)) {
+            const seekers = { lat: data.lat!, lng: data.lng! };
+            const [own, theirs] = await Promise.all(
+                [point, seekers].map((x) =>
+                    natureName(type, x, { signal }, seekers),
+                ),
+            );
+            return {
+                answerId,
+                reason: `Your place: ${own?.split(";")[0] ?? "not known"}. The seekers: ${theirs ?? "not known"}.`,
+                // The borders of this data are not as exact as others
+                closeCall:
+                    border <=
+                    turf.convertLength(
+                        type === "elevation" ? 0.2 : 1,
+                        "kilometers",
+                        unit,
+                    ),
+            };
+        }
         const name =
             boundary.properties?.["name:en"] ?? boundary.properties?.name;
         const zone =
             data.type === "letter-zone"
                 ? "a zone with the same first letter"
-                : data.type === "landmass"
-                  ? "the seekers' landmass"
-                  : (name ?? "the zone");
+                : data.type === "degree-lat" || data.type === "degree-lng"
+                  ? "the seekers' degree"
+                  : data.type === "landmass"
+                    ? "the seekers' landmass"
+                    : (name ?? "the zone");
         return {
             answerId,
             reason: `${subject(basis)} ${same ? "inside" : "outside"} ${zone}, ${show(border, unit)} from its border.`,
@@ -689,9 +719,34 @@ const determineMatching = async (
     };
 };
 
+const determineWeather = (
+    question: Question & { id: "weather" },
+    { point }: Context,
+): Result => {
+    const { metric, field, lat, lng } = question.data;
+    if (!field || !isWhole(field)) {
+        throw new Unanswerable("The seekers sent no weather map.");
+    }
+    const imperial = displayUnit() === "miles";
+    const text = (at: LatLng) =>
+        weatherText(metric, valueAt(field, at), imperial);
+    const seekers = { lat, lng };
+    const answerId = compareWeather(metric, field, point, seekers);
+    if (answerId === "equal") {
+        throw new Unanswerable(
+            `Both sides have ${text(point)}. You may choose either answer.`,
+        );
+    }
+    const gap = Math.abs(valueAt(field, point) - valueAt(field, seekers));
+    return {
+        answerId,
+        reason: `${METRICS[metric].name}: ${text(point)} at your place, ${text(seekers)} at the seekers'.`,
+        closeCall: gap < 2 * METRICS[metric].step,
+    };
+};
+
 /** Metres: heights between two points of the grid are this far off. */
 const CLOSE_HEIGHT = 15;
-
 const measuringResult = (
     own: number,
     theirs: number,
@@ -844,6 +899,9 @@ export const determineHiderAnswer = async (
                 break;
             case "measuring":
                 result = await determineMeasuring(question, context);
+                break;
+            case "weather":
+                result = determineWeather(question, context);
                 break;
         }
         const answer = (await answerChoices(question, signal)).find(

@@ -4,7 +4,7 @@ import {
     firstCells,
     restText,
     seekerCells,
-} from "@/components/tabs/seekerCells";
+} from "@/components/tabs/seekerCellTexts";
 import { type SeekerDistance, seekerTeams } from "@/lib/seekersOnMap";
 
 const MIN = 60_000;

@@ -5,15 +5,19 @@
 import {
     type Edition,
     EDITIONS,
+    EXPERT_DISTANCES,
     formatDistance,
     type GameSize,
 } from "@/lib/edition";
-import { DEFAULT_RULES, UNDO_SECONDS } from "@/lib/game/model";
-import { PHOTO_GENERAL, PHOTO_RULES } from "@/lib/game/photoRules";
+import { DEFAULT_RULES, type HouseRules, UNDO_SECONDS } from "@/lib/game/model";
+import { bookPhotos, PHOTO_GENERAL } from "@/lib/game/photoRules";
+import { PRESET_NAMES, presetOf } from "@/lib/game/ruleChoices";
 import {
     answerMinutes,
     type AskType,
     CARDS,
+    cardsOf,
+    hasWeather,
     HIDING_MINUTES,
     PLANNING_MINUTES,
 } from "@/lib/game/rules";
@@ -59,8 +63,11 @@ const photoTime = () =>
         (size) => `${SIZE_NAMES[size]} ${answerMinutes("photo", size)}`,
     ).join(", ");
 
-const photoParts = (): Part[] =>
-    PHOTO_RULES.map((rule) => ({
+const photoParts = ({ xPhotos, photos }: HouseRules): Part[] =>
+    [
+        ...bookPhotos(xPhotos),
+        ...bookPhotos(!xPhotos).filter((x) => photos?.picked?.[x.id]),
+    ].map((rule) => ({
         heading: `${rule.name} (${
             rule.sizes.length === SIZES.length
                 ? "all sizes"
@@ -70,13 +77,111 @@ const photoParts = (): Part[] =>
         text: rule.note ? [rule.note] : undefined,
     }));
 
-export const ruleSections = (edition: Edition): RuleSection[] => {
+/** What the two sets of house rules are, and what the added rules mean. */
+const houseSection = (
+    edition: Edition,
+    rules: HouseRules,
+    size: GameSize,
+): RuleSection => {
+    const list = EXPERT_DISTANCES[edition];
+    const names = (kind: "radius" | "thermometer") =>
+        SIZES.map(
+            (x) =>
+                `${SIZE_NAMES[x]}: ${list[kind][x].map(formatDistance).join(", ")}`,
+        );
+    const yes = cardsOf("radius", true);
+    const no = cardsOf("radius", true, true);
+    const preset = presetOf(rules, size);
+    return {
+        id: "house",
+        title: "House rules, Standard and Expert",
+        parts: [
+            {
+                text: [
+                    `Under Game, Set-up you choose Standard or Expert, or set each rule by itself. This game: ${preset ? PRESET_NAMES[preset] : "rules of your own"}.`,
+                    "Where a house rule is on and another section differs, the house rule is right. All in words, in the set-up, lists them.",
+                ],
+            },
+            {
+                heading: "What Expert sets",
+                list: [
+                    "Questions: other matching questions, no measuring, no tentacles, short lists for radar and thermometer, 20 other photos, and weather.",
+                    "Asking and answering: no question twice until all others of its category were asked. Then the category starts afresh. A vetoed or randomized question does not count as asked.",
+                    `Cards and curses: the curses of the expert expansion, a veto to start with, and more cards for a "no".`,
+                    "The rules of Expert come from what players and viewers of the expert pack wrote down; check them against the real rule book.",
+                ],
+            },
+            {
+                heading: "Added matching questions",
+                list: [
+                    "The same degree of latitude or longitude. Small and medium games compare the first decimal too, without rounding: 49.69 and 49.61 are the same.",
+                    "Zoo or aquarium is one question.",
+                    "Foreign country: the nearest one you are not in. The app reads it so; the exact wording is not known.",
+                    "Elevation: the same if the hiders are at most 30% higher or lower than the seekers, and always within 5 m. From a height map, not from your phone.",
+                    "Ecoregion: by the map RESOLVE 2017. Nearest sea: of the seas and oceans the IHO lists.",
+                    "Borders and coasts in the app can be off by up to a kilometer. It warns the hiders when it is close.",
+                ],
+            },
+            { heading: "Short radar list", list: names("radius") },
+            { heading: "Short thermometer list", list: names("thermometer") },
+            {
+                heading: "The other photos",
+                list: [
+                    "The sky for 5 minutes is a timelapse: send it in your group chat and tap that you did.",
+                    "A random place: the app rolls the spot and the direction for the hiders. The dice of the book are not known, so every place in the zone is equally likely.",
+                ],
+            },
+            {
+                heading: "More cards for a “no”",
+                list: [
+                    `Matching, radar, thermometer: draw ${yes.draw}, keep ${yes.keep}`,
+                    `The same with a "no" (outside, colder, different): draw ${no.draw}, keep ${no.keep}`,
+                ],
+            },
+            {
+                heading: "Curses and the first veto",
+                text: [
+                    "The curses of the expert expansion are a group of their own in the list. With cards in the app, one of each is in the deck, and the first veto comes out of it. No other card leaves the deck.",
+                ],
+            },
+        ],
+    };
+};
+
+const weatherSection = (rules: HouseRules): RuleSection => ({
+    id: "weather",
+    title: "Weather",
+    parts: [
+        {
+            text: [
+                hasWeather(rules)
+                    ? "By house rule."
+                    : "Only by house rule, off in this game.",
+            ],
+        },
+        {
+            list: [
+                "Is it higher or lower at your place than at mine? Temperature, humidity, wind speed, chance of rain and air quality.",
+                cards("weather"),
+                "Chance of rain is for the whole day. A higher air quality number is worse air.",
+                "With the same value on both sides the hiders choose the answer, so the map keeps those places either way.",
+                "The values come from a weather model with points some kilometers apart. Both phones use the map sent with the question, whatever a thermometer says.",
+            ],
+        },
+    ],
+});
+
+export const ruleSections = (
+    edition: Edition,
+    rules: HouseRules = DEFAULT_RULES,
+    size: GameSize = "medium",
+): RuleSection[] => {
     const chosen = EDITIONS[edition];
     const metric = edition === "metric";
     const bySize = (value: (size: GameSize) => string) =>
         SIZES.map((size) => `${SIZE_NAMES[size]}: ${value(size)}`);
 
-    return [
+    const sections: RuleSection[] = [
         {
             id: "round",
             title: "Course of a round",
@@ -135,6 +240,8 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 },
             ],
         },
+        houseSection(edition, rules, size),
+        weatherSection(rules),
         {
             id: "asking",
             title: "Asking and time limits",
@@ -279,7 +386,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                 {
                     text: [
                         "Distances to places go to their icon on the map, not to their edge.",
-                        "Questions of the show, on unless a house rule leaves them out: major city, first letter of a division or station, transit type, and shorter or longer for a station's name. Measuring has major city, McDonald's and 7-Eleven.",
+                        "More questions than in the rulebook, on unless a house rule leaves them out: major city, first letter of a division or station, transit type, and shorter or longer for a station's name. Measuring has major city, McDonald's and 7-Eleven.",
                         "An island in a lake counts to the land around it. Honorary consulates do not count.",
                     ],
                 },
@@ -324,7 +431,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     ],
                     list: PHOTO_GENERAL,
                 },
-                ...photoParts(),
+                ...photoParts(rules),
             ],
         },
         {
@@ -400,6 +507,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     text: [
                         "Played instead of answering: a random open question of the same category is asked instead. It keeps the number of the original.",
                         "The printed rules draw a different one. House rules: whether the same one may be drawn again (usually yes), and whether the time to answer starts anew (usual) or only the rest runs on.",
+                        "Either side draws it: the app picks one at random, or you enter the one you drew yourselves. A mistake can be changed for a short time.",
                         "The original question does not count as asked. You draw cards once, for the answer to the new question.",
                     ],
                 },
@@ -414,9 +522,10 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     list: [
                         "Hiders pick the curse from the searchable list, or type its name or the number on the card.",
                         "Add a photo of the card as proof. It can be sent without one. Some cards ask for a second picture, such as the car or the animal.",
-                        "Where a card is played on a die, you can roll it in the app.",
+                        "Where a card needs a die or a coin, use the one in the app, or enter what a real one showed.",
                         "Own curses can be saved before a game or typed during it.",
                         'While a question is open, "After the answer" plays it the moment the seekers see the answer, before their waiting question goes out.',
+                        "Which curses are in play is set in the set-up, under Cards and curses. Each group of them can be left out, and so can each curse.",
                         "Numbered cards: in the set-up, say what each number stands for, by hand or from a file.",
                     ],
                 },
@@ -500,7 +609,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     heading: "Found",
                     text: [
                         `The seekers have spotted the hider and are within ${metric ? "1.5 m" : "5 feet"}. Either side taps it, and the clock stops at that tap.`,
-                        '"Not found after all" takes it back until the result is saved.',
+                        '"Not found yet" takes it back until the result is saved.',
                     ],
                 },
             ],
@@ -513,6 +622,7 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
                     heading: "Late answer",
                     text: [
                         "From the deadline until the answer the hiding clock stands still, and there are no cards.",
+                        "Resume lets the clock run on without the answer. Either side can tap it. The time until then stays off, and there are still no cards.",
                     ],
                 },
                 {
@@ -552,6 +662,11 @@ export const ruleSections = (edition: Edition): RuleSection[] => {
             ],
         },
     ];
+    return sections.filter(
+        ({ id }) =>
+            (id !== "tentacles" || rules.tentacles !== "none") &&
+            (id !== "measuring" || rules.measuring !== false),
+    );
 };
 
 const textOf = (section: RuleSection) =>

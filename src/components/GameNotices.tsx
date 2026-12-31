@@ -22,14 +22,13 @@ import { useEffect } from "react";
 
 import { CATEGORIES } from "@/components/cards/categories";
 import { Die } from "@/components/curses/Die";
-import { distanceText } from "@/components/EndgameBanner";
 import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
 import { Line, lineMain } from "@/components/game/Line";
 import { noticeToast, showNotice } from "@/components/game/NoticeToast";
 import { Top } from "@/components/game/Top";
 import { nearestStation } from "@/components/hider/useStationList";
 import { panelSize, showQuestion } from "@/lib/appearance";
-import { questions, trainStations } from "@/lib/context";
+import { mapGeoJSON, questions, trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { dieRoll, openedCurse, watchCurses } from "@/lib/game/curses";
 import { flags } from "@/lib/game/flags";
@@ -63,6 +62,7 @@ import {
 } from "@/lib/game/model";
 import { restDues, restNews } from "@/lib/game/rests";
 import { answerMinutes } from "@/lib/game/rules";
+import { handPlace, noGps } from "@/lib/gps";
 import { hider, hidesLocation } from "@/lib/hider";
 import {
     AWAY_TOO_LONG_MS,
@@ -70,12 +70,12 @@ import {
     awayFromZone,
     awayWarning,
     cameBack,
-    leftSpot,
-    lockedAway,
-    unlockSpot,
+    warnedOf,
 } from "@/lib/hiderController";
 import { numbersOf, questionNumber } from "@/lib/numbering";
 import { openPage } from "@/lib/panelPages";
+import { placeMe } from "@/lib/placeMe";
+import { currentAreaKey } from "@/lib/prepareArea";
 import { alertVibrate, signal, unlockSound } from "@/lib/share/alerts";
 import { notifyRoom } from "@/lib/share/api";
 import { SHARE_API_URL } from "@/lib/share/config";
@@ -128,7 +128,9 @@ import type { NotifyRequest } from "@/lib/share/types";
 import { type Split, SPLIT_MS, splitOff, splitText } from "@/lib/team";
 import { dropToast, keepWhile, startToastSweeper } from "@/lib/toasts";
 import { RANK, topOpen } from "@/lib/topItems";
+import { hasNature, preloadNature } from "@/maps/nature";
 import type { Question } from "@/maps/schema";
+import { METRIC_IDS, METRICS } from "@/maps/weather";
 
 const ring =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -143,10 +145,22 @@ export function LocationStrip() {
     const { state } = useStore(locationState);
     const hidden = useStore(stripHidden);
     const off = state === "off" || state === "failed";
+    const place = useStore(handPlace);
+    const nowhere = useStore(noGps) && !off && !place;
 
-    if (!$room || enabled || hidden || !(off || state === "blocked")) {
+    if (
+        !$room ||
+        enabled ||
+        hidden ||
+        !(off || nowhere || state === "blocked")
+    ) {
         return null;
     }
+    const title = off
+        ? "Location off"
+        : nowhere
+          ? "Set your place"
+          : "Location blocked";
 
     return (
         <>
@@ -154,16 +168,18 @@ export function LocationStrip() {
                 id="location"
                 rank={RANK.location}
                 Icon={MapPinOff}
-                text={off ? "Location off" : "Location blocked"}
+                text={title}
             />
             <Line
                 id="location"
                 Icon={MapPinOff}
-                title={off ? "Location off" : "Location blocked"}
+                title={title}
                 detail={
                     off
                         ? "Hiders get no endgame warning"
-                        : "The browser blocks it for this site"
+                        : nowhere
+                          ? "You play without GPS"
+                          : "The browser blocks it for this site"
                 }
                 action={
                     <span className="-mr-2 flex shrink-0 items-center">
@@ -175,11 +191,16 @@ export function LocationStrip() {
                                     void turnOnLocation();
                                     return;
                                 }
+                                if (nowhere) return placeMe();
                                 openPage("share", "players", "half");
                                 topOpen.set(false);
                             }}
                         >
-                            {off ? "Turn on" : "How to fix"}
+                            {off
+                                ? "Turn on"
+                                : nowhere
+                                  ? "On the map"
+                                  : "How to fix"}
                         </button>
                         <button
                             type="button"
@@ -630,7 +651,11 @@ const watchRecords = () => {
     return () => stops.forEach((stop) => stop());
 };
 
-const AWAY_DETAIL = `Go back within ${AWAY_TOO_LONG_MS / 60_000} min, or the seekers are told`;
+/** Without a room nobody is told. */
+const awayDetail = () =>
+    room.get()
+        ? `Go back within ${AWAY_TOO_LONG_MS / 60_000} min, or the seekers are told`
+        : "Go back";
 
 /** The endgame, and pushes which arrive while the page is still alive. */
 const watchSignals = () => {
@@ -644,42 +669,29 @@ const watchSignals = () => {
         const at = value.endgameToldAt;
         if (at && old && at !== old.endgameToldAt) signal("warning");
     });
-    // `Reminders.tsx` shows a pop-up, unless the location is hidden
-    const stopLeft = leftSpot.listen(() => {
+    // The line on top says it for as long as it lasts, or a toast while the
+    // location is hidden; `Reminders.tsx` has the pop-up
+    const stopWarned = warnedOf.listen((warning) => {
+        if (!warning) return;
         signal("warning");
         if (!hidesLocation.get()) return;
-        noticeToast(Footprints, "You left your spot", {
-            detail: AWAY_DETAIL,
-            tone: "warn",
-            toastId: "left-spot",
-            autoClose: 15_000,
-        });
-    });
-    // Their own lock, which is no rule: said once, without a sound
-    const stopLock = lockedAway.listen((away, before) => {
-        if (away === 0) return dropToast("left-lock");
-        if (before || hidesLocation.get()) return;
-        noticeToast(Footprints, "You left your locked spot", {
-            detail: `It is ${distanceText(away)} away. Tap to follow GPS again`,
-            onOpen: unlockSpot,
-            toastId: "left-lock",
-            autoClose: 15_000,
-        });
+        const spot = warning.of === "spot";
+        noticeToast(
+            Footprints,
+            spot ? "You left your spot" : "You left your hiding zone",
+            {
+                detail: awayDetail(),
+                tone: "warn",
+                toastId: spot ? "left-spot" : "left-zone",
+                autoClose: 15_000,
+            },
+        );
     });
     const stopBack = awayFromSpot.listen((away) => {
         if (away === 0) dropToast("left-spot");
     });
-    const stopZone = awayFromZone.listen((away, before) => {
-        if (away === 0) return dropToast("left-zone");
-        if (before) return;
-        signal("warning");
-        if (!hidesLocation.get()) return;
-        noticeToast(Footprints, "You left your hiding zone", {
-            detail: AWAY_DETAIL,
-            tone: "warn",
-            toastId: "left-zone",
-            autoClose: 15_000,
-        });
+    const stopZone = awayFromZone.listen((away) => {
+        if (away === 0) dropToast("left-zone");
     });
     const stopTold = awayWarning.listen((now, before) => {
         const sent = now?.sentAt;
@@ -695,20 +707,19 @@ const watchSignals = () => {
             });
         } else if (!now) dropToast("away-told");
     });
-    const stopCame = cameBack.listen((warning) =>
+    // Else the line on top is gone, which says enough
+    const stopCame = cameBack.listen((warning) => {
+        if (!warning?.sentAt) return;
         noticeToast(Check, "You are back in place", {
-            detail: warning?.sentAt
-                ? "The seekers were told that you may have moved"
-                : "The seekers were not told",
+            detail: "The seekers were told that you may have moved",
             toastId: "away-back",
-        }),
-    );
+        });
+    });
     return () => {
         stop();
         stopTold();
         stopCame();
-        stopLeft();
-        stopLock();
+        stopWarned();
         stopBack();
         stopZone();
         navigator.serviceWorker?.removeEventListener("message", onMessage);
@@ -757,6 +768,7 @@ const watchPushContext = () => {
             "tentacles",
             "matching",
             "measuring",
+            "weather",
         ] as const;
         void savePushContext({
             server: SHARE_API_URL,
@@ -775,12 +787,19 @@ const watchPushContext = () => {
             titles: Object.fromEntries(list.map((q) => [q.key, withPlace(q)])),
             numbers: Object.fromEntries(numbersOf(list)),
             names: Object.fromEntries(
-                Object.entries(CATEGORIES).flatMap(([type, all]) =>
-                    all.map((c) => [
-                        `${type}:${c.value}`,
-                        type === "tentacles" ? c.name : c.line,
-                    ]),
-                ),
+                Object.entries(CATEGORIES)
+                    .flatMap(([type, all]) =>
+                        all.map((c) => [
+                            `${type}:${c.value}`,
+                            type === "tentacles" ? c.name : c.line,
+                        ]),
+                    )
+                    .concat(
+                        METRIC_IDS.map((id) => [
+                            `weather:${id}`,
+                            METRICS[id].name,
+                        ]),
+                    ),
             ),
             minutes: Object.fromEntries(
                 types.map((type) => [
@@ -1151,8 +1170,21 @@ const startNotices = () => {
     };
 };
 
+/** The map data of the expert questions, for both sides before they need it. */
+function useNatureData() {
+    const rules = useStore(houseRules);
+    const wanted = hasNature(rules);
+    const area = useStore(currentAreaKey);
+    const loaded = !!useStore(mapGeoJSON);
+    const playing = !!useStore(room);
+    useEffect(() => {
+        if (wanted && playing) void preloadNature(rules);
+    }, [wanted, rules, area, loaded, playing]);
+}
+
 /** A toast for what just happened in the room; tapping opens the question. */
 export function EventNotices() {
+    useNatureData();
     useEffect(startNotices, []);
     return null;
 }

@@ -25,7 +25,12 @@ import {
     replies,
     results,
 } from "@/lib/game/ledger";
-import { formatClock, hidingTime, type Penalty } from "@/lib/game/model";
+import {
+    formatClock,
+    hidingTime,
+    type Penalty,
+    resumeOf,
+} from "@/lib/game/model";
 import { timeText } from "@/lib/game/rests";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
@@ -51,6 +56,7 @@ const useTimeChanges = () => {
         late: $asks
             .map((ask) => ({
                 ask,
+                resumed: resumeOf(ask, clock),
                 ms: hidingTime(clock, [ask], $replies, [], now, rules).late,
             }))
             .filter((x) => x.ms > 0),
@@ -125,12 +131,12 @@ export const RoundNotes = () => {
                 <>
                     <Heading>Time changes</Heading>
                     <Rows label="Time changes">
-                        {late.map(({ ask, ms }) => (
+                        {late.map(({ ask, ms, resumed }) => (
                             <Row
                                 key={ask.key}
                                 icon={Hourglass}
                                 title="Late answer"
-                                hint={ask.label}
+                                hint={`${ask.label}${resumed ? `, clock resumed${resumed.by && ` by ${resumed.by}`}` : ""}`}
                                 value={formatClock(ms)}
                             />
                         ))}

@@ -35,7 +35,6 @@ import {
     formatDistance,
 } from "@/lib/edition";
 import {
-    cardLine,
     catalog,
     type Entry,
     entryProblem,
@@ -49,6 +48,7 @@ import {
 } from "@/lib/game/catalog";
 import {
     blockedNow,
+    enterAsked,
     gameClock,
     gameNow,
     hold,
@@ -58,19 +58,25 @@ import {
     solo,
 } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
-import { lengthStart } from "@/lib/game/rules";
 import {
-    CARDS,
+    askTypes,
+    cardLine,
+    cardsOf,
+    degreeStep,
     freeDistance,
-    hasTentacles,
+    hasWeather,
+    lengthStart,
     measure,
     tentacleDistance,
 } from "@/lib/game/rules";
+import { handPlace, noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { LOCATION_FRESH_MS } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { currentFix } from "@/lib/share/seekerLocation";
+import { refreshWeather } from "@/lib/weather";
+import { hasNature, preloadNature } from "@/maps/nature";
 import type { Question, TentacleKind, Units } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
@@ -78,20 +84,14 @@ import { CategoryGrid, ConfirmAgain } from "./cards/CategoryGrid";
 import { NumberInput } from "./cards/NumberInput";
 import { RulesIcon } from "./cards/RulesIcon";
 import { BUTTON, BUTTON_SELECTED, FIELD, useEdition } from "./cards/shared";
+import { MetricGrid } from "./cards/weather";
 import { coveredHeight, TOP_INSET } from "./map/view";
 import { headerSlot } from "./PanelSheet";
 import { TypeIcon } from "./TypeIcon";
 
-const TYPES: Question["id"][] = [
-    "radius",
-    "thermometer",
-    "tentacles",
-    "matching",
-    "measuring",
-];
-
 /** Seekers ask from where they are, so a room's live location comes first. */
 const ownLocation = () => {
+    if (noGps.get() && !hider.get().enabled) return handPlace.get();
     const fix = room.get() && !hider.get().enabled ? currentFix() : null;
     return fix && Date.now() - fix.at < LOCATION_FRESH_MS
         ? { lat: fix.lat, lng: fix.lng }
@@ -158,6 +158,7 @@ const categoryData = (
                     },
                 }
               : {}),
+        ...degreeStep(value, sizeNow.get()),
         ...lengthStart(value!, houseRules.get()),
         ...(value === "custom-points" && { geo: [] }),
         ...(value === "custom-measure" && {
@@ -167,6 +168,7 @@ const categoryData = (
 };
 
 const added = (key: number) => {
+    enterAsked(key);
     focusedQuestion.set(null);
     focusedQuestion.set(key);
 };
@@ -193,6 +195,8 @@ export const startEntry = (entry: Entry, key?: number) => {
             { units: distance!.unit },
         ).geometry.coordinates;
         add({ latA: centre.lat, lngA: centre.lng, latB, lngB, distance });
+    } else if (type === "weather") {
+        add({ ...centre, metric: value });
     } else {
         rememberCategory(type, value!);
         const reach = tentacleDistance(
@@ -308,6 +312,14 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
         startView.set(null);
     }, []);
 
+    // While there is a connection, for the questions to come
+    const weather = hasWeather(rules);
+    const nature = hasNature(rules);
+    React.useEffect(() => {
+        if (weather) void refreshWeather();
+        if (nature) void preloadNature(rules);
+    }, [weather, nature]);
+
     // Each step starts at its top, wherever the one before was scrolled to
     React.useEffect(() => {
         top.current?.scrollIntoView({ block: "start" });
@@ -341,9 +353,10 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
         value: 1,
         unit: EDITIONS[chosen].defaultUnit,
     };
-    const types = TYPES.filter(
-        (id) => id !== "tentacles" || hasTentacles(size, rules),
+    const types = askTypes(size, rules).filter(
+        (id) => id !== "photo" || !forHider,
     );
+    const double = rules.xNo;
 
     return (
         <div ref={top} className="flex flex-col gap-2 text-foreground">
@@ -377,31 +390,31 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
 
             {!view && (
                 <div className="grid grid-cols-2 gap-1">
-                    {[...types, ...(forHider ? [] : ["photo" as const])].map(
-                        (id) => (
-                            <button
-                                key={id}
-                                type="button"
-                                className={TYPE_BUTTON}
-                                onClick={() => setView(id)}
-                            >
-                                {id === "photo" ? (
-                                    <Camera aria-hidden className="size-7" />
-                                ) : (
-                                    <TypeIcon type={id} />
-                                )}
-                                <span className="text-[15px] font-semibold">
-                                    {TITLES[id]}
-                                </span>
-                                <span className="sr-only">{cardLine(id)}</span>
-                                <span className="-my-2 scale-[0.75]">
-                                    <PlayingCards
-                                        cards={{ ...CARDS[id], times: 1 }}
-                                    />
-                                </span>
-                            </button>
-                        ),
-                    )}
+                    {types.map((id) => (
+                        <button
+                            key={id}
+                            type="button"
+                            className={TYPE_BUTTON}
+                            onClick={() => setView(id)}
+                        >
+                            {id === "photo" ? (
+                                <Camera aria-hidden className="size-7" />
+                            ) : (
+                                <TypeIcon type={id} />
+                            )}
+                            <span className="text-[15px] font-semibold">
+                                {TITLES[id]}
+                            </span>
+                            <span className="sr-only">
+                                {cardLine(id, double)}
+                            </span>
+                            <span className="-my-2 scale-[0.75]">
+                                <PlayingCards
+                                    cards={{ ...cardsOf(id, double), times: 1 }}
+                                />
+                            </span>
+                        </button>
+                    ))}
                     <button
                         type="button"
                         className={TYPE_BUTTON}
@@ -425,7 +438,7 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
 
             {view && view !== "left" && (
                 <p className="text-[13px] text-muted-foreground">
-                    {cardLine(view)}
+                    {cardLine(view, double)}
                 </p>
             )}
 
@@ -538,6 +551,14 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                 />
             )}
 
+            {view === "weather" && (
+                <MetricGrid
+                    onPick={(entry) => {
+                        if (startEntry(entry)) onClose();
+                    }}
+                />
+            )}
+
             {view === "photo" && <PhotoPicker onClose={onClose} />}
 
             {view === "left" && (
@@ -606,7 +627,7 @@ export const AddQuestionButton = () => {
                 <ListChecks aria-hidden className="size-4" />
                 What is left
             </button>
-            {inRoom && <PhotoGalleryButton />}
+            {(inRoom || isHider) && <PhotoGalleryButton />}
         </div>
     );
 };

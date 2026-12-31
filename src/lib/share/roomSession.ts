@@ -20,6 +20,8 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { crowdedOut } from "@/lib/game/crossing";
+import type { Resumed } from "@/lib/game/model";
+import { noGps } from "@/lib/gps";
 import { hider, INITIAL_HIDER } from "@/lib/hider";
 import { questionHash } from "@/maps/hiderAnswer";
 import { type Question, questionSchema } from "@/maps/schema";
@@ -222,17 +224,25 @@ const ANSWER_FIELDS = [
     "lengthComparison",
     "none",
     "hiderCloser",
+    "higher",
 ];
 
 /** Written once: whoever asks a photo question first has asked it. */
 const PHOTO_ASK = "q:ask-";
 /** When the list sent a question: of the same phone as the question itself. */
 const QUEUED = "q:queued-";
+/** The clock runs on without an answer: the first tap counts. */
+const RESUMED = "q:resume-";
+/** Its round note, which has to name the same player. */
+const RESUME_NOTE = "q:flag-resume-";
 const RULES = "q:rules";
 const CURSE = "q:curse-";
 
 const combinable: Combinable = (key, base, value) =>
-    key === RULES || key.startsWith(CURSE)
+    key === RULES ||
+    key.startsWith(CURSE) ||
+    key.startsWith(RESUMED) ||
+    key.startsWith(RESUME_NOTE)
         ? value !== null
         : key.startsWith(PHOTO_ASK)
           ? base === null
@@ -1192,6 +1202,17 @@ const mergeInto =
         if (key.startsWith(PHOTO_ASK) || key.startsWith(QUEUED)) {
             return theirs ?? undefined;
         }
+        if (key.startsWith(RESUMED)) {
+            const [a, b] = [mine, theirs] as (Resumed | null)[];
+            // An undo, or another question under this key: the later one
+            if (!a || !b || a.asked !== b.asked) return undefined;
+            return a.at < b.at ? a : b;
+        }
+        if (key.startsWith(RESUME_NOTE)) {
+            const [a, b] = [mine, theirs] as ({ at: number } | null)[];
+            if (!a || !b) return undefined;
+            return a.at < b.at ? a : b;
+        }
         const result = mergeQuestion(base, mine, theirs, options);
         const value = result && normalize(key, result.value);
         if (!value) return undefined;
@@ -1368,6 +1389,11 @@ export function startRoomLoop() {
             if (value.enabled !== old?.enabled) onPresenceChoice();
         }),
         shareLocation.listen(onPresenceChoice),
+        // The others see whether it is GPS
+        noGps.listen(() => {
+            showPlayers();
+            syncPresence();
+        }),
         deps.onVisibilityChange(() => {
             updateTracking();
             if (deps.isVisible()) wake();

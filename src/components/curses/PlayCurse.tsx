@@ -4,7 +4,8 @@ import { useStore } from "@nanostores/react";
 import { Ban, Dices, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { CardPick, useCardName } from "@/components/deck/CardTile";
+import { CardPick } from "@/components/deck/CardPick";
+import { useCardName } from "@/components/deck/CardTile";
 import {
     actionClass,
     boxClass,
@@ -16,6 +17,7 @@ import {
 import { Note, Sheet } from "@/components/share/parts";
 import { type CastCost, castCost } from "@/lib/game/castCost";
 import { setSecret } from "@/lib/game/curseEffects";
+import { CURSE_TITLES } from "@/lib/game/curseGroups";
 import {
     activeCurses,
     cleanNumber,
@@ -31,16 +33,24 @@ import {
     saveOwnCurse,
 } from "@/lib/game/curses";
 import { forSize, specOf } from "@/lib/game/curseSpecs";
-import { canPay, isPaid, type Price } from "@/lib/game/hiderDeck";
+import {
+    canPay,
+    isPaid,
+    type Price,
+    shuffled,
+    wholePrice,
+} from "@/lib/game/hiderDeck";
 import {
     asks,
     curseDeck,
     curseNext,
+    hidesAlone,
+    houseRules,
     replies,
     second,
     sizeNow,
 } from "@/lib/game/ledger";
-import { areaCardSets, curseChoice } from "@/lib/game/localCurses";
+import { curseChoice, isElsewhere } from "@/lib/game/localCurses";
 import { infoToSend } from "@/lib/game/mapInfo";
 import {
     formatClock,
@@ -59,7 +69,7 @@ import { cn } from "@/lib/utils";
 import { CastConfirm, CostBox, useCastFacts, warnedClass } from "./CastConfirm";
 import { CurseFacts } from "./CurseFacts";
 import { CurseHead } from "./CurseHead";
-import { Die } from "./Die";
+import { Die, DieInput } from "./Die";
 import { LongShotCast } from "./LongShot";
 import { FarPreview, NextStation } from "./MapInfo";
 import {
@@ -159,6 +169,14 @@ const CastDie = ({
     onDone: (works: boolean) => void;
 }) => {
     const [value, setValue] = useState(0);
+    const [real, setReal] = useState(false);
+    const rolled = (n: number) => {
+        setValue(n);
+        onDone(works.includes(n));
+    };
+    if (!value && real) {
+        return <DieInput label="Your die showed" onPick={rolled} />;
+    }
     if (!value) {
         return (
             <>
@@ -169,18 +187,14 @@ const CastDie = ({
                     <button
                         type="button"
                         className={actionClass}
-                        onClick={() => onDone(true)}
+                        onClick={() => setReal(true)}
                     >
-                        Rolled, it works
+                        Enter a real roll
                     </button>
                     <button
                         type="button"
                         className={primaryClass}
-                        onClick={() => {
-                            const rolled = rollDie();
-                            setValue(rolled);
-                            onDone(works.includes(rolled));
-                        }}
+                        onClick={() => rolled(rollDie())}
                     >
                         <Dices aria-hidden className="size-5" />
                         Roll
@@ -194,7 +208,7 @@ const CastDie = ({
             <Die value={value} />
             <p role="status" className="text-[17px] font-bold leading-tight">
                 {works.includes(value)
-                    ? "It works. Send it."
+                    ? "It works."
                     : "No effect. Discard the card."}
             </p>
         </div>
@@ -316,6 +330,7 @@ export const Compose = ({
     useStore(second);
     const blocking = activeCurses().find((c) => c.blocks);
     const me = useStore(hider);
+    const alone = useStore(hidesAlone);
     const tooLate = !!found?.notInEndgame && !!runningEndgame(me);
     // Nothing is refused: GPS can be off, and players may agree otherwise
     const warning = [
@@ -324,7 +339,11 @@ export const Compose = ({
             !banned.every(Boolean) &&
             "Fewer than 3 questions are chosen.",
         spec.needsGive &&
-            !spec.give?.every((f) => Number(values[f.id]) > 0) &&
+            !spec.give?.every((f) =>
+                f.type === "number"
+                    ? Number(values[f.id]) > 0
+                    : !!values[f.id]?.trim(),
+            ) &&
             `Not filled in: ${spec.give?.map((f) => f.label).join(", ")}.`,
         travel && !place && "No place is chosen.",
         blocks &&
@@ -337,7 +356,17 @@ export const Compose = ({
     const since = useStore(casting)[draft.card ?? ""] ?? 0;
     const facts = useCastFacts([draft.card]);
     const all = pay?.price?.count === "hand" && !chosen.length;
-    const paid = all ? pay!.others : chosen;
+    // Drawn once, so that going back and forth is no second try
+    const [chance] = useState(() =>
+        pay?.price?.random
+            ? shuffled(
+                  pay.others.filter((c) => canPay(c, pay.price!, size)),
+              ).slice(0, 1)
+            : null,
+    );
+    const paid = all
+        ? wholePrice(pay!.price!, pay!.others)
+        : (chance ?? chosen);
     const owing = !!pay?.price && !isPaid(pay.price, paid, pay.others, size);
     const checked = castCost(draft.card, {
         ...facts,
@@ -455,7 +484,13 @@ export const Compose = ({
                 </>
             )}
             {cost && <CostBox cost={cost} />}
-            {pay?.price && (
+            {chance?.length ? (
+                <Note>
+                    One of your other cards goes. You see which one once the
+                    curse is played.
+                </Note>
+            ) : null}
+            {pay?.price && !chance?.length && (
                 <CardPick
                     cards={pay.others.filter((c) =>
                         canPay(c, pay.price!, size),
@@ -678,10 +713,14 @@ export const Compose = ({
                             ? "Play now anyway…"
                             : "Play now"
                         : warned
-                          ? "Send anyway…"
-                          : photo || subject || atOnce || pay
-                            ? "Send"
-                            : "Send without photo"}
+                          ? alone
+                              ? "Play anyway…"
+                              : "Send anyway…"
+                          : alone
+                            ? "Play it"
+                            : photo || subject || atOnce || pay
+                              ? "Send"
+                              : "Send without photo"}
                 </button>
                 {openAsk && !atOnce && !dud && (
                     <button
@@ -726,7 +765,10 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
         if (!picking) setAway(false);
     }, [picking]);
     const own = useStore(ownCurses);
-    const deck = useStore(curseDeck)?.cards ?? [];
+    const { cardsOff = [] } = useStore(houseRules);
+    const deck = (useStore(curseDeck)?.cards ?? []).filter(
+        (c) => !c.card || !(cardsOff.includes(c.card) || isElsewhere(c.card)),
+    );
     const size = useStore(sizeNow);
     const typed = query.trim();
     const wanted = typed.toLowerCase();
@@ -748,10 +790,20 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
         [facts, ids.join()],
     );
     const sets = [
-        ...areaCardSets(found),
-        { title: "Base game", list: found.filter((c) => c.set === "base") },
         {
-            title: "Expansion",
+            title: CURSE_TITLES.area,
+            list: found.filter((c) => c.set === "area"),
+        },
+        {
+            title: CURSE_TITLES.expert,
+            list: found.filter((c) => c.set === "expert"),
+        },
+        {
+            title: CURSE_TITLES.base,
+            list: found.filter((c) => c.set === "base"),
+        },
+        {
+            title: CURSE_TITLES.expansion,
             list: found.filter((c) => c.set === "expansion"),
         },
     ];
@@ -816,7 +868,9 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
                                 </button>
                             </li>
                         )}
-                        {numbered.length > 0 && <Group title="Your cards" />}
+                        {numbered.length > 0 && (
+                            <Group title="Your numbered cards" />
+                        )}
                         {numbered.map((c) => (
                             <li key={c.number} className="flex">
                                 <Row
@@ -828,7 +882,7 @@ export const PlayCurse = ({ onClose }: { onClose: () => void }) => {
                                 />
                             </li>
                         ))}
-                        {mine.length > 0 && <Group title="Own" />}
+                        {mine.length > 0 && <Group title="Your own" />}
                         {mine.map((c) => (
                             <li key={c.name} className="flex gap-1">
                                 <Row

@@ -171,6 +171,141 @@ export const PHOTO_RULES: PhotoRule[] = [
     },
 ];
 
+const FROM_ENTRANCE = "Taken from a station entrance (any entrance)";
+const TOP_UP = "Top in the upper third of the picture";
+const STRETCHED = ["Arm stretched out", "Normal lens"];
+
+/** Those of expert mode, which take the place of the ones above. */
+export const EXPERT_PHOTOS: PhotoRule[] = [
+    {
+        id: "x-sky",
+        name: "The sky, as a timelapse",
+        sizes: ALL,
+        must: [
+            "Filmed for 5 minutes",
+            "Sky fills at least three quarters of the picture",
+            "0.5x lens",
+        ],
+        note: "Send the video in your group chat, then tap that you sent it outside the app.",
+    },
+    {
+        id: "x-street",
+        name: "The nearest street",
+        sizes: ALL,
+        must: ["Both sides of the street visible"],
+    },
+    {
+        id: "x-above",
+        name: "You, from above",
+        sizes: ALL,
+        must: STRETCHED,
+    },
+    { id: "x-front", name: "You, from the front", sizes: ALL, must: STRETCHED },
+    {
+        id: "x-below",
+        name: "You, from below",
+        sizes: ALL,
+        must: [...STRETCHED, "You fill at most a fifth of the picture"],
+    },
+    {
+        id: "x-trees",
+        name: "The three trees nearest to the station",
+        sizes: ALL,
+        must: [FROM_ENTRANCE, "Each tree whole"],
+        note: "It may take several photos.",
+    },
+    {
+        id: "x-tallest",
+        name: "The tallest structure in sight",
+        sizes: ALL,
+        must: ["Full width visible", TOP_UP],
+    },
+    {
+        id: "x-tall-building",
+        name: "The tallest building above three stories seen from the station",
+        sizes: ALL,
+        must: [FROM_ENTRANCE, "Roof and full width visible", TOP_UP],
+    },
+    {
+        id: "x-random",
+        name: "A random place in your zone",
+        sizes: ALL,
+        must: [
+            "The app rolls a place in the zone and a direction to face",
+            "Taken there, facing that way",
+        ],
+    },
+    {
+        id: "x-building",
+        name: "Any building seen from the station",
+        sizes: ALL,
+        must: [FROM_ENTRANCE, "Bottom and full width, up to four stories"],
+    },
+    {
+        id: "x-widest",
+        name: "The widest street",
+        sizes: BIGGER,
+        must: ["Straight across, at eye level", "0.5x lens"],
+    },
+    {
+        id: "x-platform",
+        name: "The station platform",
+        sizes: BIGGER,
+        must: ["At eye level", "Zoom of 2x at most"],
+    },
+    {
+        id: "x-roundabout",
+        name: "A roundabout",
+        sizes: BIGGER,
+        must: ["From the edge towards the middle", "0.5x lens"],
+    },
+    {
+        id: "x-coast",
+        name: "The coastline",
+        sizes: BIGGER,
+        must: ["Where water meets land", "Zoom of 3x at most"],
+    },
+    {
+        id: "x-water",
+        name: "The largest inland body of water",
+        sizes: BIGGER,
+        must: ["Both banks, or the horizon", "Zoom of 3x at most"],
+    },
+    {
+        id: "x-three-buildings",
+        name: "Three buildings seen from the station",
+        sizes: BIGGER,
+        must: [FROM_ENTRANCE, "Bottom and full width, up to four stories"],
+    },
+    {
+        id: "x-interior",
+        name: "The inside of the station",
+        sizes: LARGE,
+        must: ["As much of the largest room as possible", "0.5x lens"],
+    },
+    {
+        id: "x-sports",
+        name: "A sports field",
+        sizes: LARGE,
+        must: ["From the edge towards the middle", "Normal lens"],
+    },
+    {
+        id: "x-stops",
+        name: "Every other rail stop in your zone",
+        sizes: LARGE,
+        must: ["Each entrance, with some of the door frame"],
+    },
+    {
+        id: "x-mountain",
+        name: "The tallest mountain seen from the station",
+        sizes: LARGE,
+        must: [FROM_ENTRANCE, "Zoom of 3x at most", TOP_UP],
+    },
+];
+
+export const bookPhotos = (expert = false) =>
+    expert ? EXPERT_PHOTOS : PHOTO_RULES;
+
 /** What goes for every photo. */
 export const PHOTO_GENERAL = [
     "In the normal picture shape of the phone",
@@ -199,7 +334,7 @@ export const ownPhotos = (photos?: PhotoSettings): PhotoRule[] =>
 
 /** Also finds those which are not in play any more. */
 export const ruleOfSubject = (subject: string, photos?: PhotoSettings) =>
-    [...PHOTO_RULES, ...ownPhotos(photos)].find(
+    [...PHOTO_RULES, ...EXPERT_PHOTOS, ...ownPhotos(photos)].find(
         (rule) => photoSubject(rule.id) === subject,
     );
 
@@ -207,13 +342,26 @@ export const isInPlay = (
     rule: PhotoRule,
     size: GameSize,
     photos?: PhotoSettings,
-) => photos?.picked?.[rule.id] ?? rule.sizes.includes(size);
+    /** The expert photos are in use, and the usual ones are the extras. */
+    expert = false,
+) =>
+    photos?.picked?.[rule.id] ??
+    (rule.sizes.includes(size) &&
+        (rule.id.startsWith("own-") || isExpertPhoto(rule) === expert));
+
+const isExpertPhoto = (rule: PhotoRule) => EXPERT_PHOTOS.includes(rule);
 
 /** What may be asked: the players' own first, then the rulebook's. */
-export const photosInPlay = (size: GameSize, photos?: PhotoSettings) =>
-    [...ownPhotos(photos), ...PHOTO_RULES].filter((rule) =>
-        isInPlay(rule, size, photos),
-    );
+export const photosInPlay = (
+    size: GameSize,
+    photos?: PhotoSettings,
+    expert = false,
+) =>
+    [
+        ...ownPhotos(photos),
+        ...bookPhotos(expert),
+        ...bookPhotos(!expert),
+    ].filter((rule) => isInPlay(rule, size, photos, expert));
 
 /** How the question is named in lists. */
 export const photoLabel = (rule: PhotoRule) => `Photo: ${rule.name}`;

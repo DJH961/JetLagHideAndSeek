@@ -11,7 +11,8 @@ import type { MapArea } from "@/maps/engine";
 
 const lngLat = z.tuple([z.number(), z.number()]);
 
-const cardSchema = z
+/** A regional curse, one of those in `cards.json`. */
+export const cardSchema = z
     .object({
         /** Kept in records and in the house rules; never change it. */
         id: z.string().min(1),
@@ -105,11 +106,15 @@ export const manifestSchema = z
                     .strict(),
             )
             .optional(),
-        cards: z.array(cardSchema).optional(),
+        /** `cards.json` here: curses about the place. */
+        cards: z.boolean().optional(),
         /** A game area ready to pick, with its own station list. */
         ready: z
             .object({
-                icon: z.enum(["waves"]).optional(),
+                /** Other names the search finds it by. */
+                aliases: z.array(z.string()).optional(),
+                /** Where it is, below the name in the search. */
+                detail: z.string().optional(),
                 outline: z.array(lngLat).min(4),
                 stations: z.array(readyStationSchema),
                 /** Owns station edits saved before there were several. */
@@ -137,16 +142,18 @@ export const packById = (id: string | undefined) =>
 
 /* Data files, loaded when needed */
 
-const files = import.meta.glob("../areas/*/{zones,stations}.json", {
+const files = import.meta.glob("../areas/*/{zones,stations,cards}.json", {
     import: "default",
 });
 
-export const hasAreaFile = (pack: AreaPack, name: "zones" | "stations") =>
+type AreaFile = "zones" | "stations" | "cards";
+
+export const hasAreaFile = (pack: AreaPack, name: AreaFile) =>
     `../areas/${pack.id}/${name}.json` in files;
 
 export const loadAreaFile = async (
     pack: AreaPack,
-    name: "zones" | "stations",
+    name: AreaFile,
 ): Promise<unknown> => files[`../areas/${pack.id}/${name}.json`]?.();
 
 /** Address of a file in `public/areas/<id>/`. */
@@ -177,6 +184,54 @@ export const metresToBorder = (pack: AreaPack, lat: number, lng: number) => {
               units: "meters",
           })
         : Infinity;
+};
+
+/** Larger parts of an area say enough about where it is. */
+const MOST_PARTS = 20;
+/** Points looked at across each part, in both directions. */
+const STEPS = 14;
+
+/** How much of an area lies within the pack, from 0 to 1. */
+export const shareInPack = (
+    pack: AreaPack,
+    area: {
+        features: GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon>[];
+    },
+) => {
+    const shape = shapeOf(pack);
+    if (!shape || !area.features.length) return 0;
+    const [w, s, e, n] = turf.bbox(shape.area);
+    const whole = turf.bbox(turf.featureCollection(area.features));
+    if (whole[0] > e || whole[2] < w || whole[1] > n || whole[3] < s) return 0;
+    const parts = turf
+        .flatten(turf.featureCollection(area.features))
+        .features.map((part) => ({ part, size: turf.area(part) }))
+        .sort((a, b) => b.size - a.size)
+        .slice(0, MOST_PARTS);
+    let inside = 0;
+    let total = 0;
+    for (const { part, size } of parts) {
+        const [west, south, east, north] = turf.bbox(part);
+        const points: [number, number][] = [];
+        for (let i = 0; i < STEPS * STEPS; i++) {
+            const point: [number, number] = [
+                west + (((i % STEPS) + 0.5) / STEPS) * (east - west),
+                south +
+                    ((Math.floor(i / STEPS) + 0.5) / STEPS) * (north - south),
+            ];
+            if (turf.booleanPointInPolygon(point, part)) points.push(point);
+        }
+        if (!points.length) {
+            points.push(part.geometry.coordinates[0][0] as [number, number]);
+        }
+        const held = points.filter((p) =>
+            turf.booleanPointInPolygon(p, shape.area),
+        );
+        // A part without an area, such as a place of one point, still counts
+        inside += ((size || 1) * held.length) / points.length;
+        total += size || 1;
+    }
+    return inside / total;
 };
 
 /** A border is only known to about 100 m, and so are stations at it. */
@@ -241,6 +296,36 @@ export const readyPackOf = (area: Drawn) =>
               (x) => x.ready && x.name === area.features[0].properties?.name,
           )
         : undefined;
+
+const plain = (text: string) =>
+    text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+
+/** Ready-made areas a search is about; found like any other place. */
+export const findReady = (search: string) => {
+    const wanted = plain(search);
+    if (wanted.length < 3) return [];
+    return AREA_PACKS.filter((pack) =>
+        [pack.name, ...(pack.ready?.aliases ?? [])].some(
+            (name) =>
+                pack.ready &&
+                (plain(name).startsWith(wanted) ||
+                    plain(name)
+                        .split(" ")
+                        .some((word) => word.startsWith(wanted))),
+        ),
+    );
+};
+
+/** As `placeDetail`: "Germany, Austria · about 150 × 160 km". */
+export const readyDetail = (pack: AreaPack, unit: "kilometers" | "miles") => {
+    const [west, south, east, north] = turf.bbox(
+        turf.lineString(pack.ready!.outline),
+    );
+    const length = (to: [number, number]) =>
+        Math.round(turf.distance([west, south], to, { units: unit }));
+    const size = `about ${length([east, south])} × ${length([west, north])} ${unit === "miles" ? "mi" : "km"}`;
+    return [pack.ready!.detail, size].filter(Boolean).join(" · ");
+};
 
 export const areaLabel = (area: Drawn) => readyPackOf(area)?.name ?? DRAWN_AREA;
 

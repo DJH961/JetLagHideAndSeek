@@ -91,6 +91,7 @@ export const QUESTION_LABELS: Record<Question["id"], string> = {
     tentacles: "Tentacles",
     matching: "Matching",
     measuring: "Measuring",
+    weather: "Weather",
 };
 
 /** What drew an entry nobody asked, which has no number; null for a question. */

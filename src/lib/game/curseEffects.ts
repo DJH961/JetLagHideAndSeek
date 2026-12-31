@@ -4,7 +4,9 @@
  */
 import { persistentAtom } from "@nanostores/persistent";
 
+import { questions } from "@/lib/context";
 import type { GameSize } from "@/lib/edition";
+import { QUESTION_LABELS } from "@/lib/questionStyle";
 
 import {
     asks,
@@ -15,9 +17,17 @@ import {
     records,
     replies,
     undone,
+    writeRecords,
 } from "./ledger";
-import type { Ask, CardEffect, Curse, DrawMark, Reply } from "./model";
-import { type AskType, hasTentacles } from "./rules";
+import {
+    type Ask,
+    type CardEffect,
+    type Curse,
+    type DrawMark,
+    type Reply,
+    undoMs,
+} from "./model";
+import { type AskType, askTypes, isNo } from "./rules";
 
 /**
  * What a curse such as Tiny Home does to the zones. `others`: how many more
@@ -68,12 +78,54 @@ export const questionsLeft = (curse: Curse) =>
         ? null
         : curse.questions - countedBy(curse).length;
 
+/** The answer as fields of the question; null while the seekers have none. */
+const answerOf = (key: number): Record<string, unknown> | null => {
+    const reply = replies.get().find((r) => r.key === key);
+    if (!reply || reply.outcome !== "answered") return null;
+    if (reply.patch) return reply.patch;
+    const question = questions.get().find((q) => q.key === key);
+    return question && question.data.answered !== false ? question.data : null;
+};
+
+/** Whether the seekers got a "no" to it; false for all without yes and no. */
+export const wasNo = (ask: Pick<Ask, "key" | "type">) => {
+    const answer = answerOf(ask.key);
+    return !!answer && isNo(ask.type, answer);
+};
+
+const isShown = (key: number) =>
+    replies.get().some((r) => r.key === key && r.revealAt <= gameNow());
+
+/** A Bermuda Triangle ends with the first radar which hits. */
+const wasHit = (curse: Curse) =>
+    asks
+        .get()
+        .some(
+            (ask) =>
+                ask.type === "radius" &&
+                ask.at > curse.at &&
+                isShown(ask.key) &&
+                answerOf(ask.key)?.within === true,
+        );
+
+const inTriangle = () =>
+    curses
+        .get()
+        .find(
+            (c) =>
+                c.card === "bermuda-triangle" &&
+                c.liftedAt === undefined &&
+                !wasHit(c),
+        );
+
+/** While it lasts, any radar may be asked as often as they like. */
+export const freeRadars = () => !!inTriangle();
+
 /** Whether all its questions were asked and replied to. */
 export const isSpent = (curse: Curse) =>
-    questionsLeft(curse) === 0 &&
-    countedBy(curse).every((ask) =>
-        replies.get().some((r) => r.key === ask.key && r.revealAt <= gameNow()),
-    );
+    (curse.card === "bermuda-triangle" && wasHit(curse)) ||
+    (questionsLeft(curse) === 0 &&
+        countedBy(curse).every((ask) => isShown(ask.key)));
 
 /** Whether the curse of this card counts for this question. */
 export const cursedBy = (card: string, key: number) => {
@@ -100,6 +152,7 @@ export const hashOf = (text: string) => {
     return (hash ^ (hash >>> 15)) >>> 0;
 };
 
+/** The order is part of what every phone works out the same way. */
 const TYPES: AskType[] = [
     "matching",
     "measuring",
@@ -107,6 +160,7 @@ const TYPES: AskType[] = [
     "radius",
     "tentacles",
     "photo",
+    "weather",
 ];
 
 const sizeOfGame = () =>
@@ -114,9 +168,8 @@ const sizeOfGame = () =>
 
 /** The category Spotty Memory has off now; drawn anew after every question. */
 export const offType = (curse: Curse): AskType => {
-    const types = hasTentacles(sizeOfGame(), houseRules.get())
-        ? TYPES
-        : TYPES.filter((t) => t !== "tentacles");
+    const inPlay = askTypes(sizeOfGame(), houseRules.get());
+    const types = TYPES.filter((t) => inPlay.includes(t));
     return types[
         hashOf(`${curse.id}:${askedSince(curse).length}`) % types.length
     ];
@@ -125,6 +178,10 @@ export const offType = (curse: Curse): AskType => {
 /** The name of the curse which keeps this question from being asked. */
 export const bannedBy = (subject: string) => {
     const type = subject.split(":")[0];
+    if (type !== "photo" && type !== "radius") {
+        const triangle = inTriangle();
+        if (triangle) return triangle.name;
+    }
     return (
         curses
             .get()
@@ -147,16 +204,86 @@ export interface Roll {
     value: number;
     /** What the die does by itself; null from 5 up. */
     outcome: "veto" | "randomize" | null;
+    /** Entered by hand, for a real die: who did, in a room. */
+    typed?: { name?: string };
 }
+
+/** Record `q:die-<curse>:<question>`: what a real die showed instead. */
+const dieKey = (curse: string, key: number) => `q:die-${curse}:${key}`;
 
 export const rollsFor = (key: number): Roll[] =>
     (["void", "chasm"] as const).flatMap((card) => {
         const curse = cursedBy(card, key);
         // A drawn question has had its roll
         if (!curse || originOf(key) !== key) return [];
-        const value = 1 + (hashOf(`${curse.id}:${key}`) % 6);
-        return [{ curse, value, outcome: value <= 4 ? DICE[card] : null }];
+        const typed = records.get()[dieKey(curse.id, key)] as
+            | { value: number; name?: string }
+            | undefined;
+        const value = typed?.value ?? 1 + (hashOf(`${curse.id}:${key}`) % 6);
+        const outcome = value <= 4 ? DICE[card] : null;
+        return [
+            {
+                curse,
+                value,
+                outcome,
+                ...(typed && { typed: { name: typed.name } }),
+            },
+        ];
     });
+
+const hasDraw = (key: number) =>
+    Object.keys(records.get()).some((name) =>
+        name.startsWith(`q:draw-${key}_`),
+    );
+
+/** The reply is what the die made of it, not what a hider said. */
+const byDie = (reply: Reply, ask: Ask) =>
+    reply.at === ask.at + 1 && reply.outcome !== "answered";
+
+/**
+ * How long the die of a question can still be entered by hand, in ms: until
+ * somebody answers or a new question is drawn.
+ */
+export const dieFixLeft = (key: number, now = gameNow()) => {
+    const ask = asks.get().find((a) => a.key === key);
+    if (!ask || gameClock.get()?.foundAt != null) return 0;
+    if (!rollsFor(key).length) return 0;
+    const all = records.get();
+    const reply = all[`q:reply-${key}`] as Reply | undefined;
+    if (reply && !byDie(reply, ask)) return 0;
+    // Vetoed, the next question may be on its way
+    const next = asks.get().some((a) => a.key !== key && a.at > ask.at);
+    if (hasDraw(key) || next) return 0;
+    const window = undoMs(houseRules.get());
+    return Math.max(0, Math.min(window, ask.at + window - now));
+};
+
+/** For both sides: a real die showed this for the question. */
+export const setDie = (
+    key: number,
+    curse: string,
+    value: number,
+    name?: string,
+) => {
+    if (!dieFixLeft(key)) return false;
+    // What becomes of the question then is for the hiders' phones, see below
+    writeRecords(
+        { [dieKey(curse, key)]: { value, ...(name && { name }) } },
+        { soon: true },
+    );
+    return true;
+};
+
+const diceReply = (ask: Ask, outcome: "veto" | "randomize"): Reply => ({
+    key: ask.key,
+    outcome,
+    at: ask.at + 1,
+    revealAt: ask.at + 1,
+    label: outcome === "veto" ? "Vetoed" : "Randomized",
+    ...(outcome === "randomize" && {
+        seed: hashOf(`${ask.key}-${ask.at}`),
+    }),
+});
 
 const applied = new Set<string>();
 
@@ -165,28 +292,30 @@ const applied = new Set<string>();
  * same record, so that it counts once however many are awake.
  */
 export const rolledReplies = () => {
-    const out: Record<string, Reply> = {};
+    const out: Record<string, Reply | null> = {};
     if (gameClock.get()?.foundAt != null) return out;
     for (const ask of asks.get()) {
         const name = `q:reply-${ask.key}`;
-        const id = `${ask.key}-${ask.at}`;
-        if (applied.has(id) || records.get()[name]) continue;
+        const rolls = rollsFor(ask.key);
+        const outcome = rolls.find((r) => r.outcome)?.outcome ?? null;
+        const typed = rolls.some((r) => r.typed);
+        const id = `${ask.key}-${ask.at}-${typed ? outcome : ""}`;
+        const reply = records.get()[name] as Reply | undefined;
+        if (reply && typed && byDie(reply, ask)) {
+            // A real die said something else than the one in the app
+            if (outcome !== reply.outcome && !hasDraw(ask.key)) {
+                out[name] = outcome ? diceReply(ask, outcome) : null;
+            }
+            continue;
+        }
+        if (applied.has(id) || reply || !outcome) continue;
         if (replies.get().some((r) => r.key === ask.key)) continue;
         // Taken back by hand, it stays so
         if (undone.get().some((u) => u.key === ask.key && u.asked === ask.at)) {
             continue;
         }
-        const outcome = rollsFor(ask.key).find((r) => r.outcome)?.outcome;
-        if (!outcome) continue;
         applied.add(id);
-        out[name] = {
-            key: ask.key,
-            outcome,
-            at: ask.at + 1,
-            revealAt: ask.at + 1,
-            label: outcome === "veto" ? "Vetoed" : "Randomized",
-            ...(outcome === "randomize" && { seed: hashOf(id) }),
-        };
+        out[name] = diceReply(ask, outcome);
     }
     return out;
 };
@@ -260,6 +389,12 @@ export const toldProphecies = () =>
 
 /* Cards */
 
+/** As a Connoisseur names them. */
+export const CATEGORY_NAMES: Record<AskType, string> = {
+    ...QUESTION_LABELS,
+    photo: "Photo",
+};
+
 const FREE = ["impressionable-consumer", "gilded-inquiry"];
 
 export const cardEffect = (ask: Ask): CardEffect => {
@@ -290,8 +425,21 @@ export const cardEffect = (ask: Ask): CardEffect => {
         .map((c) => prophecyOf(c, origin))
         .find(Boolean);
     if (prophecy === "wrong") return { none: "Soothsayer: guessed wrong" };
+    const has = (card: string) => on.some((c) => c.card === card);
+    if (ask.type === "photo" && has("beholder")) {
+        return { none: "Beholder: photos are free" };
+    }
+    const fond = on.filter(
+        (c) =>
+            c.card === "connoisseur" &&
+            c.values?.category === CATEGORY_NAMES[ask.type],
+    ).length;
     return {
-        extra: cursedBy("overflowing-chalice", ask.key) ? 1 : 0,
+        extra: (cursedBy("overflowing-chalice", ask.key) ? 1 : 0) + fond,
+        keepMore: has("beholder") ? 1 : 0,
+        // Inside a Bermuda Triangle a miss costs nothing more
+        no: !has("bermuda-triangle") && wasNo(ask),
+        die: has("fortuna"),
         keepAll: on.some((c) => c.card === "divine-blessing"),
         triple: prophecy === "right",
     };

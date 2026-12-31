@@ -1,18 +1,11 @@
 /** Drawing from the deck in the app, choosing, and keeping to the hand limit. */
 import { useStore } from "@nanostores/react";
-import { Check, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
-import { drawText } from "@/components/game/CardReminder";
-import {
-    actionClass,
-    discardClass,
-    primaryClass,
-} from "@/components/hider/styles";
+import { drawText, Fortuna } from "@/components/game/CardReminder";
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
-import { Pair } from "@/components/tabs/parts";
 import { questions } from "@/lib/context";
-import { curseCard, taskText } from "@/lib/game/curses";
 import {
     deckNow,
     discard,
@@ -22,186 +15,27 @@ import {
     keepCards,
     kindId,
     kindOf,
-    textOf,
 } from "@/lib/game/hiderDeck";
-import { confirmDrawn, sizeNow } from "@/lib/game/ledger";
+import { confirmDrawn } from "@/lib/game/ledger";
 import { questionNumber } from "@/lib/numbering";
-import { cn } from "@/lib/utils";
 
-import {
-    CardPick,
-    HandTray,
-    type Purpose,
-    Tray,
-    useCardName,
-} from "./CardTile";
-import { CardBack, GameCard } from "./GameCard";
-import { HeldNow, useTitle } from "./Hand";
+import { Tray } from "./CardTile";
+import { Choose } from "./Choose";
+import { CardBack } from "./GameCard";
+import { HeldNow } from "./Hand";
 import { held, opened, putOff } from "./held";
 import { isCalm } from "./motion";
 import { Opening } from "./Opening";
 import { SendOff } from "./SendOff";
-import { CardPage, CurseCast } from "./Stage";
+import { CurseCast } from "./Stage";
 
 interface Due {
     key: number;
     label: string;
     cards: { draw: number; keep: number; times: number };
+    /** Fortuna: they may roll first. */
+    die?: boolean;
 }
-
-const costOf = (card: string) =>
-    curseCard(kindOf(card).id.replace(/^curse-/, ""))?.cost;
-
-/** All there is to know, for those which are chosen. */
-const Texts = ({ cards }: { cards: string[] }) => {
-    const nameOf = useCardName();
-    const size = useStore(sizeNow);
-    return (
-        <ul className="flex flex-col divide-y rounded-md border bg-card empty:hidden">
-            {cards.map((card) => (
-                <li key={card} className="px-3 py-2 text-[13px]">
-                    <b className="block text-[15px] font-semibold">
-                        {nameOf(card)}
-                    </b>
-                    <span className="text-muted-foreground">
-                        {textOf(card)}
-                        {costOf(card) &&
-                            ` You pay: ${taskText(costOf(card)!, size)}.`}
-                    </span>
-                </li>
-            ))}
-        </ul>
-    );
-};
-
-const LEAVE_MS = 300;
-
-const Choose = ({
-    title,
-    label,
-    cards,
-    count,
-    action,
-    dealt = false,
-    purpose,
-    onDone,
-}: {
-    title: string;
-    label: string;
-    cards: string[];
-    count: number;
-    action: string;
-    /** They come from the deck just now. */
-    dealt?: boolean;
-    purpose: Purpose;
-    onDone: (chosen: string[]) => void;
-}) => {
-    const all = count === cards.length;
-    const [chosen, setChosen] = useState<string[]>(all ? cards : []);
-    const [leaving, setLeaving] = useState(false);
-    const later = () => putOff.set(cards.join());
-    const nameOf = useCardName();
-    const holds = useTitle();
-    const hand = useStore(deckNow)?.hand ?? [];
-    return (
-        <CardPage
-            label={title}
-            title={title}
-            onClose={leaving ? () => {} : later}
-            foot={
-                <>
-                    {dealt && (
-                        <div className="flex flex-col gap-1">
-                            <h3 className="px-4 text-[13px] font-semibold tabular-nums">
-                                {holds}
-                            </h3>
-                            <HandTray count={hand.length} next={count}>
-                                {hand.map((card) => (
-                                    <span key={card} className="min-w-0">
-                                        <GameCard kind={kindOf(card)} mini />
-                                    </span>
-                                ))}
-                            </HandTray>
-                        </div>
-                    )}
-                    <Pair className="mx-2">
-                        <button
-                            type="button"
-                            className={actionClass}
-                            disabled={leaving}
-                            onClick={later}
-                        >
-                            Later
-                        </button>
-                        <button
-                            type="button"
-                            className={
-                                purpose === "discard"
-                                    ? discardClass
-                                    : primaryClass
-                            }
-                            disabled={leaving || chosen.length !== count}
-                            onClick={() => {
-                                setLeaving(true);
-                                setTimeout(
-                                    () => onDone(chosen),
-                                    dealt && !isCalm() ? LEAVE_MS : 0,
-                                );
-                            }}
-                        >
-                            {count === 0 ? (
-                                "OK"
-                            ) : (
-                                <>
-                                    {purpose === "discard" ? (
-                                        <Trash2
-                                            aria-hidden
-                                            className="size-4 shrink-0"
-                                        />
-                                    ) : (
-                                        <Check
-                                            aria-hidden
-                                            className="size-4 shrink-0"
-                                        />
-                                    )}
-                                    <span className="min-w-0 break-words">
-                                        {action}
-                                        {chosen.length === 1 &&
-                                            ` ${nameOf(chosen[0])}`}
-                                    </span>
-                                </>
-                            )}
-                        </button>
-                    </Pair>
-                </>
-            }
-        >
-            <div className="mx-auto flex w-full max-w-md flex-col gap-2 p-2">
-                <p className="px-2 text-[13px] text-muted-foreground">
-                    {label}
-                </p>
-                <CardPick
-                    cards={cards}
-                    chosen={chosen}
-                    of={dealt ? "draw" : "hand"}
-                    purpose={purpose}
-                    className={
-                        dealt
-                            ? cn("jl-row", leaving ? "jl-leave" : "jl-pop")
-                            : undefined
-                    }
-                    empty="No cards are left in the deck."
-                    onChange={(next) => {
-                        if (all || leaving) return;
-                        // With one to choose, a tap on another one moves it
-                        setChosen(count === 1 ? next.slice(-1) : next);
-                    }}
-                />
-                <Texts cards={chosen} />
-            </div>
-        </CardPage>
-    );
-};
 
 /** The deck itself, a little thinner as it runs out. */
 const Pile = ({ left, onTap }: { left: number; onTap: () => void }) => (
@@ -281,9 +115,10 @@ const Draw = ({
                 label={offer.label}
                 cards={offer.cards}
                 count={offer.keep}
-                action="Keep"
+                asOne={offer.asOne}
                 purpose="keep"
                 dealt
+                onAway={() => putOff.set(id)}
                 onDone={keep}
             />
         );
@@ -296,20 +131,22 @@ const Draw = ({
             <Choose
                 key={hand.join()}
                 title={`Discard ${over}`}
-                label={`Your hand holds ${limit}. Tap Later to play a card instead.`}
+                label={`Your hand holds ${limit}. Tap Later to play one.`}
                 cards={hand}
                 count={over}
-                action="Discard"
                 purpose="discard"
+                onAway={() => putOff.set(hand.join())}
                 onDone={discard}
             />
         );
     }
 
     if (!next || next.key === again) return null;
-    const { key, label, cards } = next;
+    const { key, label, cards, die } = next;
     const turn = (deck.draws[drawId(key)] ?? 0) + 1;
     const draw = () => drawForQuestion(key, label, cards);
+    // Not between two draws for the same question
+    const roll = die && turn === 1;
     return (
         <Sheet key={key} label="Draw your cards" onDismiss={onLater}>
             <p className="text-[13px] text-muted-foreground">{label}</p>
@@ -322,7 +159,12 @@ const Draw = ({
                     Draw {turn} of {cards.times}
                 </Note>
             )}
-            <button type="button" className={primaryClass} onClick={draw}>
+            {roll && <Fortuna askKey={key} />}
+            <button
+                type="button"
+                className={roll ? actionClass : primaryClass}
+                onClick={draw}
+            >
                 Draw
             </button>
             <button type="button" className={actionClass} onClick={onLater}>

@@ -2,13 +2,15 @@ import * as turf from "@turf/turf";
 import * as L from "leaflet";
 import { LocateFixed, MapPin } from "lucide-react";
 
+import { categoriesOf } from "@/components/cards/categories";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { measureFrom } from "@/components/map/measure";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { copyCoordinates } from "@/lib/copyCoordinates";
-import { edition, EDITIONS } from "@/lib/edition";
-import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
+import { edition, EDITIONS, EXPERT_DISTANCES } from "@/lib/edition";
+import { enterAsked, gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
+import { hasShortList, isAsked } from "@/lib/game/rules";
 import { tentacleDistance, tentacleKinds } from "@/lib/game/rules";
 import { mapsPointUrl } from "@/lib/googleMaps";
 import { hider, hidesLocation } from "@/lib/hider";
@@ -16,12 +18,15 @@ import {
     HAND_NOTED,
     handIsNoted,
     isFixed,
+    lockSpot,
     setSpot,
     setStation as chooseStation,
+    spotMode,
     spotState,
 } from "@/lib/hiderController";
 import { room } from "@/lib/share/roomSession";
 import { allStops, extractStationLabel } from "@/maps/geo-utils";
+import { METRIC_IDS } from "@/maps/weather";
 
 /** Stations closer than this are taken to be the tapped one. */
 const STATION_REACH = 150;
@@ -30,7 +35,17 @@ type Spot = { lat: number; lng: number };
 
 const editionNow = () =>
     edition.get() ?? (defaultUnit.get() === "miles" ? "imperial" : "metric");
-const presets = () => EDITIONS[editionNow()];
+
+const listed = (type: "radius" | "thermometer") =>
+    hasShortList(type, houseRules.get())
+        ? EXPERT_DISTANCES[editionNow()][type][sizeNow.get()]
+        : EDITIONS[editionNow()][type === "radius" ? "radar" : "thermometer"];
+
+/** The first one in play, as the usual one may be left out. */
+const firstOf = (kind: "matching" | "measuring") => {
+    const [first] = categoriesOf(kind, houseRules.get());
+    return first && { type: first.value };
+};
 
 /** Asks at the place itself, as the finger may just have rested there. */
 const confirmAt = (
@@ -38,6 +53,8 @@ const confirmAt = (
     { lat, lng }: Spot,
     { title, text, action }: { title: string; text: string; action: string },
     run: () => void,
+    /** Another button beside it. */
+    also?: { action: string; run: () => void },
 ) => {
     const node = document.createElement("div");
     node.className = "jl-popup";
@@ -45,14 +62,19 @@ const confirmAt = (
     heading.textContent = title;
     const body = document.createElement("span");
     body.textContent = text;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = action;
-    button.onclick = () => {
-        map.closePopup();
-        run();
-    };
-    node.append(heading, body, button);
+    const buttons = document.createElement("div");
+    buttons.className = "flex gap-1 [&>button]:flex-1";
+    for (const choice of [{ action, run }, ...(also ? [also] : [])]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = choice.action;
+        button.onclick = () => {
+            map.closePopup();
+            choice.run();
+        };
+        buttons.append(button);
+    }
+    node.append(heading, body, buttons);
     L.popup({ closeButton: true, minWidth: 180 })
         .setLatLng([lat, lng])
         .setContent(node)
@@ -90,6 +112,10 @@ const setStation = ({ lat, lng }: Spot) => {
     });
 };
 
+/** Without the app of the seekers, a hider adds what they ask right now. */
+const enter = (question: Parameters<typeof addQuestion>[0]) =>
+    enterAsked(addQuestion(question));
+
 /** The long press menu; rebuilt when the role or room changes. */
 export const fillContextMenu = (map: L.Map) => {
     const menu = (map as any).contextmenu;
@@ -112,18 +138,18 @@ export const fillContextMenu = (map: L.Map) => {
     const answering = hider.get().enabled && !!room.get();
     if (!answering) {
         addPlan("Add radar", (spot) => {
-            const { value, unit } = presets().radar[3];
-            addQuestion({
+            const { value, unit } = listed("radius")[3];
+            enter({
                 id: "radius",
                 data: { ...spot, radius: value, unit },
             });
         });
         addPlan("Add thermometer", ({ lat, lng }) => {
-            const { value, unit } = presets().thermometer[1];
+            const { value, unit } = listed("thermometer")[1];
             const [lngB, latB] = turf.destination([lng, lat], value, 90, {
                 units: unit,
             }).geometry.coordinates;
-            addQuestion({
+            enter({
                 id: "thermometer",
                 data: { latA: lat, lngA: lng, latB, lngB },
             });
@@ -137,7 +163,7 @@ export const fillContextMenu = (map: L.Map) => {
                     sizeNow.get(),
                     houseRules.get(),
                 );
-                addQuestion({
+                enter({
                     id: "tentacles",
                     data: {
                         ...spot,
@@ -149,11 +175,27 @@ export const fillContextMenu = (map: L.Map) => {
             });
         }
         addPlan("Add matching", (spot) =>
-            addQuestion({ id: "matching", data: spot }),
+            enter({
+                id: "matching",
+                data: { ...spot, ...firstOf("matching") },
+            } as any),
         );
-        addPlan("Add measuring", (spot) =>
-            addQuestion({ id: "measuring", data: spot }),
+        const metric = METRIC_IDS.find((id) =>
+            isAsked(`weather:${id}`, houseRules.get()),
         );
+        if (metric) {
+            addPlan("Add weather", (spot) =>
+                enter({ id: "weather", data: { ...spot, metric } }),
+            );
+        }
+        if (houseRules.get().measuring !== false) {
+            addPlan("Add measuring", (spot) =>
+                enter({
+                    id: "measuring",
+                    data: { ...spot, ...firstOf("measuring") },
+                } as any),
+            );
+        }
     }
 
     // It would name the station of now
@@ -181,8 +223,10 @@ export const fillContextMenu = (map: L.Map) => {
                 });
             };
             const noted = handIsNoted(spot);
-            const locked = spotState.get() === "locked";
-            const known = !hider.get().spot || isFixed(spotState.get());
+            // Both say so themselves
+            const locked =
+                isFixed(spotState.get()) || spotMode.get() === "lock";
+            const known = !hider.get().spot;
             if (locked || (known && !noted)) return set();
             confirmAt(
                 map,
@@ -195,6 +239,14 @@ export const fillContextMenu = (map: L.Map) => {
                     action: known ? "Set it" : "Move it",
                 },
                 set,
+                spotMode.get() === "endgame"
+                    ? undefined
+                    : {
+                          action: "And lock it",
+                          run: () => {
+                              if (setSpot(spot.lat, spot.lng)) lockSpot();
+                          },
+                      },
             );
         });
     }
@@ -212,7 +264,7 @@ export const fillContextMenu = (map: L.Map) => {
                 () => {
                     // A game may have begun meanwhile
                     if (!excludesCountry()) return;
-                    addQuestion({
+                    enter({
                         id: "matching",
                         data: {
                             ...spot,

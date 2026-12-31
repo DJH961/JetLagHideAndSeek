@@ -1,6 +1,7 @@
 /**
  * Takes back a misclick without asking the other side, for as long as the house
- * rules allow; a held back answer until the deadline. Only in a room.
+ * rules allow; a held back answer until the deadline. A hider can do so without
+ * a room too.
  */
 import { questions, updateQuestionData } from "@/lib/context";
 import { hider } from "@/lib/hider";
@@ -12,6 +13,7 @@ import {
     askOf,
     asks,
     dueHooks,
+    gameClock,
     gameNow,
     houseRules,
     isPhotoKey,
@@ -119,9 +121,10 @@ dueHooks.push(holdCrossed);
  * the seekers have asked or drawn another question after it.
  */
 export const replyUndoLeft = (key: number, now = gameNow()) => {
-    const session = room.get();
     const told = replyOf(key);
-    if (!session || !hider.get().enabled || !told || !askOf(key)) return 0;
+    // Without a clock nobody keeps replies
+    if (!room.get() && !gameClock.get()) return 0;
+    if (!hider.get().enabled || !told || !askOf(key)) return 0;
     // The seekers entered it: the hiders confirm or correct it
     if (told.entered) return 0;
     // Nothing has been seen of a held back answer, so it can go until then

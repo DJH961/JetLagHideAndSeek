@@ -32,6 +32,7 @@ import {
     RadiusQuestionComponent,
     TentacleQuestionComponent,
     ThermometerQuestionComponent,
+    WeatherQuestionComponent,
 } from "./QuestionCards";
 
 const card = (question: Question) => {
@@ -66,6 +67,14 @@ const card = (question: Question) => {
         case "matching":
             return (
                 <MatchingQuestionComponent
+                    key={question.key}
+                    questionKey={question.key}
+                    data={question.data}
+                />
+            );
+        case "weather":
+            return (
+                <WeatherQuestionComponent
                     key={question.key}
                     questionKey={question.key}
                     data={question.data}

@@ -49,7 +49,7 @@ export const answerKept = (curse: Curse, kept: boolean) =>
                 id: curse.id,
                 kept,
                 minutes: curse.failMinutes!,
-                reason: `Curse of ${curse.name}, lost`,
+                reason: `Curse of the ${curse.name}, lost`,
                 at: Math.round(gameNow()),
                 by: room.get()?.name ?? "",
             } satisfies Kept,

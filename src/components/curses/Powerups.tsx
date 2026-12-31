@@ -12,12 +12,13 @@ import {
 } from "@/components/hider/styles";
 import { Note, Sheet } from "@/components/share/parts";
 import { panel, panelSize } from "@/lib/appearance";
-import { extraCards, HAND_LIMIT, setExtraCards } from "@/lib/game/hand";
+import { extraCards, realHandLimit, setExtraCards } from "@/lib/game/hand";
 import { kindOf } from "@/lib/game/hiderDeck";
 import {
     asks,
     gameClock,
     gameNow,
+    hidesAlone,
     replies,
     second,
     sizeNow,
@@ -67,6 +68,7 @@ export const Move = ({
     useStore(asks);
     useStore(replies);
     const me = useStore(hider);
+    const alone = useStore(hidesAlone);
     const { station } = me;
     const secret = useStore(hidesLocation);
     const near = useStore(endgame).length > 0 || !!runningEndgame(me);
@@ -84,7 +86,9 @@ export const Move = ({
             ) : (
                 <>
                     <p className="text-[17px]">
-                        The seekers are told that you were at{" "}
+                        {alone
+                            ? "Tell the seekers that you were at"
+                            : "The seekers are told that you were at"}{" "}
                         <b>{secret ? "your station" : station!.name}</b>. You
                         then have {minutes || "…"} min to hide in another zone.
                     </p>
@@ -155,6 +159,7 @@ export const Powerups = ({ onClose }: { onClose: () => void }) => {
     const [open, setOpen] = useState<"trap" | "move" | "hand" | null>(null);
     useStore(gameClock);
     const extra = useStore(extraCards);
+    const limit = useStore(realHandLimit);
     if (open === "trap") return <LayTrap onClose={onClose} />;
     if (open === "move") {
         return <Move onBack={() => setOpen(null)} onClose={onClose} />;
@@ -186,7 +191,7 @@ export const Powerups = ({ onClose }: { onClose: () => void }) => {
                     <p className="min-w-0 flex-1 text-[15px] leading-tight">
                         <b className="font-semibold">Draw 1 or 2, expand</b>
                         <span className="block text-[13px] tabular-nums text-muted-foreground">
-                            You can hold {HAND_LIMIT + extra} cards
+                            You can hold {limit} cards
                         </span>
                     </p>
                     <button

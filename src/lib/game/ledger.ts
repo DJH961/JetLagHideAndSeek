@@ -21,10 +21,12 @@ import {
     takeBackQuestion,
 } from "@/lib/share/roomSession";
 import { questionTitle } from "@/lib/share/send";
+import { weatherField } from "@/lib/weather";
 
+import { isOut } from "./catalog";
 import { crowdedOut } from "./crossing";
 import { bannedBy, rolledReplies, toldProphecies } from "./curseEffects";
-import { DRAW_MS, randomSeed } from "./drawPick";
+import { drawTime, randomSeed } from "./drawPick";
 import {
     type Agreement,
     type Ask,
@@ -44,18 +46,19 @@ import {
     isActive,
     isBeforeRound,
     isPaused,
-    isVetoed,
     type Kept,
     minutesAt,
     type Moved,
     type Outcome,
     pauseAt,
     type Penalty,
+    phaseOf,
     type Queue,
     type Reply,
     type Request,
     type RestCut,
     type Result,
+    type Resumed,
     type Reveal,
     type RoundPlan,
     type Solo,
@@ -70,7 +73,7 @@ import { answerMinutes, MINUTE, readRulesFrom, subjectOf } from "./rules";
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-)/;
+    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-|resume-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -144,10 +147,16 @@ export const gameOver = single<{ by: string; at: number } | null>(
     "q:over",
     null,
 );
-/** The planned rests are among its pauses; write `clockToKeep` of it. */
+const resumes = list<Resumed>("q:resume-");
+/** With the planned rests and `resumed`; write `clockToKeep` of it. */
 export const gameClock = computed(
-    [single<GameClock | null>("q:game", null), houseRules, restCuts],
-    (clock, rules, cuts) => withRests(clock, rules, cuts),
+    [single<GameClock | null>("q:game", null), houseRules, restCuts, resumes],
+    (clock, rules, cuts, resumed) =>
+        withRests(
+            clock && resumed.length ? { ...clock, resumed } : clock,
+            rules,
+            cuts,
+        ),
 );
 /** Every curse of the round, oldest first; also those which are over. */
 export const curses = list<Curse>("q:curse-");
@@ -220,6 +229,8 @@ export const bonusEntry = single<{
     minutes: number;
     /** Of the hiding time alone, without any other bonus. */
     percent?: number;
+    /** Worked out from the cards in the app, not typed. */
+    hand?: boolean;
 } | null>("q:bonus", null);
 export const results = list<Result>("q:result-");
 /** Settled ones too. */
@@ -380,7 +391,9 @@ export const asks = computed(
         ].sort((a, b) => a.at - b.at);
         const before: Ask[] = [];
         for (const ask of found) {
-            const cost = timesAsked(ask.subject, before, answers) + 1;
+            const cost = rules.xOnce
+                ? 1
+                : timesAsked(ask.subject, before, answers) + 1;
             const rest = rests.find(
                 (draw) =>
                     draw.key === ask.key &&
@@ -635,7 +648,7 @@ const seal = (id: string, name: string, at: number) => {
     const penalty: Penalty = {
         id: `curse-${id}-seal`,
         minutes: -minutes,
-        reason: `Curse of ${name}`,
+        reason: `Curse of the ${name}`,
         at,
         seekersAgree: true,
         hidersAgree: true,
@@ -692,6 +705,13 @@ const askNow = ({ key, photo }: Queue) => {
         sendPhotoAsk(key, photo);
         return true;
     }
+    const question = questions.get().find((q) => q.key === key);
+    if (question?.id === "weather") {
+        // As of now, not of when it was written
+        const field = weatherField(question.data.metric) ?? question.data.field;
+        if (!field) return false;
+        updateQuestionData(key, { field });
+    }
     return submitQuestion(key);
 };
 
@@ -711,6 +731,47 @@ export const ask = (wanted: Queue): "asked" | "queued" | "failed" => {
 
 export const askPhoto = (subject: string, label: string) =>
     ask({ key: Math.random(), photo: { subject, label } });
+
+/* A hider whose seekers do not have the app */
+
+/** Plays on this phone only, as hider: what the seekers ask is typed in here. */
+export const hidesAlone = computed(
+    [room, hider],
+    (session, { enabled }) => !session && enabled,
+);
+
+/** Whether a question typed in now was asked now. */
+export const isAskedAlone = (now = gameNow()) => {
+    const clock = gameClock.get();
+    return (
+        hidesAlone.get() &&
+        phaseOf(clock, now) === "seeking" &&
+        !isPaused(clock, now)
+    );
+};
+
+/**
+ * Says that the seekers asked this question, which starts the time to answer.
+ * In a room their own phone does that.
+ */
+export const markAsked = (key: number, at = Math.round(gameNow())) => {
+    const question = questions.get().find((q) => q.key === key);
+    if (!isAskedAlone(at) || !question || isOfCurse(question)) return false;
+    if (stageOf(question) !== "draft") return false;
+    const change: Record<string, unknown> = { submittedAt: at };
+    if (question.id === "weather") {
+        // As of now, not of when it was written
+        const field = weatherField(question.data.metric) ?? question.data.field;
+        if (!field) return false;
+        change.field = field;
+    }
+    return updateQuestionData(key, change);
+};
+
+/** For a question just added. The seekers first have to travel for some. */
+export const enterAsked = (key: number) =>
+    questions.get().find((q) => q.key === key)?.id !== "thermometer" &&
+    markAsked(key);
 
 /* Replying */
 
@@ -745,6 +806,13 @@ export const reply = (
 ) => {
     const at = Math.round(gameNow());
     if (standsStill(at)) return;
+    const entered = hidesAlone.get()
+        ? questions.get().find((q) => q.key === key)
+        : undefined;
+    // Answered before anybody said that it was asked: both were just now
+    if (entered && !(entered.data as { submittedAt?: number }).submittedAt) {
+        updateQuestionData(key, { submittedAt: at });
+    }
     const asked = askOf(key);
     const deadline = asked ? deadlineOf(asked, gameClock.get()) : at;
     const wait = atDeadline && Number.isFinite(deadline) && deadline > at;
@@ -857,6 +925,13 @@ export const amendReply = (
         { [`q:reply-${key}`]: { ...own, ...changes } },
         { soon: true },
     );
+};
+
+/** Fortuna: a roll before the cards of this question; 0 to go without. */
+export const rollFortuna = (key: number, die: number) => {
+    const old = replyOf(key);
+    if (!old || old.die !== undefined) return;
+    writeRecords({ [`q:reply-${key}`]: { ...old, die } }, { soon: true });
 };
 
 export const confirmDrawn = (key: number) => {
@@ -1035,6 +1110,8 @@ const announceMoved = () => {
 
 /** What else is due, for seekers who know the latest news. */
 export const dueHooks: ((now: number) => void)[] = [];
+/** What a hider does for seekers who do not have the app. */
+export const aloneHooks: ((now: number) => void)[] = [];
 
 /** The end of a thermometer which was sent before, and only has to go again. */
 const isEnd = (next: Waiting | null) =>
@@ -1048,10 +1125,7 @@ const sendWaiting = (now: number) => {
     if (queueWaitsUntil(now) !== null && !isDrawn(next.key)) return;
     unqueue(next.key);
     const subject = subjectOfQueue(next);
-    const vetoed =
-        subject !== null &&
-        (!!bannedBy(subject) ||
-            isVetoed(subject, asks.get(), replies.get(), houseRules.get()));
+    const vetoed = subject !== null && (!!bannedBy(subject) || isOut(subject));
     if (vetoed || !askNow(next)) return;
     const asked = askOf(next.key);
     if (asked) {
@@ -1092,6 +1166,9 @@ const settle = () => {
             if (isEnd(queue.get())) sendWaiting(now);
             dueHooks.forEach((hook) => hook(now));
         }
+        if (hidesAlone.get() && gameClock.get()?.foundAt === null) {
+            aloneHooks.forEach((hook) => hook(now));
+        }
         if (seeking && isUpToDate()) {
             sendWaiting(now);
             tidyWaiting();
@@ -1113,7 +1190,10 @@ const plan = () => {
         ...sentReplies.get().map((r) => r.revealAt),
         ...Object.entries(records.get())
             .filter(([key]) => key.startsWith("q:draw-"))
-            .map(([, draw]) => (draw as { at: number }).at + DRAW_MS),
+            .map(([, value]) => {
+                const draw = value as { at: number; typed?: boolean };
+                return draw.at + drawTime(draw);
+            }),
         ...(blocked && "until" in blocked && blocked.until
             ? [blocked.until]
             : []),
@@ -1138,7 +1218,8 @@ const announcePhotos = () => {
         const before = seen;
         seen = new Set(photoAsks.get().map((a) => a.key));
         for (const key of seen) {
-            if (!before.has(key) && hiding) {
+            // Without a room it was entered here
+            if (!before.has(key) && hiding && room.get()) {
                 gameEvent.set({ type: "submitted", key });
             }
         }

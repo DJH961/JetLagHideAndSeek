@@ -261,7 +261,7 @@ const Numbered = () => {
                 CSV with one card per line. Only number and name are needed, a
                 known name fills the rest.
             </Note>
-            <table className="w-full border-collapse text-left text-[13px] [&_td]:border [&_td]:border-border [&_td]:px-1 [&_th]:border [&_th]:border-border [&_th]:px-1">
+            <table className="w-full border-collapse text-left text-[13px] [&_td]:border [&_td]:border-border [&_td]:px-1 [&_th]:border [&_th]:border-border [&_th]:px-1 max-[359px]:[&_td]:px-0.5 max-[359px]:[&_th]:px-0.5">
                 <thead>
                     <tr>
                         <th>number</th>
@@ -391,7 +391,10 @@ const Numbered = () => {
                         "flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-ring",
                     )}
                 >
-                    <Upload aria-hidden className="size-4" />
+                    <Upload
+                        aria-hidden
+                        className="size-4 shrink-0 max-[359px]:hidden"
+                    />
                     Upload CSV
                     <input
                         type="file"
@@ -405,13 +408,14 @@ const Numbered = () => {
                     />
                 </label>
             </div>
-            <div className="flex flex-wrap justify-center gap-x-4">
+            <div className="flex gap-x-2 [&>button]:flex-1 [&>button]:justify-center">
                 <button
                     type="button"
                     className={link}
+                    aria-label="Download template"
                     onClick={() => download("curses.csv", DECK_TEMPLATE)}
                 >
-                    Download template
+                    Template
                 </button>
                 {cards.length > 0 && (
                     <button
@@ -419,7 +423,7 @@ const Numbered = () => {
                         className={link}
                         onClick={() => download("curse-cards.csv", cards)}
                     >
-                        Download list
+                        Save list
                     </button>
                 )}
                 {cards.length > 0 && (

@@ -13,6 +13,8 @@ const TYPE_MARKS: Record<Question["id"], string> = {
         '<path d="M4 6V2a1 1 0 0 1 2 0v4"/><circle cx="5" cy="7.5" r="1.8"/>',
     tentacles: '<path d="M5 5V1M5 5 1.5 8.5M5 5l3.5 3.5"/>',
     matching: '<circle cx="3.5" cy="5" r="3"/><circle cx="6.5" cy="5" r="3"/>',
+    weather:
+        '<path d="M3 7.5h4.2a1.9 1.9 0 0 0 .2-3.8 2.7 2.7 0 0 0-5.1.7A1.6 1.6 0 0 0 3 7.5Z"/>',
     measuring: '<path d="M1 8h8M2 8V4M5 8V5.5M8 8V4"/>',
 };
 

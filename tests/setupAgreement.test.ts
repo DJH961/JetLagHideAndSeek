@@ -390,6 +390,30 @@ describe("set-up changes during a game", () => {
         }
     }, 30_000);
 
+    it("changes to Expert and back only by agreement", async () => {
+        const { ann, bob, hal } = await running();
+        ann.saving.saveRuleSet("Before");
+        const before = ann.saving.ruleSets.get()[0];
+        const { presetOf } = await import("@/lib/game/ruleChoices");
+        const now = (phone: Phone) =>
+            presetOf(phone.ledger.houseRules.get(), phone.ledger.sizeNow.get());
+        expect(ann.saving.applyPreset("expert")).toBe("asked");
+        await all(ann, bob, hal);
+        expect(now(hal)).toBe("standard");
+        expect(open(hal)[0].label).toBe("Rules: Expert");
+        agreeAll(hal, "seekers");
+        await all(hal, ann, bob);
+        for (const phone of [ann, bob, hal]) expect(now(phone)).toBe("expert");
+        expect(hal.saving.applyPreset("standard")).toBe("asked");
+        await all(hal, ann);
+        agreeAll(ann, "hiders");
+        await all(ann, hal, bob);
+        for (const phone of [ann, bob, hal]) {
+            expect(now(phone)).toBe("standard");
+            expect(phone.saving.ruleSetChanges(before)).toEqual([]);
+        }
+    }, 30_000);
+
     it("keeps both kinds of distances", async () => {
         const { ann, hal } = await running();
         const ask = (phone: Phone, kind: string) =>

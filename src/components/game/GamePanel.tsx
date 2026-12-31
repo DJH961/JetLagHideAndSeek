@@ -2,6 +2,7 @@
 import { useStore } from "@nanostores/react";
 import {
     CirclePause,
+    CircleSlash,
     ClipboardCheck,
     Coffee,
     EyeOff,
@@ -45,6 +46,7 @@ import {
     asks,
     bonusEntry,
     gameClock,
+    houseRules,
     penalties,
     replies,
     results,
@@ -55,6 +57,7 @@ import { formatClock, type GameClock, type Result } from "@/lib/game/model";
 import { needsYou } from "@/lib/game/needsYou";
 import { standstill } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
+import { openPage } from "@/lib/panelPages";
 import { initialsOf } from "@/lib/seekersOnMap";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -63,6 +66,7 @@ import { teamText } from "@/lib/team";
 import { BonusFix } from "./BonusFix";
 import { FoundButton } from "./FoundButton";
 import { useClockText } from "./GameStrip";
+import { LateClock } from "./LateClock";
 
 const seekText = (names: string[]) =>
     names.length
@@ -189,6 +193,60 @@ const PauseButton = () => {
     );
 };
 
+const EndHidingTime = () => {
+    const [asking, setAsking] = useState(false);
+    const close = () => setAsking(false);
+    return (
+        <>
+            <button
+                type="button"
+                className={actionClass}
+                onClick={() => setAsking(true)}
+            >
+                <FastForward
+                    aria-hidden
+                    className="size-4 shrink-0 max-[359px]:hidden"
+                />
+                End early
+            </button>
+            {asking && (
+                <Sheet label="End hiding time" onDismiss={close}>
+                    <h2 className="text-[17px] font-semibold">
+                        End the hiding time now?
+                    </h2>
+                    <p className="text-[15px]">
+                        {room.get() ? "It ends for everybody. " : ""}The seekers
+                        can ask questions at once.
+                    </p>
+                    <Pair>
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={close}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={() => {
+                                close();
+                                if (startSeekingNow()) {
+                                    raiseFlag("seek", {
+                                        title: "Hiding time ended early",
+                                    });
+                                }
+                            }}
+                        >
+                            End hiding time
+                        </button>
+                    </Pair>
+                </Sheet>
+            )}
+        </>
+    );
+};
+
 const HidingButtons = ({ clock }: { clock: GameClock }) => (
     <>
         <button
@@ -206,18 +264,7 @@ const HidingButtons = ({ clock }: { clock: GameClock }) => (
             <Plus aria-hidden className="size-4" />
             10 min
         </button>
-        <button
-            type="button"
-            className={actionClass}
-            onClick={() => {
-                if (startSeekingNow()) {
-                    raiseFlag("seek", { title: "Hiding time ended early" });
-                }
-            }}
-        >
-            <FastForward aria-hidden className="size-4" />
-            Seek now
-        </button>
+        <EndHidingTime />
     </>
 );
 
@@ -233,8 +280,10 @@ const State = ({ icon: Icon, text }: { icon: LucideIcon; text: string }) => (
 
 const Running = ({ clock }: { clock: GameClock }) => {
     // The strip above the map has the time already
-    const { phase, paused, late, Icon } = useClockText(clock);
+    const { phase, paused, Icon } = useClockText(clock);
     const pause = useStore(standstill);
+    const { xVeto } = useStore(houseRules);
+    const hiding = useStore(hider).enabled;
     const seekers = useSeekers();
     // What waits comes first
     const calm = useStore(needsYou).count > 0;
@@ -242,11 +291,9 @@ const Running = ({ clock }: { clock: GameClock }) => {
         ? pause?.kind === "rest"
             ? "Rest: nobody asks, answers or plans"
             : "Paused: nobody asks or answers"
-        : late
-          ? "Clock stopped until the late answer"
-          : phase === "hiding"
-            ? "Questions start after the hiding time"
-            : null;
+        : phase === "hiding"
+          ? "Questions start after the hiding time"
+          : null;
     return (
         <Sign
             {...(hidersText(clock) === "Hiders"
@@ -257,6 +304,13 @@ const Running = ({ clock }: { clock: GameClock }) => {
             right={seekers.length > 0 && <PlayerMarkers names={seekers} />}
         >
             {state && <State icon={Icon} text={state} />}
+            <LateClock className="pl-1.5" />
+            {phase === "hiding" && xVeto && hiding && (
+                <State
+                    icon={CircleSlash}
+                    text="You start with a Veto in your hand"
+                />
+            )}
             <Pair>
                 {paused ? (
                     <button
@@ -305,13 +359,13 @@ const Finish = ({ clock }: { clock: GameClock }) => {
                         writeRecords({ "q:bonus": null });
                         raiseFlag("unfound", {
                             title: wasFound
-                                ? "Not found after all"
+                                ? "Not found yet"
                                 : "The round goes on",
                             detail: "The clock runs again",
                         });
                     }}
                 >
-                    {wasFound ? "Not found after all" : "Go on playing"}
+                    {wasFound ? "Not found yet" : "Go on playing"}
                 </button>
                 <button
                     type="button"
@@ -344,9 +398,11 @@ const Saved = ({ result }: { result: Result }) => (
             <button
                 type="button"
                 className={primaryClass}
-                onClick={() =>
-                    room.get() ? endScreen.set("next") : nextRound(null)
-                }
+                onClick={() => {
+                    if (room.get()) return endScreen.set("next");
+                    nextRound(null);
+                    openPage("share", "alone");
+                }}
             >
                 Next round
             </button>

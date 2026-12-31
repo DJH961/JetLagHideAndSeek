@@ -22,8 +22,8 @@ const JUMP_SPEED = 60;
 /** So many positions in a row which agree are no jump. */
 const JUMP_FIXES = 3;
 
-/** Not moved for so long, the app offers to lock the spot. */
-export const STILL_MS = 5 * 60_000;
+/** The mean of a place is taken over twice this. */
+const STILL_MS = 5 * 60_000;
 /** So far, or as far as the GPS is wrong, still counts as not moved. */
 export const STILL_M = 30;
 /** One position outside may be noise, so many in a row are not. */
@@ -174,10 +174,10 @@ export const spotLine = (
     const seen = spot ? `Last seen ${old}` : "Not set yet";
     if (state === "blocked") return `Location is blocked. ${seen}`;
     if (state === "poor" && accuracy !== null) {
-        return `GPS is poor, within ${distance(accuracy)}. ${seen}`;
+        return `GPS is poor, ±${distance(accuracy)}. ${seen}`;
     }
     if (state === "good" && at !== null && now - at <= GPS_NOW_MS) {
-        return `Follows GPS, within ${distance(accuracy ?? 0)}`;
+        return `Follows GPS, ±${distance(accuracy ?? 0)}`;
     }
     if (state === "lost") return `No GPS signal. ${seen}`;
     return `${seen}, looking for GPS`;

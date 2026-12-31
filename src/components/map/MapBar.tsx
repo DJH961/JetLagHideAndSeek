@@ -149,7 +149,7 @@ export const MapBar = () => {
             </span>
             <Button
                 variant="outline"
-                className="h-10 shrink-0"
+                className="h-10 shrink-0 px-3"
                 onClick={() => {
                     if (pick) {
                         mapPick.setKey("pick", undefined);

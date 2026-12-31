@@ -33,8 +33,6 @@ export interface HiderState {
         updatedAt: number;
         /** Metres, if GPS gave it. */
         accuracy?: number;
-        /** The same as not following GPS; `hiderController.ts` keeps it so. */
-        locked?: boolean;
     } | null;
     /** "auto" goes by `endgameSpans`; "on" and "off" hold for every question. */
     endgame: "auto" | "on" | "off";
@@ -49,15 +47,18 @@ export interface HiderState {
     /** Agreed requests for another zone which this phone has used up,
      *  for another zone or another spot. */
     usedZoneRequests?: string[];
-    /** Without a room: the seekers said yes to one other zone or spot. */
-    zoneAgreed?: boolean;
-    /** The endgame locked it, so that following goes on afterwards. */
-    endgameLocked?: boolean;
+    /** Set by hand, so that GPS does not move the spot. */
+    hold?: "hand";
+    /** The hider locked the spot, until they unlock it. */
+    locked?: boolean;
     /** The endgame, by its start, whose spot the hider has looked at. */
     endgameSeen?: number;
-    /** What GPS says while I am where I should be, as it is wrong here.
-     *  `zone` if I said so of the zone, not only of the spot. */
-    gpsWrong?: { lat: number; lng: number; zone?: boolean };
+    /** "My GPS is wrong": it neither moves nor warns, until the hider trusts
+     *  it again or it has agreed for a while. Older versions stored a place. */
+    gpsWrong?: true | object;
+    /** The warnings which came up already, by what they are about: each one
+     *  makes a sound and shows a pop-up once. */
+    warned?: Partial<Record<string, string>>;
     /** What GPS said when the round notes last told of a spot set by hand
      *  somewhere else. Only this phone knows where that was. */
     handNoted?: { lat: number; lng: number };

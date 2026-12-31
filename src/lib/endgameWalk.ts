@@ -7,6 +7,7 @@ import * as turf from "@turf/turf";
 import { atom } from "nanostores";
 
 import { followMe } from "@/lib/context";
+import { gps, gpsPermission, noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
 import { searchState, stationSearch } from "@/lib/searchStation";
 import { roundCount } from "@/lib/share/gameEvents";
@@ -138,7 +139,7 @@ const playing = () => {
 };
 
 const stop = () => {
-    if (watch !== null) navigator.geolocation.clearWatch(watch);
+    if (watch !== null) gps()?.clearWatch(watch);
     watch = null;
     walkState.set("off");
 };
@@ -149,19 +150,13 @@ const isAllowed = async () => {
     if (asked || followMe.get() || (room.get() && shareLocation.get())) {
         return true;
     }
-    try {
-        const { state } = await navigator.permissions.query({
-            name: "geolocation",
-        });
-        return state === "granted";
-    } catch {
-        return false;
-    }
+    return noGps.get() || (await gpsPermission())?.state === "granted";
 };
 
 const follow = async () => {
     const wanted = () => playing() && !document.hidden;
-    if (!wanted() || !navigator.geolocation) {
+    const geolocation = gps();
+    if (!wanted() || !geolocation) {
         stop();
         return;
     }
@@ -172,7 +167,7 @@ const follow = async () => {
         walkState.set("ask");
         return;
     }
-    watch = navigator.geolocation.watchPosition(
+    watch = geolocation.watchPosition(
         take,
         (error) => {
             if (error.code !== 1) return;
@@ -200,7 +195,7 @@ export const startEndgameWalk = () => {
         if (next?.stationId !== previous?.stationId) seenAt = null;
         void follow();
     });
-    [hider, followMe, shareLocation].forEach((store) =>
+    [hider, followMe, shareLocation, noGps].forEach((store) =>
         (store as { listen: (run: () => void) => () => void }).listen(
             () => void follow(),
         ),

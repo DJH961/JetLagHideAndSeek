@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { useDebounce } from "@/hooks/useDebounce";
 import { colorblindMode } from "@/lib/appearance";
 import { allowGooglePlusCodes } from "@/lib/context";
+import { gps, noGps } from "@/lib/gps";
 import { parseCoordinates } from "@/lib/parseCoordinates";
 import { deferCommit, flushDeferred } from "@/lib/pinMove";
 import { pinStyle } from "@/lib/questionStyle";
@@ -347,14 +348,15 @@ export const LatitudeLongitude = ({
     };
 
     const locate = () => {
-        if (!navigator?.geolocation) {
+        const geolocation = gps();
+        if (!geolocation) {
             toast.error("Geolocation is not supported by this browser.");
             return;
         }
         const id = ++request.current;
         setPasting(false);
         setLocating(true);
-        navigator.geolocation.getCurrentPosition(
+        geolocation.getCurrentPosition(
             (position) => {
                 if (id !== request.current) return;
                 setLocating(false);
@@ -364,7 +366,10 @@ export const LatitudeLongitude = ({
                 if (id !== request.current) return;
                 setLocating(false);
                 toast.error(
-                    GPS_ERRORS[error.code] ?? "Could not fetch location.",
+                    noGps.get()
+                        ? error.message
+                        : (GPS_ERRORS[error.code] ??
+                              "Could not fetch location."),
                 );
             },
             { maximumAge: 0, enableHighAccuracy: true, timeout: 15000 },

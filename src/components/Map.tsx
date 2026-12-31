@@ -6,7 +6,7 @@ import "./map/map.css";
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, ScaleControl, TileLayer } from "react-leaflet";
 import { toast } from "react-toastify";
 
@@ -14,6 +14,7 @@ import { zoneStatus } from "@/components/hider/stationsController";
 import { fadeIn, fadeOut, openSoftly } from "@/components/map/fade";
 import { answerPreviews, startAnswerPreviews } from "@/lib/answerPreviews";
 import { colorblindMode, isDark } from "@/lib/appearance";
+import { areaSwitches, areaTitle } from "@/lib/areaChange";
 import {
     additionalMapGeoLocations,
     animateMapMovements,
@@ -32,6 +33,8 @@ import {
     trainStations,
 } from "@/lib/context";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
+import { startPhotoSpots } from "@/lib/game/photoSpotMap";
+import { gps, noGps } from "@/lib/gps";
 import { hider, hidesLocation } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
 import { createMapController, type MapSnapshot } from "@/lib/mapController";
@@ -47,6 +50,7 @@ import {
     zoneLeft,
 } from "@/lib/searchStation";
 import { incoming } from "@/lib/share/incoming";
+import { readGameArea } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
 import { startTravelPreview } from "@/lib/travelPreview";
 import { cn } from "@/lib/utils";
@@ -73,10 +77,12 @@ import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
 import { MapButtons } from "./map/MapButton";
 import { attachMeasure } from "./map/measure";
+import { NoGpsButton } from "./map/NoGps";
 import { attachOverlays } from "./map/overlayLayers";
 import { attachRoundOver } from "./map/roundOver";
 import { RoundOver } from "./map/RoundOverFrame";
 import { SatelliteButton } from "./map/SatelliteButton";
+import { SatelliteLayer } from "./map/SatelliteLayer";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { attachWalk } from "./map/walkLayer";
@@ -96,8 +102,6 @@ const ELIMINATED = {
     dark: { color: "#AFC3DA", fillColor: "#55677D", fillOpacity: 0.42 },
     satellite: { color: "#fff", fillColor: "#0B1118", fillOpacity: 0.6 },
 };
-
-const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
 
 /** Reports a tile server which refuses everything, such as an empty quota. */
 const refusalHandlers = (onRefused: () => void) => {
@@ -123,33 +127,11 @@ const getTileLayer = (
 
     switch (tileLayer) {
         case "satellite":
-            // Closer up than it was photographed everywhere, it scales up
             return (
-                <Fragment key={tileLayer}>
-                    <TileLayer
-                        url={`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`}
-                        attribution="Tiles &copy; Esri, Maxar, Earthstar Geographics, GIS User Community"
-                        maxNativeZoom={18}
-                        maxZoom={22}
-                        minZoom={2}
-                        noWrap
-                        eventHandlers={refusalHandlers(onRefused)}
-                    />
-                    {[
-                        "World_Transportation",
-                        "World_Boundaries_and_Places",
-                    ].map((names, i) => (
-                        <TileLayer
-                            key={names}
-                            url={`${ESRI}/Reference/${names}/MapServer/tile/{z}/{y}/{x}`}
-                            maxNativeZoom={18}
-                            maxZoom={22}
-                            minZoom={2}
-                            noWrap
-                            zIndex={i + 2}
-                        />
-                    ))}
-                </Fragment>
+                <SatelliteLayer
+                    key={tileLayer}
+                    eventHandlers={refusalHandlers(onRefused)}
+                />
             );
 
         case "light":
@@ -239,7 +221,8 @@ export const Map = ({ className }: { className?: string }) => {
     // The dot for this phone is where the hider is
     const hidden = useStore(hidesLocation);
     const wantsMe = useStore(followMe);
-    const $followMe = wantsMe && !hidden;
+    // Without GPS `NoGps.tsx` draws me
+    const $followMe = !useStore(noGps) && wantsMe && !hidden;
     const $permanentOverlay = useStore(permanentOverlay);
     const $incoming = useStore(incoming);
     const map = useStore(leafletMapContext);
@@ -257,6 +240,8 @@ export const Map = ({ className }: { className?: string }) => {
         null,
     );
     const zoomWhenSettled = useRef(false);
+    /** Another area was chosen: the map goes there, also without auto zoom. */
+    const goThere = useRef(false);
     const [boundaryAttempt, setBoundaryAttempt] = useState(0);
 
     const displayMap = useMemo(
@@ -285,6 +270,7 @@ export const Map = ({ className }: { className?: string }) => {
                         <SatelliteButton />
                         <MapViews />
                         <ShowMeButton />
+                        <NoGpsButton />
                         <SyncButton />
                     </MapButtons>
                     <LeaveFullscreen />
@@ -333,7 +319,7 @@ export const Map = ({ className }: { className?: string }) => {
         // Usually it is there at once
         const slow = setTimeout(
             () =>
-                toast.loading("Loading game area…", {
+                toast.loading(`Loading ${areaTitle(readGameArea())}…`, {
                     toastId: loadingToast,
                     // What is below stays usable, such as another area
                     style: { pointerEvents: "none" },
@@ -345,7 +331,7 @@ export const Map = ({ className }: { className?: string }) => {
             toast.dismiss(loadingToast);
         };
 
-        determineMapBoundaries({ signal, priority: "core" })
+        determineMapBoundaries({ signal, priority: "core", quiet: true })
             .then((boundary) => {
                 if (turf.coordAll(boundary).length === 0)
                     throw new Error("Empty boundary");
@@ -356,7 +342,7 @@ export const Map = ({ className }: { className?: string }) => {
                 console.log(error);
                 toast.error(
                     <div className="flex items-center justify-between gap-2">
-                        <span>Could not load the game area.</span>
+                        <span>Could not load {areaTitle(readGameArea())}.</span>
                         <Button
                             variant="outline"
                             className="h-10"
@@ -365,7 +351,7 @@ export const Map = ({ className }: { className?: string }) => {
                                 setBoundaryAttempt((x) => x + 1);
                             }}
                         >
-                            Retry
+                            Try again
                         </Button>
                     </div>,
                     {
@@ -578,7 +564,9 @@ export const Map = ({ className }: { className?: string }) => {
 
             if (pending === 0 && zoomWhenSettled.current) {
                 zoomWhenSettled.current = false;
-                if (area && autoZoom.get() && !search) {
+                const chosen = goThere.current;
+                goThere.current = false;
+                if (area && (autoZoom.get() || chosen) && !search) {
                     const bbox = turf.bbox(area);
                     const bounds = [
                         [bbox[1], bbox[0]],
@@ -635,6 +623,20 @@ export const Map = ({ className }: { className?: string }) => {
         const stopSearchMode = stationSearch.listen((mode) => {
             if (!mode) drawSearch();
         });
+        const stopSwitches = areaSwitches.listen(() => {
+            goThere.current = true;
+        });
+        // Another area was agreed on: nothing of the old one stays until its
+        // border is here
+        const stopBoundary = mapGeoJSON.listen((area) => {
+            if (area) return;
+            if (shade) fadeOut(shade);
+            shade = null;
+            drawnRevision = null;
+            drawnState = "";
+            questionFinishedMapData.set(null);
+            goThere.current = true;
+        });
         const stopDark = isDark.listen(restyle);
         const stopTiles = baseTileLayer.listen(restyle);
         map.attributionControl?.setPrefix(false);
@@ -642,6 +644,7 @@ export const Map = ({ className }: { className?: string }) => {
         const detachLines = attachLineOverlay(map);
         const detachMeasure = attachMeasure(map);
         const detachWalk = attachWalk(map);
+        const stopPhotoSpots = startPhotoSpots();
         const detachRoundOver = attachRoundOver();
         const stopPreviews = startAnswerPreviews();
         const stopTravel = startTravelPreview();
@@ -685,7 +688,10 @@ export const Map = ({ className }: { className?: string }) => {
             detachLines();
             detachMeasure();
             detachWalk();
+            stopPhotoSpots();
             detachRoundOver();
+            stopSwitches();
+            stopBoundary();
             stopDark();
             stopTiles();
             stopSearchState();
@@ -737,13 +743,15 @@ export const Map = ({ className }: { className?: string }) => {
                 followMeMarkerRef.current = null;
             }
             if (geoWatchIdRef.current !== null) {
-                navigator.geolocation.clearWatch(geoWatchIdRef.current);
+                gps()?.clearWatch(geoWatchIdRef.current);
                 geoWatchIdRef.current = null;
             }
             return;
         }
 
-        geoWatchIdRef.current = navigator.geolocation.watchPosition(
+        const geolocation = gps();
+        if (!geolocation) return;
+        geoWatchIdRef.current = geolocation.watchPosition(
             (pos) => {
                 const lat = pos.coords.latitude;
                 const lng = pos.coords.longitude;
@@ -779,7 +787,7 @@ export const Map = ({ className }: { className?: string }) => {
                 followMeMarkerRef.current = null;
             }
             if (geoWatchIdRef.current !== null) {
-                navigator.geolocation.clearWatch(geoWatchIdRef.current);
+                gps()?.clearWatch(geoWatchIdRef.current);
                 geoWatchIdRef.current = null;
             }
         };

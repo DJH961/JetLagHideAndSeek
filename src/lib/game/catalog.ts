@@ -5,21 +5,25 @@ import * as turf from "@turf/turf";
 import {
     askedLine,
     CATEGORIES,
+    categoriesOf,
     type CategoryKind,
 } from "@/components/cards/categories";
 import { levelsAt as packLevelsAt } from "@/lib/areas";
-import { mapGeoJSON, polyGeoJSON } from "@/lib/context";
+import { mapGeoJSON, mapGeoLocation, polyGeoJSON } from "@/lib/context";
 import {
     type Distance,
     type Edition,
+    edition,
     formatDistance,
     type GameSize,
 } from "@/lib/edition";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import type { TentacleKind } from "@/maps/schema";
+import { METRIC_IDS, METRICS } from "@/maps/weather";
 
-import { bannedBy } from "./curseEffects";
+import { bannedBy, freeRadars } from "./curseEffects";
 import { pickIndex, randomSeed } from "./drawPick";
+import { usedUp } from "./expert";
 import {
     asks,
     curses,
@@ -44,15 +48,14 @@ import { photosInPlay } from "./photoRules";
 import { timeText } from "./rests";
 import {
     type AskType,
-    CARDS,
     distanceProblem,
     type DistanceType,
     DIVISIONS,
-    hasExtras,
-    isExtra,
+    isAsked,
     measure,
     offeredDistances,
     sortedDistances,
+    subjectOfPlace,
     tentacleDistance,
     tentacleKinds,
 } from "./rules";
@@ -142,15 +145,10 @@ const places = (
     at: { lat: number; lng: number } | undefined,
     rules: HouseRules,
 ): Entry[] =>
-    CATEGORIES[kind]
-        .filter(
-            (c) =>
-                c.group !== "Old" &&
-                c.group !== "Custom" &&
-                (hasExtras(rules) || !isExtra(kind, c.value)),
-        )
+    categoriesOf(kind, rules)
+        .filter((c) => c.group !== "Custom")
         .flatMap((c) => {
-            const base = `${kind}:${c.value.replace(/-full$/, "")}`;
+            const base = subjectOfPlace(kind, c.value);
             const entry = (subject: string, name: string, level?: number) => ({
                 type: kind,
                 value: c.value as string,
@@ -160,7 +158,9 @@ const places = (
                 name,
             });
             if (!DIVISIONS.includes(c.value)) return [entry(base, c.name)];
-            return levelsAt(at).map((level) =>
+            // By house rule only the first four
+            const levels = levelsAt(at).slice(0, rules.xLevels ? 4 : undefined);
+            return levels.map((level) =>
                 entry(
                     `${base}:${level}`,
                     askedLine(kind, {
@@ -173,6 +173,15 @@ const places = (
                 ),
             );
         });
+
+const weather = (): Entry[] =>
+    METRIC_IDS.map((metric) => ({
+        type: "weather",
+        value: metric,
+        subject: `weather:${metric}`,
+        label: `${QUESTION_LABELS.weather}: ${METRICS[metric].name}`,
+        name: METRICS[metric].name,
+    }));
 
 export const catalog = (
     edition: Edition,
@@ -189,8 +198,9 @@ export const catalog = (
     ),
     ...tentacles(edition, size, rules),
     ...places("matching", at, rules),
-    ...places("measuring", at, rules),
-    ...photosInPlay(size, photos).map(
+    ...(rules.measuring === false ? [] : places("measuring", at, rules)),
+    ...weather().filter((x) => isAsked(x.subject, rules)),
+    ...photosInPlay(size, photos, rules.xPhotos).map(
         (rule): Entry => ({
             type: "photo",
             subject: `photo:${rule.id}`,
@@ -268,6 +278,54 @@ export const entryProblem = (entry: Entry, edition: Edition) =>
         ? problemOf(entry.type, entry.distance!, edition)
         : null;
 
+/** What the book holds of each category in this game, kept while it is so. */
+let bookOf: { key: unknown[]; subjects: Map<AskType, string[]> } | null = null;
+
+const expertBook = (type: AskType, rules: HouseRules) => {
+    const chosen = edition.get() ?? "metric";
+    const place = mapGeoLocation.get();
+    const key = [
+        chosen,
+        sizeNow.get(),
+        rules,
+        place,
+        mapGeoJSON.get(),
+        polyGeoJSON.get(),
+    ];
+    if (!bookOf || bookOf.key.some((x, i) => x !== key[i])) {
+        // The middle of the game, so that every phone finds the same divisions
+        const [lat, lng] = place.geometry.coordinates;
+        const subjects = new Map<AskType, string[]>();
+        for (const entry of catalog(
+            chosen,
+            sizeNow.get(),
+            { lat, lng },
+            rules.photos,
+            rules,
+        )) {
+            if (entryProblem(entry, chosen)) continue;
+            const list = subjects.get(entry.type) ?? [];
+            subjects.set(entry.type, [...list, entry.subject]);
+        }
+        bookOf = { key, subjects };
+    }
+    return bookOf.subjects.get(type) ?? [];
+};
+
+/** By house rule: asked already, and others of its category are still open. */
+const isUsed = (subject: string, asked: Ask[], known: Reply[]) => {
+    const rules = houseRules.get();
+    if (!rules.xOnce) return false;
+    const type = subject.split(":")[0] as AskType;
+    if (type === "radius" && freeRadars()) return false;
+    return usedUp(type, asked, known, expertBook(type, rules)).has(subject);
+};
+
+/** Whether the house rules keep it from being asked now. */
+export const isOut = (subject: string) =>
+    isVetoed(subject, asks.get(), replies.get(), houseRules.get()) ||
+    isUsed(subject, asks.get(), replies.get());
+
 export const stateOf = (
     subject: string,
     { asks, replies, rules, now }: Asked,
@@ -283,6 +341,15 @@ export const stateOf = (
             cost: times + 1,
             blocked: true,
             curse,
+        };
+    }
+    if (rules.xOnce) {
+        const used = isUsed(subject, asks, known);
+        return {
+            status: used ? "asked" : "open",
+            times: 0,
+            cost: 1,
+            blocked: used,
         };
     }
     return {
@@ -320,13 +387,10 @@ export const bestOf = (states: QuestionState[]) =>
 export const stateText = (state: QuestionState) => {
     if (state.curse) return "Cursed off";
     if (state.status === "open") return "";
-    if (state.blocked) return "Vetoed";
+    if (state.blocked) return state.status === "asked" ? "Asked" : "Vetoed";
     const word = state.status === "vetoed" ? "Vetoed" : "Asked";
     return `${word}, again costs ${state.cost}x`;
 };
-
-export const cardLine = (type: AskType) =>
-    `Hiders draw ${CARDS[type].draw}, keep ${CARDS[type].keep}`;
 
 /**
  * One of the open questions of a type, for Randomize; each has the same chance,

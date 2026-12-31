@@ -24,12 +24,13 @@ import {
     useAsked,
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
-import { hasExtras, isExtra, tentacleKinds } from "@/lib/game/rules";
+import { tentacleKinds } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 import type { TentacleKind } from "@/maps/schema";
 
 import {
     CATEGORIES,
+    categoriesOf,
     type Category,
     type CategoryGroup,
     type CategoryKind,
@@ -40,6 +41,7 @@ import { useEdition } from "./shared";
 const GROUPS: CategoryGroup[] = [
     "Transit",
     "Administrative divisions",
+    "Coordinates",
     "Natural",
     "Places of interest",
     "Public utilities",
@@ -107,18 +109,16 @@ export const CategoryGrid = ({
     const recent = useStore(recentCategories)[kind] ?? [];
     const custom = useStore(defaultCustomQuestions);
     const kinds = kind === "tentacles" ? tentacleKinds(size, rules) : null;
+    const inBook = categoriesOf(kind, rules);
     const all = CATEGORIES[kind].filter(
         (x) =>
             x.group !== "Old" &&
             // Asked or drafted before the rule changed
             (x.value === value ||
-                hasExtras(rules) ||
-                !isExtra(kind, x.value)) &&
-            (!kinds ||
-                x.group === "Custom" ||
-                // Asked or drafted before the rule changed
-                x.value === value ||
-                kinds.includes(x.value as TentacleKind)),
+                (inBook.includes(x) &&
+                    (!kinds ||
+                        x.group === "Custom" ||
+                        kinds.includes(x.value as TentacleKind)))),
     );
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])

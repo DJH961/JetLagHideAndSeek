@@ -16,9 +16,12 @@ import { StopStrip } from "@/components/stations/StopLines";
 import { isDark, panel, panelSize } from "@/lib/appearance";
 import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
+import { areaCards } from "@/lib/game/areaCards";
 import { gameClock, startLedger } from "@/lib/game/ledger";
+import { startOwnPhotos } from "@/lib/game/ownPhotos";
 import { blockedBy } from "@/lib/game/passenger";
 import { startPlaces } from "@/lib/game/places";
+import { startRegional } from "@/lib/game/regional";
 import { hider, hidesLocation } from "@/lib/hider";
 import { openPage, resetPages, startPhoneBack } from "@/lib/panelPages";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
@@ -28,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { startWakeLock } from "@/lib/wakeLock";
 import { startWarmUp } from "@/lib/warmUp";
 
+import { AreaChangeBar } from "./AreaChangeBar";
 import { BottomBar } from "./BottomBar";
 import { CursePopup } from "./curses/Curses";
 import { PassengerScreen } from "./curses/Passenger";
@@ -42,7 +46,6 @@ import { PlacePicker } from "./PlacePicker";
 import { RoleDialog } from "./RoleDialog";
 import { Safe } from "./Safe";
 import { SettingsPanel } from "./SettingsPanel";
-import { SetupCard } from "./SetupCard";
 import { EndgameSlot } from "./stations/EndgameBar";
 import { ThemeController } from "./ThemeController";
 import { TutorialDialog } from "./TutorialDialog";
@@ -85,7 +88,7 @@ const HiddenChip = () =>
             type="button"
             aria-label="Your location is hidden. Open Hideout"
             onClick={() => openPage("hider", undefined, "half")}
-            className="pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-card text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-md border border-input bg-card text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <MapPinOff aria-hidden className="size-4" />
         </button>
@@ -119,13 +122,14 @@ const TopBar = () => {
                         aria-haspopup="dialog"
                         aria-label={`You are a ${role}. Change role`}
                         onClick={() => setConfirming(true)}
-                        className="flex h-10 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[13px] font-semibold text-card-foreground shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex h-11 items-center gap-2 rounded-md border border-input bg-card px-3 text-sm font-medium text-card-foreground shadow-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <Icon aria-hidden className="size-4" />
                         {enabled ? "Hider" : "Seeker"}
                     </button>
                 </div>
             </div>
+            <AreaChangeBar />
             <PhotoChips />
             <EndgameSlot />
             <RoleDialog open={confirming} onOpenChange={setConfirming} />
@@ -159,6 +163,10 @@ export const AppShell = () => {
     useEffect(startWakeLock, []);
     useEffect(startRoomPrepare, []);
     useEffect(startLedger, []);
+    useEffect(startRegional, []);
+    // Shows the regional curses everywhere once they are loaded
+    useStore(areaCards);
+    useEffect(startOwnPhotos, []);
 
     // Leaflet only notices window resizes by itself
     useEffect(() => {
@@ -207,11 +215,6 @@ export const AppShell = () => {
                     >
                         <Safe name="the map">
                             <Map className="h-full w-full" />
-                        </Safe>
-                    </div>
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1010] flex justify-center p-2 pb-7 group-[.fullscreen]:hidden [&>*]:pointer-events-auto">
-                        <Safe>
-                            <SetupCard />
                         </Safe>
                     </div>
                     <UpdateNotice />

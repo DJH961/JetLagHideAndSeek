@@ -80,6 +80,8 @@ async function newPhone(disk = new Map<string, string>()) {
     const asking = await import("@/lib/game/requests");
     const undo = await import("@/lib/game/undo");
     const rules = await import("@/lib/game/clock");
+    const lateClock = await import("@/lib/game/lateClock");
+    const flags = await import("@/lib/game/flags");
     const { questionSchema } = await import("@/maps/schema");
     const flow = await import("@/lib/game/flow");
     const edition = await import("@/lib/edition");
@@ -144,6 +146,8 @@ async function newPhone(disk = new Map<string, string>()) {
         asking,
         flow,
         rules,
+        lateClock,
+        flags,
         edition,
         undo,
         changeHouseRules: rules.changeHouseRules,
@@ -569,5 +573,221 @@ describe("what changed, in words", () => {
         expect(
             ruleChangeText(DEFAULT_RULES, { tentacles: "both" }, "medium"),
         ).toBe("tentacles 2 km > 2 + 25 km");
+    });
+});
+
+describe("a clock which stopped for a late answer", () => {
+    const MIN = 60_000;
+    /** The times as the end screen counts them, in minutes. */
+    const times = (phone: Phone) => {
+        const { hidden, late } = phone.rules.resultTimes(
+            phone.ledger.gameClock.get()!,
+            0,
+        );
+        return [hidden, late].map((ms) => Math.round(ms / MIN));
+    };
+    const stands = (phone: Phone) =>
+        phone.lateClock.stoppingNow().map((a) => a.key);
+    /** Not `sync`, which lets time pass. */
+    const settle = async (...phones: Phone[]) => {
+        for (const phone of [...phones, ...phones]) await phone.syncNow();
+    };
+    /** Everybody seeks since now, and question 1 is asked. */
+    async function asked() {
+        vi.spyOn(Date, "now").mockImplementation(() => serverTime);
+        const phones = await started();
+        const { ann, bob, hal } = phones;
+        hal.rules.startSeekingNow();
+        await settle(hal, ann, bob);
+        ann.add(1);
+        expect(ann.ledger.ask({ key: 1 })).toBe("asked");
+        await settle(ann, bob, hal);
+        return phones;
+    }
+    const answer = async (phone: Phone, key: number) => {
+        phone.ledger.reply(key, "cannot");
+        await settle(phone);
+    };
+
+    it("runs on after Resume, and not twice off for one question", async () => {
+        const { ann, bob, hal } = await asked();
+        const everybody = [ann, bob, hal];
+        serverTime += 4 * MIN;
+        expect(everybody.map(stands)).toEqual([[], [], []]);
+        expect(ann.lateClock.resumeLate()).toBe(false);
+        // Three minutes late: they stay off
+        serverTime += 4 * MIN;
+        expect(everybody.map(stands)).toEqual([[1], [1], [1]]);
+        expect(everybody.map(times)).toEqual([
+            [5, 3],
+            [5, 3],
+            [5, 3],
+        ]);
+        expect(hal.lateClock.resumeLate()).toBe(true);
+        await settle(hal, ann, bob);
+        serverTime += 10 * MIN;
+        expect(everybody.map(stands)).toEqual([[], [], []]);
+        expect(everybody.map(times)).toEqual([
+            [15, 3],
+            [15, 3],
+            [15, 3],
+        ]);
+        // Never part of the record, so that nothing of it is kept twice
+        hal.rules.pauseGame();
+        hal.rules.resumeGame();
+        expect(hal.ledger.records.get()["q:game"]).not.toHaveProperty(
+            "resumed",
+        );
+        // Everybody reads who it was
+        for (const phone of everybody) {
+            expect(phone.flags.flags.get()).toMatchObject([
+                { title: "Hiding clock resumed", by: "Hal", all: true, key: 1 },
+            ]);
+        }
+        // Answered as usual: still late, and no more time is lost
+        await answer(hal, 1);
+        await settle(ann, bob);
+        serverTime += MIN;
+        expect(everybody.map(times)).toEqual([
+            [16, 3],
+            [16, 3],
+            [16, 3],
+        ]);
+        const { cardsFor } = await import("@/lib/game/model");
+        const clock = hal.ledger.gameClock.get();
+        const [ask] = hal.ledger.asks.get();
+        const told = hal.ledger.replyOf(1);
+        expect(cardsFor(ask, told, clock, serverTime)).toBeNull();
+        // The next one stops it again
+        ann.add(2);
+        expect(ann.ledger.ask({ key: 2 })).toBe("asked");
+        await settle(ann, hal, bob);
+        serverTime += 7 * MIN;
+        expect(everybody.map(stands)).toEqual([[2], [2], [2]]);
+        expect(times(bob)).toEqual([21, 5]);
+        // The result counts the same
+        expect(ann.rules.found()).toBe(true);
+        await settle(ann, hal, bob);
+        serverTime += 30 * MIN;
+        expect(everybody.map(times)).toEqual([
+            [21, 5],
+            [21, 5],
+            [21, 5],
+        ]);
+    });
+
+    it("counts the first of two taps on all phones, in any order", async () => {
+        const { ann, bob, hal } = await asked();
+        serverTime += 6 * MIN;
+        // Ann has no signal when she taps, Hal taps four minutes later
+        ann.net.online = false;
+        expect(ann.lateClock.resumeLate()).toBe(true);
+        serverTime += 4 * MIN;
+        expect(hal.lateClock.resumeLate()).toBe(true);
+        await settle(hal, bob);
+        expect(times(bob)).toEqual([5, 5]);
+        ann.net.online = true;
+        await settle(ann, hal, bob);
+        await settle(ann);
+        expect([ann, bob, hal].map(times)).toEqual([
+            [9, 1],
+            [9, 1],
+            [9, 1],
+        ]);
+        // The round note names who the clock goes by
+        const names = (p: Phone) => p.flags.flags.get().map((f) => f.by);
+        expect([ann, bob, hal].map(names)).toEqual([["Ann"], ["Ann"], ["Ann"]]);
+        // The other way round
+        const again = await asked();
+        serverTime += 6 * MIN;
+        expect(again.hal.lateClock.resumeLate()).toBe(true);
+        again.ann.net.online = false;
+        serverTime += 4 * MIN;
+        expect(again.ann.lateClock.resumeLate()).toBe(true);
+        await settle(again.hal, again.bob);
+        again.ann.net.online = true;
+        await settle(again.ann, again.hal, again.bob);
+        await settle(again.ann);
+        expect([again.ann, again.bob, again.hal].map(times)).toEqual([
+            [9, 1],
+            [9, 1],
+            [9, 1],
+        ]);
+        expect([again.ann, again.bob, again.hal].map(names)).toEqual([
+            ["Hal"],
+            ["Hal"],
+            ["Hal"],
+        ]);
+    });
+
+    it("can be undone for a moment, by the phone which did it", async () => {
+        const { ann, bob, hal } = await asked();
+        serverTime += 6 * MIN;
+        ann.lateClock.resumeLate();
+        await settle(ann, bob, hal);
+        expect(stands(hal)).toEqual([]);
+        expect(hal.lateClock.undoResume()).toBe(false);
+        serverTime += 20_000;
+        expect(ann.lateClock.undoResume()).toBe(true);
+        await settle(ann, bob, hal);
+        expect([ann, bob, hal].map(stands)).toEqual([[1], [1], [1]]);
+        expect(hal.flags.flags.get()).toEqual([]);
+        serverTime += 100_000;
+        // As if nobody had tapped, and it can be resumed again
+        expect(times(hal)).toEqual([5, 3]);
+        expect(hal.lateClock.resumeLate()).toBe(true);
+        await settle(hal, bob, ann);
+        serverTime += 40_000;
+        expect(hal.lateClock.undoResume()).toBe(false);
+        expect([ann, bob, hal].map(stands)).toEqual([[], [], []]);
+    });
+
+    it("ends with an answer which was sent before the tap", async () => {
+        const { ann, bob, hal } = await asked();
+        serverTime += 7 * MIN;
+        hal.net.online = false;
+        await answer(hal, 1);
+        serverTime += 3 * MIN;
+        ann.lateClock.resumeLate();
+        await settle(ann, bob);
+        expect(times(ann)).toEqual([5, 5]);
+        hal.net.online = true;
+        await settle(hal, ann, bob);
+        expect([ann, bob, hal].map(times)).toEqual([
+            [8, 2],
+            [8, 2],
+            [8, 2],
+        ]);
+    });
+
+    it("works the same without a room", async () => {
+        vi.spyOn(Date, "now").mockImplementation(() => serverTime);
+        const phone = await newPhone();
+        phone.polyGeoJSON.set(box());
+        phone.role("hider");
+        expect(phone.rules.startHiding({ minutes: 1, team: "Hal" })).toBe(true);
+        serverTime += MIN;
+        const seekFrom = serverTime;
+        phone.ledger.writeRecords({
+            "q:ask-0.5": {
+                key: 0.5,
+                type: "photo",
+                subject: "photo:tree",
+                label: "Photo: tree",
+                at: seekFrom,
+                minutes: 10,
+                cost: 1,
+            },
+        });
+        serverTime += 12 * MIN;
+        expect(stands(phone)).toEqual([0.5]);
+        expect(phone.lateClock.resumeLate()).toBe(true);
+        serverTime += 5 * MIN;
+        expect(stands(phone)).toEqual([]);
+        expect(times(phone)).toEqual([15, 2]);
+        // Over: a clock which was found has nothing to resume
+        expect(phone.rules.found()).toBe(true);
+        expect(phone.lateClock.undoResume()).toBe(false);
+        expect(phone.lateClock.resumeLate()).toBe(false);
     });
 });

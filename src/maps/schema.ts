@@ -6,6 +6,7 @@ import { edition, EDITIONS } from "@/lib/edition";
 import { tentacleDistanceNow } from "@/lib/game/rules";
 
 import { ICON_COLORS } from "./api/constants";
+import { METRIC_IDS } from "./weather";
 
 export const NO_GROUP = "NO_GROUP";
 
@@ -323,10 +324,23 @@ const ordinaryMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
             z
                 .literal("park-full")
                 .describe("Park Question (Small+Medium Games)"),
+            z
+                .literal("zoo-aquarium-full")
+                .describe("Zoo Or Aquarium Question (Expert Mode)"),
+            z
+                .literal("foreign-country")
+                .describe("Same Nearest Foreign Country"),
             z.literal("landmass").describe("Same Landmass"),
+            z.literal("elevation").describe("Same Elevation Band"),
+            z.literal("ecoregion").describe("Same Ecoregion"),
+            z.literal("sea").describe("Same Nearest Sea"),
+            z.literal("degree-lat").describe("Same Degree Of Latitude"),
+            z.literal("degree-lng").describe("Same Degree Of Longitude"),
             z.literal("street").describe("Same Street Or Path"),
         ])
         .default("airport"),
+    /** Questions about degrees: 1 in large games, 0.1 in the others. */
+    step: z.number().positive().optional(),
 });
 
 const zoneMatchingQuestionsSchema = baseMatchingQuestionSchema.extend({
@@ -402,6 +416,23 @@ export const matchingQuestionSchema = z.union([
     hidingZoneMatchingQuestionsSchema.describe("Hiding Zone Mode"),
     homeGameMatchingQuestionsSchema.describe("Hiding Zone Mode"),
 ]);
+
+/** Of expert mode, see `weather.ts`. */
+const weatherQuestionSchema = ordinaryBaseQuestionSchema.extend({
+    metric: z.enum(METRIC_IDS).default("temperature"),
+    higher: z.boolean().default(true),
+    /** What both sides compare; set anew until the question is asked. */
+    field: z
+        .object({
+            box: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+            columns: z.number().int().min(2).max(50),
+            rows: z.number().int().min(2).max(50),
+            values: z.array(z.number()).max(2500),
+            at: z.number(),
+            loadedAt: z.number(),
+        })
+        .optional(),
+});
 
 const baseMeasuringQuestionSchema = ordinaryBaseQuestionSchema.extend({
     hiderCloser: z.boolean().default(true),
@@ -538,6 +569,11 @@ export const questionSchema = z.union([
         key: z.number().default(Math.random),
         data: matchingQuestionSchema,
     }),
+    z.object({
+        id: z.literal("weather"),
+        key: z.number().default(Math.random),
+        data: weatherQuestionSchema,
+    }),
 ]);
 
 /** Kinds which are no longer asked: such a stored question is left out. */
@@ -574,6 +610,7 @@ export type HomeGameMeasuringQuestions = z.infer<
     typeof homeGameMeasuringQuestionsSchema
 >;
 export type Question = z.infer<typeof questionSchema>;
+export type WeatherQuestion = z.infer<typeof weatherQuestionSchema>;
 export type Questions = z.infer<typeof questionsSchema>;
 export type DeepPartial<T> = {
     [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P];

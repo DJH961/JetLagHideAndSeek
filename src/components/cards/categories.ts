@@ -2,12 +2,15 @@ import { persistentAtom } from "@nanostores/persistent";
 
 import type { PlaceValue } from "@/components/PlaceIcon";
 import { zoneNoun } from "@/lib/areas";
+import type { HouseRules } from "@/lib/game/model";
+import { isAsked, subjectOfPlace } from "@/lib/game/rules";
 
 export type CategoryKind = "matching" | "measuring" | "tentacles";
 
 export type CategoryGroup =
     | "Transit"
     | "Administrative divisions"
+    | "Coordinates"
     | "Natural"
     | "Places of interest"
     | "Public utilities"
@@ -108,7 +111,39 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
             "Division's first letter",
             "Division's first letter",
         ),
+        category(
+            "Coordinates",
+            "elevation",
+            "Elevation",
+            "Same elevation band",
+        ),
         category("Natural", "landmass", "Landmass", "Same landmass"),
+        category("Natural", "ecoregion", "Ecoregion", "Same ecoregion"),
+        category("Natural", "sea", "Sea or ocean", "Nearest sea or ocean"),
+        category(
+            "Administrative divisions",
+            "foreign-country",
+            "Foreign country",
+            "Nearest foreign country",
+        ),
+        category(
+            "Coordinates",
+            "degree-lat",
+            "Degree of latitude",
+            "Same degree of latitude",
+        ),
+        category(
+            "Coordinates",
+            "degree-lng",
+            "Degree of longitude",
+            "Same degree of longitude",
+        ),
+        category(
+            "Places of interest",
+            "zoo-aquarium-full",
+            "Zoo or aquarium",
+            "Nearest zoo or aquarium",
+        ),
         category(
             "Transit",
             "street",
@@ -203,6 +238,18 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         category("Custom", "custom", "Custom places", "Custom places"),
     ],
 };
+
+type CategoryRules = Pick<HouseRules, "picks" | "extras">;
+
+/** What can be asked of a kind; old doubles and what is not in play left out. */
+export const categoriesOf = (kind: CategoryKind, rules: CategoryRules = {}) =>
+    CATEGORIES[kind].filter(
+        ({ group, value }) =>
+            group !== "Old" &&
+            (group === "Custom" ||
+                kind === "tentacles" ||
+                isAsked(subjectOfPlace(kind, value), rules)),
+    );
 
 export const findCategory = (kind: CategoryKind, value: string) =>
     CATEGORIES[kind].find((x) => x.value === value)!;

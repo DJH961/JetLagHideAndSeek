@@ -22,6 +22,7 @@ import { CATEGORIES } from "@/components/cards/categories";
 import { LineChoice } from "@/components/cards/LineChoice";
 import { NumberInput } from "@/components/cards/NumberInput";
 import { BUTTON, FIELD, useEdition } from "@/components/cards/shared";
+import { METRIC_ICONS } from "@/components/cards/weather";
 import { PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
 import { Heading } from "@/components/tabs/parts";
 import { TypeIcon } from "@/components/TypeIcon";
@@ -61,10 +62,12 @@ import {
     tryState,
 } from "@/lib/tryQuestions";
 import { cn } from "@/lib/utils";
+import { refreshWeather } from "@/lib/weather";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { isInHidingZone } from "@/maps/hiderAnswer";
 import { isLineQuestion, lineText } from "@/maps/lines";
 import type { Question, Units } from "@/maps/schema";
+import type { Metric } from "@/maps/weather";
 
 import { actionClass, primaryClass } from "./styles";
 import {
@@ -77,7 +80,14 @@ import {
 type TryType = Question["id"];
 
 export const TRY_TYPES = (
-    ["radius", "thermometer", "matching", "measuring", "tentacles"] as const
+    [
+        "radius",
+        "thermometer",
+        "matching",
+        "measuring",
+        "tentacles",
+        "weather",
+    ] as const
 ).map((id) => ({ id: id as TryType, label: QUESTION_LABELS[id] }));
 
 /** Jumps of the seekers' GPS smaller than this change nothing. */
@@ -303,6 +313,9 @@ export const TryKind = ({ type }: { type: TryType }) => {
     const entries = useEntries().filter((x) => x.type === type);
     const [lineFor, setLineFor] = useState<Entry | null>(null);
     useEffect(() => cancelPick, []);
+    useEffect(() => {
+        if (type === "weather") void refreshWeather();
+    }, [type]);
 
     const add = (
         entry: Entry,
@@ -393,6 +406,33 @@ export const TryKind = ({ type }: { type: TryType }) => {
                 {type === "thermometer" && (
                     <p className={note}>Then tap the map where it ends.</p>
                 )}
+            </>
+        );
+    }
+
+    if (type === "weather") {
+        return (
+            <>
+                <SeekersAt />
+                <div className="mx-2 grid shrink-0 grid-cols-3 gap-1">
+                    {entries.map((entry) => {
+                        const Icon = METRIC_ICONS[entry.value as Metric];
+                        return (
+                            <Choice
+                                key={entry.subject}
+                                entry={entry}
+                                onPick={pick}
+                                className="min-h-14 px-0.5 text-xs"
+                            >
+                                <Icon aria-hidden className="size-5" />
+                                <span className="max-w-full break-words">
+                                    {entry.name}
+                                </span>
+                            </Choice>
+                        );
+                    })}
+                </div>
+                <p className={note}>By the weather of now, from the network.</p>
             </>
         );
     }

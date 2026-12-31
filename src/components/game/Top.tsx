@@ -236,7 +236,10 @@ export const TopRow = ({
             <div
                 className={cn(
                     "absolute inset-x-0 top-full max-h-[70dvh] divide-y divide-border overflow-y-auto overscroll-contain rounded-b-2xl border-y border-border bg-card shadow-2xl",
-                    !open && "hidden",
+                    // Not `hidden`: a sheet opened from the row is in here,
+                    // and it would block the whole app without being seen
+                    !open &&
+                        "invisible h-0 overflow-hidden border-0 [&_dialog]:visible",
                 )}
             >
                 {children}

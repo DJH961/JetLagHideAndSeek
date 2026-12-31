@@ -2,7 +2,13 @@ import { useStore } from "@nanostores/react";
 
 import { defaultUnit, hidingRadiusUnits } from "@/lib/context";
 import { type Edition, edition, EDITIONS } from "@/lib/edition";
-import { replyOf, sentReplies, solo } from "@/lib/game/ledger";
+import {
+    gameClock,
+    hidesAlone,
+    replyOf,
+    sentReplies,
+    solo,
+} from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
 import { sendChosen } from "@/lib/hiderController";
 import { mapOverlays } from "@/lib/mapOverlays";
@@ -64,17 +70,22 @@ export const useAnswerMode = (question: Question) => {
     };
 };
 
+/** Where a hider's tap on an answer gives it, and cards for it. */
+const givesAnswer = () =>
+    hider.get().enabled &&
+    (!!room.get() || (hidesAlone.get() && !!gameClock.get()));
+
 /** A tried answer: chosen, but not on the question. */
 export const ANSWER_MARKED = "border-dashed border-primary font-semibold";
 
-/** A tap on an answer: in a room, a hider's tap sends it. */
+/** A tap on an answer: in a game, a hider's tap sends it. */
 export const chooseAnswer = (
     questionKey: number,
     answerId: string | null,
     label: string,
     pick: (key: number, answerId: string | null) => void,
 ) => {
-    if (!room.get() || !hider.get().enabled) {
+    if (!givesAnswer()) {
         offerAnswer(questionKey, answerId, label, pick);
         return;
     }

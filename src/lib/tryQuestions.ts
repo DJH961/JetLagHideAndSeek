@@ -10,13 +10,14 @@ import { computed } from "nanostores";
 import { circlesOf, stopsFitting } from "@/components/hider/zones";
 import { mapGeoJSON, trainStations } from "@/lib/context";
 import type { Entry } from "@/lib/game/catalog";
-import { houseRules } from "@/lib/game/ledger";
-import { lengthStart } from "@/lib/game/rules";
+import { houseRules, sizeNow } from "@/lib/game/ledger";
+import { degreeStep, lengthStart } from "@/lib/game/rules";
 import { INITIAL_HIDER } from "@/lib/hider";
 import type { Overlay } from "@/lib/mapOverlays";
 import { nextTask } from "@/lib/nextTask";
 import type { SeekerPoint } from "@/lib/seekersOnMap";
 import { roundCount } from "@/lib/share/gameEvents";
+import { weatherField } from "@/lib/weather";
 import { leftOut, stationsIn, stationsLeft } from "@/lib/whatIf";
 import { affectsArea } from "@/maps/answers";
 import type { StationCircle } from "@/maps/api";
@@ -25,6 +26,7 @@ import { allStops } from "@/maps/geo-utils";
 import { determineHiderAnswer, type HiderAnswer } from "@/maps/hiderAnswer";
 import { type Question, questionSchema, type Units } from "@/maps/schema";
 import { loadStations } from "@/maps/stations";
+import type { Metric } from "@/maps/weather";
 
 export type LatLng = { lat: number; lng: number };
 export type Station = { id: string; name: string } & LatLng;
@@ -96,8 +98,10 @@ export const triedData = (
             unit: distance!.unit,
         };
     }
+    if (type === "weather") return { metric: value };
     return {
         type: value,
+        ...degreeStep(value, sizeNow.get()),
         ...(level !== undefined && { cat: { adminLevel: level } }),
         ...lengthStart(value!, houseRules.get()),
         ...(more.line && { line: more.line }),
@@ -132,6 +136,10 @@ export const buildQuestion = (tried: Tried, at: LatLng): Question =>
             ...(tried.id === "thermometer"
                 ? { latA: at.lat, lngA: at.lng }
                 : { lat: at.lat, lng: at.lng }),
+            // As of now, which is when the seekers may ask
+            ...(tried.id === "weather" && {
+                field: weatherField(tried.data.metric as Metric) ?? undefined,
+            }),
             answered: false,
             drag: false,
         },

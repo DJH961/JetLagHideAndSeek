@@ -19,9 +19,11 @@ import {
     throwIfAborted,
 } from "@/maps/api";
 import { areaZonesByLetter, zonePackAt } from "@/maps/areaZones";
+import { gameBox } from "@/maps/gameBox";
 import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
 import { landmassAround } from "@/maps/landmass";
+import { isNatureType, natureBoundary } from "@/maps/nature";
 import type { APILocations, MatchingQuestion } from "@/maps/schema";
 
 import { createMemo } from "./memo";
@@ -70,6 +72,23 @@ export const findMatchingPlaces = async (
                 ]),
             );
         }
+        case "zoo-aquarium-full": {
+            const data = await findPlacesInZone(
+                '["tourism"~"^(zoo|aquarium)$"]',
+                "Finding zoos and aquariums...",
+                "nwr",
+                "center",
+                [],
+                60,
+                options,
+            );
+            return data.elements.map((x: any) =>
+                turf.point([
+                    x.center ? x.center.lon : x.lon,
+                    x.center ? x.center.lat : x.lat,
+                ]),
+            );
+        }
         case "custom-points": {
             return question.geo!;
         }
@@ -104,6 +123,33 @@ export const findMatchingPlaces = async (
             );
         }
     }
+};
+
+/** Seven figures are enough, and hide what adding up leaves behind. */
+const tidy = (value: number) => Number(value.toFixed(7));
+
+/**
+ * All places with the same degree: the digits up to `step`, without rounding.
+ * 0.4 east and 0.4 west are not the same.
+ */
+export const degreeBand = (
+    axis: "lat" | "lng",
+    { lat, lng }: { lat: number; lng: number },
+    step = 0.1,
+) => {
+    const value = axis === "lat" ? lat : lng;
+    const count = Math.floor(tidy(Math.abs(value) / step));
+    const ends = [tidy(count * step), tidy((count + 1) * step)];
+    const [low, high] = value < 0 ? [-ends[1], -ends[0]] : ends;
+    // Wide enough for any game area around the seekers
+    return axis === "lat"
+        ? turf.bboxPolygon([lng - 30, low, lng + 30, high])
+        : turf.bboxPolygon([
+              low,
+              Math.max(-89, lat - 30),
+              high,
+              Math.min(89, lat + 30),
+          ]);
 };
 
 /** More at once would be slow, and most cannot matter. */
@@ -147,13 +193,20 @@ export const determineMatchingBoundary = async (
     question: MatchingQuestion,
     options: RequestOptions = {},
 ): Promise<any> => {
-    const { cat, geo } = question as { cat?: unknown; geo?: unknown };
+    const { cat, geo, step } = question as {
+        cat?: unknown;
+        geo?: unknown;
+        step?: number;
+    };
     const key = JSON.stringify({
         type: question.type,
         lat: question.lat,
         lng: question.lng,
         cat,
         geo,
+        step,
+        // Worked out within a box, which can follow a moved area
+        box: isNatureType(question.type) ? gameBox(question) : undefined,
         entirety: polyGeoJSON.get() ?? [
             mapGeoLocation.get(),
             additionalMapGeoLocations.get(),
@@ -213,6 +266,20 @@ const computeMatchingBoundary = async (
             boundary = question.geo;
             break;
         }
+        case "degree-lat":
+        case "degree-lng": {
+            boundary = degreeBand(
+                question.type === "degree-lat" ? "lat" : "lng",
+                question,
+                question.step,
+            );
+            break;
+        }
+        case "foreign-country":
+        case "elevation":
+        case "ecoregion":
+        case "sea":
+            return natureBoundary(question.type, question, options);
         case "zone": {
             boundary = await findAdminBoundary(
                 question.lat,
@@ -335,6 +402,7 @@ const computeMatchingBoundary = async (
         case "golf_course-full":
         case "consulate-full":
         case "park-full":
+        case "zoo-aquarium-full":
         case "custom-points": {
             const data: any = await findMatchingPlaces(question, options);
             const places = Array.isArray(data)

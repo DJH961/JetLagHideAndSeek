@@ -1,7 +1,9 @@
 /** The page "Players": who is on which side, how others get in, my location. */
 import { useStore } from "@nanostores/react";
 import {
+    CircleArrowUp,
     EyeOff,
+    LocateOff,
     MapPin,
     MapPinOff,
     Search,
@@ -20,8 +22,10 @@ import { Heading, Pair, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { raiseFlag } from "@/lib/game/flags";
 import { gameNow, requests, solo, writeRecords } from "@/lib/game/ledger";
 import { agreeRequest } from "@/lib/game/requests";
+import { noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";
+import { olderPlayers } from "@/lib/share/appLevel";
 import { continueAlone } from "@/lib/share/continueAlone";
 import { clockTick } from "@/lib/share/endgame";
 import {
@@ -53,6 +57,9 @@ const MY_LOCATION = {
     blocked: "location blocked",
     failed: "no GPS",
 };
+
+/** Fair for all: their place is one they chose. */
+const NO_GPS = "plays without GPS";
 
 /** Older than this, a phone's last sign of life is worth saying. */
 const QUIET_MS = 2 * 60_000;
@@ -99,12 +106,21 @@ const MyRow = ({ player }: { player: Player }) => {
     const { state } = useStore(locationState);
     const off = !$share || state === "off";
     const shown = off ? "off" : state;
+    const without = useStore(noGps);
     return (
         <div>
             <SwitchRow
                 lead={<PlayerMarker name={player.name} old={off} />}
                 title={nameOf(player)}
-                hint={<span role="status">Seeker, {MY_LOCATION[shown]}</span>}
+                hint={
+                    <span role="status">
+                        Seeker,{" "}
+                        {without && shown === "waiting"
+                            ? "not on the map yet"
+                            : MY_LOCATION[shown]}
+                        {without && `, ${NO_GPS}`}
+                    </span>
+                }
                 checked={!off}
                 onChange={(on) =>
                     on ? turnOnLocation() : shareLocation.set(false)
@@ -148,7 +164,11 @@ const PlayerRow = ({ player, now }: { player: Player; now: number }) => {
     const seeker = player.role !== "hider";
     const age = location ? now - location.at : Infinity;
     const fresh = seeker && age < LOCATION_FRESH_MS;
-    const Icon = seeker && location ? MapPin : MapPinOff;
+    const Icon = player.noGps
+        ? LocateOff
+        : seeker && location
+          ? MapPin
+          : MapPinOff;
     return (
         <Row
             lead={
@@ -169,6 +189,7 @@ const PlayerRow = ({ player, now }: { player: Player; now: number }) => {
                                 : `${Math.floor(age / 60_000)} min old`
                       }`
                     : "Hider, never shared",
+                player.noGps && NO_GPS,
                 !player.isMe &&
                     now - player.seenAt >= QUIET_MS &&
                     `seen ${ago(player.seenAt, now)}`,
@@ -199,12 +220,27 @@ export const Players = () => {
     const [changing, setChanging] = useState(false);
     const inviting = !gone && (chosen ?? all.length <= 1);
     const apart = splitOff(all, now);
+    const older = olderPlayers(all, now);
     // Myself first, so that my switch is at hand
     const sorted = [...all].sort((a, b) => +!!b.isMe - +!!a.isMe);
     const seekers = sorted.filter((p) => p.role !== "hider");
     const hiders = sorted.filter((p) => p.role === "hider");
     const rows = (list: Player[]) =>
-        list.map((p) => <PlayerRow key={p.clientId} player={p} now={now} />);
+        list.map((p) => (
+            <div key={p.clientId}>
+                <PlayerRow player={p} now={now} />
+                {older.includes(p) && (
+                    <p className="flex items-start gap-2 px-4 pb-2 text-[13px]">
+                        <CircleArrowUp
+                            aria-hidden
+                            className="mt-0.5 size-4 shrink-0"
+                        />
+                        {p.isMe ? "You need" : "Needs"} to update the app: close
+                        it fully and open it again
+                    </p>
+                )}
+            </div>
+        ));
     if (!session) return null;
     return (
         <>
@@ -217,7 +253,7 @@ export const Players = () => {
                         onClick={() => setInviting(!inviting)}
                     >
                         <Share2 aria-hidden className="size-4 shrink-0" />
-                        Invite players
+                        Invite
                     </button>
                 )}
                 <button
@@ -231,7 +267,7 @@ export const Players = () => {
                     ) : (
                         <EyeOff aria-hidden className="size-4 shrink-0" />
                     )}
-                    Change my role
+                    Change role
                 </button>
             </Pair>
             {inviting && (

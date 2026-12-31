@@ -41,7 +41,7 @@ html .leaflet-container .leaflet-control-attribution {
     color: hsl(var(--muted-foreground));
     font-size: 10px;
     line-height: 14px;
-    white-space: nowrap;
+    text-align: right;
 }
 
 html .leaflet-container .leaflet-control-attribution a {

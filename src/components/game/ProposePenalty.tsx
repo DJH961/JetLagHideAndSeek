@@ -60,7 +60,10 @@ export const Minutes = ({
                     inputMode="numeric"
                     min={0}
                     aria-label={label}
-                    className={cn(inputClass, "text-center tabular-nums")}
+                    className={cn(
+                        inputClass,
+                        "px-1 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none",
+                    )}
                     value={value === 0 ? "" : value}
                     placeholder="0"
                     onChange={(e) => set(Number(e.target.value))}
@@ -70,7 +73,7 @@ export const Minutes = ({
                         key={more}
                         type="button"
                         className={step}
-                        aria-label={`${more} minutes more`}
+                        aria-label={`${more} ${more === 1 ? "minute" : "minutes"} more`}
                         onClick={() => set(value + more)}
                     >
                         +{more}

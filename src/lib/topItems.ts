@@ -44,6 +44,7 @@ export const RANK = {
     away: 75,
     endgame: 60,
     standstill: 58,
+    lateClock: 59,
     split: 57,
     frozen: 55,
     check: 50,

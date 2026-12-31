@@ -157,7 +157,11 @@ describe("the pages in the Hideout", () => {
         const html = render(TryQuestions);
         expect(html).toContain("Seekers at");
         expect(html).toContain("Tap the map");
-        for (const { label } of TRY_TYPES) expect(html).toContain(label);
+        // Weather only comes with its house rule
+        for (const { id, label } of TRY_TYPES) {
+            if (id === "weather") expect(html).not.toContain(label);
+            else expect(html).toContain(label);
+        }
         expect(html).not.toContain("Photo");
         expect(html).toContain("Nothing is sent");
         expect(render(TryFoot)).toBe("");

@@ -204,3 +204,22 @@ describe("the news of the row", () => {
         expect(topNews.get()).toEqual(["curse", "missed"]);
     });
 });
+
+it("keeps the closed list able to show a sheet which is in it", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { TopRow } = await import("@/components/game/Top");
+    topOpen.set(false);
+    const page = renderToStaticMarkup(
+        createElement(TopRow, {
+            clock: () => null,
+            children: createElement("dialog"),
+        }),
+    );
+    const list = page.match(/class="([^"]*)"><dialog/)![1].split(" ");
+    // Without a box the open dialog is unseen and still blocks everything
+    expect(list).not.toContain("hidden");
+    expect(list).toEqual(
+        expect.arrayContaining(["invisible", "[&amp;_dialog]:visible"]),
+    );
+});

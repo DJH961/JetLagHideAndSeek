@@ -36,6 +36,7 @@ import {
     awayWarning,
     correctSpot,
     declineLock,
+    followAgain,
     followGps,
     followSeekers,
     gpsIsWrong,
@@ -49,10 +50,11 @@ import {
     setSpot,
     setStation,
     spotDoubt,
+    spotMode,
     spotState,
     startHiderController,
+    stopFollowing,
     takeFix,
-    unlockSpot,
     watchesGps,
     whereSeen,
 } from "@/lib/hiderController";
@@ -98,6 +100,13 @@ const seekers = (...at: { m: number; age?: number }[]) =>
         })) as unknown as Player[],
     );
 const fix = (m: number, accuracy = 8) => takeFix(north(m), accuracy);
+/** A fix each second around there. */
+const see = async (m: number, seconds = 40, accuracy = 8) => {
+    for (let i = 0; i < seconds; i++) {
+        await wait(1 / 60);
+        fix(m + 6 * Math.sin(i * 1.7), accuracy);
+    }
+};
 const inside = () => followSeekers(["s0"], new Set(["s0"]));
 const outside = () => followSeekers([], new Set(["s0"]));
 const spotAt = () => metres(hider.get().spot!, HOME);
@@ -289,88 +298,117 @@ describe("in the zone at 0:00", () => {
 
     it("tells how far outside, and hands over to the known countdown", async () => {
         await wait(24);
-        fix(840);
+        await see(840);
         expect(zoneReminder.get()).toBeNull();
-        await wait(1.1);
-        fix(840);
-        expect(zoneReminder.get()).toMatchObject({
-            state: "outside",
-            metres: 340,
-        });
-        expect(reminder.get()?.kind).toBe("zone");
+        await wait(0.4);
+        await see(840);
+        const first = reminder.get();
+        expect(first).toMatchObject({ kind: "zone", state: "outside" });
+        expect(Math.abs((first as any).metres - 340)).toBeLessThan(8);
+        // The very same while it is open, whatever GPS says
+        await see(700, 20);
+        await see(100, 30);
+        expect(reminder.get()).toBe(first);
         closeReminder("zone");
+        // Once for this end of the time
+        await see(840, 60);
+        expect(zoneReminder.get()?.state).toBe("outside");
         expect(reminder.get()).toBeNull();
         expect(awayFromZone.get()).toBe(0);
-        await wait(4.8);
-        for (let i = 0; i < 25; i++) {
-            await wait(1 / 60);
-            fix(620);
-        }
+        await wait(2);
+        await see(620, 70);
         expect(zoneReminder.get()).toBeNull();
         expect(awayFromZone.get()).toBe(120);
         expect(reminder.get()).toEqual({ kind: "left-zone", metres: 120 });
         const flags = () =>
             Object.keys(records.get()).filter((k) => k.startsWith("q:flag-"));
-        expect(awayWarning.get()?.dueAt).toBeGreaterThan(now());
+        // From 0:00 on, not from when it was still allowed
+        expect(awayWarning.get()?.dueAt).toBeGreaterThan(START + 33.9 * MINUTE);
         expect(flags()).toEqual([]);
-        await wait(4.1);
-        fix(620);
+        await see(620, 4 * 60);
         expect(flags()).toHaveLength(1);
         expect(JSON.stringify(records.get())).not.toMatch(/Alpha|49\.6/);
-        fix(100);
+        // Answered, it does not come again
+        closeReminder("left-zone");
+        await see(100);
+        await see(620);
+        expect(awayFromZone.get()).toBeGreaterThan(0);
+        expect(reminder.get()).toBeNull();
+    });
+
+    it("is a line only when somebody walks out later", async () => {
+        await wait(26);
+        await see(100);
+        await wait(15);
+        await see(100);
+        await see(700);
+        expect(awayFromZone.get()).toBeGreaterThan(0);
         expect(reminder.get()).toBeNull();
     });
 
     it("is quiet for those inside, also when GPS is gone later", async () => {
         await wait(26);
-        fix(200);
+        await see(200, 20);
         expect(zoneReminder.get()).toBeNull();
         await wait(20);
         expect(zoneReminder.get()).toBeNull();
     });
 
-    it("asks without GPS, until it is confirmed", async () => {
+    it("asks without GPS, once", async () => {
         await wait(25.5);
         expect(zoneReminder.get()?.state).toBe("ask");
-        closeReminder("zone");
-        expect(reminder.get()).toBeNull();
-        // Once more when the time is up
+        const first = reminder.get();
         await wait(6);
-        expect(reminder.get()).toEqual({ kind: "zone", state: "ask", left: 0 });
+        expect(reminder.get()).toBe(first);
+        closeReminder("zone");
+        await wait(6);
+        expect(reminder.get()).toBeNull();
+        hider.set({ ...hider.get(), warned: {} });
+        expect(reminder.get()?.kind).toBe("zone");
         confirmInZone();
         expect(zoneReminder.get()).toBeNull();
-        await wait(20);
-        expect(zoneReminder.get()).toBeNull();
+        expect(reminder.get()).toBeNull();
     });
 
-    it("believes that GPS is wrong, but not at another place", async () => {
-        await wait(31);
-        const see = async (m: number) => {
-            for (let i = 0; i < 14; i++) {
-                await wait(1 / 60);
-                fix(m);
-            }
-        };
+    it("is silent for good once GPS is said to be wrong", async () => {
+        await wait(29.5);
         await see(700);
         expect(reminder.get()?.kind).toBe("left-zone");
         gpsIsWrong();
-        await see(710);
+        for (const m of [710, 900, 3000, 560, 400, 800]) await see(m, 60);
         expect(reminder.get()).toBeNull();
+        expect(awayFromZone.get()).toBe(0);
         expect(awayWarning.get()).toBeNull();
+        expect(spotMode.get()).toBe("ignored");
         // Said again without a warning, it is no news
         gpsIsWrong();
         expect(notes()).toHaveLength(1);
+        // Until it agreed for a while, not only for a moment
+        await see(100, 4 * 60);
+        expect(spotMode.get()).toBe("ignored");
+        await see(900, 10);
+        await see(100, 4 * 60);
+        expect(spotMode.get()).toBe("ignored");
+        await see(100, 90);
+        expect(spotMode.get()).toBe("follows");
+        await see(700);
+        expect(awayFromZone.get()).toBeGreaterThan(0);
+    });
+
+    it("keeps the last spot in the zone when GPS is wrong", async () => {
+        await wait(31);
+        await see(100);
         await see(900);
-        expect(reminder.get()?.kind).toBe("left-zone");
+        expect(spotAt()).toBeGreaterThan(800);
         gpsIsWrong();
-        expect(notes()).toHaveLength(2);
+        expect(spotAt()).toBeLessThan(120);
     });
 
     it("does not take a spot planned by hand for being there", async () => {
         await wait(26);
         fix(2000);
         setSpot(HOME.lat, HOME.lng);
-        fix(2000);
+        await see(2000);
         expect(zoneReminder.get()?.state).toBe("outside");
     });
 });
@@ -456,25 +494,17 @@ describe("a spot set by hand while GPS shows another place", () => {
         expect(hand()).toEqual([]);
     });
 
-    it("never together with the note that GPS is wrong", async () => {
+    it("ends a warning too, never together with the note that GPS is wrong", async () => {
         await wait(40);
-        fix(700);
+        await see(700);
+        expect(awayFromZone.get()).toBeGreaterThan(0);
         here(100);
         expect(hand()).toHaveLength(1);
-        for (let i = 0; i < 14; i++) {
-            await wait(1 / 60);
-            fix(700);
-        }
-        expect(reminder.get()?.kind).toBe("left-zone");
-        // The warning is on, so that it takes the button to end it
-        here(150);
-        await wait(1 / 60);
-        fix(700);
-        expect(reminder.get()?.kind).toBe("left-zone");
-        expect(hand()).toHaveLength(1);
+        expect(awayFromZone.get()).toBe(0);
+        await see(700, 60);
+        expect(awayFromZone.get()).toBe(0);
         expect(gpsNoteDue.get()).toBe(false);
         gpsIsWrong();
-        expect(reminder.get()).toBeNull();
         expect(notes()).toEqual([]);
     });
 });
@@ -486,60 +516,54 @@ describe("seekers come near", () => {
         fix(0);
         seekers({ m: 9000 });
     });
-    const why = () => lockAdvice.get()?.why;
+    const near = () => !!lockAdvice.get();
 
     it("recommends the lock once for each approach", async () => {
-        expect(why()).toBeUndefined();
+        expect(near()).toBe(false);
         seekers({ m: RADIUS + NEAR_M - 20 }, { m: 9000 });
-        expect(lockAdvice.get()).toEqual({ why: "near", metres: 480 });
+        expect(lockAdvice.get()).toEqual({ metres: 480 });
         // A little back and forth is the same approach
         seekers({ m: RADIUS + NEAR_M + 100 });
-        expect(why()).toBe("near");
+        expect(near()).toBe(true);
         declineLock();
-        expect(why()).toBeUndefined();
+        expect(near()).toBe(false);
         seekers({ m: RADIUS + 100 });
-        expect(why()).toBeUndefined();
+        expect(near()).toBe(false);
         seekers({ m: 5000 });
         seekers({ m: RADIUS + 100 });
-        expect(why()).toBe("near");
+        expect(near()).toBe(true);
         lockSpot();
-        expect(why()).toBeUndefined();
-        unlockSpot();
-        expect(why()).toBeUndefined();
+        expect(near()).toBe(false);
+        followAgain();
+        expect(near()).toBe(false);
     });
 
     it("not from old locations, which do not count as gone either", async () => {
         seekers({ m: RADIUS + 100, age: 6 * MINUTE });
-        expect(why()).toBeUndefined();
+        expect(near()).toBe(false);
         seekers({ m: RADIUS + 100 });
         declineLock();
         seekers({ m: 9000, age: 6 * MINUTE });
         seekers({ m: RADIUS + 100 });
-        expect(why()).toBeUndefined();
+        expect(near()).toBe(false);
     });
 
     it("not while locked, during the hiding time or the endgame", async () => {
         lockSpot();
         seekers({ m: RADIUS + 100 });
-        expect(why()).toBeUndefined();
-        unlockSpot();
-        expect(why()).toBe("near");
+        expect(near()).toBe(false);
+        followAgain();
+        expect(near()).toBe(true);
         change({ hidingMinutes: 90 });
-        expect(why()).toBeUndefined();
+        expect(near()).toBe(false);
         change({ hidingMinutes: 30 });
-        expect(why()).toBe("near");
-        inside();
-        expect(why()).toBeUndefined();
+        expect(near()).toBe(true);
+        seekers({ m: RADIUS - 100 });
+        expect(near()).toBe(false);
     });
 });
 
 describe("the endgame locks the spot", () => {
-    const see = async (m: number, seconds: number, accuracy = 8) => {
-        for (let i = 0; i < seconds; i++) {
-            await wait(1 / 60);
-            fix(m + 6 * Math.sin(i * 1.7), accuracy);
-        }
-    };
     beforeEach(async () => {
         setStation(station);
         await wait(40);
@@ -550,32 +574,29 @@ describe("the endgame locks the spot", () => {
         fix(112, 40);
         inside();
         expect(spotState.get()).toBe("locked");
-        expect(followGps.get()).toBe(false);
+        expect(spotMode.get()).toBe("endgame");
         expect(Math.abs(spotAt() - 100)).toBeLessThan(3);
         expect(reminder.get()).toEqual({ kind: "spot-locked" });
         // Nothing but the seekers frees it
-        expect(unlockSpot()).toBe(false);
-        followGps.set(true);
-        expect(followGps.get()).toBe(false);
+        followAgain();
+        expect(spotMode.get()).toBe("endgame");
         expect(watchesGps.get()).toBe(true);
         acceptSpot();
         expect(reminder.get()).toBeNull();
         expect(correctSpot()).toBe(false);
         // Measured from the locked spot
-        fix(150);
-        fix(150);
-        expect(reminder.get()).toEqual({
-            kind: "left-spot",
-            metres: awayFromSpot.get(),
-        });
+        await see(160);
+        const first = reminder.get();
+        expect(first?.kind).toBe("left-spot");
+        await see(200, 30);
+        await see(100, 40);
+        expect(reminder.get()).toBe(first);
         closeReminder("left-spot");
+        await see(160);
+        expect(awayFromSpot.get()).toBeGreaterThan(0);
         expect(reminder.get()).toBeNull();
-        fix(100);
-        fix(150);
-        fix(150);
-        expect(reminder.get()?.kind).toBe("left-spot");
         gpsIsWrong();
-        expect(reminder.get()).toBeNull();
+        expect(awayFromSpot.get()).toBe(0);
         // Nothing of the endgame, a place or a distance
         expect(notes()).toEqual([
             {
@@ -586,9 +607,11 @@ describe("the endgame locks the spot", () => {
                 title: "The hiders said their GPS was wrong",
             },
         ]);
-        fix(100);
+        await see(400, 60);
+        expect(awayFromSpot.get()).toBe(0);
+        followAgain();
         outside();
-        expect(followGps.get()).toBe(true);
+        expect(spotMode.get()).toBe("follows");
         await wait(1);
         fix(180);
         expect(spotAt()).toBeGreaterThan(170);
@@ -598,8 +621,15 @@ describe("the endgame locks the spot", () => {
         await see(100, 20);
         lockSpot();
         inside();
+        expect(spotMode.get()).toBe("endgame");
         outside();
-        expect(followGps.get()).toBe(false);
+        expect(spotMode.get()).toBe("lock");
+        stopFollowing();
+        followAgain();
+        stopFollowing();
+        inside();
+        outside();
+        expect(spotMode.get()).toBe("off");
     });
 
     it("can be corrected until it is accepted", async () => {
@@ -611,12 +641,8 @@ describe("the endgame locks the spot", () => {
         expect(reminder.get()).toBeNull();
         expect(spotState.get()).toBe("locked");
         // GPS is off by 60 m there, which is no reason to warn
-        fix(100);
-        fix(100);
+        await see(100, 60);
         expect(awayFromSpot.get()).toBe(0);
-        fix(20);
-        fix(20);
-        expect(awayFromSpot.get()).toBe(140);
     });
 
     it("asks when GPS is poor, and locks once it is not", async () => {

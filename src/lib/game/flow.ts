@@ -23,6 +23,7 @@ import {
     type Edition,
     edition,
     EDITIONS,
+    EXPERT_DISTANCES,
     type GameSize,
     gameSize,
 } from "@/lib/edition";
@@ -38,6 +39,7 @@ import {
 } from "@/lib/share/roomSession";
 
 import { defaultTeam, joinNames, savedResult, startHiding } from "./clock";
+import { CURSES } from "./curses";
 import {
     agreements,
     curseDeck,
@@ -49,6 +51,7 @@ import {
     roundPlan,
     writeRecords,
 } from "./ledger";
+import { localCards } from "./localCurses";
 import {
     type Agreement,
     type CurseDeck,
@@ -61,9 +64,19 @@ import {
 import { ownPhotos, photosInPlay } from "./photoRules";
 import { restText } from "./rests";
 import {
+    choicesOf,
+    LENGTH_COMPARE,
+    type ListId,
+    LISTS,
+    pickCodes,
+    SWITCHES,
+    type SwitchId,
+} from "./ruleChoices";
+import {
     answerMinutes,
     hasExtras,
     HIDING_MINUTES,
+    isAsked,
     tentacleText,
     thermometerDistances,
 } from "./rules";
@@ -94,10 +107,13 @@ export const standardDistances = (
     kind: DistanceKind,
     chosen: Edition,
     size: GameSize,
+    expert = false,
 ): Distance[] =>
-    kind === "radius"
-        ? [...EDITIONS[chosen].radar]
-        : [...thermometerDistances(chosen, size)];
+    expert
+        ? [...EXPERT_DISTANCES[chosen][kind][size]]
+        : kind === "radius"
+          ? [...EDITIONS[chosen].radar]
+          : [...thermometerDistances(chosen, size)];
 
 /** What to store for a list; undefined when it is the standard one again. */
 export const distancesChange = (
@@ -165,26 +181,35 @@ const print = (value: unknown) => {
     return `${text.length}.${hash.toString(36)}`;
 };
 
+/** In the order of the set-up: the game, then the four groups of rules. */
 export const SETUP_PARTS = {
     area: "Game area",
     stations: "Stations",
     radius: "Zone radius",
     size: "Game size",
     hiding: "Hiding time",
-    veto: "Veto",
-    times: "Time to answer",
-    late: "Late answers",
-    randomize: "Randomize",
-    undo: "Undo",
-    edge: "Edge of the map",
+    // Questions
+    picks: "Questions",
+    extras: "Extra questions",
+    lists: "Lists of questions",
     distances: "Distances",
     tentacles: "Tentacles",
-    rests: "Rest times",
-    cards: "Local curse cards",
-    appCards: "Hider cards",
-    extras: "Questions",
     photos: "Photo questions",
+    // Asking and answering
+    times: "Time to answer",
+    late: "Late answers",
+    veto: "Veto",
+    randomize: "Randomize",
+    once: "No question twice",
+    undo: "Undo",
+    // Cards and curses
+    appCards: "Hider cards",
+    more: "Cards and curses",
+    cards: "Curses left out",
     deck: "Curse cards",
+    // Rests and map edge
+    rests: "Rest times",
+    edge: "Edge of the map",
 } as const;
 
 export type SetupPart = keyof typeof SETUP_PARTS;
@@ -205,8 +230,21 @@ const ownTentacles = (rules: HouseRules, size: GameSize, chosen: Edition) => {
     return text === tentacleText(chosen, size, {}) ? undefined : text;
 };
 
+const LIST_IDS = Object.keys(LISTS) as ListId[];
+const MORE: SwitchId[] = ["xNo", "xVeto", "xCurses"];
+const codes = (list: string[]) => list.join() || undefined;
+
 /** The house rules as parts of the set-up. */
 const ruleParts = (rules: HouseRules, size: GameSize, chosen: Edition) => ({
+    // Left out when as usual, so that older phones read the same text
+    picks: codes(pickCodes(rules)),
+    lists: codes([
+        ...LIST_IDS.filter((id) => rules[id]),
+        ...(rules.xLevels ? ["xLevels"] : []),
+        ...(rules.measuring === false ? ["measuring"] : []),
+    ]),
+    once: codes(rules.xOnce ? ["xOnce"] : []),
+    more: codes(MORE.filter((id) => rules[id])),
     veto: rules.veto,
     times: [
         answerMinutes("radius", size, rules),
@@ -234,7 +272,7 @@ const ruleParts = (rules: HouseRules, size: GameSize, chosen: Edition) => ({
         !!rules.appCards.balanced,
     ],
     photos: print([
-        photosInPlay(size, rules.photos)
+        photosInPlay(size, rules.photos, rules.xPhotos)
             .map((p) => p.id)
             .sort(),
         ownPhotos(rules.photos).map((p) => [p.id, p.name, p.must]),
@@ -315,6 +353,15 @@ const lengths = (list: number[] | null) =>
         ?.map((m) => (m < 1000 ? `${m} m` : `${+(m / 1000).toFixed(2)} km`))
         .join(", ") ?? "as in the rulebook";
 
+const has = (value: unknown, id: string) =>
+    String(value ?? "")
+        .split(",")
+        .includes(id);
+const switched = (id: SwitchId, value: unknown): [string, string] => [
+    SWITCHES[id].name,
+    onOff(has(value, id)),
+];
+
 /** Name and value of each thing a part holds; the others are not shown. */
 const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     radius: (text: string) => {
@@ -328,6 +375,16 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     },
     size: (text: string) => [["Game size", text.replace(" ", ", ")]],
     hiding: (min) => [["Hiding time", `${min} min`]],
+    lists: (value) => [
+        ...LIST_IDS.map((id): [string, string] => [
+            LISTS[id].name,
+            has(value, id) ? LISTS[id].other : "the usual list",
+        ]),
+        switched("xLevels", value),
+        ["Measuring questions", has(value, "measuring") ? "left out" : "on"],
+    ],
+    once: (value) => [switched("xOnce", value)],
+    more: (value) => MORE.map((id) => switched(id, value)),
     veto: (veto) => [
         ["A vetoed question", veto === "block" ? "blocked" : "2x cost"],
     ],
@@ -351,10 +408,7 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
         ],
     ],
     rests: (rests) => [["Rest", rests?.join(" and ") || "none"]],
-    cards: (off) => [
-        ["Local curse cards", off?.length ? `without ${off.length}` : "all"],
-    ],
-    extras: (value) => [["Questions of the show", onOff(value !== false)]],
+    cards: (off) => [["Curses left out", `${countHere(off) || "none"}`]],
     appCards: (value) => [["Hider cards", appCardsText(value)]],
     distances: ([radar, thermometer, long, free, listedOnly]) => [
         ["Radar list", lengths(radar)],
@@ -366,14 +420,25 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
     tentacles: (text) => [["Tentacles", text ?? "as in the rulebook"]],
 };
 
-/** "in the app, with the expansion, balanced". */
+/** Not those of a region the game is not in. */
+const countHere = (off: string[] = []) =>
+    off.filter(
+        (id) =>
+            CURSES.some((c) => c.id === id) ||
+            localCards.get().some((c) => c.id === id),
+    ).length;
+
+/** "in the app, with the expansion pack, balanced". */
 export const appCardsText = (value?: [string[], boolean]) =>
     !value
         ? "real cards"
         : [
               "in the app",
               ...value[0].map((set) =>
-                  set === "expansion" ? "with the expansion" : "local curses",
+                  set === "expansion"
+                      ? "with the expansion pack"
+                      : // Chosen for another place, it does nothing here
+                        localCards.get().length > 0 && "with regional curses",
               ),
               value[1] && "balanced",
           ]
@@ -387,20 +452,74 @@ interface Difference {
     now?: string;
 }
 
-const differences = (
-    a: Partial<Record<SetupPart, unknown>>,
-    b: Partial<Record<SetupPart, unknown>>,
-): Difference[] =>
-    (Object.keys(SETUP_PARTS) as SetupPart[])
-        .filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
-        .flatMap((k): Difference[] => {
-            const words = WORDS[k];
-            if (!words) return [{ name: SETUP_PARTS[k] }];
-            const old = words(a[k]);
-            return words(b[k]).flatMap(([name, now], i) =>
-                now === old[i][1] ? [] : [{ name, was: old[i][1], now }],
+type Parts = Partial<Record<SetupPart, unknown>>;
+
+const KIND_NAMES = {
+    matching: "Matching questions",
+    measuring: "Measuring questions",
+    weather: "Weather questions",
+};
+/** More changes than this to one kind of question are not listed singly. */
+const MOST_LISTED = 3;
+
+/** Which questions can be asked, whether chosen singly or as extras. */
+const askedIn = ({ picks, extras }: Parts) => {
+    const list = String(picks ?? "").split(",");
+    return (subject: string) =>
+        list.includes(`+${subject}`) ||
+        (!list.includes(`-${subject}`) &&
+            isAsked(subject, { extras: extras as false | undefined }));
+};
+
+const askedDifferences = (a: Parts, b: Parts): Difference[] => {
+    const [was, now] = [askedIn(a), askedIn(b)];
+    const line = (name: string, subject: string): Difference[] =>
+        was(subject) === now(subject)
+            ? []
+            : [{ name, was: onOff(was(subject)), now: onOff(now(subject)) }];
+    return [
+        ...(["matching", "measuring", "weather"] as const).flatMap((kind) => {
+            const all = choicesOf(kind);
+            const each = all.flatMap((x) =>
+                line(
+                    // "Museum" is in more than one kind
+                    kind === "weather" ? x.name : `${x.name} (${kind})`,
+                    x.subject,
+                ),
             );
-        });
+            if (each.length <= MOST_LISTED) return each;
+            const count = (asked: typeof now) => {
+                const on = all.filter((x) => asked(x.subject)).length;
+                return on === 0
+                    ? "off"
+                    : on === all.length
+                      ? "on"
+                      : `${on} of ${all.length}`;
+            };
+            const [old, next] = [count(was), count(now)];
+            // As many as before, but others
+            return [
+                old === next
+                    ? { name: KIND_NAMES[kind] }
+                    : { name: KIND_NAMES[kind], was: old, now: next },
+            ];
+        }),
+        ...line("Shorter or longer for station names", LENGTH_COMPARE),
+    ];
+};
+
+const differences = (a: Parts, b: Parts): Difference[] =>
+    (Object.keys(SETUP_PARTS) as SetupPart[]).flatMap((k): Difference[] => {
+        if (k === "extras") return [];
+        if (k === "picks") return askedDifferences(a, b);
+        if (JSON.stringify(a[k]) === JSON.stringify(b[k])) return [];
+        const words = WORDS[k];
+        if (!words) return [{ name: SETUP_PARTS[k] }];
+        const old = words(a[k]);
+        return words(b[k]).flatMap(([name, now], i) =>
+            now === old[i][1] ? [] : [{ name, was: old[i][1], now }],
+        );
+    });
 
 /** "Undo time is now 15 s", one for each thing which differs. */
 export const setupSentences = (before: string, now: string): string[] => {
@@ -812,6 +931,8 @@ export const resetGames = () => {
  */
 export const STORED_KEYS = [
     "additionalMapGeoLocations",
+    "weatherForecast",
+    "randomSpots",
     "alertRepeat",
     "alertSound",
     "alertVibrate",
@@ -824,7 +945,6 @@ export const STORED_KEYS = [
     "colorblindMode",
     "curseCasting",
     "cursePopups",
-    "curseRolls",
     "curseSecrets",
     "curseStarts",
     "curseTold",
@@ -880,6 +1000,8 @@ export const STORED_KEYS = [
     "overpassHost",
     "ownCurses",
     "permanentOverlay",
+    "placeWithoutGps",
+    "playWithoutGps",
     "polyGeoJSON",
     "preparedArea",
     "pushMember",
@@ -906,6 +1028,7 @@ export const STORED_KEYS = [
     "showTutorials",
     "stationGrouping",
     "stationsChosen",
+    "trainStopsFromBefore",
     "theme",
     "thunderforestApiKey",
     "useCustomStations",
