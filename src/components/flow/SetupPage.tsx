@@ -492,6 +492,8 @@ const Setup = () => {
                         onClick={open("size")}
                     />
                     <Cell
+                        // No half row is left empty
+                        wide={!!clock}
                         icon={TrainFront}
                         title="Stations"
                         value={stations}

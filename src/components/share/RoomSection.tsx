@@ -28,7 +28,9 @@ import { NeedsYouList } from "@/components/game/NeedsYouList";
 import { Results, useBestText } from "@/components/game/Results";
 import { RoundNotes, useNotesText } from "@/components/game/RoundNotes";
 import { primaryClass } from "@/components/hider/styles";
+import { setNoGps } from "@/components/map/NoGps";
 import { openRulebook } from "@/components/rulebook/Rulebook";
+import { NoGpsRow } from "@/components/settings/LocationRows";
 import {
     Cell,
     CellTable,
@@ -290,6 +292,10 @@ const Main = () => {
             <CurseRow />
             <GamePanel />
             {parts.ask && <HowToPlay />}
+            {/* High up: it is switched during a running game */}
+            <Rows>
+                <NoGpsRow title="No GPS" onChange={setNoGps} />
+            </Rows>
             <Overview parts={parts} />
             {/* With large text the last row is filled as well */}
             <Tiles className="flex flex-wrap [&>*]:grow [&>*]:basis-[5em]">
