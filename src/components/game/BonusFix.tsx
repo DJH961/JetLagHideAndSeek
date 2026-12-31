@@ -31,7 +31,10 @@ export const Percent = ({
             type="number"
             inputMode="numeric"
             min={0}
-            className={cn(inputClass, "w-20 text-center tabular-nums")}
+            className={cn(
+                inputClass,
+                "w-20 px-1 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none",
+            )}
             value={value === 0 ? "" : value}
             placeholder="0"
             onChange={(e) =>

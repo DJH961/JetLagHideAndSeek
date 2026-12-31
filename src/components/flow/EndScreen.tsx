@@ -236,7 +236,7 @@ const Count = ({ clock }: { clock: GameClock }) => {
                                     </span>
                                 )}
                             </p>
-                            <p className="shrink-0 text-[40px] font-black leading-none tabular-nums">
+                            <p className="shrink-0 text-[min(40px,11vw)] font-black leading-none tabular-nums">
                                 {formatClock(result.total)}
                             </p>
                         </div>
@@ -454,7 +454,7 @@ const Board = ({ result }: { result: Result }) => {
                         ref={current ? mine : undefined}
                         aria-current={current || undefined}
                         className={cn(
-                            "flex min-h-12 items-center gap-3 rounded-md px-3",
+                            "flex min-h-12 items-center gap-3 rounded-md px-3 py-1",
                             current
                                 ? "flow-drop bg-primary font-bold text-primary-foreground"
                                 : "flow-rise border border-border",
@@ -476,12 +476,12 @@ const Board = ({ result }: { result: Result }) => {
                             {rank}
                         </span>
                         <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px]">
+                            <span className="block break-words text-[15px] leading-tight">
                                 {r.team}
                             </span>
                             {r.names.length > 0 &&
                                 joinNames(r.names) !== r.team && (
-                                    <span className="block truncate text-[13px]">
+                                    <span className="block break-words text-[13px] leading-tight">
                                         {joinNames(r.names)}
                                     </span>
                                 )}
@@ -621,7 +621,10 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                         className={actionClass}
                         onClick={leave}
                     >
-                        <MapIcon aria-hidden className="size-4 shrink-0" />
+                        <MapIcon
+                            aria-hidden
+                            className="size-4 shrink-0 max-[359px]:hidden"
+                        />
                         Map
                     </button>
                     {inRoom && iHid && enabled && station && (
@@ -631,7 +634,10 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                             disabled={shownSpot}
                             onClick={() => revealHiding()}
                         >
-                            <MapPin aria-hidden className="size-4 shrink-0" />
+                            <MapPin
+                                aria-hidden
+                                className="size-4 shrink-0 max-[359px]:hidden"
+                            />
                             {shownSpot ? "Spot shown" : "Show our spot"}
                         </button>
                     )}

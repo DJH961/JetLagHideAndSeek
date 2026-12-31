@@ -42,7 +42,7 @@ const FileButton = ({
     <label
         className={cn(
             primary ? primaryClass : actionClass,
-            "flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-ring",
+            "flex-1 cursor-pointer whitespace-nowrap px-1 focus-within:ring-2 focus-within:ring-ring",
         )}
     >
         <Icon aria-hidden className="size-5 shrink-0" />
@@ -213,6 +213,18 @@ export const Compose = ({
             )}
             {list.length > 0 && (
                 <div className="flex flex-wrap gap-2">
+                    {alone && (
+                        <button
+                            type="button"
+                            aria-label="Share it with another app"
+                            className={cn(actionClass, "flex-1")}
+                            disabled={sharing || stopped}
+                            onClick={() => void sendOutside()}
+                        >
+                            <Share2 aria-hidden className="size-4 shrink-0" />
+                            Share it
+                        </button>
+                    )}
                     <button
                         type="button"
                         className={cn(primaryClass, "flex-1")}
@@ -241,14 +253,12 @@ export const Compose = ({
                     )}
                 </div>
             )}
-            {list.length > 0 && (alone || stuck) && (
+            {list.length > 0 && !alone && stuck && (
                 <>
-                    {!alone && (
-                        <p className="text-[13px]">
-                            No good connection. You can send the photos through
-                            another app instead.
-                        </p>
-                    )}
+                    <p className="text-[13px]">
+                        No good connection. You can send the photos through
+                        another app instead.
+                    </p>
                     <button
                         type="button"
                         className={actionClass}
@@ -256,9 +266,7 @@ export const Compose = ({
                         onClick={() => void sendOutside()}
                     >
                         <Share2 aria-hidden className="size-4" />
-                        {alone
-                            ? "Share it with another app"
-                            : "Send another way"}
+                        Send another way
                     </button>
                 </>
             )}
