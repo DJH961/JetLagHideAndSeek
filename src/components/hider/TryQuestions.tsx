@@ -5,6 +5,14 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import _ from "lodash";
+import { atom } from "nanostores";
+import { type ReactNode, useEffect, useState } from "react";
+
+import { CATEGORIES } from "@/components/cards/categories";
+import { LineChoice } from "@/components/cards/LineChoice";
+import { NumberInput } from "@/components/cards/NumberInput";
+import { BUTTON, FIELD, useEdition } from "@/components/cards/shared";
+import { METRIC_ICONS } from "@/components/cards/weather";
 import {
     Check,
     EyeOff,
@@ -14,15 +22,7 @@ import {
     Plus,
     TrainFront,
     X,
-} from "lucide-react";
-import { atom } from "nanostores";
-import { type ReactNode, useEffect, useState } from "react";
-
-import { CATEGORIES } from "@/components/cards/categories";
-import { LineChoice } from "@/components/cards/LineChoice";
-import { NumberInput } from "@/components/cards/NumberInput";
-import { BUTTON, FIELD, useEdition } from "@/components/cards/shared";
-import { METRIC_ICONS } from "@/components/cards/weather";
+} from "@/components/icons";
 import { PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
 import { Heading } from "@/components/tabs/parts";
 import { TypeIcon } from "@/components/TypeIcon";

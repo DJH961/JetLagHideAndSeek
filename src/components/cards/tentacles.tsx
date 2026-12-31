@@ -1,8 +1,8 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Check } from "@/components/icons";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { PlaceIcon } from "@/components/PlaceIcon";
 import { answerPreviews, pickAnswer } from "@/lib/answerPreviews";

@@ -3,9 +3,9 @@
  * either side did against the app or the usual order. Both sides see it.
  */
 import { useStore } from "@nanostores/react";
-import { Flag, Hourglass, Scale, TriangleAlert } from "lucide-react";
 
 import { actionClass } from "@/components/hider/styles";
+import { Flag, Hourglass, Scale, TriangleAlert } from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import { Heading, Row, Rows } from "@/components/tabs/parts";
 import {

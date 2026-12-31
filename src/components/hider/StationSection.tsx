@@ -1,8 +1,8 @@
 import { useStore } from "@nanostores/react";
-import { LocateFixed, MapPin, TrainFront, Trash2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
+import { LocateFixed, MapPin, TrainFront, Trash2 } from "@/components/icons";
 import { Heading, Pair, Row, Rows } from "@/components/tabs/parts";
 import {
     AlertDialog,

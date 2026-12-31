@@ -1,10 +1,10 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { Pencil } from "lucide-react";
 import * as React from "react";
 
 import CustomInitDialog from "@/components/CustomInitDialog";
 import { noticeToast } from "@/components/game/NoticeToast";
+import { Pencil } from "@/components/icons";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { lineReach } from "@/components/map/lineOverlay";
 import { PlaceIcon } from "@/components/PlaceIcon";

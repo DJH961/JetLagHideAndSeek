@@ -66,7 +66,7 @@ export default defineConfig({
             // Push and taps on notifications; public/push-sw.js
             workbox: {
                 importScripts: ["push-sw.js"],
-                globPatterns: ["**/*.{js,css,html}", "arcgis/**/*.wasm"],
+                globPatterns: ["**/*.{js,css,html,woff2}", "arcgis/**/*.wasm"],
                 // The app is one file of over 2 MB, which must work offline too
                 maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
             },

@@ -1,6 +1,5 @@
 /** The lines of a stop as badges, wherever one stop is shown. */
 import { useStore } from "@nanostores/react";
-import { ScanSearch, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { hideAt } from "@/components/hider/stationChoice";
@@ -11,6 +10,7 @@ import {
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { useLines } from "@/components/hider/useLines";
 import { useAllStations } from "@/components/hider/useStationList";
+import { ScanSearch, X } from "@/components/icons";
 import { LineBadge } from "@/components/LineBadge";
 import { panel, showColourWords } from "@/lib/appearance";
 import { packAt } from "@/lib/areas";

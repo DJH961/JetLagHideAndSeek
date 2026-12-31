@@ -1,5 +1,4 @@
-import { BookOpen } from "lucide-react";
-
+import { BookOpen } from "@/components/icons";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 
 import { BUTTON } from "./shared";

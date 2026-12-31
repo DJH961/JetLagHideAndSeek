@@ -1,6 +1,6 @@
 import { useStore } from "@nanostores/react";
-import { EyeOff } from "lucide-react";
 
+import { EyeOff } from "@/components/icons";
 import { PatternFill } from "@/components/PatternFill";
 import type { AreaComparison } from "@/lib/share/compare";
 import { compareLayers, LAYERS, toggleLayer } from "@/lib/share/compareSession";

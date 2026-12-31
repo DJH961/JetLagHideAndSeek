@@ -1,6 +1,6 @@
-import { EyeOff, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { HiderIcon, SeekerIcon } from "@/components/icons";
 import { panel, panelSize } from "@/lib/appearance";
 import { hidersText, hidesText } from "@/lib/game/clock";
 import { see, takeRole } from "@/lib/game/flow";
@@ -45,7 +45,7 @@ export const Kickoff = ({
         .filter((p) => !clock.hiders.some((h) => h.clientId === p.clientId));
     const seekers = teamText(seeking.map((p) => p.name).filter(Boolean));
     const many = (hiding ? clock.hiders : seeking).length > 1;
-    const Icon = hiding ? EyeOff : Search;
+    const Icon = hiding ? HiderIcon : SeekerIcon;
     const leave = () => {
         panelSize.set("half");
         panel.set(hiding ? "hider" : "map");

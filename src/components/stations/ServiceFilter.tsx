@@ -1,6 +1,9 @@
 /** Leaving out the stations which hardly have a bus, by the area's timetable. */
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+
+import { actionClass, inputClass } from "@/components/hider/styles";
 import {
     CalendarOff,
     ChevronDown,
@@ -8,10 +11,7 @@ import {
     Clock,
     GraduationCap,
     Undo2,
-} from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-
-import { actionClass, inputClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { SwitchMark } from "@/components/settingsParts";
 import { packAt } from "@/lib/areas";
 import { disabledStations } from "@/lib/context";

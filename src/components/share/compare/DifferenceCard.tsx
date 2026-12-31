@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react";
-import { Plus, TriangleAlert, Undo2 } from "lucide-react";
 import { useState } from "react";
 
+import { Plus, TriangleAlert, Undo2 } from "@/components/icons";
 import { PatternFill } from "@/components/PatternFill";
 import { Button } from "@/components/ui/button";
 import { colorblindMode } from "@/lib/appearance";

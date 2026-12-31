@@ -1,6 +1,5 @@
 /** For hiders: play a curse or a powerup. Curses on are in the line on top. */
 import { useStore } from "@nanostores/react";
-import { Skull, WandSparkles } from "lucide-react";
 import { useState } from "react";
 
 import { PlayCurse } from "@/components/curses/PlayCurse";
@@ -8,6 +7,7 @@ import { Powerups } from "@/components/curses/Powerups";
 import { TimeTraps } from "@/components/curses/Traps";
 import { Hand } from "@/components/deck/Hand";
 import { actionClass, curseClass } from "@/components/hider/styles";
+import { Skull, WandSparkles } from "@/components/icons";
 import { Pair } from "@/components/tabs/parts";
 import { cancelNext, playNow } from "@/lib/game/curses";
 import { dealHere, dealtBy, usesDeck } from "@/lib/game/hiderDeck";

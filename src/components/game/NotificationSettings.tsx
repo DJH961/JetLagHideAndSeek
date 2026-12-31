@@ -1,9 +1,9 @@
 import { useStore } from "@nanostores/react";
-import { BellRing, Download, Vibrate, Volume2 } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
 
 import { actionClass } from "@/components/hider/styles";
+import { BellRing, Download, Vibrate, Volume2 } from "@/components/icons";
 import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";

@@ -4,9 +4,9 @@
  * it, which lies over the map instead of pushing it down.
  */
 import { useStore } from "@nanostores/react";
-import { Ban, ChevronDown } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
+import { Ban, ChevronDown } from "@/components/icons";
 import {
     leadOf,
     markSeen,

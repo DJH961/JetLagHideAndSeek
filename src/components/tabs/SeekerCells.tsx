@@ -1,8 +1,8 @@
 /** For hiders only: how far the seekers are, one cell for those together. */
 import { useStore } from "@nanostores/react";
-import { ChevronRight, Flag } from "lucide-react";
 
 import { distanceText } from "@/components/EndgameBanner";
+import { ChevronRight, Flag } from "@/components/icons";
 import { hider } from "@/lib/hider";
 import {
     seekerDistances,

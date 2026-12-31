@@ -1,7 +1,7 @@
 /** Deletes a draft; what was asked in a room goes only if both sides agree. */
 import { useStore } from "@nanostores/react";
-import { Trash2 } from "lucide-react";
 
+import { Trash2 } from "@/components/icons";
 import {
     AlertDialog,
     AlertDialogAction,

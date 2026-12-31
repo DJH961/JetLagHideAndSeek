@@ -1,4 +1,10 @@
 import { useStore } from "@nanostores/react";
+import { useState } from "react";
+import { toast } from "react-toastify";
+
+import { LateClock } from "@/components/game/LateClock";
+import { noticeToast } from "@/components/game/NoticeToast";
+import { NotSent, useDelivery } from "@/components/game/NotSent";
 import {
     Check,
     ChevronDown,
@@ -10,13 +16,7 @@ import {
     Timer,
     TriangleAlert,
     Undo2,
-} from "lucide-react";
-import { useState } from "react";
-import { toast } from "react-toastify";
-
-import { LateClock } from "@/components/game/LateClock";
-import { noticeToast } from "@/components/game/NoticeToast";
-import { NotSent, useDelivery } from "@/components/game/NotSent";
+} from "@/components/icons";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel } from "@/lib/appearance";
 import { hidingRadiusUnits, questions } from "@/lib/context";

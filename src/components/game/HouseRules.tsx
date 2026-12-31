@@ -1,17 +1,4 @@
 import { useStore } from "@nanostores/react";
-import {
-    Blend,
-    Camera,
-    CloudSun,
-    type LucideIcon,
-    Pencil,
-    Plus,
-    Radar as RadarIcon,
-    Ruler,
-    Thermometer as ThermometerIcon,
-    Trash2,
-    Waypoints,
-} from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
 import { CurseChoice } from "@/components/curses/CurseChoice";
@@ -24,6 +11,19 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import {
+    Blend,
+    Camera,
+    CloudSun,
+    type LucideIcon,
+    Pencil,
+    Plus,
+    Radar as RadarIcon,
+    Ruler,
+    Thermometer as ThermometerIcon,
+    Trash2,
+    Waypoints,
+} from "@/components/icons";
 import { ChoiceRow } from "@/components/tabs/ChoiceRow";
 import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { Segmented } from "@/components/ui/segmented";

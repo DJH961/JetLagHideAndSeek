@@ -1,5 +1,8 @@
 /** The page "Players": who is on which side, how others get in, my location. */
 import { useStore } from "@nanostores/react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
+
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
     CircleArrowUp,
     EyeOff,
@@ -12,10 +15,7 @@ import {
     TriangleAlert,
     User,
     Users,
-} from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
-
-import { actionClass, primaryClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { RoleDialog } from "@/components/RoleDialog";
 import { PlayerMarker } from "@/components/tabs/markers";
 import { Heading, Pair, Row, Rows, SwitchRow } from "@/components/tabs/parts";

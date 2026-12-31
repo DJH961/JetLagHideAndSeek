@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react";
-import { CircleCheck, Loader, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 
+import { CircleCheck, Loader, TriangleAlert, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { questions } from "@/lib/context";
 import { compareQuestions } from "@/lib/share/compare";

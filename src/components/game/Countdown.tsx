@@ -1,6 +1,6 @@
 import { useStore } from "@nanostores/react";
-import { Timer } from "lucide-react";
 
+import { Timer } from "@/components/icons";
 import { asks, gameClock, second } from "@/lib/game/ledger";
 import {
     deadlineOf,

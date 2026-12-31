@@ -1,9 +1,9 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { Check, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Check, TriangleAlert } from "@/components/icons";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { aimOf, metersBetween, type Place } from "@/lib/aim";
 import { triggerLocalRefresh, updateQuestionData } from "@/lib/context";

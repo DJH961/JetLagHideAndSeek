@@ -1,12 +1,12 @@
 /** What the tabs are built of, so that they all look the same. */
+import type { CSSProperties, ReactNode } from "react";
+
 import {
     ChevronDown,
     ChevronRight,
     ChevronUp,
     type LucideIcon,
-} from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
-
+} from "@/components/icons";
 import { SwitchMark } from "@/components/settingsParts";
 import { cn } from "@/lib/utils";
 

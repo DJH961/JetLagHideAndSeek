@@ -1,7 +1,6 @@
 /** For hiders: find a curse, adjust it, add the photo and send it. */
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
-import { Ban, Dices, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CardPick } from "@/components/deck/CardPick";
@@ -14,6 +13,7 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { Ban, Dices, Plus, Trash2, TriangleAlert, X } from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { type CastCost, castCost } from "@/lib/game/castCost";
 import { setSecret } from "@/lib/game/curseEffects";

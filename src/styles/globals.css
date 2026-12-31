@@ -1,3 +1,7 @@
+@import "@fontsource/montserrat/latin-600.css";
+@import "@fontsource/montserrat/latin-800.css";
+@import "@fontsource/barlow-semi-condensed/latin-700.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -337,5 +341,90 @@ textarea {
     }
     body {
         @apply bg-background text-foreground;
+    }
+}
+
+/* Icons drawn as a mask, see components/icons: white stays, black cuts */
+.jli .c,
+.jli .cut {
+    fill: #000;
+}
+.jli .s {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 5.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.jli .w {
+    stroke-width: 7;
+}
+.jli .n {
+    stroke-width: 4.5;
+}
+.jli .w3 {
+    stroke-width: 9.5;
+    stroke-linecap: butt;
+}
+.jli .w4 {
+    stroke-width: 12;
+}
+.jli .sc {
+    fill: none;
+    stroke: #000;
+    stroke-width: 4;
+    stroke-linecap: round;
+}
+.jli .sc2 {
+    fill: none;
+    stroke: #000;
+    stroke-width: 9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.jli .k {
+    stroke: #000;
+    stroke-width: 5;
+}
+.jli .k2 {
+    stroke: #000;
+    stroke-width: 6;
+}
+.jli .k3 {
+    fill: none;
+    stroke: #000;
+    stroke-width: 26;
+}
+.jli .t {
+    font-family: "Barlow Semi Condensed", sans-serif;
+    font-weight: 700;
+    text-anchor: middle;
+}
+.jli .halo path {
+    stroke: #000;
+    stroke-width: 8;
+}
+
+@layer components {
+    /* Headings and big words, as the show writes them. Short words only */
+    .font-show {
+        font-family: Montserrat, system-ui, sans-serif;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.01em;
+    }
+    /* Times and other big numbers */
+    .font-clock {
+        font-family: "Barlow Semi Condensed", system-ui, sans-serif;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+    /* Asked before: stripes over the colour of the kind in --kind */
+    .stripes {
+        background-image: repeating-linear-gradient(
+            135deg,
+            color-mix(in srgb, var(--kind) 70%, hsl(var(--background))) 0 4px,
+            hsl(var(--background)) 4px 8px
+        );
     }
 }

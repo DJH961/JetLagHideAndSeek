@@ -1,7 +1,6 @@
 /** Search by name or line, with its sign. */
-import { Search } from "lucide-react";
-
 import { inputClass } from "@/components/hider/styles";
+import { Search } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export const SearchField = ({

@@ -1,10 +1,10 @@
 import * as turf from "@turf/turf";
-import { UserX } from "lucide-react";
 import { map } from "nanostores";
 import { toast } from "react-toastify";
 
 import { awayDrafts, makers } from "@/components/cards/holding";
 import { noticeToast } from "@/components/game/NoticeToast";
+import { UserX } from "@/components/icons";
 import { isParked } from "@/lib/aim";
 import { colorblindMode, focusedQuestion } from "@/lib/appearance";
 import {

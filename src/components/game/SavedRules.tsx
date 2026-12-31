@@ -1,5 +1,13 @@
 /** Rules kept under a name: save, use, pass on as a file or as text. */
 import { useStore } from "@nanostores/react";
+import { type FormEvent, useRef, useState } from "react";
+import { toast } from "react-toastify";
+
+import {
+    actionClass,
+    inputClass,
+    primaryClass,
+} from "@/components/hider/styles";
 import {
     Check,
     ClipboardCopy,
@@ -9,15 +17,7 @@ import {
     Share2,
     Trash2,
     Upload,
-} from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
-import { toast } from "react-toastify";
-
-import {
-    actionClass,
-    inputClass,
-    primaryClass,
-} from "@/components/hider/styles";
+} from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { isLocked, roundPlan } from "@/lib/game/ledger";
 import {

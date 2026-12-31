@@ -1,6 +1,5 @@
 /** Time traps: laying them, the list both sides see, and going off. */
 import { useStore } from "@nanostores/react";
-import { Timer, X } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useState } from "react";
 
@@ -12,6 +11,7 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { stationOf, useStationList } from "@/components/hider/useStationList";
+import { Timer, X } from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { gameClock, gameNow, hidesAlone, second } from "@/lib/game/ledger";
 import { formatClock, type Trap } from "@/lib/game/model";

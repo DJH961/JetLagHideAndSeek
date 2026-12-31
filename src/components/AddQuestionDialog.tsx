@@ -1,13 +1,5 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import {
-    ArrowLeft,
-    Camera,
-    ClipboardPaste,
-    ListChecks,
-    Plus,
-    X,
-} from "lucide-react";
 import { atom } from "nanostores";
 import React from "react";
 import { createPortal } from "react-dom";
@@ -15,6 +7,14 @@ import { toast } from "react-toastify";
 
 import { PlayingCards } from "@/components/game/CardCount";
 import { OpenQuestions } from "@/components/game/OpenQuestions";
+import {
+    ArrowLeft,
+    Camera,
+    ClipboardPaste,
+    ListChecks,
+    Plus,
+    X,
+} from "@/components/icons";
 import { PhotoGalleryButton } from "@/components/photo/PhotoGallery";
 import { PhotoPicker } from "@/components/photo/PhotoPicker";
 import {

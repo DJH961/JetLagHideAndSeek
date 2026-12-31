@@ -1,10 +1,10 @@
 import { useStore } from "@nanostores/react";
-import { Camera, Images, RotateCw, Share2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 import { DeadlineLabel } from "@/components/game/AnswerTimer";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Camera, Images, RotateCw, Share2, X } from "@/components/icons";
 import { asks, gameClock, reply, second } from "@/lib/game/ledger";
 import { deadlineOf } from "@/lib/game/model";
 import {

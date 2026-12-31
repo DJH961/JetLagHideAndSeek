@@ -1,9 +1,9 @@
 /** The end of the whole game: who won, the ranking and every round. */
 import { useStore } from "@nanostores/react";
-import { Crown, Trophy } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Crown, Trophy } from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { continueGame, endGame, joinNames } from "@/lib/game/clock";
 import { finalScreen, resetGames, see } from "@/lib/game/flow";

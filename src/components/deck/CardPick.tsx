@@ -1,5 +1,4 @@
 /** Choosing cards: they lie on a tray, and the last one is told below it. */
-import { Maximize2 } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 
 import {
@@ -7,6 +6,7 @@ import {
     discardClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { Maximize2 } from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";
 import { kindOf } from "@/lib/game/hiderDeck";

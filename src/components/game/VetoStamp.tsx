@@ -1,7 +1,7 @@
 /** The marks of a veto and of a randomize, on the card of the question. */
-import { Ban, Shuffle } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Ban, Shuffle } from "@/components/icons";
 import { stateOf, useAsked } from "@/lib/game/catalog";
 
 export type Played = "veto" | "randomize";

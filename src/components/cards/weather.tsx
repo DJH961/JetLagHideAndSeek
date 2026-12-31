@@ -1,4 +1,7 @@
 import { useStore } from "@nanostores/react";
+import * as React from "react";
+
+import { ConfirmAgain } from "@/components/cards/CategoryGrid";
 import {
     CloudSun,
     Droplets,
@@ -6,10 +9,7 @@ import {
     Thermometer,
     Umbrella,
     Wind,
-} from "lucide-react";
-import * as React from "react";
-
-import { ConfirmAgain } from "@/components/cards/CategoryGrid";
+} from "@/components/icons";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import {
     mapGeoJSON,

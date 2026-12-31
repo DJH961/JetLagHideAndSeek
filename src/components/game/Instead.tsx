@@ -1,7 +1,7 @@
 /** On a question drawn after a randomize: what it stands for. */
 import { useStore } from "@nanostores/react";
-import { Shuffle } from "lucide-react";
 
+import { Shuffle } from "@/components/icons";
 import { draws } from "@/lib/game/draw";
 import { originals } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";

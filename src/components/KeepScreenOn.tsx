@@ -1,6 +1,6 @@
 import { useStore } from "@nanostores/react";
-import { Smartphone } from "lucide-react";
 
+import { Smartphone } from "@/components/icons";
 import { room } from "@/lib/share/roomSession";
 import { keepScreenOn, wakeLockSupported } from "@/lib/wakeLock";
 

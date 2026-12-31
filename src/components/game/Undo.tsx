@@ -1,7 +1,7 @@
 /** "Undo, 24 s": takes a misclick back while there is still time. */
 import { useStore } from "@nanostores/react";
-import { Undo2 } from "lucide-react";
 
+import { Undo2 } from "@/components/icons";
 import {
     asks,
     gameNow,

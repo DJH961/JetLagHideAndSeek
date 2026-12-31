@@ -1,5 +1,16 @@
 /** The Game tab: the round first, then all else as cells and tiles. */
 import { useStore } from "@nanostores/react";
+import { useEffect, useState } from "react";
+
+import { CurseRow } from "@/components/curses/Curses";
+import { useSetupPages } from "@/components/flow/SetupPage";
+import { CheckAnswers } from "@/components/game/CheckAnswers";
+import { EndPage, LeaveSheet } from "@/components/game/EndPage";
+import { GamePanel } from "@/components/game/GamePanel";
+import { NeedsYouList } from "@/components/game/NeedsYouList";
+import { Results, useBestText } from "@/components/game/Results";
+import { RoundNotes, useNotesText } from "@/components/game/RoundNotes";
+import { primaryClass } from "@/components/hider/styles";
 import {
     BookOpen,
     CircleAlert,
@@ -16,18 +27,7 @@ import {
     TrainFront,
     Trophy,
     Users,
-} from "lucide-react";
-import { useEffect, useState } from "react";
-
-import { CurseRow } from "@/components/curses/Curses";
-import { useSetupPages } from "@/components/flow/SetupPage";
-import { CheckAnswers } from "@/components/game/CheckAnswers";
-import { EndPage, LeaveSheet } from "@/components/game/EndPage";
-import { GamePanel } from "@/components/game/GamePanel";
-import { NeedsYouList } from "@/components/game/NeedsYouList";
-import { Results, useBestText } from "@/components/game/Results";
-import { RoundNotes, useNotesText } from "@/components/game/RoundNotes";
-import { primaryClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { setNoGps } from "@/components/map/NoGps";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 import { NoGpsRow } from "@/components/settings/LocationRows";

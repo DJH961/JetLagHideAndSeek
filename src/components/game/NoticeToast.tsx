@@ -2,10 +2,10 @@
  * The look of the toasts in the app: a picture at the left, one or two bold
  * words and at most one short line. The full sentence is what is read out.
  */
-import { type LucideIcon, Skull } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast, type ToastOptions } from "react-toastify";
 
+import { type LucideIcon, Skull } from "@/components/icons";
 import { whenSeen } from "@/lib/toasts";
 import type { TopTone } from "@/lib/topItems";
 

@@ -3,11 +3,11 @@
  * curses, and folded away the cards.
  */
 import { useStore } from "@nanostores/react";
-import { ChevronDown, Images, RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Disc } from "@/components/cards/Disc";
 import { BUTTON } from "@/components/cards/shared";
+import { ChevronDown, Images, RotateCw, X } from "@/components/icons";
 import { cursePhotos } from "@/lib/game/curseSpecs";
 import { asks, curses, gameNow, replies, second } from "@/lib/game/ledger";
 import { isRevealed, type PhotoRef, sentPhotos } from "@/lib/game/model";

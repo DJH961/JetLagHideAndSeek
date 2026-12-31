@@ -1,10 +1,10 @@
 /** What runs beside the curses: circles, guesses, hangman, photos, moves. */
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
-import { Footprints } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { primaryClass } from "@/components/hider/styles";
+import { Footprints } from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { questions } from "@/lib/context";
 import { secrets } from "@/lib/game/curseEffects";

@@ -1,5 +1,4 @@
 import { useStore } from "@nanostores/react";
-import { Ban, Check, Scale, Send, Timer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { noticeToast } from "@/components/game/NoticeToast";
@@ -10,6 +9,7 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { Ban, Check, Scale, Send, Timer } from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import {
     agreedBy,

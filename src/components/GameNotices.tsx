@@ -1,5 +1,15 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
+import { atom } from "nanostores";
+import { useEffect } from "react";
+
+import { CATEGORIES } from "@/components/cards/categories";
+import { Die } from "@/components/curses/Die";
+import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
+import { Line, lineMain } from "@/components/game/Line";
+import { noticeToast, showNotice } from "@/components/game/NoticeToast";
+import { Top } from "@/components/game/Top";
+import { nearestStation } from "@/components/hider/useStationList";
 import {
     BellRing,
     Check,
@@ -16,17 +26,7 @@ import {
     Undo2,
     Users,
     X,
-} from "lucide-react";
-import { atom } from "nanostores";
-import { useEffect } from "react";
-
-import { CATEGORIES } from "@/components/cards/categories";
-import { Die } from "@/components/curses/Die";
-import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
-import { Line, lineMain } from "@/components/game/Line";
-import { noticeToast, showNotice } from "@/components/game/NoticeToast";
-import { Top } from "@/components/game/Top";
-import { nearestStation } from "@/components/hider/useStationList";
+} from "@/components/icons";
 import { panelSize, showQuestion } from "@/lib/appearance";
 import { mapGeoJSON, questions, trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";

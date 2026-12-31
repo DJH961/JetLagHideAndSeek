@@ -1,16 +1,6 @@
 /** The one zone the seekers search: a sign in the tab, and all about it. */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import {
-    Check,
-    ChevronRight,
-    Eraser,
-    Footprints,
-    LocateFixed,
-    Map as MapIcon,
-    ScanSearch,
-    TriangleAlert,
-} from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { FoundButton } from "@/components/game/FoundButton";
@@ -20,6 +10,16 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { useSure } from "@/components/hider/useSure";
+import {
+    Check,
+    ChevronRight,
+    Eraser,
+    Footprints,
+    LocateFixed,
+    Map as MapIcon,
+    ScanSearch,
+    TriangleAlert,
+} from "@/components/icons";
 import {
     Pair,
     Row,

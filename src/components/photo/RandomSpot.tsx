@@ -1,12 +1,12 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { Dices } from "lucide-react";
 import { useMemo } from "react";
 
 import { useDisplayUnit } from "@/components/cards/shared";
 import { PreviewMap } from "@/components/curses/PreviewMap";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { pickOnMap } from "@/components/hider/useStationList";
+import { Dices } from "@/components/icons";
 import { Pair } from "@/components/tabs/parts";
 import { panel, showQuestion } from "@/lib/appearance";
 import { leafletMapContext } from "@/lib/context";

@@ -1,5 +1,9 @@
 /** The page "End or leave": every way out, each of which asks again. */
 import { useStore } from "@nanostores/react";
+import { type ReactNode, useState } from "react";
+
+import { useClockText } from "@/components/game/GameStrip";
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
     CirclePlay,
     Flag,
@@ -8,11 +12,7 @@ import {
     RotateCcw,
     Trophy,
     X,
-} from "lucide-react";
-import { type ReactNode, useState } from "react";
-
-import { useClockText } from "@/components/game/GameStrip";
-import { actionClass, primaryClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { NewRoundSheet } from "@/components/NewRound";
 import { Sheet } from "@/components/share/parts";
 import { Heading, Row, Rows } from "@/components/tabs/parts";

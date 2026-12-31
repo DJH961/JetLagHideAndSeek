@@ -1,5 +1,4 @@
 import { useStore } from "@nanostores/react";
-import { ArrowLeft, X } from "lucide-react";
 import { atom } from "nanostores";
 import {
     type FocusEvent,
@@ -10,6 +9,7 @@ import {
     useState,
 } from "react";
 
+import { ArrowLeft, X } from "@/components/icons";
 import { panel, panelSize } from "@/lib/appearance";
 import { back, pageHeads, type SheetPanel } from "@/lib/panelPages";
 import { cn } from "@/lib/utils";

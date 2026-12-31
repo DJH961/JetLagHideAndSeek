@@ -3,7 +3,6 @@
  * said in `curseSpecs.ts`. They stand the same on every phone.
  */
 import { useStore } from "@nanostores/react";
-import { Dices, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import {
@@ -13,6 +12,7 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { Dices, Minus, Pause, Play, Plus, RotateCcw } from "@/components/icons";
 import { clockTime } from "@/components/photo/util";
 import { Note } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";

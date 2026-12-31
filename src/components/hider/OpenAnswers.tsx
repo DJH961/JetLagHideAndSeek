@@ -1,9 +1,9 @@
 /** Questions which wait for this hider's answer, in their own color. */
 import { useStore } from "@nanostores/react";
-import { Camera, CircleHelp, Hourglass, Timer } from "lucide-react";
 
 import { Disc } from "@/components/cards/Disc";
 import { useOpenAnswers } from "@/components/game/AnswerTimer";
+import { Camera, CircleHelp, Hourglass, Timer } from "@/components/icons";
 import { NeedsYou, Sign, SIGN_BUTTON } from "@/components/tabs/parts";
 import { TypeIcon } from "@/components/TypeIcon";
 import { colorblindMode } from "@/lib/appearance";

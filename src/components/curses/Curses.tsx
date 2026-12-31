@@ -1,12 +1,12 @@
 /** What a curse shows on every phone: its arrival, then a line on top. */
 import { useStore } from "@nanostores/react";
-import { Ban, ChevronRight, Skull, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { IconTile, Line } from "@/components/game/Line";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { Top } from "@/components/game/Top";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Ban, ChevronRight, Skull, TriangleAlert, X } from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { hidingRadiusUnits } from "@/lib/context";
 import { type Distance, formatDistance } from "@/lib/edition";

@@ -1,10 +1,10 @@
 /** Stops the clock when the hiders are found, after asking once. */
 import { useStore } from "@nanostores/react";
-import { Flag } from "lucide-react";
 import { useState } from "react";
 
 import { RulesIcon } from "@/components/flow/RulesIcon";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Flag } from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { found } from "@/lib/game/clock";
 import { gameNow } from "@/lib/game/ledger";

@@ -1,5 +1,4 @@
-import { Check, type LucideIcon, Skull } from "lucide-react";
-
+import { Check, type LucideIcon, Skull } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { drawText, repeatText } from "./CardReminder";

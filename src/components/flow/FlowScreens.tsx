@@ -1,9 +1,9 @@
 /** Full screens of a game in order: kick-off, the end, what is next. */
 import { useStore } from "@nanostores/react";
-import { ClipboardCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { primaryClass } from "@/components/hider/styles";
+import { ClipboardCheck } from "@/components/icons";
 import { savedResult } from "@/lib/game/clock";
 import {
     endKey,

@@ -1,8 +1,7 @@
 /** What is being worked out or went wrong, with the way out of it. */
-import { TriangleAlert } from "lucide-react";
-
 import type { LoadStatus } from "@/components/hider/stationsController";
 import { actionClass } from "@/components/hider/styles";
+import { TriangleAlert } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export function Status({

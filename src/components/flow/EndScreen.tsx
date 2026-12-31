@@ -1,11 +1,17 @@
 import { useStore } from "@nanostores/react";
-import { Crown, Flag, Map as MapIcon, MapPin, Trophy } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { BonusCards } from "@/components/deck/BonusCards";
 import { BonusFix, Percent } from "@/components/game/BonusFix";
 import { Minutes, PenaltyAnswer } from "@/components/game/ProposePenalty";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import {
+    Crown,
+    Flag,
+    Map as MapIcon,
+    MapPin,
+    Trophy,
+} from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import { panel } from "@/lib/appearance";
 import {

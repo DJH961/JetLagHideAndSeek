@@ -1,7 +1,6 @@
 /** What a curse costs the hiders, and the question whether they have paid. */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { Coins } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect, useMemo, useState } from "react";
 
@@ -10,6 +9,7 @@ import {
     curseClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { Coins } from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { hidingRadiusUnits } from "@/lib/context";
 import {

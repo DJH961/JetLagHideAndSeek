@@ -1,6 +1,5 @@
 /** Shown when a question cannot be asked yet: let it wait, or object. */
 import { useStore } from "@nanostores/react";
-import { Send } from "lucide-react";
 import { atom } from "nanostores";
 import { useState } from "react";
 
@@ -12,6 +11,7 @@ import {
     checkClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { Send } from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { questions } from "@/lib/context";
 import { reasonText } from "@/lib/game/catalog";

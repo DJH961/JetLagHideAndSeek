@@ -1,9 +1,9 @@
 /** Curse of the Passenger Princess: who it is, and what they see meanwhile. */
 import { useStore } from "@nanostores/react";
-import { Ban, ChevronRight, Hourglass } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass, inputClass } from "@/components/hider/styles";
+import { Ban, ChevronRight, Hourglass } from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import { isSpent } from "@/lib/game/curseEffects";
 import { openCurses, openedCurse } from "@/lib/game/curses";

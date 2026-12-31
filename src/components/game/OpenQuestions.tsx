@@ -1,10 +1,10 @@
 /** Which questions of the book are still open, type by type. */
 import { useStore } from "@nanostores/react";
-import { Camera } from "lucide-react";
 import { useState } from "react";
 
 import { ConfirmAgain } from "@/components/cards/CategoryGrid";
 import { BUTTON, useEdition } from "@/components/cards/shared";
+import { Camera } from "@/components/icons";
 import { TypeIcon } from "@/components/TypeIcon";
 import {
     catalog,

@@ -6,8 +6,7 @@ import {
     Ruler,
     Thermometer,
     Waypoints,
-} from "lucide-react";
-
+} from "@/components/icons";
 import type { Question } from "@/maps/schema";
 
 export const TYPE_ICONS: Record<Question["id"], LucideIcon> = {

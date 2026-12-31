@@ -1,6 +1,5 @@
 /** One photo question in the question list, for both sides. */
 import { useStore } from "@nanostores/react";
-import { BookOpen, Camera, ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Disc } from "@/components/cards/Disc";
@@ -20,6 +19,7 @@ import { ReplyActions } from "@/components/game/ReplyActions";
 import { UndoReply, useReplyUndo } from "@/components/game/Undo";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass } from "@/components/hider/styles";
+import { BookOpen, Camera, ChevronDown, ChevronUp } from "@/components/icons";
 import { focusedQuestion, panel } from "@/lib/appearance";
 import {
     asks,

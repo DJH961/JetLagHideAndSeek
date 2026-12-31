@@ -1,6 +1,5 @@
 /** Cards on the table: opened with a tap, or chosen. */
 import { useStore } from "@nanostores/react";
-import { Check, Hand, ListOrdered, Trash2 } from "lucide-react";
 import type {
     ComponentProps,
     CSSProperties,
@@ -8,6 +7,7 @@ import type {
     ReactNode,
 } from "react";
 
+import { Check, Hand, ListOrdered, Trash2 } from "@/components/icons";
 import { handLimit, kindOf, minutesOf } from "@/lib/game/hiderDeck";
 import { sizeNow } from "@/lib/game/ledger";
 import { cn } from "@/lib/utils";

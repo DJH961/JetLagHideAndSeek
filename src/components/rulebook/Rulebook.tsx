@@ -1,4 +1,10 @@
 import { useStore } from "@nanostores/react";
+import { atom } from "nanostores";
+import { useEffect, useRef, useState } from "react";
+
+import { useEdition } from "@/components/cards/shared";
+import { PlayingCards } from "@/components/game/CardCount";
+import { actionClass, inputClass } from "@/components/hider/styles";
 import {
     Ban,
     BookOpen,
@@ -17,13 +23,7 @@ import {
     Timer,
     Trophy,
     X,
-} from "lucide-react";
-import { atom } from "nanostores";
-import { useEffect, useRef, useState } from "react";
-
-import { useEdition } from "@/components/cards/shared";
-import { PlayingCards } from "@/components/game/CardCount";
-import { actionClass, inputClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { TYPE_ICONS } from "@/components/TypeIcon";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import { type AskType, CARDS, cardsOf } from "@/lib/game/rules";

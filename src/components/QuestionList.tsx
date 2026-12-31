@@ -1,5 +1,4 @@
 import { useStore } from "@nanostores/react";
-import { Plus } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect } from "react";
 
@@ -9,6 +8,7 @@ import {
     RunningThermometers,
     useRunningThermometers,
 } from "@/components/game/RunningThermometers";
+import { Plus } from "@/components/icons";
 import { PhotoCard } from "@/components/photo/PhotoCard";
 import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
 import { asks, gameNow, replies, second, solo } from "@/lib/game/ledger";

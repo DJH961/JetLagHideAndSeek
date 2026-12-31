@@ -1,11 +1,11 @@
 import { useStore } from "@nanostores/react";
 import * as L from "leaflet";
-import { Crosshair } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMap } from "react-leaflet";
 import { toast } from "react-toastify";
 
+import { Crosshair } from "@/components/icons";
 import { coversOf } from "@/components/map/view";
 import { panel, panelSize } from "@/lib/appearance";
 import { followMe } from "@/lib/context";

@@ -1,13 +1,13 @@
 /** Curse of the Mediocre Travel Agent: choosing the place, and being there. */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { MapPin } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
 import { GoogleMapsLink } from "@/components/GoogleMapsLink";
 import { actionClass, inputClass } from "@/components/hider/styles";
 import { currentPosition, pickOnMap } from "@/components/hider/useStationList";
+import { MapPin } from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import { colorblindMode } from "@/lib/appearance";
 import { leafletMapContext } from "@/lib/context";

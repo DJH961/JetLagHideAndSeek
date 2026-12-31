@@ -1,6 +1,5 @@
 /** Set-up: what the numbers on the own curse cards mean, and own curses. */
 import { useStore } from "@nanostores/react";
-import { Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 
 import { TEXT_BUTTON } from "@/components/cards/shared";
@@ -11,6 +10,7 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { Pencil, Plus, Trash2, Upload } from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import {
     cleanNumber,

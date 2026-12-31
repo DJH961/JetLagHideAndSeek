@@ -38,8 +38,7 @@ import {
     TramFront,
     Trees,
     Waves,
-} from "lucide-react";
-
+} from "@/components/icons";
 import type {
     MatchingQuestion,
     MeasuringQuestion,

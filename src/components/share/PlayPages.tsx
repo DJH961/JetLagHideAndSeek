@@ -1,5 +1,9 @@
 /** Before a round: how to play, and a page for each way. */
 import { useStore } from "@nanostores/react";
+import { type FormEvent, useRef, useState } from "react";
+
+import { useRadiusText, useTeam } from "@/components/flow/SetupPage";
+import { primaryClass } from "@/components/hider/styles";
 import {
     CircleDot,
     ClipboardList,
@@ -11,11 +15,7 @@ import {
     QrCode,
     Smartphone,
     Users,
-} from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
-
-import { useRadiusText, useTeam } from "@/components/flow/SetupPage";
-import { primaryClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { NoGpsRow } from "@/components/settings/LocationRows";
 import {
     Cell,

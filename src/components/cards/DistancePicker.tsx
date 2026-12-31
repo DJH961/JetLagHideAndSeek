@@ -1,7 +1,7 @@
 import * as turf from "@turf/turf";
-import { Check } from "lucide-react";
 import { useState } from "react";
 
+import { Check } from "@/components/icons";
 import { type Distance, formatDistance } from "@/lib/edition";
 import { type QuestionState, stateText } from "@/lib/game/catalog";
 import { cn } from "@/lib/utils";

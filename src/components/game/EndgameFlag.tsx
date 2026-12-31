@@ -1,6 +1,6 @@
 import { useStore } from "@nanostores/react";
-import { Flag, type LucideIcon } from "lucide-react";
 
+import { Flag, type LucideIcon } from "@/components/icons";
 import { hidingRadiusUnits, questions } from "@/lib/context";
 import {
     type EndgameMark,

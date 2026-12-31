@@ -1,8 +1,15 @@
 /** The toast for something that happened in the room, about one question. */
 import { useStore } from "@nanostores/react";
-import { Ban, Camera, CircleSlash, Send, Shuffle, Timer } from "lucide-react";
 
 import { Disc } from "@/components/cards/Disc";
+import {
+    Ban,
+    Camera,
+    CircleSlash,
+    Send,
+    Shuffle,
+    Timer,
+} from "@/components/icons";
 import { usePhoto } from "@/components/photo/Pictures";
 import { TypeIcon } from "@/components/TypeIcon";
 import { gameClock, gameNow, second } from "@/lib/game/ledger";

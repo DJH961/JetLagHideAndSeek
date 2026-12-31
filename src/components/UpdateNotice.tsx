@@ -1,10 +1,10 @@
 /** A new version of the app: a line to tap, and which one this phone has. */
 import { useStore } from "@nanostores/react";
-import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass } from "@/components/hider/styles";
+import { RefreshCw } from "@/components/icons";
 import { builtAt, checkForUpdate, updateReady } from "@/lib/appUpdate";
 
 const reload = () => location.reload();

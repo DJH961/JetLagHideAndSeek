@@ -1,22 +1,22 @@
 /** The round on top of the Game tab: who hides, and what can be done now. */
 import { useStore } from "@nanostores/react";
+import { useState } from "react";
+
+import { EndGameOrShow } from "@/components/flow/FinalScreen";
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
     CirclePause,
     CircleSlash,
     ClipboardCheck,
     Coffee,
-    EyeOff,
     FastForward,
     Flag,
+    HiderIcon,
     type LucideIcon,
     Play,
     Plus,
     Trophy,
-} from "lucide-react";
-import { useState } from "react";
-
-import { EndGameOrShow } from "@/components/flow/FinalScreen";
-import { actionClass, primaryClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { PlayerMarkers } from "@/components/tabs/markers";
 import { Pair, Row, Rows, Sign } from "@/components/tabs/parts";
@@ -297,7 +297,7 @@ const Running = ({ clock }: { clock: GameClock }) => {
     return (
         <Sign
             {...(hidersText(clock) === "Hiders"
-                ? { icon: EyeOff }
+                ? { icon: HiderIcon }
                 : { letter: hidersMark(clock) })}
             title={hidesText(hidersText(clock))}
             sub={seekText(seekers)}

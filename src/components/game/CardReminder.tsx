@@ -1,5 +1,4 @@
 import { useStore } from "@nanostores/react";
-import { CircleSlash, Dices } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -8,6 +7,7 @@ import { RulesIcon } from "@/components/curses/RulesIcon";
 import { DeckDraw } from "@/components/deck/DeckDraw";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { CircleSlash, Dices } from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";
 import { cardEffect } from "@/lib/game/curseEffects";

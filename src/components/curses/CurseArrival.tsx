@@ -2,11 +2,11 @@
  * A curse as it reaches the seekers: a moment of its own, only to be read. What
  * became of it is asked later, on the screen behind the skull in the top row.
  */
-import { Skull, TriangleAlert } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 
 import { IconTile } from "@/components/game/Line";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Skull, TriangleAlert } from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { todoNow } from "@/lib/game/curseNow";
 import type { Curse } from "@/lib/game/model";

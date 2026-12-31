@@ -1,15 +1,15 @@
 import { useStore } from "@nanostores/react";
+
+import { CurseBanner } from "@/components/curses/Curses";
+import { EndgameBanner, ZoneWarning } from "@/components/EndgameBanner";
+import { LocationStrip, TeamStrip } from "@/components/GameNotices";
 import {
     CirclePause,
     Flag,
     Hourglass,
     Timer,
     TriangleAlert,
-} from "lucide-react";
-
-import { CurseBanner } from "@/components/curses/Curses";
-import { EndgameBanner, ZoneWarning } from "@/components/EndgameBanner";
-import { LocationStrip, TeamStrip } from "@/components/GameNotices";
+} from "@/components/icons";
 import { Safe } from "@/components/Safe";
 import { SearchSlot } from "@/components/stations/EndgameBar";
 import { savedResult } from "@/lib/game/clock";

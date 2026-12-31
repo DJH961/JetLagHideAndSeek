@@ -1,12 +1,5 @@
 /** Which stations count, for the set-up of the game. */
 import { useStore } from "@nanostores/react";
-import {
-    Check,
-    ListChecks,
-    MapPin,
-    SlidersHorizontal,
-    TriangleAlert,
-} from "lucide-react";
 import { type ComponentProps, Fragment, type ReactNode, useState } from "react";
 import { toast } from "react-toastify";
 
@@ -17,6 +10,13 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { useAllStations } from "@/components/hider/useStationList";
+import {
+    Check,
+    ListChecks,
+    MapPin,
+    SlidersHorizontal,
+    TriangleAlert,
+} from "@/components/icons";
 import { Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import {
     type AreaPack,

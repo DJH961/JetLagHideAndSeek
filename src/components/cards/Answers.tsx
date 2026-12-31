@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react";
-import { ArrowDown, ArrowUp, Check } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { ArrowDown, ArrowUp, Check } from "@/components/icons";
 import {
     type AnswerPreview,
     answerPreviews,

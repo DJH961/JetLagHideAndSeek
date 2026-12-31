@@ -1,5 +1,4 @@
 import { useStore } from "@nanostores/react";
-import { EyeOff, MapPinOff, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ToastContainer } from "react-toastify";
 
@@ -7,6 +6,7 @@ import { AskSheet } from "@/components/game/AskSheet";
 import { CardReminder } from "@/components/game/CardReminder";
 import { GameStrip } from "@/components/game/GameStrip";
 import { HiderPanel } from "@/components/HiderPanel";
+import { HiderIcon, MapPinOff, SeekerIcon } from "@/components/icons";
 import { Map } from "@/components/Map";
 import { QuestionList } from "@/components/QuestionList";
 import { Rulebook } from "@/components/rulebook/Rulebook";
@@ -100,7 +100,7 @@ const TopBar = () => {
     const clock = useStore(gameClock);
     const strip = useStore(topItems).length > 0 || !!clock;
     const [confirming, setConfirming] = useState(false);
-    const Icon = enabled ? EyeOff : Search;
+    const Icon = enabled ? HiderIcon : SeekerIcon;
     const role = enabled ? "hider" : "seeker";
 
     return (

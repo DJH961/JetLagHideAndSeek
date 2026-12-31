@@ -4,6 +4,10 @@
  */
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
+import { useEffect, useRef, useState } from "react";
+
+import { useEdition } from "@/components/cards/shared";
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
     Camera,
     Check,
@@ -11,11 +15,7 @@ import {
     Dices,
     ListChecks,
     Pencil,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-
-import { useEdition } from "@/components/cards/shared";
-import { actionClass, primaryClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { PlaceIcon } from "@/components/PlaceIcon";
 import { Sheet } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";

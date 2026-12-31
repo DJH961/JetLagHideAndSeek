@@ -1,8 +1,8 @@
 /** Changes to a running game: to be asked for, or waiting for a yes or no. */
 import { useStore } from "@nanostores/react";
-import { Hourglass } from "lucide-react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Hourglass } from "@/components/icons";
 import { mySide } from "@/lib/game/clock";
 import { isLocked, requests } from "@/lib/game/ledger";
 import { askProposals, dropProposals, proposals } from "@/lib/game/proposals";

@@ -1,7 +1,7 @@
 /** For a hider: what is still to be answered, and by when. */
 import { useStore } from "@nanostores/react";
-import { Camera, Hourglass, MessageCircleQuestion } from "lucide-react";
 
+import { Camera, Hourglass, MessageCircleQuestion } from "@/components/icons";
 import { panelSize, showQuestion } from "@/lib/appearance";
 import { asks, gameClock, replies, second } from "@/lib/game/ledger";
 import {

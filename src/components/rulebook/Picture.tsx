@@ -1,8 +1,8 @@
 /** What a question type means on the map, with its time and its cards. */
 import { useStore } from "@nanostores/react";
-import { Timer } from "lucide-react";
 
 import { CardCount } from "@/components/game/CardCount";
+import { Timer } from "@/components/icons";
 import { houseRules } from "@/lib/game/ledger";
 import { answerMinutes, type AskType, cardsOf } from "@/lib/game/rules";
 

@@ -1,6 +1,6 @@
 import { useStore } from "@nanostores/react";
-import { Check } from "lucide-react";
 
+import { Check } from "@/components/icons";
 import { FullscreenRow } from "@/components/map/Fullscreen";
 import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { lineColourWords, showColourWords } from "@/lib/appearance";

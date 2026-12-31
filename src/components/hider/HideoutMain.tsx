@@ -1,5 +1,14 @@
 /** The first screen of the Hideout: what matters to a hider now. */
 import { useStore } from "@nanostores/react";
+import { type ReactNode, useMemo } from "react";
+
+import {
+    AwayNote,
+    distanceText,
+    endgameTask,
+} from "@/components/EndgameBanner";
+import { FoundButton } from "@/components/game/FoundButton";
+import { RunningThermometers } from "@/components/game/RunningThermometers";
 import {
     Crosshair,
     Flag,
@@ -12,16 +21,7 @@ import {
     MapPinOff,
     Search,
     TrainFront,
-} from "lucide-react";
-import { type ReactNode, useMemo } from "react";
-
-import {
-    AwayNote,
-    distanceText,
-    endgameTask,
-} from "@/components/EndgameBanner";
-import { FoundButton } from "@/components/game/FoundButton";
-import { RunningThermometers } from "@/components/game/RunningThermometers";
+} from "@/components/icons";
 import {
     Heading,
     NeedsYou,

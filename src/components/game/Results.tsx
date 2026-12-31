@@ -1,10 +1,10 @@
 /** The page "Results": the best round of each team, and all their rounds. */
 import { useStore } from "@nanostores/react";
-import { Trash2 } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { EndGameOrShow } from "@/components/flow/FinalScreen";
 import { actionClass } from "@/components/hider/styles";
+import { Trash2 } from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import { Row, Rows } from "@/components/tabs/parts";
 import { deleteResult, joinNames } from "@/lib/game/clock";

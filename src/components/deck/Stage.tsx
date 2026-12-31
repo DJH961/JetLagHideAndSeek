@@ -1,6 +1,5 @@
 /** The hand held up large, and a curse on its way to the seekers. */
 import { useStore } from "@nanostores/react";
-import { ArrowLeft, Skull } from "lucide-react";
 import { atom } from "nanostores";
 import {
     type ComponentProps,
@@ -13,6 +12,7 @@ import {
 } from "react";
 
 import { RulesIcon } from "@/components/curses/RulesIcon";
+import { ArrowLeft, Skull } from "@/components/icons";
 import type { CardKind } from "@/lib/game/hiderDeck";
 import { cn } from "@/lib/utils";
 

@@ -1,9 +1,9 @@
 import { useStore } from "@nanostores/react";
-import { ClipboardCheck, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
 import { noticeToast } from "@/components/game/NoticeToast";
+import { ClipboardCheck, Send } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { questions } from "@/lib/context";
 import { questionMessage, sendLink } from "@/lib/share/send";

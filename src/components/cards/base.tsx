@@ -1,18 +1,4 @@
 import { useStore } from "@nanostores/react";
-import {
-    BookOpen,
-    ChevronDown,
-    ChevronUp,
-    Copy,
-    Eye,
-    EyeOff,
-    Lock,
-    LockOpen,
-    MapPin,
-    MapPinOff,
-    MoreHorizontal,
-    Trash2,
-} from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -31,6 +17,20 @@ import { RandomDraw } from "@/components/game/RandomDraw";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
+import {
+    BookOpen,
+    ChevronDown,
+    ChevronUp,
+    Copy,
+    Eye,
+    EyeOff,
+    Lock,
+    LockOpen,
+    MapPin,
+    MapPinOff,
+    MoreHorizontal,
+    Trash2,
+} from "@/components/icons";
 import { formatCoordinates } from "@/components/LatLngPicker";
 import { PatternFill } from "@/components/PatternFill";
 import { openRulebook } from "@/components/rulebook/Rulebook";

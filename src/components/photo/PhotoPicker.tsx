@@ -1,6 +1,5 @@
 /** The photo questions of the rulebook, to ask for one. */
 import { useStore } from "@nanostores/react";
-import { Camera, ClipboardCheck, Info, ListPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
@@ -9,6 +8,7 @@ import { askOrExplain } from "@/components/game/AskSheet";
 import { choosePhotos } from "@/components/game/HouseRules";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Camera, ClipboardCheck, Info, ListPlus } from "@/components/icons";
 import { showQuestion } from "@/lib/appearance";
 import { isOut } from "@/lib/game/catalog";
 import { bannedBy } from "@/lib/game/curseEffects";

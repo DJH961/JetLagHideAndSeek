@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react";
-import { CloudOff, CloudUpload } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 
+import { CloudOff, CloudUpload } from "@/components/icons";
 import { deliveryStore } from "@/lib/share/delivery";
 
 export const useDelivery = (...keys: string[]) => {
@@ -26,9 +26,7 @@ export const NotSent = ({
             className="flex items-center gap-1.5 text-[13px] font-semibold"
         >
             <Icon aria-hidden className="size-4 shrink-0" />
-            {delivery === "unsent"
-                ? "Not sent yet, no connection"
-                : "Sending"}
+            {delivery === "unsent" ? "Not sent yet, no connection" : "Sending"}
         </span>
     );
 };

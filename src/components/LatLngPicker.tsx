@@ -1,14 +1,14 @@
 import { useStore } from "@nanostores/react";
+import { OpenLocationCode } from "open-location-code";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "react-toastify";
+
 import {
     ClipboardCopyIcon,
     ClipboardPasteIcon,
     EditIcon,
     LocateIcon,
-} from "lucide-react";
-import { OpenLocationCode } from "open-location-code";
-import { useEffect, useRef, useState } from "react";
-import { toast } from "react-toastify";
-
+} from "@/components/icons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useDebounce } from "@/hooks/useDebounce";

@@ -1,8 +1,14 @@
 /** On the map: the photo questions asked, by their number. They have no pin. */
 import { useStore } from "@nanostores/react";
-import { Ban, Camera, CameraOff, LoaderCircle, Shuffle } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import {
+    Ban,
+    Camera,
+    CameraOff,
+    LoaderCircle,
+    Shuffle,
+} from "@/components/icons";
 import { PhotoGallery } from "@/components/photo/PhotoGallery";
 import { PhotoViewer } from "@/components/photo/PhotoViewer";
 import { usePhoto } from "@/components/photo/Pictures";
