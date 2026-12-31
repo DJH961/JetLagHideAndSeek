@@ -58,6 +58,7 @@ import {
     type Request,
     type RestCut,
     type Result,
+    type Resumed,
     type Reveal,
     type RoundPlan,
     type Solo,
@@ -72,7 +73,7 @@ import { answerMinutes, MINUTE, readRulesFrom, subjectOf } from "./rules";
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-)/;
+    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-|resume-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -146,10 +147,16 @@ export const gameOver = single<{ by: string; at: number } | null>(
     "q:over",
     null,
 );
-/** The planned rests are among its pauses; write `clockToKeep` of it. */
+const resumes = list<Resumed>("q:resume-");
+/** With the planned rests and `resumed`; write `clockToKeep` of it. */
 export const gameClock = computed(
-    [single<GameClock | null>("q:game", null), houseRules, restCuts],
-    (clock, rules, cuts) => withRests(clock, rules, cuts),
+    [single<GameClock | null>("q:game", null), houseRules, restCuts, resumes],
+    (clock, rules, cuts, resumed) =>
+        withRests(
+            clock && resumed.length ? { ...clock, resumed } : clock,
+            rules,
+            cuts,
+        ),
 );
 /** Every curse of the round, oldest first; also those which are over. */
 export const curses = list<Curse>("q:curse-");

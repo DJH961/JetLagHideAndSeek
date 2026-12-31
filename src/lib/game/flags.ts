@@ -36,6 +36,8 @@ export interface Flag {
     detail?: string;
     /** The question it is about; its number is known on every phone. */
     key?: number;
+    /** Counts for everybody, so their own side is told as well. */
+    all?: boolean;
 }
 
 const PREFIX = "q:flag-";
@@ -49,7 +51,7 @@ export const takesFlags = computed(
 /** One of the same id takes the place of the last, so that it counts once. */
 export const raiseFlag = (
     id: string,
-    flag: Pick<Flag, "title" | "detail" | "key"> &
+    flag: Pick<Flag, "title" | "detail" | "key" | "all"> &
         Partial<Pick<Flag, "at" | "side" | "by">>,
     /** Also after the round, as for a changed result. */
     { always = false }: { always?: boolean } = {},

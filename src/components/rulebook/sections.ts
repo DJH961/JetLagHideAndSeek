@@ -621,6 +621,7 @@ export const ruleSections = (
                     heading: "Late answer",
                     text: [
                         "From the deadline until the answer the hiding clock stands still, and there are no cards.",
+                        "Resume lets the clock run on without the answer. Either side can tap it. The time until then stays off, and there are still no cards.",
                     ],
                 },
                 {

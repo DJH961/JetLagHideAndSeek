@@ -442,7 +442,11 @@ export function recordNews(
             if (now - value.at <= NEWS_MS) out.push(cutNotice(value));
         } else if (key.startsWith("q:flag-")) {
             const mine = (value.side === "hiders") === hiding;
-            if (!mine && value.at <= now && now - value.at <= NEWS_MS) {
+            if (
+                (!mine || value.all) &&
+                value.at <= now &&
+                now - value.at <= NEWS_MS
+            ) {
                 out.push(flagNotice(value, labelOf(value.key)));
             }
         }
@@ -707,11 +711,12 @@ export function ownSends(
                 out.push({ to, from: clientId });
             }
         } else if (key.startsWith("q:flag-")) {
-            once(
-                `${key}-${value.at}`,
-                value.side === "hiders" ? "seeker" : "hider",
-                value.at > now ? value.at : undefined,
-            );
+            const other = value.side === "hiders" ? "seeker" : "hider";
+            const id = `${key}-${value.at}`;
+            const own = value.side === "hiders" ? "hider" : "seeker";
+            if (value.all && !told.has(id))
+                out.push({ to: own, from: clientId });
+            once(id, other, value.at > now ? value.at : undefined);
         } else if (key.startsWith("q:travel-")) {
             if (role === "seeker") once(`${key}-${value.at}`, "hider");
         } else if (key.startsWith("q:curse-")) {

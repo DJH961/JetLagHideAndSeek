@@ -25,13 +25,13 @@ import {
     second,
 } from "@/lib/game/ledger";
 import {
-    deadlineOf,
     formatClock,
     type GameClock,
     hidingTime,
     isPaused,
     phaseOf,
     seekingFrom,
+    stoppingAsks,
     timeLeft,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
@@ -40,6 +40,7 @@ import { topItems } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 
 import { AnswerTimer } from "./AnswerTimer";
+import { LateClockBar } from "./LateClock";
 import { PenaltyPrompt } from "./ProposePenalty";
 import { RequestPrompt } from "./Requests";
 import { SpotBar } from "./SpotBar";
@@ -65,16 +66,7 @@ export const useClockText = (clock: GameClock) => {
         now,
         rules,
     );
-    // A held back answer was sent in time, so it never counts as late here
-    const late =
-        rules.clockStops !== false &&
-        phase === "seeking" &&
-        !paused &&
-        $asks.some(
-            (ask) =>
-                now > deadlineOf(ask, clock) &&
-                !$replies.some((r) => r.key === ask.key),
-        );
+    const late = stoppingAsks(clock, $asks, $replies, now, rules).length > 0;
     const text =
         phase === "found"
             ? `${clock.stoppedBy === undefined ? "Found" : "Stopped"} after ${formatClock(hidden)}`
@@ -196,6 +188,7 @@ export const GameStrip = ({ blocked }: { blocked: boolean }) => {
                     <EndgameBanner />
                 </Safe>
                 {clock && <StandstillBar clock={clock} />}
+                {clock && <LateClockBar />}
                 {!blocked && (
                     <Safe>
                         <CurseBanner />

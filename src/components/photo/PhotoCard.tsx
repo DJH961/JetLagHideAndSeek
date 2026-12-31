@@ -11,6 +11,7 @@ import { DeleteQuestion } from "@/components/game/DeleteQuestion";
 import { DieLine } from "@/components/game/DieLine";
 import { PhotoEndgameFlag } from "@/components/game/EndgameFlag";
 import { Instead, RandomizedFlag } from "@/components/game/Instead";
+import { LateClock } from "@/components/game/LateClock";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { LateProof, ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
@@ -99,6 +100,7 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
                     </p>
                     <Countdown askKey={ask.key} />
                 </div>
+                {!reply && <LateClock askKey={ask.key} />}
                 <div className={rowClass}>
                     <DeleteQuestion
                         questionKey={ask.key}
@@ -213,6 +215,7 @@ const Hiders = ({
                     </p>
                     <Countdown askKey={ask.key} />
                 </div>
+                {!reply && <LateClock askKey={ask.key} />}
                 {rule && <Musts rule={rule} />}
                 {rule?.id === RANDOM_PHOTO && <RandomSpot askKey={ask.key} />}
                 <Compose
