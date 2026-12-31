@@ -1,7 +1,7 @@
 # Places for the regional questions
 
-From OpenStreetMap, 31 December 2026. All entries marked as doubtful were taken
-out on the owner's word; each is under `drop` with its reason. To change a list,
+From OpenStreetMap, 31 December 2026. The doubtful entries were taken
+out on the owner's word, except inns which brew; each is under `drop` with its reason. To change a list,
 edit `src/areas/lake-constance/places-build.json` (`drop`, `keep`, `names`) and run the two scripts again.
 
 | Set | Listed |
@@ -11,7 +11,7 @@ edit `src/areas/lake-constance/places-build.json` (`drop`, `keep`, `names`) and 
 | Ice cream parlours | 166 |
 | Bathing spots | 223 |
 | Castles | 250 |
-| Breweries | 26 |
+| Breweries | 43 |
 | Ship piers | 57 |
 | Aldi or Hofer | 74 |
 
@@ -95,20 +95,27 @@ Schloss Rauenstein, Schloss Altmannshofen, Schlössli Büßlingen, Mittelweiherb
 
 **Doubtful, taken out:**
 - Brauerei Krone: its inn closed in 2024, the future is open.
-- All 17 inns which brew themselves, such as Augarten, Brauhaus Joh. Albrecht,
-  Barfüßer and Max & Moritz.
 - Brauer Bischoff (a drinks shop), Stammheimer Hopfentropfen.
+
+The 17 inns which brew themselves stay, such as Brauhaus Joh. Albrecht, Barfüßer
+and Max & Moritz.
 
 **Dropped:** Pronto Pizza Presto (pizza), Mosterei Möhl (cider and juice), Pfänder
 Bräu (hobby workshop), 2 without a name.
 
-All 26: Barfuss Brauerei, Biersiederei, Brau Union Brauerei Fohrenburg,
+All 43: Augarten, Bahnhof 1911 - Steak & Grill, Barfuss Brauerei,
+Barfüßer die Hausbrauerei, Biersiederei, Brau Union Brauerei Fohrenburg,
 Brauerei Egg, Brauerei Falken, Brauerei Frastanzer, Brauerei Härle,
-Brauerei Leibinger, Brauerei Weberbeck, Brauhaus Schaan, CM Brauhaus,
-Edelweissbrauerei Farny, Gässli Bräu, Heimbräu, Hermann Bier, Huus-Braui,
-Inselbrauerei, Königsegger WalderBräu AG, Meckatzer Löwenbräu, Mohrenbrauerei,
-Reichenauer Inselbier, Ruppaner Brauerei, Schlossbier,
-Schlossbrauerei Aulendorf, Steinacher Hausbrauerei, Thurtalbräu.
+Brauerei Leibinger, Brauerei Simmerberg, Brauerei Weberbeck,
+Brauereigasthof Engel, Brauereigasthof Schöre, Brauhaus Frauenfeld,
+Brauhaus Joh. Albrecht, Brauhaus Schaan, Brauwerk, CM Brauhaus,
+Constanzer Wirtshaus, Edelweissbrauerei Farny, Frohsinn,
+Gasthaus-Brauerei Max & Moritz, Gässli Bräu, Heimbräu, Hermann Bier,
+Hopfengut No20, Hotel und Bräustüble zur Post, Huus-Braui, Inselbrauerei,
+Königsegger WalderBräu AG, Leutkircher Kulturbrauerei, Meckatzer Löwenbräu,
+Mohrenbrauerei, Reichenauer Inselbier, Ruppaner Brauerei, Schlossbier,
+Schlossbrauerei Aulendorf, Steinacher Hausbrauerei, Stoffel's Stadtbräu,
+Thurtalbräu, Wirtshaus Schalander.
 
 ## Ship piers
 
