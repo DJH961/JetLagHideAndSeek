@@ -6,7 +6,7 @@
 import { useStore } from "@nanostores/react";
 import { type ReactNode, useEffect, useRef } from "react";
 
-import { Ban, ChevronDown } from "@/components/icons";
+import { Ban, ChevronDown, Skull } from "@/components/icons";
 import {
     leadOf,
     markSeen,
@@ -20,7 +20,9 @@ import {
 } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 
+import { Fit } from "./Fit";
 import { IconTile, TONES } from "./Line";
+import { AskBadge, AskPlate, CurseBadge } from "./Plates";
 
 /** Put beside a line of the list: what the row says of it. */
 export const Top = ({
@@ -33,6 +35,11 @@ export const Top = ({
     quiet,
     blocks,
     about,
+    sub,
+    kind,
+    done,
+    count,
+    say,
     onTap,
 }: TopItem) => {
     const tap = useRef(onTap);
@@ -49,9 +56,30 @@ export const Top = ({
             quiet,
             blocks,
             about,
+            sub,
+            kind,
+            done,
+            count,
+            say,
             onTap: taps ? () => tap.current?.() : undefined,
         });
-    }, [id, rank, Icon, text, end, tone, quiet, blocks, about?.join(), taps]);
+    }, [
+        id,
+        rank,
+        Icon,
+        text,
+        end,
+        tone,
+        quiet,
+        blocks,
+        about?.join(),
+        sub,
+        kind,
+        done,
+        count,
+        say,
+        taps,
+    ]);
     useEffect(() => () => setTopItem(id, null), [id]);
     return null;
 };
@@ -72,12 +100,104 @@ const NewDot = () => (
     />
 );
 
+/** Questions and curses have a look of their own. */
+const isCurse = (x: TopItem) => x.tone === "curse";
+const hasPlate = (x: TopItem) => !!x.kind || isCurse(x);
+
+/** What the row says in words. */
+const Lead = ({ item, crowded }: { item: TopItem; crowded: boolean }) => {
+    const { Icon, text, sub, end, kind, count = 1 } = item;
+    if (kind) {
+        return (
+            <AskPlate
+                kind={kind}
+                Icon={Icon}
+                name={<Fit className="font-show">{text}</Fit>}
+                sub={sub}
+                done={item.done}
+                pop
+                className="h-9"
+            />
+        );
+    }
+    if (isCurse(item)) {
+        return (
+            <span className="jl-torn flex h-9 min-w-0 items-center gap-2 bg-curse px-3 text-curse-foreground">
+                <span className="min-w-0 flex-1">
+                    <Fit className="font-show">{text}</Fit>
+                    {sub && (
+                        <span className="block whitespace-nowrap text-[12px] font-semibold leading-[1.15] tabular-nums">
+                            {sub}
+                        </span>
+                    )}
+                </span>
+                {item.blocks && (
+                    <Ban
+                        role="img"
+                        aria-label="No questions"
+                        className="size-4 shrink-0"
+                    />
+                )}
+                {crowded && count > 1 ? (
+                    <span className="shrink-0 font-show text-[14px]">
+                        +{count - 1}
+                    </span>
+                ) : (
+                    <Skull aria-hidden className="size-6 shrink-0" />
+                )}
+            </span>
+        );
+    }
+    return (
+        <span
+            className={cn(
+                "flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[5px] px-2.5 font-semibold",
+                item.tone ? TONES[item.tone] : "bg-secondary",
+            )}
+        >
+            <Icon aria-hidden className="size-[18px] shrink-0" />
+            <Fit max={15} min={12} className="flex-1">
+                {text}
+            </Fit>
+            {item.blocks && (
+                <Ban
+                    role="img"
+                    aria-label="No questions"
+                    className="size-4 shrink-0"
+                />
+            )}
+            {end && (
+                <span className="shrink-0 text-[15px] tabular-nums">{end}</span>
+            )}
+        </span>
+    );
+};
+
+/** One of the rest, small. */
+const Badge = ({ item }: { item: TopItem }) =>
+    item.kind ? (
+        <AskBadge
+            kind={item.kind}
+            Icon={item.Icon}
+            end={item.end}
+            done={item.done}
+        />
+    ) : isCurse(item) ? (
+        <CurseBadge count={item.count} />
+    ) : (
+        <IconTile
+            Icon={item.Icon}
+            tone={item.tone}
+            className="size-7 rounded-md [&>svg]:size-4"
+        />
+    );
+
 export const TopRow = ({
     clock,
     children,
 }: {
     /** The clock; how much room it gets depends on the rest. */
-    clock: (alone: boolean) => ReactNode;
+    clock: (alone: boolean, crowded: boolean) => ReactNode;
     /** The lines, always there so that they can tell what they have to say. */
     children: ReactNode;
 }) => {
@@ -105,12 +225,23 @@ export const TopRow = ({
     }, [open]);
 
     const lead = leadOf(items, news);
-    const others = items.filter((x) => x !== lead);
+    const rest = items.filter((x) => x !== lead);
+    const others = [
+        ...rest.filter(hasPlate),
+        ...rest.filter((x) => !hasPlate(x)),
+    ];
     const toggle = () => topOpen.set(!topOpen.get());
     // Alone and with a way straight to it, there is nothing to list
     const list = others.length > 0 || (!!lead && !lead.onTap);
-    // Something new has the room for its words
-    const icons = news.length && others.length > 2 ? 1 : MAX_ICONS;
+    const crowded = others.length > 0;
+    const moreCurses =
+        !!lead && isCurse(lead) && !crowded ? (lead.count ?? 1) - 1 : 0;
+    // Something new has the room for its words, and a plate needs it
+    const icons =
+        others.length > 1 &&
+        ((news.length && others.length > 2) || (lead && hasPlate(lead)))
+            ? 1
+            : MAX_ICONS;
     const more = others.slice(icons);
     const isNew = (x: TopItem) => unseen.includes(x.id);
 
@@ -140,50 +271,32 @@ export const TopRow = ({
     return (
         <div ref={ref} className="relative">
             <div className={cn("flex", items.length && "h-11")}>
-                {clock(!lead)}
+                {clock(!lead, crowded)}
                 {lead && (
                     <button
                         key={lead.id}
                         type="button"
                         className={cn(
-                            "jl-appear group/lead flex min-w-0 flex-1 items-center py-1 text-left",
-                            !list && "pr-1",
+                            "flex min-w-0 flex-1 items-center py-1 text-left",
+                            // Its plate comes in by itself
+                            !lead.kind && "jl-appear",
+                            hasPlate(lead) && "justify-end",
+                            !list && "pr-2",
                             focus,
                         )}
                         aria-expanded={lead.onTap ? undefined : open}
+                        aria-label={lead.say && [lead.say, lead.sub].join(". ")}
                         onClick={tapLead}
                     >
                         <span
                             className={cn(
-                                "relative flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 text-[15px] font-semibold",
-                                lead.tone
-                                    ? TONES[lead.tone]
-                                    : "bg-secondary/60",
+                                "relative flex min-w-0",
+                                !hasPlate(lead) && "flex-1",
                             )}
                         >
-                            <span className="relative shrink-0">
-                                <lead.Icon
-                                    aria-hidden
-                                    className="size-[18px]"
-                                />
-                                {isNew(lead) && !news.includes(lead.id) && (
-                                    <NewDot />
-                                )}
-                            </span>
-                            <span className="min-w-0 flex-1 truncate">
-                                {lead.text}
-                            </span>
-                            {lead.blocks && (
-                                <Ban
-                                    role="img"
-                                    aria-label="No questions"
-                                    className="size-4 shrink-0"
-                                />
-                            )}
-                            {lead.end && (
-                                <span className="shrink-0 tabular-nums">
-                                    {lead.end}
-                                </span>
+                            <Lead item={lead} crowded={crowded} />
+                            {isNew(lead) && !news.includes(lead.id) && (
+                                <NewDot />
                             )}
                         </span>
                     </button>
@@ -194,22 +307,21 @@ export const TopRow = ({
                         aria-expanded={open}
                         aria-label={
                             others.length
-                                ? `Also: ${others.map((x) => x.text + (isNew(x) ? ", new" : "")).join(", ")}`
+                                ? `Also: ${others.map((x) => (x.say ?? x.text) + (isNew(x) ? ", new" : "")).join(", ")}`
                                 : "Details"
                         }
                         className={cn(
-                            "flex min-w-11 shrink-0 items-center justify-center gap-1.5 px-2",
+                            "flex min-w-11 shrink-0 items-center justify-center gap-1 px-1.5",
                             focus,
                         )}
                         onClick={toggle}
                     >
+                        {moreCurses > 0 && (
+                            <CurseBadge count={moreCurses} more />
+                        )}
                         {others.slice(0, icons).map((x) => (
                             <span key={x.id} className="relative">
-                                <IconTile
-                                    Icon={x.Icon}
-                                    tone={x.tone}
-                                    className="size-7 rounded-md [&>svg]:size-4"
-                                />
+                                <Badge item={x} />
                                 {isNew(x) && <NewDot />}
                             </span>
                         ))}
@@ -222,7 +334,7 @@ export const TopRow = ({
                         <ChevronDown
                             aria-hidden
                             className={cn(
-                                "size-4 text-muted-foreground transition-transform motion-reduce:transition-none",
+                                "size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none",
                                 open && "rotate-180",
                             )}
                         />
@@ -231,7 +343,7 @@ export const TopRow = ({
             </div>
             {/* What comes up is read out, but not each second of a time */}
             <div role="status" className="sr-only">
-                {lead?.text.replace(/\d+(:\d+)+/g, "")}
+                {(lead?.say ?? lead?.text)?.replace(/\d+(:\d+)+/g, "")}
             </div>
             <div
                 className={cn(

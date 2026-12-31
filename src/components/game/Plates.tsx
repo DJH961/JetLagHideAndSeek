@@ -1,0 +1,139 @@
+/** The plates of the show on top of the map: a question, and torn curses. */
+import type { CSSProperties, ReactNode } from "react";
+
+import { Check, type LucideIcon, Skull } from "@/components/icons";
+import { type Kind, KIND_COLORS } from "@/lib/kinds";
+import { cn } from "@/lib/utils";
+
+/** The icon of a question on the colour of its kind. */
+export const KindTile = ({
+    kind,
+    Icon,
+    done,
+    className,
+}: {
+    kind: Kind;
+    Icon: LucideIcon;
+    /** Stripes, as for all that is over. */
+    done?: boolean;
+    className?: string;
+}) => (
+    <span
+        aria-hidden
+        className={cn(
+            "flex size-9 shrink-0 items-center justify-center rounded-[5px] text-white [&>svg]:size-6",
+            done && "stripes",
+            className,
+        )}
+        style={
+            {
+                "--kind": KIND_COLORS[kind].fill,
+                backgroundColor: KIND_COLORS[kind].fill,
+            } as CSSProperties
+        }
+    >
+        <Icon />
+    </span>
+);
+
+/** A white plate with the tile at its right end. */
+export const AskPlate = ({
+    kind,
+    Icon,
+    name,
+    sub,
+    done,
+    pop,
+    tile,
+    className,
+}: {
+    kind: Kind;
+    Icon: LucideIcon;
+    name: ReactNode;
+    sub?: ReactNode;
+    done?: boolean;
+    /** Comes in: the tile first, then the plate out of it. */
+    pop?: boolean;
+    /** For the size of the tile. */
+    tile?: string;
+    className?: string;
+}) => (
+    <span className={cn("flex min-w-0 items-stretch", className)}>
+        <span
+            className={cn(
+                "jl-white flex min-w-0 flex-1 flex-col justify-center rounded-l-[4px] py-0.5 pl-2.5 pr-2",
+                done && "jl-done",
+                pop && "jl-slide",
+            )}
+        >
+            {name}
+            {sub && (
+                <span className="flex items-center gap-1 whitespace-nowrap text-[12px] font-semibold leading-[1.15] tabular-nums">
+                    {done && (
+                        <Check
+                            aria-hidden
+                            className="size-3 shrink-0"
+                            strokeWidth={4}
+                        />
+                    )}
+                    {sub}
+                </span>
+            )}
+        </span>
+        <KindTile
+            kind={kind}
+            Icon={Icon}
+            done={done}
+            className={cn(
+                "h-auto rounded-l-none rounded-r-[4px]",
+                pop && "jl-turn",
+                tile,
+            )}
+        />
+    </span>
+);
+
+/** Only the tile, with the time below the icon. */
+export const AskBadge = ({
+    kind,
+    Icon,
+    end,
+    done,
+}: {
+    kind: Kind;
+    Icon: LucideIcon;
+    end?: string;
+    done?: boolean;
+}) => (
+    <span className="flex h-9 min-w-9 flex-col overflow-hidden rounded-[4px]">
+        <KindTile
+            kind={kind}
+            Icon={Icon}
+            done={done}
+            className={cn(
+                "h-auto w-full min-w-9 flex-1 rounded-none",
+                end && "[&>svg]:size-[18px]",
+            )}
+        />
+        {end && (
+            <span className="jl-white px-0.5 text-center font-clock text-[12px] leading-[13px]">
+                {end}
+            </span>
+        )}
+    </span>
+);
+
+/** Torn purple paper with a skull, and how many there are if several. */
+export const CurseBadge = ({
+    count = 1,
+    more,
+}: {
+    count?: number;
+    /** "+2" beside a label with a name. */
+    more?: boolean;
+}) => (
+    <span className="jl-torn-small flex h-9 min-w-9 items-center justify-center gap-0.5 bg-curse px-1.5 font-show text-[14px] leading-none text-curse-foreground">
+        {more ? `+${count}` : count > 1 && count}
+        {!more && <Skull aria-hidden className="size-6 shrink-0" />}
+    </span>
+);

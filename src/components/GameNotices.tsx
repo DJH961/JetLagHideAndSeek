@@ -453,6 +453,28 @@ const watchUndos = () => {
     return () => stops.forEach((stop) => stop());
 };
 
+/** For the hiders too: what they played instead of an answer. Without a sound. */
+const tellPlayed = (key: number, outcome: "veto" | "randomize") => {
+    const ask = askOf(key);
+    const reply = replyOf(key);
+    if (!ask || isStale("answered", ask, reply, gameNow())) return;
+    const event = { type: "answered", key } as const;
+    const id = eventId(event, ask, reply);
+    if (!tellOnce(`hider-${id}`)) return;
+    const question = questions.get().find((q) => q.key === key);
+    const number = questionNumber(questions.get(), key);
+    showGameToast("answered", {
+        question,
+        ask,
+        reply,
+        number,
+        sentence: `You ${outcome === "veto" ? "vetoed" : "randomized"} question ${number || ""}: ${ask.label}`,
+        onOpen: () => openQuestion(key),
+        toastId: `game-${id}`,
+    });
+    keepWhile(`game-${id}`, () => stillNews(event));
+};
+
 /** Replies which change no question, and photos held back until the deadline. */
 const watchReplies = () => {
     const seen = new Set<string>();
@@ -465,6 +487,9 @@ const watchReplies = () => {
         )) {
             if (outcome === "answered" && !isPhotoKey(key)) continue;
             if (!hider.get().enabled) gameEvent.set({ type: "answered", key });
+            else if (outcome === "veto" || outcome === "randomize") {
+                tellPlayed(key, outcome);
+            }
         }
     };
 };

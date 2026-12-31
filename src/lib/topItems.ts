@@ -9,6 +9,7 @@ import { persistentAtom } from "@nanostores/persistent";
 import type { LucideIcon } from "lucide-react";
 import { atom } from "nanostores";
 
+import type { Kind } from "@/lib/kinds";
 import { isLooking } from "@/lib/looking";
 
 /** `ask` waits for this player, `warn` has gone wrong. */
@@ -23,6 +24,16 @@ export type TopItem = {
     text: string;
     /** A time or a sign after the text. */
     end?: string;
+    /** A second line, for a question or a curse; it holds the time then. */
+    sub?: string;
+    /** A question: drawn as its plate, with the icon on this kind's colour. */
+    kind?: Kind;
+    /** Over, and about to go. */
+    done?: boolean;
+    /** How many curses there are. */
+    count?: number;
+    /** What is read out, if the text alone does not say it. */
+    say?: string;
     /** No questions while it is on: a sign, as the name needs the room. */
     blocks?: boolean;
     /** None for what merely goes on, such as the endgame. */
@@ -49,6 +60,8 @@ export const RANK = {
     frozen: 55,
     check: 50,
     curse: 45,
+    /** For seekers only a curse is a time limit. */
+    waiting: 44,
     search: 42,
     location: 40,
     restSoon: 35,
