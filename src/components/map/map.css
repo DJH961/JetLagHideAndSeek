@@ -559,3 +559,8 @@
         0 0 4px #14202b,
         0 1px 3px #14202b;
 }
+
+/* The list of places would cut through the buttons beside it */
+body:has([data-tutorial-id="place-picker-content"]) .leaflet-top.leaflet-right {
+    visibility: hidden;
+}

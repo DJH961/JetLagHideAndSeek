@@ -4,6 +4,7 @@ import type { Map } from "leaflet";
 import { atom, computed, onSet } from "nanostores";
 
 import { nextColors } from "@/lib/questionStyle";
+import { WITH_SMALL_STOPS } from "@/lib/trainStops";
 import type {
     AdditionalMapGeoLocations,
     CustomStation,
@@ -167,12 +168,26 @@ export const displayHidingZones = persistentAtom<boolean>(
 );
 export const displayHidingZonesOptions = persistentAtom<string[]>(
     "displayHidingZonesOptions",
-    ["[railway=station]"],
+    WITH_SMALL_STOPS,
     {
         encode: JSON.stringify,
         decode: JSON.parse,
     },
 );
+/** The kinds are those of a game from before, and nobody has chosen them. */
+export const trainStopsFromBefore = persistentAtom<boolean>(
+    "trainStopsFromBefore",
+    false,
+    {
+        encode: JSON.stringify,
+        decode: JSON.parse,
+    },
+);
+displayHidingZonesOptions.listen((now, before) => {
+    if (JSON.stringify(now) !== JSON.stringify(before)) {
+        trainStopsFromBefore.set(false);
+    }
+});
 export const displayHidingZonesStyle = persistentAtom<
     "zones" | "stations" | "no-overlap" | "no-display"
 >("displayHidingZonesStyle", "zones");

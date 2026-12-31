@@ -18,6 +18,7 @@ import { applyDefaultEdition } from "@/lib/applyEdition";
 import { leafletMapContext } from "@/lib/context";
 import { areaCards } from "@/lib/game/areaCards";
 import { gameClock, startLedger } from "@/lib/game/ledger";
+import { startOwnPhotos } from "@/lib/game/ownPhotos";
 import { blockedBy } from "@/lib/game/passenger";
 import { startPlaces } from "@/lib/game/places";
 import { startRegional } from "@/lib/game/regional";
@@ -45,7 +46,6 @@ import { PlacePicker } from "./PlacePicker";
 import { RoleDialog } from "./RoleDialog";
 import { Safe } from "./Safe";
 import { SettingsPanel } from "./SettingsPanel";
-import { SetupCard } from "./SetupCard";
 import { EndgameSlot } from "./stations/EndgameBar";
 import { ThemeController } from "./ThemeController";
 import { TutorialDialog } from "./TutorialDialog";
@@ -166,6 +166,7 @@ export const AppShell = () => {
     useEffect(startRegional, []);
     // Shows the regional curses everywhere once they are loaded
     useStore(areaCards);
+    useEffect(startOwnPhotos, []);
 
     // Leaflet only notices window resizes by itself
     useEffect(() => {
@@ -214,11 +215,6 @@ export const AppShell = () => {
                     >
                         <Safe name="the map">
                             <Map className="h-full w-full" />
-                        </Safe>
-                    </div>
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1010] flex justify-center p-2 pb-7 group-[.fullscreen]:hidden [&>*]:pointer-events-auto">
-                        <Safe>
-                            <SetupCard />
                         </Safe>
                     </div>
                     <UpdateNotice />

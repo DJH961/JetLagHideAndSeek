@@ -17,8 +17,16 @@ import {
     records,
     replies,
     undone,
+    writeRecords,
 } from "./ledger";
-import type { Ask, CardEffect, Curse, DrawMark, Reply } from "./model";
+import {
+    type Ask,
+    type CardEffect,
+    type Curse,
+    type DrawMark,
+    type Reply,
+    undoMs,
+} from "./model";
 import { type AskType, askTypes, isNo } from "./rules";
 
 /**
@@ -196,16 +204,86 @@ export interface Roll {
     value: number;
     /** What the die does by itself; null from 5 up. */
     outcome: "veto" | "randomize" | null;
+    /** Entered by hand, for a real die: who did, in a room. */
+    typed?: { name?: string };
 }
+
+/** Record `q:die-<curse>:<question>`: what a real die showed instead. */
+const dieKey = (curse: string, key: number) => `q:die-${curse}:${key}`;
 
 export const rollsFor = (key: number): Roll[] =>
     (["void", "chasm"] as const).flatMap((card) => {
         const curse = cursedBy(card, key);
         // A drawn question has had its roll
         if (!curse || originOf(key) !== key) return [];
-        const value = 1 + (hashOf(`${curse.id}:${key}`) % 6);
-        return [{ curse, value, outcome: value <= 4 ? DICE[card] : null }];
+        const typed = records.get()[dieKey(curse.id, key)] as
+            | { value: number; name?: string }
+            | undefined;
+        const value = typed?.value ?? 1 + (hashOf(`${curse.id}:${key}`) % 6);
+        const outcome = value <= 4 ? DICE[card] : null;
+        return [
+            {
+                curse,
+                value,
+                outcome,
+                ...(typed && { typed: { name: typed.name } }),
+            },
+        ];
     });
+
+const hasDraw = (key: number) =>
+    Object.keys(records.get()).some((name) =>
+        name.startsWith(`q:draw-${key}_`),
+    );
+
+/** The reply is what the die made of it, not what a hider said. */
+const byDie = (reply: Reply, ask: Ask) =>
+    reply.at === ask.at + 1 && reply.outcome !== "answered";
+
+/**
+ * How long the die of a question can still be entered by hand, in ms: until
+ * somebody answers or a new question is drawn.
+ */
+export const dieFixLeft = (key: number, now = gameNow()) => {
+    const ask = asks.get().find((a) => a.key === key);
+    if (!ask || gameClock.get()?.foundAt != null) return 0;
+    if (!rollsFor(key).length) return 0;
+    const all = records.get();
+    const reply = all[`q:reply-${key}`] as Reply | undefined;
+    if (reply && !byDie(reply, ask)) return 0;
+    // Vetoed, the next question may be on its way
+    const next = asks.get().some((a) => a.key !== key && a.at > ask.at);
+    if (hasDraw(key) || next) return 0;
+    const window = undoMs(houseRules.get());
+    return Math.max(0, Math.min(window, ask.at + window - now));
+};
+
+/** For both sides: a real die showed this for the question. */
+export const setDie = (
+    key: number,
+    curse: string,
+    value: number,
+    name?: string,
+) => {
+    if (!dieFixLeft(key)) return false;
+    // What becomes of the question then is for the hiders' phones, see below
+    writeRecords(
+        { [dieKey(curse, key)]: { value, ...(name && { name }) } },
+        { soon: true },
+    );
+    return true;
+};
+
+const diceReply = (ask: Ask, outcome: "veto" | "randomize"): Reply => ({
+    key: ask.key,
+    outcome,
+    at: ask.at + 1,
+    revealAt: ask.at + 1,
+    label: outcome === "veto" ? "Vetoed" : "Randomized",
+    ...(outcome === "randomize" && {
+        seed: hashOf(`${ask.key}-${ask.at}`),
+    }),
+});
 
 const applied = new Set<string>();
 
@@ -214,28 +292,30 @@ const applied = new Set<string>();
  * same record, so that it counts once however many are awake.
  */
 export const rolledReplies = () => {
-    const out: Record<string, Reply> = {};
+    const out: Record<string, Reply | null> = {};
     if (gameClock.get()?.foundAt != null) return out;
     for (const ask of asks.get()) {
         const name = `q:reply-${ask.key}`;
-        const id = `${ask.key}-${ask.at}`;
-        if (applied.has(id) || records.get()[name]) continue;
+        const rolls = rollsFor(ask.key);
+        const outcome = rolls.find((r) => r.outcome)?.outcome ?? null;
+        const typed = rolls.some((r) => r.typed);
+        const id = `${ask.key}-${ask.at}-${typed ? outcome : ""}`;
+        const reply = records.get()[name] as Reply | undefined;
+        if (reply && typed && byDie(reply, ask)) {
+            // A real die said something else than the one in the app
+            if (outcome !== reply.outcome && !hasDraw(ask.key)) {
+                out[name] = outcome ? diceReply(ask, outcome) : null;
+            }
+            continue;
+        }
+        if (applied.has(id) || reply || !outcome) continue;
         if (replies.get().some((r) => r.key === ask.key)) continue;
         // Taken back by hand, it stays so
         if (undone.get().some((u) => u.key === ask.key && u.asked === ask.at)) {
             continue;
         }
-        const outcome = rollsFor(ask.key).find((r) => r.outcome)?.outcome;
-        if (!outcome) continue;
         applied.add(id);
-        out[name] = {
-            key: ask.key,
-            outcome,
-            at: ask.at + 1,
-            revealAt: ask.at + 1,
-            label: outcome === "veto" ? "Vetoed" : "Randomized",
-            ...(outcome === "randomize" && { seed: hashOf(id) }),
-        };
+        out[name] = diceReply(ask, outcome);
     }
     return out;
 };

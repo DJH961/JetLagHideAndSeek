@@ -24,7 +24,7 @@ import { Note, Sheet } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";
 import { agoText } from "@/components/tabs/seekerCells";
 import { hidingRadiusUnits } from "@/lib/context";
-import { putOffStation } from "@/lib/game/hideDeadline";
+import { hideEndNow, putOffStation } from "@/lib/game/hideDeadline";
 import {
     closeReminder,
     confirmInZone,
@@ -43,14 +43,12 @@ import {
     awayWarning,
     correctSpot,
     findMe,
-    gpsIsWrong,
-    gpsNoteDue,
     HAND_MAY_BE_NOTED,
     handMayBeNoted,
     isFixed,
-    lockedAway,
     metresOutsideZone,
     setSpot,
+    spotAway,
     spotFromGps,
     whereSeen,
     zoneState,
@@ -60,6 +58,7 @@ import { showMyZone } from "@/lib/searchStation";
 import { room } from "@/lib/share/roomSession";
 import { zoneRadius } from "@/lib/zoneRadius";
 
+import { GpsNote, GpsWrong } from "./GpsWrong";
 import { PlaceMark } from "./PlaceMark";
 import { choose, chooseStop, choosing, startChange } from "./stationChoice";
 import { StationSection } from "./StationSection";
@@ -281,7 +280,8 @@ const PickStation = ({
 const IntoZone = (shown: Extract<Reminder, { kind: "zone" }>) => {
     const { choice, near, changing } = useStore(choosing);
     const fixed = isFixed(useStore(zoneState));
-    const { left } = shown;
+    // Only the time goes on while it is open
+    const left = Math.max(0, useStore(hideEndNow)?.left ?? 0);
     const outside = shown.state === "outside";
     const close = () => closeReminder("zone");
     const other = !fixed && (
@@ -329,14 +329,6 @@ const IntoZone = (shown: Extract<Reminder, { kind: "zone" }>) => {
     );
 };
 
-const GpsNote = () =>
-    useStore(gpsNoteDue) && (
-        <Note>
-            &ldquo;My GPS is wrong&rdquo; goes into Round notes. The seekers can
-            see it.
-        </Note>
-    );
-
 const LeftZone = ({ metres }: { metres: number }) => {
     const warning = useStore(awayWarning);
     useStore(second);
@@ -361,7 +353,7 @@ const LeftZone = ({ metres }: { metres: number }) => {
             </Text>
             <GpsNote />
             <Pair>
-                <Button onClick={gpsIsWrong}>My GPS is wrong</Button>
+                <GpsWrong />
                 <Button
                     main
                     icon={MapIcon}
@@ -394,7 +386,7 @@ const LeftSpot = ({ metres }: { metres: number }) => {
             </Text>
             <GpsNote />
             <Pair>
-                <Button onClick={gpsIsWrong}>My GPS is wrong</Button>
+                <GpsWrong />
                 <Button main onClick={close}>
                     I go back
                 </Button>
@@ -431,7 +423,7 @@ const WhereAreYou = ({
 }: Pick<Extract<Reminder, { kind: "spot-doubt" }>, "why">) => {
     const state = useStore(hider);
     const { spot } = state;
-    const away = useStore(lockedAway);
+    const away = useStore(spotAway);
     const mayBeNoted = useStore(handMayBeNoted);
     const [problem, setProblem] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -447,8 +439,8 @@ const WhereAreYou = ({
         none: "Your spot is not set.",
         poor: "GPS is not exact enough here.",
         away: away
-            ? `GPS sees you ${distanceText(away)} from your locked spot.`
-            : "GPS sees you away from your locked spot.",
+            ? `GPS sees you ${distanceText(away)} from your spot.`
+            : "GPS sees you away from your spot.",
         old: `Your spot was set ${age}.`,
         outside: `Your spot is ${distanceText(outside)} outside your zone.`,
         correct: "Set the place where you stay.",

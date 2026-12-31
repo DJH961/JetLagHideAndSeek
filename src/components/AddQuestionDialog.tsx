@@ -48,6 +48,7 @@ import {
 } from "@/lib/game/catalog";
 import {
     blockedNow,
+    enterAsked,
     gameClock,
     gameNow,
     hold,
@@ -165,6 +166,7 @@ const categoryData = (
 };
 
 const added = (key: number) => {
+    enterAsked(key);
     focusedQuestion.set(null);
     focusedQuestion.set(key);
 };
@@ -623,7 +625,7 @@ export const AddQuestionButton = () => {
                 <ListChecks aria-hidden className="size-4" />
                 What is left
             </button>
-            {inRoom && <PhotoGalleryButton />}
+            {(inRoom || isHider) && <PhotoGalleryButton />}
         </div>
     );
 };

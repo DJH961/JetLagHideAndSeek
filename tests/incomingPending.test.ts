@@ -10,6 +10,7 @@ describe("an invite", () => {
         });
         const at = (href: string) =>
             vi.stubGlobal("window", {
+                addEventListener: () => {},
                 location: { href },
                 history: { state: null, replaceState: () => {} },
             });

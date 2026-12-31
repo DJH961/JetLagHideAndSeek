@@ -679,3 +679,113 @@ describe("one entry for a randomized question", () => {
         }
     });
 });
+
+describe("either side, at random or by hand", () => {
+    const chosen = (phone: Phone) => {
+        const draw = drawOn(phone);
+        return draw.options[draw.index].subject;
+    };
+    /** Without the seekers' own draft. */
+    const asked = (phone: Phone) =>
+        phone
+            .keys()
+            .filter((key) => key !== 2)
+            .sort();
+    const reel = async (...phones: Phone[]) => {
+        serverTime += 10_000;
+        await all(...phones);
+        // Each phone looks again whenever something arrives
+        for (let i = 0; i < 2; i++) {
+            for (const phone of phones) {
+                if (!phone.hider.get().enabled) phone.draw.askDue();
+            }
+            await all(...phones, ...phones);
+        }
+    };
+
+    it("lets the hiders draw, and the seekers' phone asks it", async () => {
+        const { ann, bob, hal } = await randomized();
+        hal.draw.makeDraw(1, "metric");
+        expect(drawOn(hal).name).toBe("Hal");
+        await reel(hal, ann, bob);
+        expect(drawOn(ann)).toEqual(drawOn(hal));
+        const { key } = drawOn(hal);
+        expect(hal.data(key).submittedAt).toBeGreaterThan(0);
+        expect(hal.keys().sort()).toEqual([1, key].sort());
+    });
+
+    it.each(["hal", "ann"] as const)("takes what %s enters", async (who) => {
+        const phones = await randomized();
+        const { ann, bob, hal } = phones;
+        const by = phones[who];
+        const { subject } = by.draw.poolFor(1, "metric").at(-1)!;
+        by.draw.makeDraw(1, "metric", subject);
+        expect(drawOn(by)).toMatchObject({ typed: true, index: 0 });
+        await reel(by, ann, hal, bob);
+        for (const phone of [ann, bob, hal]) {
+            expect(chosen(phone)).toBe(subject);
+        }
+        expect(hal.data(drawOn(hal).key).submittedAt).toBeGreaterThan(0);
+    });
+
+    it("takes nothing which cannot be asked", async () => {
+        const { hal } = await randomized();
+        expect(hal.draw.makeDraw(1, "metric", "museum")).toBeUndefined();
+        expect(hal.draw.draws.get().size).toBe(0);
+    });
+
+    // Several times, as chance decides whose draw counts at a tie
+    it.each([1, 2, 3, 4, 5, 6])("ends in one outcome, %i", async () => {
+        const { ann, bob, hal } = await randomized();
+        const pool = ann.draw.poolFor(1, "metric");
+        hal.draw.makeDraw(1, "metric", pool[0].subject);
+        ann.draw.makeDraw(1, "metric", pool[1].subject);
+        bob.draw.makeDraw(1, "metric");
+        await reel(ann, hal, bob);
+        await all(ann, hal, bob);
+        for (const phone of [bob, hal]) {
+            expect(drawOn(phone)).toEqual(drawOn(ann));
+            expect(asked(phone)).toEqual([1, drawOn(ann).key].sort());
+        }
+    });
+
+    it("corrects it, also once it was asked", async () => {
+        const { ann, bob, hal } = await randomized();
+        const pool = ann.draw.poolFor(1, "metric").map((x) => x.subject);
+        ann.draw.makeDraw(1, "metric", pool[0]);
+        await reel(ann, hal, bob);
+        const wrong = drawOn(hal).key;
+        expect(hal.keys()).toContain(wrong);
+        expect(hal.draw.drawFixLeft(1)).toBe(0);
+
+        // The house rules say how long
+        ann.changeHouseRules({ undoSeconds: 300 });
+        await all(ann, hal, bob);
+        expect(hal.draw.drawFixLeft(1)).toBeGreaterThan(0);
+        hal.draw.makeDraw(1, "metric", pool[2]);
+        await reel(hal, ann, bob);
+        await all(ann, hal, bob);
+        for (const phone of [ann, bob, hal]) {
+            expect(chosen(phone)).toBe(pool[2]);
+            expect(asked(phone)).toEqual([1, drawOn(ann).key].sort());
+        }
+        expect(ann.data(drawOn(ann).key).submittedAt).toBeGreaterThan(0);
+    });
+
+    it("keeps one which is answered", async () => {
+        const { ann, bob, hal } = await randomized();
+        ann.changeHouseRules({ undoSeconds: 300 });
+        const pool = ann.draw.poolFor(1, "metric").map((x) => x.subject);
+        ann.draw.makeDraw(1, "metric", pool[0]);
+        await reel(ann, hal, bob);
+        hal.ledger.reply(drawOn(hal).key, "cannot");
+        expect(hal.draw.drawFixLeft(1)).toBe(0);
+        hal.draw.makeDraw(1, "metric", pool[1]);
+        // One which crossed the answer does not count either
+        bob.draw.makeDraw(1, "metric", pool[1]);
+        await all(hal, bob, ann, hal, bob);
+        await reel(ann, bob, hal);
+        for (const phone of [ann, bob, hal])
+            expect(chosen(phone)).toBe(pool[0]);
+    });
+});

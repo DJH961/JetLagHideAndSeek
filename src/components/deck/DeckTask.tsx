@@ -102,7 +102,7 @@ const Sort = ({ task, pile, onClose }: Props) => {
                     <CardTile
                         key={card}
                         card={card}
-                        place={order.indexOf(card) + 1 || undefined}
+                        place={order.indexOf(card) + 1}
                         onTap={() =>
                             setOrder(
                                 order.includes(card)

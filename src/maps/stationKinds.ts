@@ -57,6 +57,18 @@ const kindsOf = (filter: string) =>
 /** The kinds which these filters find. */
 export const kindsOn = (filters: string[]) => new Set(filters.flatMap(kindsOf));
 
+const TRAIN_HALT = HALT + NO_METRO + NO_LIGHT_RAIL;
+
+/** Small train stops, "halts" on the map; those of light rail go with it. */
+export const hasSmallStops = (filters: string[]) =>
+    filters.includes(HALT) || filters.includes(TRAIN_HALT);
+
+export const switchSmallStops = (filters: string[], on: boolean) => {
+    const others = filters.filter((x) => x !== HALT && x !== TRAIN_HALT);
+    if (!on) return others;
+    return [...others, others.includes(STATION) ? HALT : TRAIN_HALT];
+};
+
 /** With a kind added or taken away; filters of other kinds stay as they are. */
 export const switchKind = (
     filters: string[],
@@ -73,22 +85,17 @@ export const switchKind = (
     );
     if (!isRail) return on ? [...others, ...FILTERS[kind]] : others;
     const rail = RAIL.filter((x) => kinds.has(x));
-    return [
+    const next = [
         ...(rail.length === RAIL.length
             ? ALL_RAIL
             : rail.flatMap((x) => FILTERS[x])),
         ...others,
     ];
+    // They were left out, and another kind does not bring them back
+    const without =
+        kind !== "train" && kinds.has("train") && !hasSmallStops(filters);
+    return without ? switchSmallStops(next, false) : next;
 };
-
-/** Trains, but not their small stops: "halts" on the map. */
-export const lacksHalts = (filters: string[]) =>
-    kindsOn(filters).has("train") && !filters.some((x) => x.startsWith(HALT));
-
-export const withHalts = (filters: string[]) =>
-    filters.includes(STATION)
-        ? [...filters, HALT]
-        : [...filters, HALT + NO_METRO + NO_LIGHT_RAIL];
 
 const matches = (tags: Record<string, any>, filter: string) =>
     [...filter.matchAll(/\[([\w:]+)(!?=)([\w:]+)\]/g)].every(
@@ -98,3 +105,7 @@ const matches = (tags: Record<string, any>, filter: string) =>
 /** Whether a stop with these tags is one of this kind. */
 export const isKind = (tags: Record<string, any>, kind: StationKind) =>
     FILTERS[kind].some((filter) => matches(tags, filter));
+
+/** A small train stop, which counts apart from the other train stations. */
+export const isSmallStop = (tags: Record<string, any>) =>
+    matches(tags, TRAIN_HALT);

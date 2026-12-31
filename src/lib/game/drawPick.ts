@@ -37,3 +37,8 @@ export const reelRows = (count: number, winner: number, least = 18) => {
         (_, i) => (((winner - steps + i) % count) + count) % count,
     );
 };
+
+/** Nothing spins for one entered by hand; two at once still meet in time. */
+const TYPED_MS = 1500;
+export const drawTime = (draw: { typed?: boolean }) =>
+    draw.typed ? TYPED_MS : DRAW_MS;

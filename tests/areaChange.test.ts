@@ -1,8 +1,13 @@
 import * as turf from "@turf/turf";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { determineMapBoundaries } = vi.hoisted(() => ({
+const { determineMapBoundaries, loadAllStations } = vi.hoisted(() => ({
     determineMapBoundaries: vi.fn(),
+    loadAllStations: vi.fn(async () => [] as unknown[]),
+}));
+vi.mock("@/maps/stations", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/maps/stations")>()),
+    loadAllStations,
 }));
 vi.mock("@/maps/api", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/maps/api")>()),
@@ -14,18 +19,26 @@ import {
     areaSwitches,
     areaTitle,
     changeArea,
+    chosenArea,
     dropAreaChange,
     retryAreaChange,
 } from "@/lib/areaChange";
 import { findReady, packById, readyArea } from "@/lib/areas";
 import {
+    additionalMapGeoLocations,
+    addQuestion,
     customStations,
+    disabledStations,
+    displayHidingZonesOptions,
     mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
+    questions,
+    trainStopsFromBefore,
     useCustomStations,
 } from "@/lib/context";
 import type { GameArea } from "@/lib/share/mapState";
+import { TRAIN_STATIONS, WITH_SMALL_STOPS } from "@/lib/trainStops";
 
 const place = (name: string, osm_id: number): GameArea => ({
     location: {
@@ -49,6 +62,9 @@ beforeEach(() => {
     mapGeoJSON.set(OLD as any);
     useCustomStations.set(false);
     customStations.set([]);
+    disabledStations.set([]);
+    additionalMapGeoLocations.set([]);
+    questions.set([]);
 });
 
 describe("choosing another area", () => {
@@ -134,6 +150,91 @@ describe("choosing another area", () => {
         expect(mapGeoJSON.get()).toEqual(polygon);
         expect(useCustomStations.get()).toBe(true);
         expect(areaTitle({ ...place("x", 1), polygon })).toBe("Lake Constance");
+    });
+});
+
+describe("the line about the chosen area", () => {
+    const choose = (name: string, id: number, lng = 2) => {
+        determineMapBoundaries.mockResolvedValueOnce(box(lng, 48));
+        return changeArea(place(name, id));
+    };
+
+    it("loads the stations by itself and says so", async () => {
+        await choose("Kiel", 30);
+        expect(chosenArea.get()!.stations).toBe("loading");
+        await vi.waitFor(
+            () => expect(chosenArea.get()!.stations).toBe("loaded"),
+            2000,
+        );
+        loadAllStations.mockRejectedValueOnce(new Error("offline"));
+        await choose("Bonn", 31);
+        await vi.waitFor(
+            () => expect(chosenArea.get()!.stations).toBe("failed"),
+            2000,
+        );
+    });
+
+    it("offers to preload once for each area", async () => {
+        await choose("Lyon", 20);
+        expect(chosenArea.get()).toMatchObject({ name: "Lyon", suggest: true });
+        // Nothing hung on the old one
+        expect(chosenArea.get()!.undo).toBeNull();
+        await choose("Bern", 21);
+        await choose("Lyon", 20);
+        expect(chosenArea.get()!.suggest).toBe(false);
+    });
+
+    it("goes when somebody else changes the area", async () => {
+        await choose("Oslo", 22);
+        mapGeoLocation.set(place("Rome", 4).location!);
+        expect(chosenArea.get()).toBeNull();
+    });
+
+    it("brings back area, stations and questions", async () => {
+        const more = [
+            { added: true, base: false, location: place("Next", 9).location! },
+        ];
+        additionalMapGeoLocations.set(more);
+        disabledStations.set(["node/1"]);
+        addQuestion({ id: "radius", data: { lat: 49, lng: 6 } } as any);
+        const asked = structuredClone(questions.get());
+        await choose("Graz", 23);
+        expect(questions.get()).toEqual([]);
+        disabledStations.set([]);
+        const switches = areaSwitches.get();
+        chosenArea.get()!.undo!();
+        expect(mapGeoLocation.get().properties.name).toBe("Oldtown");
+        expect(additionalMapGeoLocations.get()).toEqual(more);
+        expect(mapGeoJSON.get()).toEqual(OLD);
+        expect(disabledStations.get()).toEqual(["node/1"]);
+        expect(questions.get()).toEqual(asked);
+        expect(chosenArea.get()).toBeNull();
+        expect(areaSwitches.get()).toBe(switches + 1);
+    });
+
+    it("never undoes over a question asked since", async () => {
+        disabledStations.set(["node/1"]);
+        await choose("Metz", 24);
+        const { undo } = chosenArea.get()!;
+        addQuestion({ id: "radius", data: { lat: 48, lng: 2 } } as any);
+        undo!();
+        expect(mapGeoLocation.get().properties.name).toBe("Metz");
+        expect(questions.get()).toHaveLength(1);
+    });
+
+    it("counts small train stops from the next area on", async () => {
+        displayHidingZonesOptions.set(TRAIN_STATIONS);
+        await choose("Ulm", 25);
+        // Chosen by somebody
+        expect(displayHidingZonesOptions.get()).toEqual(TRAIN_STATIONS);
+        trainStopsFromBefore.set(true);
+        disabledStations.set(["node/1"]);
+        await choose("Nice", 26);
+        expect(displayHidingZonesOptions.get()).toEqual(WITH_SMALL_STOPS);
+        expect(trainStopsFromBefore.get()).toBe(false);
+        chosenArea.get()!.undo!();
+        expect(displayHidingZonesOptions.get()).toEqual(TRAIN_STATIONS);
+        expect(trainStopsFromBefore.get()).toBe(true);
     });
 });
 

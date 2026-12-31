@@ -75,10 +75,10 @@ import {
 } from "@/lib/hider";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { questionNumber } from "@/lib/numbering";
+import { newPlaceWatch, type PlaceNow } from "@/lib/placeWatch";
 import { curseTitle, QUESTION_LABELS } from "@/lib/questionStyle";
 import { alertVibrate } from "@/lib/share/alerts";
 import { clockTick, seekersInZone, serverNow } from "@/lib/share/endgame";
-import { roundCount } from "@/lib/share/gameEvents";
 import { LOCATION_FRESH_MS, players, stageOf } from "@/lib/share/gameRoom";
 import { showSystemNotice } from "@/lib/share/notify";
 import { room } from "@/lib/share/roomSession";
@@ -90,7 +90,6 @@ import {
     newStillness,
     POOR_M,
     ROUGHEST_M,
-    STILL_MS,
 } from "@/lib/spotGps";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { answerChoices, currentAnswerId } from "@/maps/answers";
@@ -111,60 +110,18 @@ type LatLng = { lat: number; lng: number };
 const json = { encode: JSON.stringify, decode: JSON.parse };
 
 /**
- * Follow the phone's position while the page is open. On unless the player
- * switched it off, which is kept; GPS runs only for a hider with a station,
- * see `watchesGps`, and the position stays on this phone.
+ * Whether GPS may move the spot at all: the player's own choice, which the app
+ * never changes. GPS runs only for a hider with a station, see `watchesGps`,
+ * and the position stays on this phone.
  */
 export const followGps = persistentAtom<boolean>("followGps", true, json);
-/**
- * Off only for this hiding place, as its spot was locked. GPS still watches
- * whether the hider stays there, other than when the player wants none at all.
- */
+/** Older versions switched it off themselves, for a lock. */
 const followPaused = persistentAtom<boolean>("followGpsPaused", false, json);
-
-/*
- * One truth: a spot is locked if it does not follow GPS. `spot.locked` only
- * mirrors that for the screens.
- */
-/** What the app switched it to itself. Listeners may hear of it later, when
- *  this happens within another one. */
-let byApp: boolean | null = null;
-const setFollow = (follow: boolean) => {
-    if (followGps.get() === follow) return;
-    byApp = follow;
-    // First, as whoever follows the switch may look at both
-    followPaused.set(!follow);
-    followGps.set(follow);
-};
-followGps.listen((follow) => {
-    if (byApp === follow) {
-        byApp = null;
-    } else if (follow && spotLock() !== "free") {
-        // Not while the endgame holds it, but GPS may watch over it then
-        return setFollow(false);
-    } else {
-        // The player's own choice
-        followPaused.set(false);
-    }
-    update({});
-});
-
-/** For a new hiding place, unless the player wants no GPS at all. */
-const resumeFollowing = () => {
-    if (followPaused.get()) setFollow(true);
-};
-roundCount.listen(resumeFollowing);
 
 export const gpsError = atom<string | null>(null);
 
-const update = (patch: Partial<HiderState>) => {
-    const next = { ...hider.get(), ...patch };
-    const locked = !followGps.get();
-    if (next.spot && !!next.spot.locked !== locked) {
-        next.spot = { ...next.spot, locked: locked || undefined };
-    }
-    hider.set(next);
-};
+const update = (patch: Partial<HiderState>) =>
+    hider.set({ ...hider.get(), ...patch });
 
 export const setHiderEnabled = (enabled: boolean) => {
     update({ enabled });
@@ -181,18 +138,14 @@ const zoneRequests = () => {
 
 /** Whether one move is open: the seekers agreed, or a Move card was played. */
 const mayMoveOnce = () => {
-    const { usedZoneRequests = [], zoneAgreed } = hider.get();
-    return (
-        (!room.get() && !!zoneAgreed) ||
-        zoneRequests().some(
-            (r) => r.state === "agreed" && !usedZoneRequests.includes(r.id),
-        )
+    const { usedZoneRequests = [] } = hider.get();
+    return zoneRequests().some(
+        (r) => r.state === "agreed" && !usedZoneRequests.includes(r.id),
     );
 };
 
 /** What to store once that move was made, be it to a zone or to a spot. */
 const moveUsed = () => ({
-    zoneAgreed: false,
     usedZoneRequests: zoneRequests()
         .filter((r) => r.state === "agreed")
         .map((r) => r.id),
@@ -201,30 +154,35 @@ const moveUsed = () => ({
 type Lock = "free" | "locked" | "agreed";
 const isSeeking = () => phaseOf(gameClock.get(), gameNow()) === "seeking";
 
-/** After the hiding time the zone stays, unless the seekers agree. */
-const zoneLock = (): Lock => {
-    if (!hider.get().station || !isSeeking()) return "free";
-    return mayMoveOnce() ? "agreed" : "locked";
-};
+/** After the hiding time I have to stay in my zone. */
+const holdsZone = () => !!hider.get().station && isSeeking();
 
 /** This curse lets the hiders move inside their zone during the endgame. */
 const UNTETHERED = "untethered-spirit";
 
-/** In the endgame the spot stays too, once it was set or confirmed. */
-const spotLock = (): Lock => {
+/** In the endgame I have to stay at my spot, once it was set or confirmed. */
+const holdsSpot = () => {
     const state = hider.get();
     if (!state.enabled || !state.spotFixed || !runningEndgame(state)) {
-        return "free";
+        return false;
     }
     // The Move card: a new hiding time, for the zone alone
-    if (movingNow()) return "free";
+    if (movingNow()) return false;
     const pauses = gameClock.get()?.pauses;
     const untethered = curses
         .get()
         .some((c) => c.card === UNTETHERED && isActive(c, gameNow(), pauses));
-    if (!isSeeking() || untethered) return "free";
-    return mayMoveOnce() ? "agreed" : "locked";
+    return isSeeking() && !untethered;
 };
+
+/**
+ * Whether another one needs the seekers, who agree in the room. Without a room
+ * there is nobody to ask, so that the hider can always correct it.
+ */
+const lockOf = (holds: boolean): Lock =>
+    !holds || !room.get() ? "free" : mayMoveOnce() ? "agreed" : "locked";
+const zoneLock = () => lockOf(holdsZone());
+const spotLock = () => lockOf(holdsSpot());
 
 /** "asked" and "declined" are locked too, by the latest request. */
 export type ZoneState = "free" | "locked" | "agreed" | "asked" | "declined";
@@ -247,15 +205,52 @@ export const spotState = computed(
     () => withRequest(spotLock()),
 );
 
+/** Whether I have to stay in my zone, also without a room. */
+export const zoneHeld = computed([hider, gameClock, second], holdsZone);
+/** The same for the spot in the endgame. GPS does not move it then. */
+export const spotHeld = computed([hider, gameClock, curses, second], holdsSpot);
+
+/**
+ * How the spot stands. These are all there are:
+ *
+ * | mode      | from                              | GPS moves it | out of it   |
+ * | --------- | --------------------------------- | ------------ | ----------- |
+ * | `follows` | the start, `followAgain`          | yes          | all below   |
+ * | `hand`    | `setSpot` by hand                 | no           | GPS buttons |
+ * | `off`     | `stopFollowing`                   | no           | GPS buttons |
+ * | `ignored` | "My GPS is wrong"                 | no           | GPS buttons, GPS agrees |
+ * | `lock`    | `lockSpot`, when seekers are near | no           | `followAgain`, by hand |
+ * | `endgame` | the endgame, with a known spot    | no           | its end     |
+ *
+ * After an endgame it is what it was before. A new station or round starts
+ * with `follows`, or with `off` if the player wants no GPS.
+ */
+export type SpotMode =
+    | "follows"
+    | "hand"
+    | "off"
+    | "ignored"
+    | "lock"
+    | "endgame";
+
+const modeOf = (state: HiderState, follow: boolean): SpotMode =>
+    holdsSpot()
+        ? "endgame"
+        : (state.hold ??
+          (state.gpsWrong ? "ignored" : follow ? "follows" : "off"));
+
+const modeNow = () => modeOf(hider.get(), followGps.get());
+export const spotMode = computed(
+    [hider, followGps, spotHeld],
+    (state, follow) => modeOf(state, follow),
+);
+
 export const isFixed = (state: ZoneState) =>
     state !== "free" && state !== "agreed";
 
 /** The request which waits for the seekers. */
 export const openZoneRequest = () =>
     zoneRequests().findLast((r) => r.state === "open");
-
-/** Without a room the players talk; this allows one other zone or spot. */
-export const setZoneAgreed = (zoneAgreed: boolean) => update({ zoneAgreed });
 
 /**
  * Another station starts without a running endgame. False when the zone is
@@ -277,7 +272,10 @@ export const setStation = (station: HiderState["station"]) => {
         }
         closeSpan();
         coming = false;
+        holdWatch.reset();
+        spotAway.set(0);
         update({
+            hold: undefined,
             endgameStopped: false,
             endgameInside: {},
             ...(lock === "agreed" && moveUsed()),
@@ -285,9 +283,8 @@ export const setStation = (station: HiderState["station"]) => {
     }
     update({
         station,
-        ...(moves && { gpsWrong: undefined, nearAnswered: false }),
+        ...(moves && { gpsWrong: undefined, nearAnswered: false, warned: {} }),
     });
-    if (moves) resumeFollowing();
     // GPS ran already, to find the stations around
     const last = filter.last();
     if (last && !hider.get().spot && Date.now() - last.at < SEEN_MS) {
@@ -295,6 +292,8 @@ export const setStation = (station: HiderState["station"]) => {
     }
     return true;
 };
+
+const FREE = { hold: undefined };
 
 /** So far from the fixed spot still counts as staying there, in metres. */
 export const SPOT_TOLERANCE = 30;
@@ -305,9 +304,9 @@ export const SPOT_FRESH_MS = 10 * 60_000;
 const FOLLOW_FRESH_MS = 2 * 60_000;
 
 /**
- * A position chosen by hand locks the spot for this place; one from GPS, or the
- * same one confirmed, leaves the lock as it is. In the endgame each locks it.
- * False when it is fixed already and this is another one.
+ * A position chosen by hand stays until GPS may move it again; one from GPS
+ * leaves a lock as it is. In the endgame the spot stays there. False when it is
+ * fixed already and this is another one.
  */
 export const setSpot = (
     lat: number,
@@ -315,50 +314,55 @@ export const setSpot = (
     /** Metres, if it is from GPS. */
     accuracy?: number,
 ) => {
-    const old = hider.get().spot;
+    const state = hider.get();
+    const old = state.spot;
     const same = !!old && metres(old, { lat, lng }) < 1;
     const lock = spotLock();
-    const { spotFixed } = hider.get();
-    const running = !!runningEndgame(hider.get());
+    const running = runningEndgame(state);
     const stays =
-        lock !== "free" && metres(spotFixed!, { lat, lng }) <= SPOT_TOLERANCE;
+        holdsSpot() && metres(state.spotFixed!, { lat, lng }) <= SPOT_TOLERANCE;
     if (lock === "locked" && !stays) {
         toast.info("Your spot is fixed. The seekers have to agree first.", {
             toastId: "spot-locked",
         });
         return false;
     }
-    const locks = running || (!same && accuracy === undefined);
-    const followed = followGps.get();
-    if (locks) setFollow(false);
-    leftLock = null;
-    lockedAway.set(0);
+    holdWatch.reset();
+    spotAway.set(0);
+    const byHand = accuracy === undefined;
     // Where GPS sees me while I say that I am there
     const seen = whereSeen.get();
-    // A warning which is on ends only by "My GPS is wrong", with its note
-    const warned = isWarned();
-    const noted = accuracy === undefined && handIsNoted({ lat, lng });
-    const wrong =
-        accuracy === undefined &&
-        !warned &&
-        seen &&
+    const noted = byHand && handIsNoted({ lat, lng });
+    const against =
+        byHand &&
+        // Before that it is a plan
+        holdsZone() &&
+        !!seen &&
         Date.now() - seen.at < SEEN_MS &&
-        metres(seen, { lat, lng }) > SPOT_TOLERANCE;
+        seen.accuracy <= EXACT_M &&
+        metres(seen, { lat, lng }) > SPOT_TOLERANCE + seen.accuracy;
     update({
-        gpsWrong: wrong ? { lat: seen.lat, lng: seen.lng } : undefined,
+        ...(byHand
+            ? !same && { hold: "hand" as const }
+            : { gpsWrong: undefined, ...(state.hold === "hand" && FREE) }),
+        // In a room that never goes without its note
+        ...(against &&
+            (!room.get() || noted || atNoted(state.handNoted, seen)) && {
+                gpsWrong: true as const,
+            }),
         ...(noted && seen && { handNoted: { lat: seen.lat, lng: seen.lng } }),
-        ...(running && followed && { endgameLocked: true }),
         spot: {
             ...(same && old),
             lat,
             lng,
             updatedAt: Date.now(),
-            ...(accuracy !== undefined && { accuracy }),
+            ...(!byHand && { accuracy }),
         },
         ...(running && !stays && { spotFixed: { lat, lng } }),
-        ...(running && { endgameSeen: runningEndgame(hider.get())!.from }),
+        ...(running && { endgameSeen: running.from }),
         ...(lock === "agreed" && !stays && moveUsed()),
     });
+    if (hider.get().gpsWrong) backWhere();
     if (noted) {
         raiseFlag(`hand-${Math.round(gameNow())}`, {
             title: "The hiders set their spot by hand, GPS showed another place",
@@ -390,10 +394,9 @@ export const removeHidingPlace = () => {
         endgameToldAt: undefined,
         spotFixed: undefined,
         gpsWrong: undefined,
-        zoneAgreed: false,
+        hold: undefined,
         basisOverrides: {},
     });
-    resumeFollowing();
     return true;
 };
 
@@ -424,7 +427,8 @@ const placeToFix = (): LatLng | null => {
             hidingRadiusUnits.get(),
         ) === 0;
     const now = Date.now();
-    if (followGps.get()) {
+    const follows = modeNow() === "follows";
+    if (follows) {
         const place = stillness.place(now);
         if (place && place.accuracy <= EXACT_M && inZone(place)) return place;
         if (gpsView.get().state === "poor" || place) return null;
@@ -432,24 +436,20 @@ const placeToFix = (): LatLng | null => {
     // An older one, or one from before a move, is asked for first
     const fresh =
         !!spot &&
-        now - spot.updatedAt <=
-            (followGps.get() ? FOLLOW_FRESH_MS : SPOT_FRESH_MS);
+        now - spot.updatedAt <= (follows ? FOLLOW_FRESH_MS : SPOT_FRESH_MS);
     return fresh &&
         (spot.accuracy ?? 0) <= POOR_M &&
         inZone(spot) &&
-        // GPS says the hider is not at the locked one
-        !leftLock
+        // GPS says the hider is not there
+        !spotAway.get()
         ? spot
         : null;
 };
 
-/** For the endgame, which has begun: the spot is locked, and stays. */
+/** For the endgame, which has begun: the spot stays there. */
 const fixSpot = (at: LatLng) => {
     const { spot } = hider.get();
     const { lat, lng } = at;
-    const followed = followGps.get();
-    // First, as a fixed spot which still follows is locked by this too
-    setFollow(false);
     update({
         spotFixed: { lat, lng },
         spot: {
@@ -458,7 +458,6 @@ const fixSpot = (at: LatLng) => {
             lng,
             updatedAt: spot && at === spot ? spot.updatedAt : Date.now(),
         },
-        ...(followed && { endgameLocked: true }),
     });
 };
 
@@ -469,7 +468,6 @@ const openSpan = (by: "auto" | "hand") => {
     const place = placeToFix();
     update({
         spotFixed: undefined,
-        endgameLocked: false,
         endgame: "auto",
         endgameSpans: [
             ...(hider.get().endgameSpans ?? []),
@@ -483,18 +481,14 @@ const closeSpan = () => {
     if (!runningEndgame(hider.get())) return;
     stampSeen();
     const to = Math.round(gameNow());
-    const { endgameLocked } = hider.get();
     update({
         spotFixed: undefined,
-        endgameLocked: false,
         endgameSpans: hider
             .get()
             .endgameSpans!.map((span) =>
                 span.to === null ? { ...span, to } : span,
             ),
     });
-    // The hider may move again, as before
-    if (endgameLocked && followPaused.get()) setFollow(true);
 };
 
 /** Lasts until stopped by hand, wherever the seekers are. */
@@ -1405,7 +1399,7 @@ export const hiderOverlays = (
             label: "You",
             // A fixed one can't be dragged away
             onMove:
-                spotLock() === "locked" || !followGps.get()
+                holdsSpot() || state.hold === "lock"
                     ? undefined
                     : (lat, lng) => {
                           const noted = handIsNoted({ lat, lng });
@@ -1437,59 +1431,13 @@ const draw = () => {
 
 /** Metres between me and my fixed spot by GPS; 0 while I am there. */
 export const awayFromSpot = atom(0);
-/** Counts how often I left it, for the sound and the toast. */
-export const leftSpot = atom(0);
-/** GPS fixes in a row which were too far away. */
-let far = 0;
-
-const backAtSpot = () => {
-    far = 0;
-    awayFromSpot.set(0);
-};
-
-/** Whether GPS still says what it did when the hider said that it is wrong. */
-const saidToBeThere = (here: LatLng, accuracy: number, zone = false) => {
-    const { gpsWrong } = hider.get();
-    return (
-        !!gpsWrong &&
-        (!zone || !!gpsWrong.zone) &&
-        metres(gpsWrong, here) <= Math.max(SPOT_TOLERANCE, accuracy)
-    );
-};
-
-/** Only on this phone: that a hider must not move tells of the endgame. */
-const checkSpot = (here: LatLng, accuracy: number) => {
-    const { spotFixed } = hider.get();
-    if (!spotFixed || spotLock() !== "locked") return backAtSpot();
-    const gap = metres(spotFixed, here);
-    if (gap <= SPOT_TOLERANCE || saidToBeThere(here, accuracy)) {
-        return backAtSpot();
-    }
-    // It may still be the spot, or the jump of a single fix
-    if (gap - accuracy > SPOT_TOLERANCE) far++;
-    if (far < 2) return;
-    const before = awayFromSpot.get();
-    awayFromSpot.set(Math.round(gap / 10) * 10);
-    if (before > 0 || hidesLocation.get()) return;
-    leftSpot.set(leftSpot.get() + 1);
-    if (typeof document === "undefined") return;
-    void showSystemNotice(
-        {
-            title: "You left your spot",
-            body: "Go back to it, or ask the seekers",
-            tag: "jetlag-left-spot",
-            kind: "warning",
-        },
-        null,
-        { vibrate: alertVibrate.get() },
-    );
-};
-
-const zoneMetres = () =>
-    turf.convertLength(zoneRadius.get(), hidingRadiusUnits.get(), "meters");
-
-/** Metres outside my fixed zone by GPS; 0 while I am in it. */
+/** Metres outside the zone in which I have to stay; 0 while I am in it. */
 export const awayFromZone = atom(0);
+/** What a hider was warned of just now, once each: for sound and vibration. */
+export const warnedOf = atom<{ of: "spot" | "zone"; at: number } | null>(null);
+/** How GPS sees me at the place where I have to be, before and after 0:00. */
+export const placeNow = atom<PlaceNow | null>(null);
+
 /** Beyond the edge this is no longer the GPS or the platform. */
 const ZONE_TOLERANCE = 50;
 /** So far away the seekers are told at once, metres from spot and zone. */
@@ -1497,9 +1445,18 @@ const FAR_FROM_SPOT = 100;
 const FAR_FROM_ZONE = 150;
 /** Nearer than that, they are told once it has lasted this long. */
 export const AWAY_TOO_LONG_MS = 4 * 60_000;
+/** GPS which was wrong counts again once it agreed for so long. */
+export const AGREES_MS = 5 * 60_000;
 
-/** When I was first seen away, how often in a row far away, and if told. */
-let gone: { since: number; far: number; told: boolean } | null = null;
+const zoneMetres = () =>
+    turf.convertLength(zoneRadius.get(), hidingRadiusUnits.get(), "meters");
+
+const placeWatch = newPlaceWatch();
+/** The same for a spot which GPS does not move, outside of the endgame. */
+const holdWatch = newPlaceWatch();
+let agreesSince: number | null = null;
+/** Where I was when I was last seen in my zone. */
+let lastInside: HiderState["spot"] = null;
 
 /**
  * When the seekers are told of it, for the hiders' own screen: they see how
@@ -1518,10 +1475,63 @@ export const awayWarning = atom<AwayWarning | null>(null);
 /** The last warning which ended as the hider came back, not by a pause. */
 export const cameBack = atom<AwayWarning | null>(null);
 
-const backInPlace = () => {
-    gone = null;
+const backWhere = () => {
     if (awayWarning.get()) awayWarning.set(null);
-    awayFromZone.set(0);
+    if (awayFromSpot.get()) awayFromSpot.set(0);
+    if (awayFromZone.get()) awayFromZone.set(0);
+};
+
+/** What a warning is about: one end of a hiding time, or one endgame. */
+export const warningKey = (of: "spot" | "zone") =>
+    of === "spot"
+        ? `${runningEndgame(hider.get())?.from}`
+        : `${hideEnd(gameClock.get(), gameNow())?.key}`;
+
+/** Sound, vibration and notification come once for each, not for each time. */
+const warnOnce = (of: "spot" | "zone") => {
+    const { warned = {} } = hider.get();
+    const key = warningKey(of);
+    if (hidesLocation.get() || warned[of] === key) return;
+    update({ warned: { ...warned, [of]: key } });
+    warnedOf.set({ of, at: Date.now() });
+    if (typeof document === "undefined") return;
+    void showSystemNotice(
+        of === "spot"
+            ? {
+                  title: "You left your spot",
+                  body: "Go back to it",
+                  tag: "jetlag-left-spot",
+                  kind: "warning",
+              }
+            : {
+                  title: "You left your hiding zone",
+                  body: "Go back into it",
+                  tag: "jetlag-left-zone",
+                  kind: "warning",
+              },
+        null,
+        { vibrate: alertVibrate.get() },
+    );
+};
+
+/** Trusts GPS again once it has seen me where I am for a while. */
+const watchAgrees = (fix: GpsFix) => {
+    const state = hider.get();
+    if (!state.gpsWrong || !state.station) return void (agreesSince = null);
+    if (fix.accuracy > EXACT_M) return;
+    const spot = holdsSpot()
+        ? state.spotFixed!
+        : state.hold === "hand"
+          ? state.spot
+          : null;
+    const gap = spot
+        ? metres(spot, fix) - SPOT_TOLERANCE
+        : metres(state.station, fix) + fix.accuracy - zoneMetres();
+    if (gap > 0) return void (agreesSince = null);
+    agreesSince ??= fix.at;
+    if (fix.at - agreesSince < AGREES_MS) return;
+    agreesSince = null;
+    update({ gpsWrong: undefined });
 };
 
 /**
@@ -1529,124 +1539,119 @@ const backInPlace = () => {
  * warns me. More is told to the seekers in words which are the same for the
  * zone and the spot, so that they learn neither the place nor of the endgame.
  */
-const checkPlace = (here: LatLng, accuracy: number) => {
-    const { enabled, station, spotFixed } = hider.get();
-    const atSpot = !!spotFixed && spotLock() === "locked";
+const checkPlace = (fix: GpsFix) => {
+    const { enabled, station, spotFixed, spot, gpsWrong } = hider.get();
+    const clock = gameClock.get();
+    const zone = zoneMetres();
+    if (!enabled || !station || !(zone > 0) || gpsWrong) {
+        placeWatch.reset();
+        placeNow.set(null);
+        return backWhere();
+    }
+    const atSpot = holdsSpot();
+    const place = atSpot ? spotFixed! : station;
+    const now = placeWatch.take(
+        `${atSpot}-${place.lat}-${place.lng}-${zone}`,
+        fix,
+        (at) => metres(place, at) - (atSpot ? 0 : zone),
+        atSpot ? SPOT_TOLERANCE : ZONE_TOLERANCE,
+    );
+    placeNow.set(now);
+    if (spot && metres(station, spot) <= zone) lastInside = spot;
+    // The seekers agreed to another place, or time stands still
+    const may = (atSpot ? spotLock() : zoneLock()) === "agreed";
     if (
-        !enabled ||
-        !station ||
-        (!atSpot && zoneLock() !== "locked") ||
-        isPaused(gameClock.get(), gameNow()) ||
+        now.state !== "out" ||
+        may ||
+        !(atSpot || holdsZone()) ||
+        isPaused(clock, gameNow()) ||
         movingNow()
     ) {
-        return backInPlace();
-    }
-    const zone = zoneMetres();
-    if (!atSpot && !(zone > 0)) return backInPlace();
-    const gap = atSpot ? metres(spotFixed, here) : metres(station, here) - zone;
-    const allowed = atSpot ? SPOT_TOLERANCE : ZONE_TOLERANCE;
-    if (gap <= allowed || saidToBeThere(here, accuracy, !atSpot)) {
-        if (awayWarning.get()) cameBack.set(awayWarning.get());
-        return backInPlace();
-    }
-    const sure = gap - accuracy;
-    // It may still be inside
-    if (sure <= allowed) return;
-    const now = Date.now();
-    gone ??= { since: now, far: 0, told: false };
-    gone.far =
-        sure > (atSpot ? FAR_FROM_SPOT : FAR_FROM_ZONE) ? gone.far + 1 : 0;
-    if (!atSpot && (gone.far > 0 || now - gone.since > 10_000)) {
-        const before = awayFromZone.get();
-        awayFromZone.set(Math.round(gap / 10) * 10);
-        if (
-            before === 0 &&
-            !hidesLocation.get() &&
-            typeof document !== "undefined"
-        ) {
-            void showSystemNotice(
-                {
-                    title: "You left your hiding zone",
-                    body: "Go back into it",
-                    tag: "jetlag-left-zone",
-                    kind: "warning",
-                },
-                null,
-                { vibrate: alertVibrate.get() },
-            );
+        if (now.state === "in" && awayWarning.get()) {
+            cameBack.set(awayWarning.get());
         }
+        return backWhere();
     }
+    const away = Math.max(10, Math.round(now.gap / 10) * 10);
+    awayFromSpot.set(atSpot ? away : 0);
+    awayFromZone.set(atSpot ? 0 : away);
+    warnOnce(atSpot ? "spot" : "zone");
     // Without a running round in a room nobody is told
-    const clock = gameClock.get();
     if (!room.get() || !clock || clock.foundAt !== null) return;
-    if (!awayWarning.get()) {
+    const from = atSpot ? "spot" : "zone";
+    if (awayWarning.get()?.from !== from) {
+        // Being outside before 0:00 is allowed
+        const since = Math.max(now.since, Date.now() - seekingFor());
         awayWarning.set({
-            from: atSpot ? "spot" : "zone",
-            dueAt: gone.since + AWAY_TOO_LONG_MS,
+            from,
+            dueAt: since + AWAY_TOO_LONG_MS,
             atOnce: atSpot ? FAR_FROM_SPOT : FAR_FROM_ZONE,
         });
     }
-    if (gone.told) return;
-    // One fix alone can be a jump
-    if (gone.far < 3 && now - gone.since < AWAY_TOO_LONG_MS) return;
-    gone.told = true;
+    const warning = awayWarning.get()!;
+    if (warning.sentAt) return;
+    if (now.sure <= warning.atOnce && Date.now() < warning.dueAt) return;
     // Several hiders who move together are told of once
     raiseFlag(`place-${Math.floor(gameNow() / (10 * 60_000))}`, {
         title: "The hiders may be out of place",
         detail: "They may have left where they should be",
         side: "hiders",
     });
-    awayWarning.set({ ...awayWarning.get()!, sentAt: now });
+    awayWarning.set({ ...warning, sentAt: Date.now() });
 };
 
+/** Since the hiding time ended, in milliseconds. */
+const seekingFor = () =>
+    Math.max(0, -(hideEnd(gameClock.get(), gameNow())?.left ?? -Infinity));
+
 /**
- * "My GPS is wrong": the hider is where they should be. What GPS says now
- * counts as being there, but any other place is warned of again. Both sides
- * find in the round notes that it was said, and nothing else. The words are the
- * same for the zone and the spot.
+ * "My GPS is wrong": the hider is where they should be. GPS is silent from then
+ * on and does not move the spot, see `gpsWrong`. In a room both sides find in
+ * the round notes that it was said, and nothing else. The words are the same
+ * for the zone and the spot.
  */
 export const gpsIsWrong = () => {
-    const seen = whereSeen.get();
-    if (!seen) return;
-    if (gpsNoteDue.get() && (isWarned() || awayFromZone.get() > 0)) {
+    const state = hider.get();
+    if (state.gpsWrong) return backWhere();
+    if (isWarned() && gpsNoteDue.get()) {
         raiseFlag(`gps-${Math.round(gameNow())}`, {
             title: "The hiders said their GPS was wrong",
             side: "hiders",
             by: "",
         });
     }
-    update({ gpsWrong: { lat: seen.lat, lng: seen.lng, zone: true } });
-    leftLock = null;
-    lockedAway.set(0);
-    backAtSpot();
-    backInPlace();
+    // GPS had moved the spot out along with it
+    const strayed =
+        modeNow() === "follows" &&
+        metresOutsideZone(state, zoneRadius.get(), hidingRadiusUnits.get()) > 0;
+    agreesSince = null;
+    placeWatch.reset();
+    placeNow.set(null);
+    holdWatch.reset();
+    spotAway.set(0);
+    update({
+        gpsWrong: true,
+        ...(strayed && { spot: lastInside ?? null }),
+    });
+    backWhere();
 };
 
-/* My own lock outside of the endgame. Only this phone knows of it. */
+/** GPS may warn of leaving a place again, which it does not move. */
+export const trustGps = () => {
+    update({ gpsWrong: undefined });
+    lookNow?.();
+};
 
-/** Why locking is a good idea now. */
-export type LockAdvice =
-    /** Not moved for `STILL_MS`. */
-    | { why: "still" }
-    /** Seekers are near; metres to the border of the zone. */
-    | { why: "near"; metres: number };
-export const lockAdvice = atom<LockAdvice | null>(null);
-/** Whether that is as the hider has not moved for a while. */
-export const lockOffer = computed(
-    lockAdvice,
-    (advice) => advice?.why === "still",
-);
-/** Metres between me and my locked spot, once I left it for good; else 0. */
-export const lockedAway = atom(0);
-/** So long away, it is no longer the GPS. */
-export const LEFT_LOCK_MS = 30_000;
-let leftLock: { since: number; fixes: number } | null = null;
+/* Locking the spot before the endgame. Only this phone knows of it. */
+
+/** Metres from me to a spot which GPS does not move, once I am away; else 0. */
+export const spotAway = atom(0);
+
+/** Seekers come near, so that locking is a good idea; metres to the border. */
+export const lockAdvice = atom<{ metres: number } | null>(null);
 
 let filter = newFilter();
 const stillness = newStillness();
-/** The stay for which the hider said no, by its start. */
-let declined: number | null = null;
-
 /** Seekers this near to the border come close: the radius of the zone, but at
  *  least this many metres. */
 export const NEAR_M = 500;
@@ -1655,11 +1660,11 @@ let coming = false;
 /** So many times as far they are gone again, and the next time is news. */
 const GONE_FACTOR = 1.5;
 
-/** For following and locking: nothing holds the spot but the hider. */
+/** Only what GPS moves can be locked, or it reminds of setting a spot. */
 const mayLock = (state: HiderState) =>
     state.enabled &&
     !!state.station &&
-    (followGps.get() || !state.spot) &&
+    (modeNow() === "follows" || !state.spot) &&
     !runningEndgame(state);
 
 /** Metres from the border to the nearest seeker; null without a fresh one. */
@@ -1681,7 +1686,7 @@ const nearestSeeker = ({ station }: HiderState) => {
 };
 
 /** Null while no seekers are near, or that was answered already. */
-const weighNear = (state: HiderState): LockAdvice | null => {
+const weighNear = (state: HiderState) => {
     // They do not come before that, and stand still in a pause
     const clock = gameClock.get();
     if (
@@ -1701,85 +1706,69 @@ const weighNear = (state: HiderState): LockAdvice | null => {
     }
     if (gap <= near) coming = true;
     return coming && !state.nearAnswered
-        ? { why: "near", metres: Math.round(gap / 10) * 10 }
+        ? { metres: Math.round(gap / 10) * 10 }
         : null;
 };
+
 const weighOffer = () => {
     const state = hider.get();
-    const free = mayLock(state);
     const near = weighNear(state);
-    const since = stillness.since();
-    const still =
-        !!state.spot &&
-        since !== null &&
-        since !== declined &&
-        Date.now() - since >= STILL_MS;
-    const next: LockAdvice | null = !free
-        ? null
-        : (near ?? (still ? { why: "still" } : null));
+    const next = mayLock(state) ? near : null;
     if (!_.isEqual(next, lockAdvice.get())) lockAdvice.set(next);
 };
 
-/** Each reason is given once: for this stay, and for this approach. */
-const answerAdvice = () => {
-    declined = stillness.since();
-    if (coming && !hider.get().nearAnswered) update({ nearAnswered: true });
-};
-
+/** Given once for each approach. */
 export const declineLock = () => {
-    answerAdvice();
+    if (coming && !hider.get().nearAnswered) update({ nearAnswered: true });
     weighOffer();
 };
 
 /**
- * Locks the spot, at a mean of where GPS saw me here and not at its latest
- * position. The same as switching off "Follow GPS" for this hiding place.
+ * The answer to the offer: the spot stays, at a mean of where GPS saw me here
+ * and not at its latest position. Only from following GPS.
  */
 export const lockSpot = () => {
-    answerAdvice();
-    if (!followGps.get()) return weighOffer();
-    const { spot } = hider.get();
-    const place = stillness.place(Date.now());
-    leftLock = null;
-    lockedAway.set(0);
-    if (spot && place && spotLock() === "free") {
-        update({ spot: { ...spot, ...place, updatedAt: Date.now() } });
+    if (modeNow() === "follows") {
+        const { spot } = hider.get();
+        const place = stillness.place(Date.now());
+        if (spot) {
+            update({
+                hold: "lock",
+                spot: {
+                    ...spot,
+                    ...(place && { ...place, updatedAt: Date.now() }),
+                },
+            });
+        }
     }
-    setFollow(false);
+    declineLock();
 };
 
-/** The same as switching on "Follow GPS". False while the endgame holds it. */
-export const unlockSpot = () => {
-    if (spotLock() !== "free") return false;
-    declined = stillness.since();
-    leftLock = null;
-    lockedAway.set(0);
-    update({ gpsWrong: undefined });
+/** Out of every state into following GPS; in the endgame, once it is over. */
+export const followAgain = () => {
+    holdWatch.reset();
+    spotAway.set(0);
     followGps.set(true);
+    update({ hold: undefined, gpsWrong: undefined });
     const last = filter.last();
     if (last && Date.now() - last.at < 15_000) followFix(last);
     else lookNow?.();
-    return true;
 };
 
-const checkLock = (spot: LatLng, fix: GpsFix) => {
-    const gap = metres(spot, fix);
-    const said = saidToBeThere(fix, fix.accuracy);
-    if (said || gap - fix.accuracy <= SPOT_TOLERANCE) {
-        // Rough positions tell neither that I left nor that I am back
-        if (said || gap <= Math.max(SPOT_TOLERANCE, fix.accuracy)) {
-            leftLock = null;
-            if (lockedAway.get()) lockedAway.set(0);
-            return true;
-        }
-        return false;
-    }
-    leftLock ??= { since: fix.at, fixes: 0 };
-    leftLock.fixes++;
-    if (leftLock.fixes > 1 && fix.at - leftLock.since >= LEFT_LOCK_MS) {
-        lockedAway.set(Math.round(gap / 10) * 10);
-    }
-    return false;
+/** GPS no longer moves the spot, now and later. It stays where it is. */
+export const stopFollowing = () => followGps.set(false);
+
+/** Whether I went away from a spot which GPS does not move. */
+const checkHeld = (spot: NonNullable<HiderState["spot"]>, fix: GpsFix) => {
+    const { state, gap } = holdWatch.take(
+        `${spot.lat}-${spot.lng}`,
+        fix,
+        (at) => metres(spot, at),
+        SPOT_TOLERANCE,
+    );
+    const away = state === "out" ? Math.round(gap / 10) * 10 : 0;
+    if (away !== spotAway.get()) spotAway.set(away);
+    return state === "in";
 };
 
 /** Moves the spot along, unless it is fixed or locked. */
@@ -1787,19 +1776,18 @@ const followFix = (fix: GpsFix, rough = false) => {
     const { lat, lng, accuracy, at } = fix;
     const state = hider.get();
     const { spot } = state;
-    const fixed = spotLock() !== "free";
     // Ignore jitter, but keep the "updated" time honest
     const refresh = () => {
         if (spot && at - spot.updatedAt > 10_000) {
             update({ spot: { ...spot, updatedAt: at } });
         }
     };
-    if (spot && fixed) {
-        if (metres(spot, fix) < SPOT_TOLERANCE) refresh();
+    if (holdsSpot()) {
+        if (spot && metres(spot, fix) < SPOT_TOLERANCE) refresh();
         return;
     }
-    if (!followGps.get()) {
-        if (spot && checkLock(spot, fix)) refresh();
+    if (modeNow() !== "follows") {
+        if (spot && !state.gpsWrong && checkHeld(spot, fix)) refresh();
         return;
     }
     // The endgame waited for this
@@ -1839,7 +1827,7 @@ const spotFixedOrSpot = () => hider.get().spotFixed ?? hider.get().spot;
 
 /* What the round notes tell of a spot set by hand */
 
-const isWarned = () => awayFromSpot.get() > 0 || !!awayWarning.get();
+const isWarned = () => awayFromSpot.get() > 0 || awayFromZone.get() > 0;
 
 /** Whether GPS still shows the place of which the notes told already. */
 const atNoted = (noted: LatLng | undefined, fix: GpsFix) =>
@@ -1894,26 +1882,12 @@ export const gpsView = atom<GpsView>({
 
 /** A GPS position moves the spot, or during the endgame only checks it. */
 export const takeFix = (here: LatLng, accuracy = 0) => {
-    // The rules go by every position, with their own patience for noise
-    checkSpot(here, accuracy);
-    checkPlace(here, accuracy);
     const fix: GpsFix = { ...here, accuracy, at: Date.now() };
     const worth = filter.take(fix);
     if (worth !== "jump") {
         whereSeen.set(fix);
-        const { gpsWrong, station } = hider.get();
-        // It works again
-        const at = spotFixedOrSpot();
-        if (
-            gpsWrong &&
-            accuracy <= SPOT_TOLERANCE &&
-            !saidToBeThere(fix, accuracy) &&
-            ((at && metres(at, fix) <= SPOT_TOLERANCE) ||
-                (!at && station && metres(station, fix) <= zoneMetres()))
-        ) {
-            update({ gpsWrong: undefined });
-        }
         const { handNoted } = hider.get();
+        const at = spotFixedOrSpot();
         if (
             handNoted &&
             at &&
@@ -1923,6 +1897,8 @@ export const takeFix = (here: LatLng, accuracy = 0) => {
         ) {
             update({ handNoted: undefined });
         }
+        watchAgrees(fix);
+        checkPlace(fix);
         noteZone(fix);
     }
     if (worth === "good") {
@@ -1938,7 +1914,7 @@ export const takeFix = (here: LatLng, accuracy = 0) => {
         // A rough one only if there is none, or one which is rougher still
         const helps =
             worth === "poor" &&
-            followGps.get() &&
+            modeNow() === "follows" &&
             accuracy <= ROUGHEST_M &&
             old > POOR_M &&
             accuracy < old;
@@ -1977,10 +1953,9 @@ export const watchesGps = computed(
     [
         hider,
         followGps,
-        followPaused,
         gpsAllowed,
-        spotState,
-        zoneState,
+        spotHeld,
+        zoneHeld,
         gameClock,
         stationReminder,
         hideEndNow,
@@ -1988,38 +1963,32 @@ export const watchesGps = computed(
     (
         { enabled, station },
         follow,
-        paused,
         allowed,
-        spot,
-        zone,
+        atSpot,
+        inZone,
         clock,
         reminder,
         end,
     ) =>
-        (enabled &&
-            !!station &&
-            (follow || paused) &&
-            clock?.foundAt == null) ||
-        (allowed && (isFixed(spot) || isFixed(zone))) ||
-        // For the stations around, and whether I am in my zone in time
-        (allowed &&
-            enabled &&
-            (!!reminder ||
-                (!!station &&
-                    !!end &&
-                    end.left > 0 &&
-                    end.left <= stepsFor(end.total).popup))),
+        enabled &&
+        clock?.foundAt == null &&
+        ((!!station && follow) ||
+            (allowed &&
+                (atSpot ||
+                    inZone ||
+                    // For the stations around, and to be in my zone in time
+                    !!reminder ||
+                    (!!station &&
+                        !!end &&
+                        end.left > 0 &&
+                        end.left <= stepsFor(end.total).popup)))),
 );
 
 /** The edge of a zone does not need the battery which a spot does. */
 const gpsMode = computed(
-    [watchesGps, followGps, followPaused, spotState, zoneState],
-    (watch, follow, paused, spot, zone) =>
-        !watch
-            ? "off"
-            : follow || paused || isFixed(spot) || !isFixed(zone)
-              ? "exact"
-              : "rough",
+    [watchesGps, followGps, spotHeld, zoneHeld],
+    (watch, follow, atSpot, inZone) =>
+        !watch ? "off" : follow || atSpot || !inZone ? "exact" : "rough",
 );
 
 const BLOCKED =
@@ -2042,7 +2011,6 @@ const isHidden = () => typeof document !== "undefined" && document.hidden;
 const watchGps = (exact: boolean) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
         gpsError.set("This device has no GPS. Tap the map or paste instead.");
-        setFollow(false);
         return undefined;
     }
     const { geolocation } = navigator;
@@ -2210,8 +2178,8 @@ export const findMe = async (): Promise<string | null> => {
 };
 
 /**
- * One tap: my spot is where GPS sees me now. It follows GPS or stays locked, as
- * before. Gives back what went wrong; a very rough position does not replace a
+ * One tap: my spot is where GPS sees me now. It follows GPS again if it was set
+ * by hand, and else goes on as before. Gives back what went wrong; a very rough position does not replace a
  * spot.
  */
 export const spotFromGps = async (): Promise<string | null> => {
@@ -2239,7 +2207,7 @@ export type SpotDoubt =
     | "none"
     /** GPS is too rough to tell. */
     | "poor"
-    /** GPS says that I left the spot which I had locked. */
+    /** GPS says that I am not at the spot which it does not move. */
     | "away"
     /** The last position is too long ago. */
     | "old"
@@ -2255,22 +2223,22 @@ const FIND_MS = 20_000;
 
 /** Null unless an endgame runs whose spot is not fixed yet. */
 export const spotDoubt = computed(
-    [hider, followGps, gpsView, lockedAway, correcting, second, gameClock],
-    (state, follow, gps, away, wrong): SpotDoubt | null => {
+    [hider, spotMode, gpsView, spotAway, correcting, second, gameClock],
+    (state, mode, gps, away, wrong): SpotDoubt | null => {
         const span = runningEndgame(state);
         if (!state.enabled || !state.station || !span || state.spotFixed) {
             return null;
         }
         if (wrong === span.from) return "correct";
         const waits =
-            follow &&
+            mode === "follows" &&
             (gps.state === "searching" || gps.state === "good") &&
             gameNow() - span.from < FIND_MS;
         if (waits) return null;
         if (!state.spot) return gps.state === "poor" ? "poor" : "none";
         if (metresOutsideZone(state, zoneRadius.get(), hidingRadiusUnits.get()))
             return "outside";
-        if (away > 0 || leftLock) return "away";
+        if (away > 0) return "away";
         return gps.state === "poor" ? "poor" : "old";
     },
 );
@@ -2284,11 +2252,11 @@ export const acceptSpot = () => {
     if (span) update({ endgameSeen: span.from });
 };
 
-/** "Correct it": only until it was accepted. Then `spotDoubt` asks for it. */
+/** "Correct it": in a room only until it was accepted. Then `spotDoubt` asks. */
 export const correctSpot = () => {
     const state = hider.get();
     const span = runningEndgame(state);
-    if (!span || state.endgameSeen === span.from) return false;
+    if (!span || (room.get() && state.endgameSeen === span.from)) return false;
     correcting.set(span.from);
     update({ spotFixed: undefined });
     return true;
@@ -2310,6 +2278,10 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
     let stopGps: (() => void) | undefined;
     filter = newFilter();
     stillness.reset();
+    placeWatch.reset();
+    holdWatch.reset();
+    agreesSince = null;
+    lastInside = null;
 
     const stops = [
         startDivisions(),
@@ -2362,28 +2334,35 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
         ...[hider, followGps, players, clockTick, gameClock].map((store) =>
             (store as { listen: (run: () => void) => () => void }).listen(
                 () => {
-                    const { spot } = hider.get();
-                    if ((!spot || followGps.get()) && lockedAway.get()) {
-                        leftLock = null;
-                        lockedAway.set(0);
-                    }
+                    const free = modeNow() === "follows" || !hider.get().spot;
+                    if (free && spotAway.get()) spotAway.set(0);
                     weighOffer();
                 },
             ),
         ),
-        zoneState.listen((state) => {
-            if (!isFixed(state)) backInPlace();
+        // Such as in a new hiding time, or when a curse lets me move
+        zoneHeld.listen((held) => {
+            if (!held) backWhere();
         }),
-        spotState.listen((state) => {
-            if (!isFixed(state)) backAtSpot();
-            // Such as when the curse which let me move is over
-            else if (followGps.get()) fixSpot(hider.get().spotFixed!);
+        spotHeld.listen((held) => {
+            backWhere();
+            // The curse which let me move is over
+            const { spotFixed, spot } = hider.get();
+            if (held && spotFixed && spot && metres(spot, spotFixed) > 1) {
+                fixSpot(spotFixed);
+            }
             draw();
         }),
+        spotState.listen(draw),
+        zoneState.listen(draw),
     ];
     askWhetherAllowed();
-    // From before a lock was the same as not following
-    if (hider.get().spot) update({});
+    // An older version had switched following off itself, for a lock
+    if (followPaused.get()) {
+        followPaused.set(false);
+        followGps.set(true);
+        if (hider.get().spot) update({ hold: "hand" });
+    }
 
     draw();
     schedule();

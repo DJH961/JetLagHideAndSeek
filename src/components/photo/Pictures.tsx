@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { actionClass } from "@/components/hider/styles";
 import type { PhotoRef } from "@/lib/game/model";
-import { loadPhoto } from "@/lib/game/photos";
+import { isOwnPhoto, loadPhoto } from "@/lib/game/photos";
 
 import { PhotoViewer } from "./PhotoViewer";
 
@@ -87,7 +87,9 @@ export const Pictures = ({
         return (
             <div role="alert" className="flex items-center gap-2">
                 <p className={small ? "sr-only" : "min-w-0 flex-1 text-[15px]"}>
-                    Could not load the photo. Check the connection.
+                    {photos.some(isOwnPhoto)
+                        ? "This photo is not on this phone."
+                        : "Could not load the photo. Check the connection."}
                 </p>
                 <button
                     type="button"

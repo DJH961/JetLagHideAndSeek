@@ -19,6 +19,7 @@ import {
     retryUploads,
 } from "@/lib/game/photos";
 import { standstill } from "@/lib/game/resting";
+import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
 import { useObjectUrl } from "./Pictures";
@@ -66,9 +67,16 @@ const STATUS: Record<Draft["status"], string> = {
     failed: "Upload failed",
     ready: "Uploaded",
 };
+/** Without a room nothing goes up. */
+const ALONE: Record<Draft["status"], string> = {
+    uploading: "Saving…",
+    failed: "Not saved",
+    ready: "Saved on this phone",
+};
 
 const Chosen = ({ askKey, draft }: { askKey: number; draft: Draft }) => {
     const url = useObjectUrl(draft.blob);
+    const alone = !useStore(room);
     return (
         <li className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="relative overflow-hidden rounded-md border border-border">
@@ -95,7 +103,7 @@ const Chosen = ({ askKey, draft }: { askKey: number; draft: Draft }) => {
                     draft.status === "failed" && "font-semibold",
                 )}
             >
-                {STATUS[draft.status]}
+                {(alone ? ALONE : STATUS)[draft.status]}
             </span>
         </li>
     );
@@ -117,6 +125,7 @@ export const Compose = ({
     const ask = useStore(asks).find((a) => a.key === askKey);
     const now = useStore(second);
     const online = useOnline();
+    const alone = !useStore(room);
     const [sharing, setSharing] = useState(false);
 
     useEffect(() => {
@@ -124,9 +133,10 @@ export const Compose = ({
     }, [askKey]);
 
     const deadline = ask ? deadlineOf(ask, clock) : Infinity;
-    const later = Number.isFinite(deadline) && deadline > now;
+    const later = !alone && Number.isFinite(deadline) && deadline > now;
     const stopped = !!useStore(standstill);
-    const ready = !stopped && list.length > 0 && list.every((d) => d.ref) && !busy;
+    const ready =
+        !stopped && list.length > 0 && list.every((d) => d.ref) && !busy;
     const failed = list.some((d) => d.status === "failed");
     const stuck = !online || list.some((d) => !d.ref && d.failures >= 2);
 
@@ -156,6 +166,7 @@ export const Compose = ({
         );
         setSharing(false);
         if (!shared) return;
+        if (alone) return send(false);
         reply(askKey, "answered", { label: "Sent outside the app" });
         onSent();
     };
@@ -214,7 +225,9 @@ export const Compose = ({
                               ? failed
                                   ? "Upload failed"
                                   : "Uploading"
-                              : "Send now"}
+                              : alone
+                                ? "My answer"
+                                : "Send now"}
                     </button>
                     {later && (
                         <button
@@ -228,12 +241,14 @@ export const Compose = ({
                     )}
                 </div>
             )}
-            {list.length > 0 && stuck && (
+            {list.length > 0 && (alone || stuck) && (
                 <>
-                    <p className="text-[13px]">
-                        No good connection. You can send the photos through
-                        another app instead.
-                    </p>
+                    {!alone && (
+                        <p className="text-[13px]">
+                            No good connection. You can send the photos through
+                            another app instead.
+                        </p>
+                    )}
                     <button
                         type="button"
                         className={actionClass}
@@ -241,7 +256,9 @@ export const Compose = ({
                         onClick={() => void sendOutside()}
                     >
                         <Share2 aria-hidden className="size-4" />
-                        Send another way
+                        {alone
+                            ? "Share it with another app"
+                            : "Send another way"}
                     </button>
                 </>
             )}

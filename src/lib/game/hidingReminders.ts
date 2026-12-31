@@ -3,7 +3,6 @@
  * stay at the spot in the endgame. All of it is worked out and stays on this
  * phone. `Reminders.tsx` shows one at a time.
  */
-import * as turf from "@turf/turf";
 import { atom, computed, onMount } from "nanostores";
 
 import { panel } from "@/lib/appearance";
@@ -11,7 +10,6 @@ import {
     customStations,
     disabledStations,
     displayHidingZonesOptions,
-    hidingRadiusUnits,
     includeDefaultStations,
     mapGeoLocation,
     mergeDuplicates,
@@ -23,12 +21,13 @@ import {
     awayFromSpot,
     awayFromZone,
     gpsView,
-    isFixed,
     metres,
+    placeNow,
     SEEN_MS,
     type SpotDoubt,
     spotDoubt,
-    spotState,
+    spotHeld,
+    warningKey,
     whereSeen,
 } from "@/lib/hiderController";
 import { zoneRadius } from "@/lib/zoneRadius";
@@ -144,16 +143,8 @@ let blindSince: number | null = null;
  * where nobody knows yet.
  */
 export const zoneReminder = computed(
-    [
-        hider,
-        hideEndNow,
-        whereSeen,
-        gpsView,
-        zoneRadius,
-        hidingRadiusUnits,
-        second,
-    ],
-    (state, end, seen, gps, radius, unit): ZoneReminder | null => {
+    [hider, hideEndNow, whereSeen, placeNow, gpsView, zoneRadius, second],
+    (state, end, seen, place, gps, radius): ZoneReminder | null => {
         const { enabled, station, zoneConfirmed, gpsWrong } = state;
         if (!enabled || !station || !end || !(radius > 0)) return null;
         if (end.left > stepsFor(end.total).popup) {
@@ -162,22 +153,13 @@ export const zoneReminder = computed(
         }
         const left = Math.max(0, end.left);
         const now = Date.now();
-        if (seen && now - seen.at < SEEN_MS && !gpsWrong?.zone) {
-            const gap =
-                metres(station, seen) -
-                turf.convertLength(radius, unit, "meters");
+        if (seen && now - seen.at < SEEN_MS && place?.state) {
             blindSince = null;
-            // Beyond doubt, however rough the position is
-            if (gap > seen.accuracy) {
-                return left > 0
-                    ? { state: "outside", metres: Math.round(gap), left }
-                    : null;
-            }
-            if (gap <= 0 && seen.accuracy <= 100) return null;
-            // At the border GPS cannot tell: no alarm for it
-            if (gap <= seen.accuracy && seen.accuracy <= 100) return null;
+            return place.state === "out" && left > 0
+                ? { state: "outside", metres: Math.round(place.gap), left }
+                : null;
         }
-        if (zoneConfirmed === end.key || gpsWrong?.zone) return null;
+        if (zoneConfirmed === end.key || gpsWrong) return null;
         blindSince ??= now;
         const looking = gps.state === "searching" || gps.state === "good";
         if (looking && now - blindSince < FIND_MS) return null;
@@ -201,32 +183,28 @@ export type Reminder =
     | ({ kind: "station" } & StationReminder)
     | ({ kind: "zone" } & ZoneReminder);
 
-/** What was put away, until it is another one. */
-const seen = atom<Partial<Record<Reminder["kind"], string>>>({});
-/** Names what a reminder is about, so that the next one comes up again. */
-const about = (kind: Reminder["kind"]) => {
-    const span = runningEndgame(hider.get());
-    const end = hideEnd(gameClock.get(), gameNow());
-    return kind === "zone"
-        ? `${end?.key}-${(end?.left ?? 0) > 0}`
-        : kind === "spot-doubt"
-          ? `${span?.from}`
-          : kind === "left-spot" || kind === "left-zone"
-            ? "now"
-            : "";
-};
+/** Being outside at 0:00 needs a pop-up; later on, the line on top will do. */
+const AT_THE_END_MS = 3 * 60_000;
+
+/** Names what a reminder is about, so that it comes up once for each. */
+const about = (kind: Reminder["kind"]) =>
+    kind === "spot-doubt" || kind === "left-spot"
+        ? warningKey("spot")
+        : warningKey("zone");
 
 /** Puts away the reminder which is shown, such as with "I go back". */
-export const closeReminder = (kind: Reminder["kind"]) =>
-    seen.set({ ...seen.get(), [kind]: about(kind) });
+export const closeReminder = (kind: Reminder["kind"]) => {
+    const state = hider.get();
+    const warned = { ...state.warned, [`pop-${kind}`]: about(kind) };
+    hider.set({ ...state, warned });
+};
 
-// Back in place, the next time is news
-awayFromSpot.listen((away) => {
-    if (away === 0) seen.set({ ...seen.get(), "left-spot": undefined });
-});
-awayFromZone.listen((away) => {
-    if (away === 0) seen.set({ ...seen.get(), "left-zone": undefined });
-});
+/**
+ * The one which is on the screen. It stays the very same until it is answered,
+ * whatever GPS says next, so that nothing moves or goes away under a finger.
+ */
+let kept: { due: Reminder; about: string; station: string } | null = null;
+const KEEPS: Reminder["kind"][] = ["left-spot", "left-zone", "zone"];
 
 /**
  * The one pop-up which is due: first what the seekers may be told of. Nothing
@@ -239,10 +217,10 @@ export const reminder = computed(
         awayFromSpot,
         awayFromZone,
         spotDoubt,
-        spotState,
+        spotHeld,
         stationReminder,
         zoneReminder,
-        seen,
+        hideEndNow,
     ],
     (
         state,
@@ -250,34 +228,65 @@ export const reminder = computed(
         fromSpot,
         fromZone,
         doubt,
-        lock,
+        held,
         station,
         zone,
-        put,
+        end,
     ): Reminder | null => {
-        if (!state.enabled || hidden) return null;
-        const open = (kind: Reminder["kind"]) => put[kind] !== about(kind);
-        const span = runningEndgame(state);
-        if (fromSpot > 0) {
-            return open("left-spot")
-                ? { kind: "left-spot", metres: fromSpot }
+        const open = (kind: Reminder["kind"]) =>
+            state.warned?.[`pop-${kind}`] !== about(kind);
+        const place = state.station?.id ?? "";
+        const next = (): Reminder | null => {
+            if (!state.enabled || hidden) return null;
+            const mine =
+                kept &&
+                !state.gpsWrong &&
+                kept.station === place &&
+                kept.about === about(kept.due.kind) &&
+                open(kept.due.kind)
+                    ? kept.due
+                    : null;
+            // A question gives way to anything else, and the hiding time ends
+            const asks =
+                mine?.kind === "zone" &&
+                mine.state === "ask" &&
+                state.zoneConfirmed !== end?.key;
+            const over = mine?.kind === "zone" && !(end && end.left > 0);
+            if (mine && !over && !("state" in mine && mine.state === "ask")) {
+                return mine;
+            }
+            const span = runningEndgame(state);
+            if (fromSpot > 0 && open("left-spot")) {
+                return { kind: "left-spot", metres: fromSpot };
+            }
+            if (
+                fromZone > 0 &&
+                open("left-zone") &&
+                !!end &&
+                end.left > -AT_THE_END_MS
+            ) {
+                return { kind: "left-zone", metres: fromZone };
+            }
+            // Without a clock nothing is fixed, and one started by hand is no news
+            if (doubt && (span?.by === "auto" || gameClock.get())) {
+                if (open("spot-doubt")) {
+                    return { kind: "spot-doubt", why: doubt };
+                }
+            } else if (span && held && state.endgameSeen !== span.from) {
+                return { kind: "spot-locked" };
+            }
+            if (station && station.stage !== "soon") {
+                return { kind: "station", ...station };
+            }
+            if (asks) return mine;
+            return zone && open("zone") ? { kind: "zone", ...zone } : null;
+        };
+        const due = next();
+        kept =
+            due && KEEPS.includes(due.kind)
+                ? { due, about: about(due.kind), station: place }
                 : null;
-        }
-        if (fromZone > 0) {
-            return open("left-zone")
-                ? { kind: "left-zone", metres: fromZone }
-                : null;
-        }
-        // Without a clock nothing is fixed, and one started by hand is no news
-        if (doubt && (span?.by === "auto" || gameClock.get())) {
-            if (open("spot-doubt")) return { kind: "spot-doubt", why: doubt };
-        } else if (span && isFixed(lock) && state.endgameSeen !== span.from) {
-            return { kind: "spot-locked" };
-        }
-        if (station && station.stage !== "soon") {
-            return { kind: "station", ...station };
-        }
-        return zone && open("zone") ? { kind: "zone", ...zone } : null;
+        return due;
     },
 );
 

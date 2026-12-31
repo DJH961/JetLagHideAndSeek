@@ -44,6 +44,7 @@ import {
     curseDeck,
     curseNext,
     houseRules,
+    hidesAlone,
     replies,
     second,
     sizeNow,
@@ -67,7 +68,7 @@ import { cn } from "@/lib/utils";
 import { CastConfirm, CostBox, useCastFacts, warnedClass } from "./CastConfirm";
 import { CurseFacts } from "./CurseFacts";
 import { CurseHead } from "./CurseHead";
-import { Die } from "./Die";
+import { Die, DieInput } from "./Die";
 import { LongShotCast } from "./LongShot";
 import { FarPreview, NextStation } from "./MapInfo";
 import {
@@ -167,6 +168,14 @@ const CastDie = ({
     onDone: (works: boolean) => void;
 }) => {
     const [value, setValue] = useState(0);
+    const [real, setReal] = useState(false);
+    const rolled = (n: number) => {
+        setValue(n);
+        onDone(works.includes(n));
+    };
+    if (!value && real) {
+        return <DieInput label="Your die showed" onPick={rolled} />;
+    }
     if (!value) {
         return (
             <>
@@ -177,18 +186,14 @@ const CastDie = ({
                     <button
                         type="button"
                         className={actionClass}
-                        onClick={() => onDone(true)}
+                        onClick={() => setReal(true)}
                     >
-                        Rolled, it works
+                        Enter a real roll
                     </button>
                     <button
                         type="button"
                         className={primaryClass}
-                        onClick={() => {
-                            const rolled = rollDie();
-                            setValue(rolled);
-                            onDone(works.includes(rolled));
-                        }}
+                        onClick={() => rolled(rollDie())}
                     >
                         <Dices aria-hidden className="size-5" />
                         Roll
@@ -202,7 +207,7 @@ const CastDie = ({
             <Die value={value} />
             <p role="status" className="text-[17px] font-bold leading-tight">
                 {works.includes(value)
-                    ? "It works. Send it."
+                    ? "It works."
                     : "No effect. Discard the card."}
             </p>
         </div>
@@ -324,6 +329,7 @@ export const Compose = ({
     useStore(second);
     const blocking = activeCurses().find((c) => c.blocks);
     const me = useStore(hider);
+    const alone = useStore(hidesAlone);
     const tooLate = !!found?.notInEndgame && !!runningEndgame(me);
     // Nothing is refused: GPS can be off, and players may agree otherwise
     const warning = [
@@ -706,10 +712,14 @@ export const Compose = ({
                             ? "Play now anyway…"
                             : "Play now"
                         : warned
-                          ? "Send anyway…"
-                          : photo || subject || atOnce || pay
-                            ? "Send"
-                            : "Send without photo"}
+                          ? alone
+                              ? "Play anyway…"
+                              : "Send anyway…"
+                          : alone
+                            ? "Play it"
+                            : photo || subject || atOnce || pay
+                              ? "Send"
+                              : "Send without photo"}
                 </button>
                 {openAsk && !atOnce && !dud && (
                     <button

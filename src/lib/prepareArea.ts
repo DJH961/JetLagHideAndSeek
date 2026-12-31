@@ -99,18 +99,6 @@ export const preparedData = atom<PreparedData | null>(null);
  */
 export const missingAhead = atom<string | null>(null);
 
-/** Keys of the areas whose stations have been chosen. */
-export const stationsChosen = persistentAtom<string[]>("stationsChosen", [], {
-    encode: JSON.stringify,
-    decode: JSON.parse,
-});
-
-export const markStationsChosen = () => {
-    const key = currentAreaKey.get();
-    const others = stationsChosen.get().filter((x) => x !== key);
-    stationsChosen.set([...others, key].slice(-20));
-};
-
 const MAX_ITEMS = 200;
 const MAX_QUERY_LENGTH = 2_000_000;
 const MAX_TEXT_LENGTH = 50_000_000;

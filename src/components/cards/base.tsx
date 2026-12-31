@@ -20,12 +20,13 @@ import { TrickMark } from "@/components/curses/TrickMark";
 import { askOrExplain, objectToBlock } from "@/components/game/AskSheet";
 import { Countdown } from "@/components/game/Countdown";
 import { DeleteQuestion, trashDraft } from "@/components/game/DeleteQuestion";
+import { DieLine } from "@/components/game/DieLine";
 import { EndgameFlag } from "@/components/game/EndgameFlag";
 import { DrawnTodo, Instead, RandomizedFlag } from "@/components/game/Instead";
 import { NotSent, useDelivery } from "@/components/game/NotSent";
 import { ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
-import { DrawnLine, RandomDraw } from "@/components/game/RandomDraw";
+import { RandomDraw } from "@/components/game/RandomDraw";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
@@ -1138,10 +1139,8 @@ export const QuestionCard = ({
                         {!$hider.enabled && <ProofThumb askKey={questionKey} />}
                     </div>
                 )}
-                {$hider.enabled && closed === "randomize" && (
-                    <DrawnLine askKey={questionKey} />
-                )}
-                {!$hider.enabled && closed === "randomize" && question && (
+                {question && <DieLine askKey={questionKey} />}
+                {closed === "randomize" && question && (
                     <RandomDraw askKey={questionKey} />
                 )}
                 {!$hider.enabled && stage === "submitted" && !closed && (

@@ -7,7 +7,7 @@ import {
     SlidersHorizontal,
     TriangleAlert,
 } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ComponentProps, Fragment, type ReactNode, useState } from "react";
 import { toast } from "react-toastify";
 
 import {
@@ -42,19 +42,19 @@ import { isLocked } from "@/lib/game/ledger";
 import { proposals, proposeStations } from "@/lib/game/proposals";
 import type { StationDelta } from "@/lib/game/setupChange";
 import { setupOnMap } from "@/lib/game/setupPage";
-import { markStationsChosen } from "@/lib/prepareArea";
 import { cn } from "@/lib/utils";
 import { parseCustomStationsFromText, type StationPlace } from "@/maps/api";
 import { allStops } from "@/maps/geo-utils";
 import {
+    hasSmallStops,
     isKind as hasKind,
+    isSmallStop,
     kindsOn,
-    lacksHalts,
     STATION_KINDS,
     type StationKind,
     STOP_POINTS,
     switchKind,
-    withHalts,
+    switchSmallStops,
 } from "@/maps/stationKinds";
 
 import { AddStation, StationSetup } from "./StationSetup";
@@ -165,53 +165,50 @@ function MapKinds({ stations }: { stations: StationPlace[] | null }) {
     const { chosen } = useStationSettings();
     const asked = !!useStore(proposals).stationSettings;
     const on = kindsOn(chosen);
+    const smallOn = hasSmallStops(chosen);
+    const small = (stations ?? []).filter((x) =>
+        allStops([x]).some((y) => isSmallStop(y.properties as any)),
+    );
     const toggle = (kind: StationKind, next: boolean) => {
         proposeStations({ zoneOptions: switchKind(chosen, kind, next) });
         // Bus and tram stops come in pairs, one per direction
         if (next && (kind === "bus" || kind === "tram"))
             mergeDuplicates.set(true);
     };
-    const counted = (kind: StationKind) => {
+    const counted = (shown: boolean, count: () => number) =>
         // What is asked for is not loaded yet
-        if (!on.has(kind) || !stations || asked) return undefined;
-        const count = stations.filter((x) => isKind(x, kind)).length;
-        return count ? String(count) : "None here";
-    };
+        !shown || !stations || asked
+            ? undefined
+            : String(count() || "None here");
+    const countOf = (kind: StationKind) =>
+        (stations ?? []).filter(
+            (x) => isKind(x, kind) && !(kind === "train" && small.includes(x)),
+        ).length;
     return (
-        <>
-            <Checks>
-                {STATION_KINDS.map((kind) => (
+        <Checks>
+            {STATION_KINDS.map((kind) => (
+                <Fragment key={kind}>
                     <Kind
-                        key={kind}
                         name={KIND_NAMES[kind]}
-                        count={counted(kind)}
+                        count={counted(on.has(kind), () => countOf(kind))}
                         checked={on.has(kind)}
                         onChange={(next) => toggle(kind, next)}
                     />
-                ))}
-            </Checks>
-            {lacksHalts(chosen) && (
-                <Rows>
-                    <Row
-                        title="Small train stops are left out"
-                        hint="The map calls them halts"
-                        end={
-                            <button
-                                type="button"
-                                className={`${actionClass} -mr-2`}
-                                onClick={() =>
-                                    proposeStations({
-                                        zoneOptions: withHalts(chosen),
-                                    })
-                                }
-                            >
-                                Add them
-                            </button>
-                        }
-                    />
-                </Rows>
-            )}
-        </>
+                    {kind === "train" && on.has(kind) && (
+                        <Kind
+                            name="Small train stop"
+                            count={counted(smallOn, () => small.length)}
+                            checked={smallOn}
+                            onChange={(next) =>
+                                proposeStations({
+                                    zoneOptions: switchSmallStops(chosen, next),
+                                })
+                            }
+                        />
+                    )}
+                </Fragment>
+            ))}
+        </Checks>
     );
 }
 
@@ -270,7 +267,6 @@ function Total({
                 className={cn(primaryClass, "mx-2")}
                 disabled={none}
                 onClick={() => {
-                    markStationsChosen();
                     displayHidingZones.set(true);
                     if (displayHidingZonesStyle.get() === "no-display") {
                         displayHidingZonesStyle.set("zones");

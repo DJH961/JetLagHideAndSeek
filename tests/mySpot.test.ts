@@ -7,26 +7,28 @@ import { writeRecords } from "@/lib/game/ledger";
 import { hider, INITIAL_HIDER } from "@/lib/hider";
 import {
     awayFromZone,
-    declineLock,
+    followAgain,
     followGps,
     gpsError,
+    gpsIsWrong,
     gpsView,
-    lockedAway,
-    lockOffer,
+    lockAdvice,
     lockSpot,
     metres,
     setHiderEnabled,
     setSpot,
     setStation,
+    spotAway,
     spotFromGps,
+    type SpotMode,
+    spotMode,
     spotState,
     startEndgame,
     startHiderController,
     stopEndgame,
-    unlockSpot,
+    stopFollowing,
     watchesGps,
 } from "@/lib/hiderController";
-import { roundCount } from "@/lib/share/gameEvents";
 import { spotLine } from "@/lib/spotGps";
 
 const MINUTE = 60_000;
@@ -209,8 +211,9 @@ describe("following GPS", () => {
         // "My spot is still right"
         setSpot(spot().lat, spot().lng);
         expect(followGps.get()).toBe(true);
+        expect(spotMode.get()).toBe("follows");
         setSpot(north(200).lat, north(200).lng);
-        expect(followGps.get()).toBe(false);
+        expect(spotMode.get()).toBe("hand");
     });
 
     it("does nothing for a seeker", () => {
@@ -236,17 +239,18 @@ describe("following GPS", () => {
 
     it("pauses for a spot set by hand until the next place", () => {
         setSpot(north(200).lat, north(200).lng);
-        expect(followGps.get()).toBe(false);
+        expect(spotMode.get()).toBe("hand");
         setStation({ ...station, id: "node/2" });
-        expect(followGps.get()).toBe(true);
+        expect(spotMode.get()).toBe("follows");
     });
 
     it("stays off once the player switched it off", () => {
-        followGps.set(false);
+        stopFollowing();
         setHiderEnabled(false);
         setHiderEnabled(true);
         setStation({ ...station, id: "node/2" });
-        roundCount.set(roundCount.get() + 1);
+        hider.set({ ...INITIAL_HIDER, enabled: true, station });
+        expect(spotMode.get()).toBe("off");
         expect(followGps.get()).toBe(false);
         expect(phone.watches.size).toBe(0);
     });
@@ -315,112 +319,153 @@ const tap = async (m: number, accuracy: number) => {
     return result;
 };
 
-describe("the lock", () => {
-    it("is offered after five minutes, once for each place", async () => {
-        await stay(290, 12);
-        expect(lockOffer.get()).toBe(false);
-        await stay(15, 12);
-        expect(lockOffer.get()).toBe(true);
-        declineLock();
-        await stay(6 * 60, 12);
-        expect(lockOffer.get()).toBe(false);
-        go(100);
-        await stay(6 * 60, 12);
-        expect(lockOffer.get()).toBe(true);
-        // Walking on takes it back
-        go(180);
-        await stay(5);
-        expect(lockOffer.get()).toBe(false);
-    });
+/**
+ * All states of the spot and all ways between them. Whatever is not in a line
+ * leaves the state as it is.
+ */
+const WAYS = {
+    hand: () => void setSpot(north(60).lat, north(60).lng),
+    confirm: () => void setSpot(spot().lat, spot().lng),
+    gps: () => tap(0, 8),
+    off: stopFollowing,
+    follow: followAgain,
+    wrong: gpsIsWrong,
+    lock: lockSpot,
+    station: () => void setStation({ ...station, id: `node/${Date.now()}` }),
+    endgame: startEndgame,
+    over: stopEndgame,
+};
+type Way = keyof typeof WAYS;
+const TABLE: Record<
+    Exclude<SpotMode, "endgame">,
+    { reach: Way[]; next: Partial<Record<Way, SpotMode>> }
+> = {
+    follows: {
+        reach: [],
+        next: { hand: "hand", off: "off", wrong: "ignored", lock: "lock" },
+    },
+    hand: {
+        reach: ["hand"],
+        next: { gps: "follows", follow: "follows", station: "follows" },
+    },
+    off: {
+        reach: ["off"],
+        next: { hand: "hand", follow: "follows", wrong: "ignored" },
+    },
+    ignored: {
+        reach: ["wrong"],
+        next: {
+            hand: "hand",
+            gps: "follows",
+            follow: "follows",
+            station: "follows",
+        },
+    },
+    lock: {
+        reach: ["lock"],
+        next: { hand: "hand", follow: "follows", station: "follows" },
+    },
+};
 
-    it("is not offered on a slow walk", async () => {
-        for (let m = 0; m < 500; m++) {
-            await vi.advanceTimersByTimeAsync(1000);
-            go(m);
-            expect(lockOffer.get()).toBe(false);
+describe("the states of the spot", () => {
+    beforeEach(async () => {
+        await stay(10);
+    });
+    for (const [mode, { reach, next }] of Object.entries(TABLE)) {
+        for (const way of Object.keys(WAYS) as Way[]) {
+            const to = way === "endgame" ? "endgame" : (next[way] ?? mode);
+            it(`${mode}: ${way} leads to ${to}`, async () => {
+                // In a station's zone before the seekers start, nothing holds
+                if (way === "endgame") clock();
+                for (const step of reach) await WAYS[step]();
+                expect(spotMode.get()).toBe(mode);
+                await WAYS[way]();
+                expect(spotMode.get()).toBe(to);
+                if (way !== "endgame") return;
+                // GPS buttons work, but the spot stays until it is over
+                await WAYS.gps();
+                expect(spotMode.get()).toBe("endgame");
+                stopEndgame();
+                const after = next.gps ?? mode;
+                expect(spotMode.get()).toBe(after);
+                followAgain();
+                expect(spotMode.get()).toBe("follows");
+            });
+        }
+    }
+
+    it("only `follows` lets GPS move it", async () => {
+        for (const [mode, { reach }] of Object.entries(TABLE)) {
+            followAgain();
+            for (const step of reach) await WAYS[step]();
+            const before = spot();
+            for (let m = 0; m < 200; m += 10) {
+                await vi.advanceTimersByTimeAsync(1000);
+                go(m);
+            }
+            const moved = metres(spot(), before) > 100;
+            expect([mode, moved]).toEqual([mode, mode === "follows"]);
         }
     });
 
-    it("takes a mean, and jitter no longer moves it", async () => {
+    it("nothing locks by itself, however long the hider stays", async () => {
+        await stay(20 * 60, 12);
+        expect(lockAdvice.get()).toBeNull();
+        expect(spotMode.get()).toBe("follows");
+    });
+
+    it("a lock takes a mean, and says when it is far away", async () => {
         await stay(60, 10);
         go(9, 40);
         lockSpot();
-        expect(spot().locked).toBe(true);
         expect(off(0)).toBeLessThan(3);
-        const locked = spot();
         await stay(120, 25);
-        expect(spot()).toMatchObject({ lat: locked.lat, lng: locked.lng });
         // Seen there, so it is not an old one when the endgame starts
         expect(Date.now() - spot().updatedAt).toBeLessThan(15_000);
-        expect(lockedAway.get()).toBe(0);
-    });
-
-    it("tells of leaving after a while, and never moves by itself", async () => {
-        await stay(10);
-        lockSpot();
+        expect(spotAway.get()).toBe(0);
         go(80);
-        await stay(10);
-        expect(lockedAway.get()).toBe(0);
-        await stay(25);
-        expect(lockedAway.get()).toBe(80);
-        expect(off(0)).toBeLessThan(1);
-        go(5);
-        expect(lockedAway.get()).toBe(0);
-        go(80);
+        await stay(5);
+        expect(spotAway.get()).toBe(0);
         await stay(40);
-        unlockSpot();
-        expect(lockedAway.get()).toBe(0);
+        expect(spotAway.get()).toBe(80);
+        expect(off(0)).toBeLessThan(3);
+        followAgain();
+        expect(spotAway.get()).toBe(0);
         expect(off(80)).toBeLessThan(1);
-        go(120);
-        expect(off(120)).toBeLessThan(1);
     });
 
-    it("is the same as not following GPS", async () => {
-        const same = () => expect(!!spot().locked).toBe(!followGps.get());
-        await stay(10);
-        lockSpot();
-        expect(followGps.get()).toBe(false);
-        same();
-        setSpot(north(60).lat, north(60).lng);
-        expect(spot().locked).toBe(true);
-        // GPS moves a locked one only when asked, and it stays locked
-        await tap(90, 8);
-        expect(off(90)).toBeLessThan(1);
-        expect(spot().locked).toBe(true);
-        unlockSpot();
-        expect(followGps.get()).toBe(true);
-        same();
-        // By hand it locks at once
-        setSpot(north(120).lat, north(120).lng);
-        same();
-        followGps.set(true);
-        same();
+    it("comes from an older version without a lock", async () => {
+        stop();
         followGps.set(false);
-        same();
+        hider.set({ ...hider.get() });
+        stop = startHiderController({ debounceMs: 0 });
+        expect(spotMode.get()).toBe("off");
+        followAgain();
+        expect(spotMode.get()).toBe("follows");
     });
 });
 
-describe("the lock and the endgame", () => {
-    it("fixes the locked spot, which unlocking does not free", async () => {
+describe("the endgame without a room", () => {
+    it("keeps the spot, which the hider can always correct", async () => {
         clock();
         await stay(10);
-        lockSpot();
         startEndgame();
-        expect(spotState.get()).toBe("locked");
-        unlockSpot();
+        expect(spotMode.get()).toBe("endgame");
+        expect(spotState.get()).toBe("free");
         go(200);
         await stay(5);
         expect(off(0)).toBeLessThan(1);
-        expect(setSpot(north(200).lat, north(200).lng)).toBe(false);
-        stopEndgame();
+        expect(setSpot(north(90).lat, north(90).lng)).toBe(true);
+        expect(hider.get().spotFixed).toMatchObject(north(90));
+        expect(setStation({ ...station, id: "node/2" })).toBe(true);
     });
 
-    it("asks where the hider is if they had just left it", async () => {
+    it("asks where the hider is if they had left a held spot", async () => {
         clock();
         await stay(10);
         lockSpot();
         go(120);
-        await stay(5);
+        await stay(60);
         startEndgame();
         expect(hider.get().spotFixed).toBeUndefined();
         stopEndgame();
@@ -431,7 +476,7 @@ describe("the lock and the endgame", () => {
         await stay(10);
         lockSpot();
         go(5000);
-        await stay(15);
+        await stay(150);
         expect(awayFromZone.get()).toBeGreaterThan(1000);
         expect(off(0)).toBeLessThan(1);
     });
