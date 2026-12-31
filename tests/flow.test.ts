@@ -694,6 +694,9 @@ describe("a clock which stopped for a late answer", () => {
             [9, 1],
             [9, 1],
         ]);
+        // The round note names who the clock goes by
+        const names = (p: Phone) => p.flags.flags.get().map((f) => f.by);
+        expect([ann, bob, hal].map(names)).toEqual([["Ann"], ["Ann"], ["Ann"]]);
         // The other way round
         const again = await asked();
         serverTime += 6 * MIN;
@@ -709,6 +712,11 @@ describe("a clock which stopped for a late answer", () => {
             [9, 1],
             [9, 1],
             [9, 1],
+        ]);
+        expect([again.ann, again.bob, again.hal].map(names)).toEqual([
+            ["Hal"],
+            ["Hal"],
+            ["Hal"],
         ]);
     });
 
