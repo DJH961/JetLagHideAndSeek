@@ -253,7 +253,7 @@ export const Players = () => {
                         onClick={() => setInviting(!inviting)}
                     >
                         <Share2 aria-hidden className="size-4 shrink-0" />
-                        Invite players
+                        Invite
                     </button>
                 )}
                 <button

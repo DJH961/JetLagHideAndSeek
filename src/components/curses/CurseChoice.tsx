@@ -65,7 +65,7 @@ const Source = ({ group }: { group: CurseGroup }) => {
                         <span className="mt-0.5 block text-[13px] tabular-nums">
                             {on.length} of {cards.length} in play
                         </span>
-                        <span className="mt-0.5 block break-words text-[13px] text-muted-foreground">
+                        <span className="mt-0.5 block text-balance break-words text-[13px] text-muted-foreground">
                             {hint}
                         </span>
                     </span>

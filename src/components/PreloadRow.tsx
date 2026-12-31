@@ -69,7 +69,7 @@ export const usePreload = () => {
                 ? "Loads by itself while you are in this room."
                 : stopped
                   ? "Stopped. Each question loads its own, with a signal."
-                  : "Optional: all questions at once. Else each loads its own, with a signal.",
+                  : "Optional: for all questions at once. Else each loads its own, with a signal.",
         action: "Preload",
         act: () => void prepareArea(),
     };
@@ -97,9 +97,14 @@ export const PreloadRow = () => {
             title="Preload map data"
             hint={
                 <>
-                    <span role="status">{text}</span>
+                    <span role="status" className="block text-balance">
+                        {text}
+                    </span>
                     {messages?.map((message) => (
-                        <span key={message} className="block break-words">
+                        <span
+                            key={message}
+                            className="block text-balance break-words"
+                        >
                             {message}
                         </span>
                     ))}

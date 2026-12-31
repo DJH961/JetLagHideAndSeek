@@ -281,8 +281,8 @@ function DrawSheet() {
                 onClick={() => confirmDrawn(next.key)}
             >
                 {next.cards.draw * next.cards.times === 1
-                    ? "I have drawn it"
-                    : "I have drawn them"}
+                    ? "I drew it"
+                    : "I drew them"}
             </button>
             <button type="button" className={actionClass} onClick={putOff}>
                 Later
