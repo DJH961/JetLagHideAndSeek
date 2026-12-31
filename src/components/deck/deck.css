@@ -196,7 +196,7 @@
 }
 .jl-pick[aria-pressed="true"]:not([data-for="discard"]) {
     z-index: 1;
-    scale: 1.03;
+    scale: 1.02;
 }
 .jl-pick[aria-pressed="true"]:not([data-for="discard"]) .jl-card {
     box-shadow:
