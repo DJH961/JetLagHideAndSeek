@@ -1,9 +1,12 @@
 /** Curses with which the hider looks into the deck. */
 import { useMemo, useState } from "react";
 
-import { actionClass, inputClass } from "@/components/hider/styles";
-import { Note } from "@/components/share/parts";
-import { Pair } from "@/components/tabs/parts";
+import {
+    actionClass,
+    inputClass,
+    primaryClass,
+} from "@/components/hider/styles";
+import { Note, Sheet } from "@/components/share/parts";
 import {
     DECK_CURSES,
     type DeckCurse,
@@ -11,15 +14,7 @@ import {
     settleCurse,
 } from "@/lib/game/hiderDeck";
 
-import {
-    CardTable,
-    CardText,
-    CardTile,
-    PickHead,
-    useCardName,
-} from "./CardTile";
-import { goClass } from "./Choose";
-import { CardPage } from "./Stage";
+import { cardGrid, CardPick, CardTile, Tray, useCardName } from "./CardTile";
 
 type Task = { by: string; card: DeckCurse };
 interface Props {
@@ -33,7 +28,6 @@ const Search = ({ task, pile, onClose }: Props) => {
     const nameOf = useCardName();
     const [query, setQuery] = useState("");
     const [chosen, setChosen] = useState<string[]>([]);
-    const [touched, setTouched] = useState<string>();
     const count = Math.min(DECK_CURSES["empty-mind"].cards, pile.length);
     // Equal cards once, or as often as they were chosen and one more
     const shown = useMemo(() => {
@@ -49,73 +43,44 @@ const Search = ({ task, pile, onClose }: Props) => {
                     .includes(query.trim().toLowerCase());
             });
     }, [pile, chosen, query]);
-    const ready = chosen.length === count;
     return (
-        <CardPage
-            label="Empty Mind"
-            title="Empty Mind"
-            onClose={onClose}
-            foot={
-                <Pair>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={onClose}
-                    >
-                        Later
-                    </button>
-                    <button
-                        type="button"
-                        className={goClass("keep")}
-                        disabled={!ready}
-                        onClick={() => {
-                            settleCurse(task, chosen);
-                            onClose();
-                        }}
-                    >
-                        {ready
-                            ? `Take ${count}`
-                            : `Choose ${count - chosen.length}${chosen.length ? " more" : ""}`}
-                    </button>
-                </Pair>
-            }
-        >
-            <PickHead
-                purpose="keep"
-                title={`Take any ${count}`}
-                count={`${chosen.length} of ${count} chosen`}
-            />
+        <Sheet label="Empty Mind" onDismiss={onClose}>
+            <h2 className="text-2xl font-bold">
+                Choose any {count}, {chosen.length} so far
+            </h2>
             <input
                 type="search"
-                className={`${inputClass} shrink-0`}
+                className={inputClass}
                 aria-label="Name of the card"
                 placeholder="Name of the card"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
             />
-            {shown.length === 0 && <Note>No such card in the deck.</Note>}
-            {shown.length > 0 && (
-                <CardTable cards={shown} fit>
-                    {(card, i) => (
-                        <CardTile
-                            key={card}
-                            card={card}
-                            nth={i}
-                            chosen={chosen.includes(card)}
-                            onTap={() => {
-                                setTouched(card);
-                                if (chosen.includes(card)) {
-                                    setChosen(chosen.filter((c) => c !== card));
-                                } else if (chosen.length < count) {
-                                    setChosen([...chosen, card]);
-                                }
-                            }}
-                        />
-                    )}
-                </CardTable>
-            )}
-            <CardText cards={pile} card={touched} />
-        </CardPage>
+            <div className="h-[45dvh] overflow-y-auto overflow-x-hidden">
+                <CardPick
+                    of="draw"
+                    cards={shown}
+                    chosen={chosen}
+                    purpose="keep"
+                    empty="No such card in the deck."
+                    onChange={(next) => next.length <= count && setChosen(next)}
+                />
+            </div>
+            <button type="button" className={actionClass} onClick={onClose}>
+                Later
+            </button>
+            <button
+                type="button"
+                className={primaryClass}
+                disabled={chosen.length !== count}
+                onClick={() => {
+                    settleCurse(task, chosen);
+                    onClose();
+                }}
+            >
+                Take them
+            </button>
+        </Sheet>
     );
 };
 
@@ -123,63 +88,49 @@ const Search = ({ task, pile, onClose }: Props) => {
 const Sort = ({ task, pile, onClose }: Props) => {
     const top = pile.slice(0, DECK_CURSES.prophet.cards);
     const [order, setOrder] = useState<string[]>([]);
-    const [touched, setTouched] = useState<string>();
     return (
-        <CardPage
-            label="Prophet"
-            title="Prophet"
-            onClose={onClose}
-            foot={
-                <Pair>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={onClose}
-                    >
-                        Later
-                    </button>
-                    <button
-                        type="button"
-                        className={goClass("keep")}
-                        disabled={order.length === 0}
-                        onClick={() => {
-                            settleCurse(task, [
-                                ...order,
-                                ...top.filter((c) => !order.includes(c)),
-                            ]);
-                            onClose();
-                        }}
-                    >
-                        Put them back
-                    </button>
-                </Pair>
-            }
-        >
-            <PickHead
-                purpose="keep"
-                title="Tap them in your order"
-                sub="Number 1 is drawn first. The rest keeps its order behind them."
-            />
-            <CardTable cards={top} fit>
-                {(card, i) => (
+        <Sheet label="Prophet" onDismiss={onClose}>
+            <h2 className="text-2xl font-bold">Tap them in your order</h2>
+            <Note>
+                Number 1 is drawn first. The rest keeps its order behind them.
+            </Note>
+            <Tray
+                of="draw"
+                className={`${cardGrid} max-h-[50dvh] overflow-y-auto overflow-x-hidden`}
+            >
+                {top.map((card) => (
                     <CardTile
                         key={card}
                         card={card}
-                        nth={i}
-                        place={order.indexOf(card) + 1}
-                        onTap={() => {
-                            setTouched(card);
+                        place={order.indexOf(card) + 1 || undefined}
+                        onTap={() =>
                             setOrder(
                                 order.includes(card)
                                     ? order.filter((c) => c !== card)
                                     : [...order, card],
-                            );
-                        }}
+                            )
+                        }
                     />
-                )}
-            </CardTable>
-            <CardText cards={top} card={touched} />
-        </CardPage>
+                ))}
+            </Tray>
+            <button type="button" className={actionClass} onClick={onClose}>
+                Later
+            </button>
+            <button
+                type="button"
+                className={primaryClass}
+                disabled={order.length === 0}
+                onClick={() => {
+                    settleCurse(task, [
+                        ...order,
+                        ...top.filter((c) => !order.includes(c)),
+                    ]);
+                    onClose();
+                }}
+            >
+                Put them back
+            </button>
+        </Sheet>
     );
 };
 

@@ -1,7 +1,6 @@
 import { Note } from "@/components/share/parts";
 import { kindId, kindOf } from "@/lib/game/hiderDeck";
 
-import { HandTray } from "./CardTile";
 import { GameCard } from "./GameCard";
 
 /** The cards of the hand which count at the end. */
@@ -11,11 +10,13 @@ export const BonusCards = ({ hand }: { hand: string[] }) => {
         ? [...bonus, ...hand.filter((c) => kindId(c) === "duplicate")]
         : [];
     return cards.length ? (
-        <HandTray count={cards.length} only>
+        <div className="flex flex-wrap justify-center gap-2 py-1">
             {cards.map((card) => (
-                <GameCard key={card} kind={kindOf(card)} mini />
+                <span key={card} className="w-16">
+                    <GameCard kind={kindOf(card)} />
+                </span>
             ))}
-        </HandTray>
+        </div>
     ) : (
         <Note>No time bonus is left in your hand.</Note>
     );

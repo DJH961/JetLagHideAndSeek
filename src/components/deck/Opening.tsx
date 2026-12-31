@@ -182,7 +182,7 @@ export const Opening = ({
                                 }}
                                 className="jl-slot h-full"
                             >
-                                {i < nth && <GameCard kind={kindOf(c)} mini />}
+                                {i < nth && <GameCard kind={kindOf(c)} />}
                             </span>
                         ))}
                     </div>

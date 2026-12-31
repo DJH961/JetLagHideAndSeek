@@ -13,6 +13,7 @@ import {
 
 import { RulesIcon } from "@/components/curses/RulesIcon";
 import type { CardKind } from "@/lib/game/hiderDeck";
+import { cn } from "@/lib/utils";
 
 import { CardTile, HandTray } from "./CardTile";
 import { CurseStar, tornEdges, tornLabel } from "./CurseStar";
@@ -83,13 +84,11 @@ export const CardPage = ({
                         <RulesIcon section="cards" />
                     </div>
                 </header>
-                <div className="jl-page">
-                    <div className="jl-page-in">{children}</div>
+                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+                    {children}
                 </div>
-                <div className="shrink-0">
-                    <div className="mx-auto flex w-full max-w-md flex-col gap-2 p-2">
-                        {foot}
-                    </div>
+                <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-2 pb-2">
+                    {foot}
                 </div>
             </div>
         </dialog>
@@ -97,8 +96,8 @@ export const CardPage = ({
 };
 
 /**
- * The hand on a page of its own: one card large, to flick through or to tap in
- * the row below. It grows from where it lay;
+ * The hand on a page of its own: one card large and the next ones beside it, to
+ * flick through or to tap in the row below. It grows from where it lay;
  * `children` are what can be done with the one in the middle.
  */
 export const HeldCards = ({
@@ -140,7 +139,7 @@ export const HeldCards = ({
     useLayoutEffect(() => {
         go(at, false);
         const el = row.current!;
-        const to = el.children[at].firstElementChild!.getBoundingClientRect();
+        const to = el.children[at].getBoundingClientRect();
         if (!from || !to.width || isCalm()) return;
         const x = from.x + from.width / 2 - (to.x + to.width / 2);
         const y = from.y + from.height / 2 - (to.y + to.height / 2);
@@ -184,8 +183,8 @@ export const HeldCards = ({
             }}
             foot={
                 <>
-                    {hand && hand.length > 1 && (
-                        <HandTray count={hand.length} index>
+                    {hand && (
+                        <HandTray count={hand.length}>
                             {hand.map((card, i) => (
                                 <CardTile
                                     key={card}
@@ -201,14 +200,24 @@ export const HeldCards = ({
                 </>
             }
         >
-            <div ref={row} onScroll={onScroll} className="jl-reel">
+            <div
+                ref={row}
+                onScroll={onScroll}
+                className="jl-hand relative my-auto flex shrink-0 snap-x snap-mandatory gap-4 overflow-x-auto py-4"
+            >
                 {kinds.map((kind, i) => (
                     <div
                         // The same card can be there twice, in one order
                         key={i}
                         aria-hidden={i !== at}
+                        onClick={() => i !== at && go(i)}
+                        className={cn(
+                            "w-[var(--held)] shrink-0 snap-center",
+                            kind.type === "curse" && "jl-torn",
+                        )}
+                        style={kind.type === "curse" ? tornEdges : undefined}
                     >
-                        <GameCard kind={kind} full className="jl-large" />
+                        <GameCard kind={kind} full />
                     </div>
                 ))}
             </div>
