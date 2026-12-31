@@ -1228,7 +1228,7 @@ export const fail = (id: string, side: "seekers" | "hiders") => {
     const penalty: Penalty = {
         id: `curse-${id}-${count}`,
         minutes: -curse.failMinutes,
-        reason: `Curse of ${curse.name}`,
+        reason: `Curse of the ${curse.name}`,
         at: now,
         seekersAgree: side === "seekers",
         hidersAgree: true,

@@ -73,7 +73,7 @@ export const Minutes = ({
                         key={more}
                         type="button"
                         className={step}
-                        aria-label={`${more} minutes more`}
+                        aria-label={`${more} ${more === 1 ? "minute" : "minutes"} more`}
                         onClick={() => set(value + more)}
                     >
                         +{more}

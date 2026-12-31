@@ -648,7 +648,7 @@ const seal = (id: string, name: string, at: number) => {
     const penalty: Penalty = {
         id: `curse-${id}-seal`,
         minutes: -minutes,
-        reason: `Curse of ${name}`,
+        reason: `Curse of the ${name}`,
         at,
         seekersAgree: true,
         hidersAgree: true,

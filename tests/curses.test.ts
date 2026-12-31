@@ -641,7 +641,7 @@ describe("curses, pauses and results", () => {
         ann.curses.fail(id, "seekers");
         const penalties = ann.ledger.penalties.get();
         expect(gainsOf(penalties)).toEqual([
-            { reason: "Curse of Egg Partner", minutes: 45 },
+            { reason: "Curse of the Egg Partner", minutes: 45 },
         ]);
         const clock = {
             hidingFrom: 0,
@@ -660,7 +660,7 @@ describe("curses, pauses and results", () => {
         expect(saved).toMatchObject({
             bonus: 55 * 60_000,
             penalty: 0,
-            gains: [{ reason: "Curse of Egg Partner", minutes: 45 }],
+            gains: [{ reason: "Curse of the Egg Partner", minutes: 45 }],
         });
         ann.rules.correctBonus(saved.id, 0);
         expect(ann.ledger.results.get()[0].bonus).toBe(45 * 60_000);
@@ -982,7 +982,7 @@ describe("curses about place and time", () => {
         });
         await playNamed(phones, "Seventh Seal");
         expect(hal.model.gainsOf(hal.ledger.penalties.get())).toEqual([
-            { reason: "Curse of Seventh Seal", minutes: 30 },
+            { reason: "Curse of the Seventh Seal", minutes: 30 },
         ]);
     });
 });

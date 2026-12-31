@@ -120,11 +120,11 @@ arrived.listen((added) => {
 });
 
 const FOOTER_BUTTON =
-    "inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground";
+    "inline-flex min-h-10 flex-1 basis-[22%] items-center justify-center gap-1 whitespace-nowrap rounded-md text-xs text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground";
 
 /** Makes the shared send button look like the other footer buttons. */
 const SEND_LIKE_FOOTER =
-    "flex flex-1 [&>button]:h-auto [&>button]:min-h-10 [&>button]:w-full [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs [&>button]:font-normal [&>button]:text-muted-foreground";
+    "flex flex-1 basis-[22%] [&>button]:h-auto [&>button]:min-h-10 [&>button]:w-full [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs [&>button]:font-normal [&>button]:text-muted-foreground";
 
 const sentAt = (question?: Question) => {
     const at = (question?.data as { submittedAt?: number })?.submittedAt;

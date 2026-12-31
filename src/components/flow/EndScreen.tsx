@@ -112,7 +112,11 @@ const useRound = (clock: GameClock) => {
         inRoom,
         enabled,
         iHid,
-        questions: `${count} ${count === 1 ? "question" : "questions"}`,
+        // Alone as a seeker, those entered by hand are not counted as asked
+        questions:
+            !count && !inRoom && !iHid
+                ? ""
+                : `${iHid ? "" : "after "}${count} ${count === 1 ? "question" : "questions"}${iHid ? " survived" : ""}`,
         headline:
             clock.stoppedBy !== undefined
                 ? "Round ended"
@@ -180,23 +184,21 @@ const Count = ({ clock }: { clock: GameClock }) => {
         }
     }, [fromHand?.minutes, fromHand?.percent, entered, follows]);
 
-    const lines = [
-        ...$asks
-            .map((ask) => ({
-                key: `late-${ask.key}`,
-                label: `Late answer, ${ask.label}`,
-                ms: hidingTime(clock, [ask], $replies, [], gameNow(), rules)
-                    .late,
-            }))
-            .filter((l) => l.ms > 0),
-        ...$penalties
-            .filter((p) => isAgreed(p) && p.minutes > 0)
-            .map((p) => ({
-                key: p.id,
-                label: p.reason,
-                ms: p.minutes * 60_000,
-            })),
-    ];
+    // The hiding time above already leaves these out
+    const late = $asks
+        .map((ask) => ({
+            key: `late-${ask.key}`,
+            label: `Late answer, ${ask.label}`,
+            ms: hidingTime(clock, [ask], $replies, [], gameNow(), rules).late,
+        }))
+        .filter((l) => l.ms >= 1000);
+    const lines = $penalties
+        .filter((p) => isAgreed(p) && p.minutes > 0)
+        .map((p) => ({
+            key: p.id,
+            label: p.reason,
+            ms: p.minutes * 60_000,
+        }));
     const open = $penalties.filter((p) => !isAgreed(p));
     const side = mySide(enabled);
     // As shown, in whole seconds, the parts add up to the total
@@ -297,7 +299,7 @@ const Count = ({ clock }: { clock: GameClock }) => {
                 <p className="text-center text-[15px]">{hid}</p>
                 <Big>{formatClock(shown)}</Big>
                 <p className="text-center text-[15px] text-muted-foreground">
-                    {iHid ? `${questions} survived` : `after ${questions}`}
+                    {questions}
                 </p>
                 <div
                     ref={checks}
@@ -336,8 +338,11 @@ const Count = ({ clock }: { clock: GameClock }) => {
                     ) : (
                         <div className="flex items-center gap-2">
                             <p className="min-w-0 flex-1 text-[15px]">
-                                The hiders add them: {bonus} min
-                                {percent > 0 && ` and ${percent}%`} so far
+                                The hiders add them.{" "}
+                                <span className="whitespace-nowrap">
+                                    So far {bonus} min
+                                    {percent > 0 && ` and ${percent}%`}
+                                </span>
                             </p>
                             <button
                                 type="button"
@@ -386,6 +391,23 @@ const Count = ({ clock }: { clock: GameClock }) => {
                         +{gain.minutes} min, {gain.reason}
                     </p>
                 ))}
+                {late.length > 0 && (
+                    <ul className="flex flex-col">
+                        {late.map((line) => (
+                            <li
+                                key={line.key}
+                                className="flex justify-between gap-3 py-1 text-[15px] text-muted-foreground"
+                            >
+                                <span className="min-w-0 break-words">
+                                    {line.label}
+                                </span>
+                                <span className="shrink-0 tabular-nums">
+                                    {formatClock(line.ms)} not counted
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 {lines.length > 0 && (
                     <ul className="flex flex-col">
                         {lines.map((line, i) => (
@@ -668,7 +690,7 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                 </p>
                 <Big>{formatClock(result.total)}</Big>
                 <p className="text-center text-[13px] text-muted-foreground">
-                    {iHid ? `${questions} survived` : `after ${questions}`}
+                    {questions}
                 </p>
                 <Board result={result} />
                 <BonusFix result={result}>
