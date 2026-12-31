@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import { ArrowLeft, Skull } from "lucide-react";
 import { atom } from "nanostores";
 import {
+    type ComponentProps,
     type CSSProperties,
     type KeyboardEvent,
     type ReactNode,
@@ -31,11 +32,32 @@ export const useModal = () => {
     return ref;
 };
 
+/**
+ * In small steps until all is in sight, see `data-fit` in deck.css: smaller
+ * type, the hand as a line, smaller cards, and only then a text which is cut.
+ */
+const STEPS = 5;
+const fitIn = (dialog: HTMLElement, box: HTMLElement) => {
+    for (let step = 0; step <= STEPS; step++) {
+        dialog.dataset.fit = String(step);
+        if (box.scrollHeight <= box.clientHeight) break;
+    }
+    for (const told of box.querySelectorAll<HTMLElement>(".jl-read")) {
+        told.removeAttribute("data-cut");
+        const card = told.querySelector<HTMLElement>(".jl-wide")!;
+        told.toggleAttribute(
+            "data-cut",
+            card.scrollHeight > card.clientHeight + 1,
+        );
+    }
+};
+
 /** A page over the whole screen, as the pages of a panel look. */
 export const CardPage = ({
     label,
     title,
     back,
+    fits = false,
     onClose,
     onKeyDown,
     children,
@@ -45,6 +67,8 @@ export const CardPage = ({
     title: ReactNode;
     /** An arrow back; without, it is closed with a button of its own. */
     back?: boolean;
+    /** What is on it gets smaller until nothing has to scroll. */
+    fits?: boolean;
     onClose: () => void;
     onKeyDown?: (event: KeyboardEvent) => void;
     children: ReactNode;
@@ -52,6 +76,21 @@ export const CardPage = ({
     foot: ReactNode;
 }) => {
     const ref = useModal();
+    const box = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        if (!fits) return;
+        const fit = () => fitIn(ref.current!, box.current!);
+        fit();
+        // Also when a card is loaded, or the type of the phone changes
+        const watch = new ResizeObserver(fit);
+        watch.observe(box.current!);
+        for (const el of box.current!.querySelectorAll(
+            ".jl-page, .jl-wide-in",
+        )) {
+            watch.observe(el);
+        }
+        return () => watch.disconnect();
+    }, [fits]);
     return (
         <dialog
             ref={ref}
@@ -84,7 +123,10 @@ export const CardPage = ({
                         <RulesIcon section="cards" />
                     </div>
                 </header>
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+                <div
+                    ref={box}
+                    className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden"
+                >
                     {children}
                 </div>
                 <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-2 pb-2">
@@ -106,6 +148,8 @@ export const HeldCards = ({
     kinds,
     at,
     from,
+    of,
+    tile,
     onAt,
     onClose,
     children,
@@ -116,6 +160,10 @@ export const HeldCards = ({
     kinds: CardKind[];
     at: number;
     from?: DOMRect;
+    /** The tray of the row, where cards are chosen. */
+    of?: ComponentProps<typeof HandTray>["of"];
+    /** What the cards of the row say then. */
+    tile?: (card: string) => Partial<ComponentProps<typeof CardTile>>;
     onAt: (at: number) => void;
     onClose: () => void;
     children: ReactNode;
@@ -184,12 +232,13 @@ export const HeldCards = ({
             foot={
                 <>
                     {hand && (
-                        <HandTray count={hand.length}>
+                        <HandTray count={hand.length} of={of} only={!!tile}>
                             {hand.map((card, i) => (
                                 <CardTile
                                     key={card}
                                     card={card}
                                     mini
+                                    {...tile?.(card)}
                                     up={i === at}
                                     onTap={() => go(i)}
                                 />

@@ -13,7 +13,7 @@ import { room } from "@/lib/share/roomSession";
 import { tidyUp } from "@/lib/tidy";
 import { cn } from "@/lib/utils";
 
-import { Screen, sideBySide, Sparks } from "./Screen";
+import { endButtons, Screen, Sparks } from "./Screen";
 
 /** Asks first, as it counts for everybody. */
 export const EndGameButton = ({ className }: { className?: string }) => {
@@ -39,7 +39,7 @@ export const EndGameButton = ({ className }: { className?: string }) => {
                         after {count} {count === 1 ? "round" : "rounds"}.
                         Nothing is deleted, and you can still go on.
                     </Note>
-                    <div className={sideBySide}>
+                    <div className={endButtons}>
                         <button
                             type="button"
                             className={actionClass}
@@ -100,7 +100,7 @@ export const FinalScreen = () => {
             label="Final result"
             onDismiss={close}
             footer={
-                <div className={sideBySide}>
+                <div className={endButtons}>
                     <button
                         type="button"
                         className={cn(actionClass, "text-[13px]")}
@@ -214,7 +214,7 @@ export const FinalScreen = () => {
                         Questions, results and curses go for good. The area,
                         house rules and players stay.
                     </Note>
-                    <div className={sideBySide}>
+                    <div className={endButtons}>
                         <button
                             type="button"
                             className={actionClass}

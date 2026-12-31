@@ -17,18 +17,18 @@ const MOTION = `
 @keyframes flow-fall { to { transform: translateY(100dvh); opacity: 0; } }
 `;
 
-/** Falls once, at the start of an end screen. */
+/** Falls once, at the start of an end screen, at both sides and behind the text. */
 export const Sparks = () => (
     <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden"
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
     >
         {Array.from({ length: 24 }, (_, i) => (
             <span
                 key={i}
                 className="flow-spark"
                 style={{
-                    left: `${(i * 41) % 100}%`,
+                    [i % 2 ? "left" : "right"]: `${(i * 5) % 11}%`,
                     background: `hsl(${(i * 67) % 360} 85% 55%)`,
                     animationDelay: `${(i % 8) * 0.14}s`,
                 }}
@@ -95,3 +95,7 @@ export const Screen = ({
 /** Buttons side by side, never stacked. */
 export const sideBySide =
     "flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2";
+
+/** The same below an end screen: each on one line, as wide as its words need. */
+export const endButtons =
+    "flex gap-2 [&>button]:min-w-0 [&>button]:flex-auto [&>button]:whitespace-nowrap [&>button]:px-2";

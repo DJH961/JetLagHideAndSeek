@@ -24,7 +24,7 @@ export const Percent = ({
     onChange: (percent: number) => void;
 }) => (
     <label className="flex items-center gap-2 text-[13px]">
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 text-balance">
             Percentage cards, of the hiding time
         </span>
         <input

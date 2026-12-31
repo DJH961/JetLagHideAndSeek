@@ -226,13 +226,23 @@ const over = (kind: CardKind) =>
             ? "Curse of"
             : "Curse of the";
 
+/** Where a word may break which is too long for a small card. */
+const BREAKS: Record<string, string> = {
+    Gromperekichelchen: "Grompere\u00adkichelchen",
+};
+
+/** "Discard 1, draw 2": a number stays with its word. */
+const tidy = (name: string) => name.replace(/ (?=\d)/g, "\u00a0");
+const tidySmall = (name: string) =>
+    tidy(name).replace(/\w+/g, (word) => BREAKS[word] ?? word);
+
 /** So that the longest word fits the width, in shares of it. */
-const nameSize = (name: string, most: number) =>
+const nameSize = (name: string, most: number, width = 135, least = 6) =>
     Math.min(
         most,
         Math.max(
-            8.5,
-            106 / Math.max(...name.split(/[\s-]/).map((w) => w.length)),
+            least,
+            width / Math.max(...name.split(/[ \-\u00ad]/).map((w) => w.length)),
         ),
     );
 
@@ -242,52 +252,107 @@ const Small = ({
     kind,
     size,
     mini,
+    foot,
 }: {
     kind: CardKind;
     size: GameSize;
     mini?: boolean;
+    foot?: ReactNode;
 }) => {
     const minutes = kind.minutes?.[SIZES.indexOf(size)];
-    // Six in a row leave no room for "Curse of the"; the skull says it
+    // Four in a row leave no room for "Curse of the"; the skull says it
     const line = mini ? null : over(kind);
+    const name = tidySmall(kind.name);
+    const strip = foot !== undefined;
     return (
-        <span className="jl-card-in items-center justify-between text-center">
-            <span className="w-[74%]">
-                <Emblem kind={kind} size={size} />
-            </span>
-            {kind.type === "bonus" ? (
-                <span className="jl-card-name w-full tabular-nums">
-                    <span style={at(24)}>
-                        +{kind.percent ? `${kind.percent}%` : minutes}
-                    </span>
-                    {!kind.percent && (
-                        <span className="block" style={at(12)}>
-                            min
-                        </span>
-                    )}
+        <>
+            <span
+                className="jl-card-in items-center justify-between text-center"
+                data-foot={strip || undefined}
+            >
+                <span className={strip ? "w-[60cqw]" : "w-[74%]"}>
+                    <Emblem kind={kind} size={size} />
                 </span>
-            ) : (
-                <span
-                    lang="en"
-                    className="jl-card-name w-full"
-                    style={at(nameSize(kind.name, mini ? 16 : 11))}
-                >
-                    {line && (
-                        <span className="block" style={at(7.8)}>
-                            {line}
+                {kind.type === "bonus" ? (
+                    <span
+                        className="jl-card-name w-full tabular-nums"
+                        style={at(12)}
+                    >
+                        <span className="block text-[2em]">
+                            +{kind.percent ? `${kind.percent}%` : minutes}
                         </span>
-                    )}
-                    {kind.name}
+                        {!kind.percent && <span className="block">min</span>}
+                    </span>
+                ) : (
+                    <span
+                        lang="en"
+                        className="jl-card-name w-full"
+                        style={at(
+                            strip
+                                ? nameSize(name, mini ? 14.5 : 11.5, 146)
+                                : nameSize(name, mini ? 16 : 11),
+                        )}
+                    >
+                        {line && (
+                            <span className="jl-over block" style={at(7.8)}>
+                                {line}
+                            </span>
+                        )}
+                        {/* "Discard 1," above "draw 2" */}
+                        {name.split(/(?<=,) /).map((part) => (
+                            <span key={part} className="block">
+                                {part}
+                            </span>
+                        ))}
+                    </span>
+                )}
+            </span>
+            {foot}
+        </>
+    );
+};
+
+/** What is printed below the name; its measures follow the size of the type. */
+const Words = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
+    const trap = Object.values(TRAP_GROWTH);
+    return (
+        <>
+            {kind.minutes && (
+                <span className="text-[1.27em]">
+                    <Chips values={kind.minutes} size={size} />
                 </span>
             )}
-        </span>
+            {kind.percent && (
+                <b className="jl-card-name text-[2.2em]">+{kind.percent}%</b>
+            )}
+            <span className="text-pretty">{taskText(kind.text, size)}</span>
+            {kind.type === "trap" && (
+                <>
+                    <span className="flex items-center gap-[0.4em] text-[0.78em]">
+                        Every
+                        <Chips
+                            values={trap.map((t) => t.growEvery)}
+                            size={size}
+                        />
+                        min
+                    </span>
+                    <span className="flex items-center gap-[0.4em] text-[0.78em]">
+                        it gains
+                        <Chips
+                            values={trap.map((t) => t.growMinutes)}
+                            size={size}
+                        />
+                        min
+                    </span>
+                </>
+            )}
+        </>
     );
 };
 
 const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
     const curse = curseCard(kind.id.replace(/^curse-/, ""));
     const line = over(kind);
-    const trap = Object.values(TRAP_GROWTH);
     return (
         <span className="jl-card-in">
             {kind.type !== "curse" && (
@@ -300,55 +365,19 @@ const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
             <span
                 lang="en"
                 className="jl-card-name mt-[3cqw]"
-                style={at(nameSize(`${line ?? ""} ${kind.name}`, 10.5))}
+                style={at(nameSize(kind.name, 10.5))}
             >
-                {line} {kind.name}
+                {line} {tidy(kind.name)}
             </span>
             <span
-                className="mt-[4cqw] flex flex-col gap-[3cqw] leading-snug"
+                className="mt-[4cqw] flex flex-col gap-[0.48em] leading-snug"
                 style={at(kind.text.length > 170 ? 5.1 : 6.3)}
             >
-                {kind.minutes && (
-                    <span style={at(8)}>
-                        <Chips values={kind.minutes} size={size} />
-                    </span>
-                )}
-                {kind.percent && (
-                    <b className="jl-card-name" style={at(14)}>
-                        +{kind.percent}%
-                    </b>
-                )}
-                <span>{taskText(kind.text, size)}</span>
-                {kind.type === "trap" && (
-                    <>
-                        <span
-                            className="flex items-center gap-[2cqw]"
-                            style={at(4.9)}
-                        >
-                            Every
-                            <Chips
-                                values={trap.map((t) => t.growEvery)}
-                                size={size}
-                            />
-                            min
-                        </span>
-                        <span
-                            className="flex items-center gap-[2cqw]"
-                            style={at(4.9)}
-                        >
-                            it gains
-                            <Chips
-                                values={trap.map((t) => t.growMinutes)}
-                                size={size}
-                            />
-                            min
-                        </span>
-                    </>
-                )}
+                <Words kind={kind} size={size} />
             </span>
             {curse && (
                 <span
-                    className="mt-auto pt-[3cqw] font-extrabold leading-tight"
+                    className="mt-auto text-balance pt-[3cqw] font-extrabold leading-tight"
                     style={at(6)}
                 >
                     Casting cost: {taskText(curse.cost, size)}
@@ -358,27 +387,64 @@ const Full = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
     );
 };
 
+/** The same print, lying: as high as its words need. */
+const Wide = ({ kind, size }: { kind: CardKind; size: GameSize }) => {
+    const curse = curseCard(kind.id.replace(/^curse-/, ""));
+    const line = over(kind);
+    return (
+        <span className="jl-wide-in">
+            {kind.type !== "curse" && (
+                <span className="w-[4.25em] shrink-0">
+                    <Emblem kind={kind} size={size} />
+                </span>
+            )}
+            <span className="flex min-w-0 flex-1 flex-col gap-[0.35em]">
+                <span
+                    lang="en"
+                    className="jl-card-name text-balance pr-7 text-[1.2em]"
+                >
+                    {line} {tidy(kind.name)}
+                </span>
+                <Words kind={kind} size={size} />
+                {curse && (
+                    <span className="text-pretty font-extrabold leading-tight">
+                        Casting cost: {taskText(curse.cost, size)}
+                    </span>
+                )}
+            </span>
+        </span>
+    );
+};
+
 export const GameCard = ({
     kind,
     full = false,
+    wide = false,
     mini = false,
+    foot,
     className,
 }: {
     kind: CardKind;
     /** With all that is printed on it; else for a glance. */
     full?: boolean;
-    /** Six in a row. */
+    /** All of it as well, but lying, in small. */
+    wide?: boolean;
+    /** Four or more in a row. */
     mini?: boolean;
+    /** Keeps a strip free at the bottom, for what is said there; or null. */
+    foot?: ReactNode;
     className?: string;
 }) => {
     const size = useStore(sizeNow);
+    let print = <Small kind={kind} size={size} mini={mini} foot={foot} />;
+    if (full) print = <Full kind={kind} size={size} />;
+    if (wide) print = <Wide kind={kind} size={size} />;
     return (
-        <span className={cn("jl-card", className)} data-type={kind.type}>
-            {full ? (
-                <Full kind={kind} size={size} />
-            ) : (
-                <Small kind={kind} size={size} mini={mini} />
-            )}
+        <span
+            className={cn("jl-card", wide && "jl-wide", className)}
+            data-type={kind.type}
+        >
+            {print}
         </span>
     );
 };
