@@ -1,12 +1,6 @@
 import { useStore } from "@nanostores/react";
-import {
-    Crown,
-    Flag,
-    type LucideIcon,
-    Map as MapIcon,
-    Trophy,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Crown, Flag, Map as MapIcon, MapPin, Trophy } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { BonusCards } from "@/components/deck/BonusCards";
 import { BonusFix, Percent } from "@/components/game/BonusFix";
@@ -69,7 +63,7 @@ import { cn } from "@/lib/utils";
 import { EndGameOrShow } from "./FinalScreen";
 import { KeptCheck } from "./KeptCheck";
 import { RulesIcon } from "./RulesIcon";
-import { Screen, sideBySide, Sparks } from "./Screen";
+import { endButtons, Screen, Sparks } from "./Screen";
 
 const COUNT_MS = 1600;
 
@@ -100,84 +94,11 @@ const useCountUp = (target: number, skip: boolean) => {
     return done ? target : value;
 };
 
-/** One number of the sum below the total. */
-const Part = ({
-    label,
-    ms,
-    sign,
-}: {
-    label: string;
-    ms: number;
-    sign?: string;
-}) => (
-    <>
-        {sign && (
-            <span aria-hidden className="text-[19px] text-muted-foreground">
-                {sign}
-            </span>
-        )}
-        <div className="flex flex-col-reverse items-center">
-            <dt className="text-[13px] text-muted-foreground">{label}</dt>
-            <dd className="text-[19px] font-semibold leading-6 tabular-nums">
-                {sign && <span className="sr-only">{sign}</span>}
-                {formatClock(ms)}
-            </dd>
-        </div>
-    </>
+const Big = ({ children }: { children: ReactNode }) => (
+    <p className="text-center text-[56px] font-black leading-none tabular-nums">
+        {children}
+    </p>
 );
-
-/** What this is all about: the total, how it came to be, and never a scroll away. */
-const Total = ({
-    icon: Icon,
-    title,
-    caption,
-    shown,
-    sum,
-    after,
-}: {
-    icon: LucideIcon;
-    title: string;
-    caption: string;
-    /** While it counts up; else the total. */
-    shown?: number;
-    sum: { hidden: number; bonus: number; total: number };
-    after: string;
-}) => {
-    // Late answers and penalties; a total is never below zero
-    const less = sum.hidden + sum.bonus - sum.total;
-    return (
-        <header className="border-b bg-card">
-            <div className="flex min-h-11 items-center gap-2 pl-4 pr-1">
-                <Icon aria-hidden className="size-5 shrink-0" />
-                <h2 className="min-w-0 flex-1 text-[17px] font-semibold">
-                    {title}
-                </h2>
-                <RulesIcon section="results" />
-            </div>
-            <div className="relative px-4 pb-4 pt-1 text-center">
-                <Sparks />
-                <p className="text-[15px]">{caption}</p>
-                <p className="text-[56px] font-black leading-none tabular-nums">
-                    {formatClock(shown ?? sum.total)}
-                </p>
-                {(sum.bonus > 0 || less > 0) && (
-                    <dl className="flex items-start justify-center gap-3 pt-1">
-                        <Part label="Hidden" ms={sum.hidden} />
-                        {sum.bonus > 0 && (
-                            <Part label="Bonus" ms={sum.bonus} sign="+" />
-                        )}
-                        {less > 0 && (
-                            <Part label="Deducted" ms={less} sign="−" />
-                        )}
-                    </dl>
-                )}
-                <p className="pt-1 text-[13px] text-muted-foreground">
-                    {after}
-                </p>
-            </div>
-        </header>
-    );
-};
 
 const useRound = (clock: GameClock) => {
     const inRoom = !!useStore(room);
@@ -236,7 +157,7 @@ const Count = ({ clock }: { clock: GameClock }) => {
     useStore(curses);
     useStore(keeps);
     const result = resultTimes(clock, bonus, percent);
-    const shown = useCountUp(result.total, skip);
+    const shown = useCountUp(result.hidden, skip);
     const enters = !inRoom || iHid || here;
 
     // From the hand in the app, unless something was entered already
@@ -259,44 +180,39 @@ const Count = ({ clock }: { clock: GameClock }) => {
         }
     }, [fromHand?.minutes, fromHand?.percent, entered, follows]);
 
-    /** What is more than minutes on cards, one by one. */
-    const items = [
-        result.factor !== 1 && {
-            key: "factor",
-            label: `Tiny Home: bonus x ${result.factor}`,
-            ms: result.bonus - result.share - gainMs(result.gains),
-        },
-        percent > 0 && {
-            key: "percent",
-            label: `${percent}% of ${formatClock(result.hidden)}`,
-            ms: result.share,
-        },
-        ...result.gains.map((gain, i) => ({
-            key: `gain-${i}`,
-            label: gain.reason,
-            ms: gain.minutes * 60_000,
-        })),
+    const lines = [
         ...$asks
             .map((ask) => ({
                 key: `late-${ask.key}`,
                 label: `Late answer, ${ask.label}`,
-                ms: -hidingTime(clock, [ask], $replies, [], gameNow(), rules)
+                ms: hidingTime(clock, [ask], $replies, [], gameNow(), rules)
                     .late,
             }))
-            .filter((l) => l.ms < 0),
+            .filter((l) => l.ms > 0),
         ...$penalties
             .filter((p) => isAgreed(p) && p.minutes > 0)
             .map((p) => ({
                 key: p.id,
                 label: p.reason,
-                ms: -p.minutes * 60_000,
+                ms: p.minutes * 60_000,
             })),
-    ].filter((item) => !!item);
+    ];
     const open = $penalties.filter((p) => !isAgreed(p));
     const side = mySide(enabled);
-    // The app counted the cards itself, so typing is the exception
-    const [fixing, setFixing] = useState(false);
-    const typing = !fromHand || fixing;
+    // As shown, in whole seconds, the parts add up to the total
+    const whole = (ms: number) => Math.floor(ms / 1000) * 1000;
+    const plain = result.bonus - result.share;
+    const off =
+        result.total > 0
+            ? whole(result.total) -
+              whole(result.hidden) -
+              plain -
+              whole(result.share) +
+              lines.reduce((sum, line) => sum + whole(line.ms), 0)
+            : 0;
+    const share = whole(result.share) + (percent > 0 ? off : 0);
+    if (!percent && lines.length) lines[0].ms = whole(lines[0].ms) - off;
+    const delay = (i: number) => ({ animationDelay: `${1.6 + i * 0.35}s` });
 
     return (
         <Screen
@@ -304,104 +220,109 @@ const Count = ({ clock }: { clock: GameClock }) => {
             skip={skip}
             onTap={() => setSkip(true)}
             onDismiss={() => close(clock)}
-            head={
-                <Total
-                    icon={Flag}
-                    title={headline}
-                    caption={
-                        result.total === result.hidden
-                            ? hid
-                            : iHid
-                              ? "Your total"
-                              : "Their total"
-                    }
-                    shown={shown}
-                    sum={result}
-                    after={
-                        iHid ? `${questions} survived` : `After ${questions}`
-                    }
-                />
-            }
             footer={
-                <div className={sideBySide}>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        aria-label={
-                            clock.stoppedBy === undefined
-                                ? "Play on: not found after all"
-                                : undefined
-                        }
-                        onClick={() => {
-                            if (undoFound()) writeRecords({ "q:bonus": null });
-                        }}
-                    >
-                        Play on
-                    </button>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={() => close(clock)}
-                    >
-                        <MapIcon aria-hidden className="size-4 shrink-0" />
-                        Map
-                    </button>
-                    {enters && (
+                <>
+                    {/* Here, as the cards above it may be many */}
+                    {result.total !== result.hidden && (
+                        <div
+                            className="flow-pop flex items-center justify-between gap-3 pb-3"
+                            style={delay(lines.length + 1)}
+                        >
+                            <p className="min-w-0 text-[17px] font-semibold leading-tight">
+                                Total
+                                {result.bonus > 0 && (
+                                    <span className="block text-[13px] font-normal tabular-nums text-muted-foreground">
+                                        with {formatClock(plain + share)} bonus
+                                    </span>
+                                )}
+                            </p>
+                            <p className="shrink-0 text-[min(40px,11vw)] font-black leading-none tabular-nums">
+                                {formatClock(result.total)}
+                            </p>
+                        </div>
+                    )}
+                    <div className={endButtons}>
                         <button
                             type="button"
-                            className={primaryClass}
+                            className={cn(actionClass, "text-[13px]")}
                             onClick={() => {
-                                if (isKeptOpen(clock)) {
-                                    setMissed(true);
-                                    checks.current?.scrollIntoView({
-                                        block: "center",
-                                    });
-                                    return;
-                                }
-                                saveResult({ bonusMinutes: bonus, percent });
+                                if (undoFound())
+                                    writeRecords({ "q:bonus": null });
                             }}
                         >
-                            Save
+                            {clock.stoppedBy === undefined
+                                ? "Not found after all"
+                                : "Go on playing"}
                         </button>
-                    )}
-                </div>
-            }
-        >
-            <div className="flex flex-col gap-4">
-                <div ref={checks} className="flex flex-col gap-3 empty:hidden">
-                    <KeptCheck clock={clock} missed={missed} />
-                </div>
-                <section
-                    aria-label="Time bonus cards"
-                    className="flex flex-col gap-2"
-                >
-                    <div className="flex min-h-11 items-center justify-between gap-2">
-                        <h3 className="min-w-0 text-[15px] font-semibold">
-                            Time bonus cards
-                        </h3>
-                        {fromHand && (
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={() => close(clock)}
+                        >
+                            <MapIcon aria-hidden className="size-4 shrink-0" />
+                            Map
+                        </button>
+                        {enters && (
                             <button
                                 type="button"
-                                className={cn(
-                                    actionClass,
-                                    "shrink-0 text-[13px]",
-                                )}
-                                aria-expanded={fixing}
-                                onClick={() => setFixing(!fixing)}
+                                className={primaryClass}
+                                onClick={() => {
+                                    if (isKeptOpen(clock)) {
+                                        setMissed(true);
+                                        checks.current?.scrollIntoView({
+                                            block: "center",
+                                        });
+                                        return;
+                                    }
+                                    saveResult({
+                                        bonusMinutes: bonus,
+                                        percent,
+                                    });
+                                }}
                             >
-                                Change bonus
+                                Save
                             </button>
                         )}
                     </div>
-                    {fromHand && <BonusCards hand={deck!.hand} />}
-                    {enters && other !== null && (
-                        <Note>
-                            {other || "Another hider"} has the cards in the app,
-                            and the minutes are filled in there.
-                        </Note>
-                    )}
-                    {enters && typing && (
-                        <>
+                </>
+            }
+        >
+            <Sparks />
+            <div className="flex flex-col gap-3">
+                <h2 className="flow-pop flex items-center justify-center gap-2 pt-2 text-[min(32px,7.6vw)] font-black leading-tight">
+                    <Flag aria-hidden className="size-[1em] shrink-0" />
+                    <span className="whitespace-nowrap">{headline}</span>
+                    <RulesIcon section="results" />
+                </h2>
+                <p className="text-center text-[15px]">{hid}</p>
+                <Big>{formatClock(shown)}</Big>
+                <p className="text-center text-[15px] text-muted-foreground">
+                    {iHid ? `${questions} survived` : `after ${questions}`}
+                </p>
+                <div
+                    ref={checks}
+                    className="flow-rise flex flex-col gap-3 empty:hidden"
+                    style={delay(0)}
+                >
+                    <KeptCheck clock={clock} missed={missed} />
+                </div>
+                <div
+                    className="flow-rise rounded-xl border-2 border-primary p-3"
+                    style={delay(0)}
+                >
+                    <p className="pb-1 text-[15px] font-semibold">
+                        Time bonus cards
+                    </p>
+                    {enters ? (
+                        <div className="flex flex-col gap-2">
+                            {fromHand && <BonusCards hand={deck!.hand} />}
+                            {other !== null && (
+                                <Note>
+                                    {other || "Another hider"} has the cards in
+                                    the app, and the minutes are filled in
+                                    there.
+                                </Note>
+                            )}
                             <Minutes
                                 label="Minutes on the cards in hand"
                                 value={bonus}
@@ -411,9 +332,8 @@ const Count = ({ clock }: { clock: GameClock }) => {
                                 value={percent}
                                 onChange={(p) => write(bonus, p)}
                             />
-                        </>
-                    )}
-                    {!enters && (
+                        </div>
+                    ) : (
                         <div className="flex items-center gap-2">
                             <p className="min-w-0 flex-1 text-[15px]">
                                 The hiders add them: {bonus} min
@@ -421,30 +341,64 @@ const Count = ({ clock }: { clock: GameClock }) => {
                             </p>
                             <button
                                 type="button"
-                                className={cn(
-                                    actionClass,
-                                    "shrink-0 whitespace-nowrap",
-                                )}
+                                className={cn(actionClass, "shrink-0")}
                                 onClick={() => setHere(true)}
                             >
                                 Enter here
                             </button>
                         </div>
                     )}
-                </section>
-                {items.length > 0 && (
-                    <ul className="flex flex-col divide-y border-y">
-                        {items.map((item) => (
+                </div>
+                {result.factor !== 1 && (
+                    <p
+                        className="flow-rise flex justify-between gap-3 text-[15px] font-semibold"
+                        style={delay(0.5)}
+                    >
+                        <span>Tiny Home: bonus x {result.factor}</span>
+                        <span className="shrink-0 tabular-nums">
+                            {formatClock(
+                                result.bonus -
+                                    result.share -
+                                    gainMs(result.gains),
+                            )}
+                        </span>
+                    </p>
+                )}
+                {percent > 0 && (
+                    <p
+                        className="flow-rise flex justify-between gap-3 text-[15px] font-semibold"
+                        style={delay(0.6)}
+                    >
+                        <span>
+                            {percent}% of {formatClock(result.hidden)}
+                        </span>
+                        <span className="shrink-0 tabular-nums">
+                            +{formatClock(share)}
+                        </span>
+                    </p>
+                )}
+                {result.gains.map((gain, i) => (
+                    <p
+                        key={i}
+                        className="flow-rise text-[15px] font-semibold"
+                        style={delay(0.7)}
+                    >
+                        +{gain.minutes} min, {gain.reason}
+                    </p>
+                ))}
+                {lines.length > 0 && (
+                    <ul className="flex flex-col">
+                        {lines.map((line, i) => (
                             <li
-                                key={item.key}
-                                className="flex justify-between gap-3 py-2 text-[15px]"
+                                key={line.key}
+                                className="flow-rise flex justify-between gap-3 py-1 text-[15px]"
+                                style={delay(i + 1)}
                             >
                                 <span className="min-w-0 break-words">
-                                    {item.label}
+                                    {line.label}
                                 </span>
-                                <span className="shrink-0 font-semibold tabular-nums">
-                                    {item.ms < 0 ? "−" : "+"}
-                                    {formatClock(Math.abs(item.ms))}
+                                <span className="shrink-0 tabular-nums">
+                                    -{formatClock(line.ms)}
                                 </span>
                             </li>
                         ))}
@@ -500,7 +454,7 @@ const Board = ({ result }: { result: Result }) => {
                         ref={current ? mine : undefined}
                         aria-current={current || undefined}
                         className={cn(
-                            "flex min-h-12 items-center gap-3 rounded-md px-3",
+                            "flex min-h-12 items-center gap-3 rounded-md px-3 py-1",
                             current
                                 ? "flow-drop bg-primary font-bold text-primary-foreground"
                                 : "flow-rise border border-border",
@@ -522,12 +476,12 @@ const Board = ({ result }: { result: Result }) => {
                             {rank}
                         </span>
                         <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px]">
+                            <span className="block break-words text-[15px] leading-tight">
                                 {r.team}
                             </span>
                             {r.names.length > 0 &&
                                 joinNames(r.names) !== r.team && (
-                                    <span className="block truncate text-[13px]">
+                                    <span className="block break-words text-[13px] leading-tight">
                                         {joinNames(r.names)}
                                     </span>
                                 )}
@@ -563,7 +517,7 @@ const PickNext = ({
             label="Next round"
             onDismiss={onBack}
             footer={
-                <div className={sideBySide}>
+                <div className={endButtons}>
                     <button
                         type="button"
                         className={actionClass}
@@ -660,39 +614,30 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
             skip={skip}
             onTap={() => setSkip(true)}
             onDismiss={leave}
-            head={
-                <Total
-                    icon={Trophy}
-                    title="Leaderboard"
-                    caption={`${headline}. ${result.total === result.hidden ? hid : iHid ? "Your total" : "Their total"}`}
-                    sum={result}
-                    after={
-                        iHid ? `${questions} survived` : `After ${questions}`
-                    }
-                />
-            }
             footer={
-                <div className={cn(sideBySide, "[&>button]:flex-auto")}>
+                <div className={endButtons}>
                     <button
                         type="button"
                         className={actionClass}
                         onClick={leave}
                     >
-                        <MapIcon aria-hidden className="size-4 shrink-0" />
+                        <MapIcon
+                            aria-hidden
+                            className="size-4 shrink-0 max-[359px]:hidden"
+                        />
                         Map
                     </button>
                     {inRoom && iHid && enabled && station && (
                         <button
                             type="button"
-                            className={actionClass}
-                            aria-label={
-                                shownSpot
-                                    ? undefined
-                                    : "Show our spot: where we hid"
-                            }
+                            className={cn(actionClass, "text-[13px]")}
                             disabled={shownSpot}
                             onClick={() => revealHiding()}
                         >
+                            <MapPin
+                                aria-hidden
+                                className="size-4 shrink-0 max-[359px]:hidden"
+                            />
                             {shownSpot ? "Spot shown" : "Show our spot"}
                         </button>
                     )}
@@ -711,7 +656,20 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                 </div>
             }
         >
+            <Sparks />
             <div className="flex flex-col gap-3">
+                <h2 className="flex items-center justify-center gap-2 pt-2 text-[28px] font-black">
+                    <Trophy aria-hidden className="size-7 shrink-0" />
+                    Leaderboard
+                    <RulesIcon section="results" />
+                </h2>
+                <p className="text-center text-[15px]">
+                    {headline}. {hid}
+                </p>
+                <Big>{formatClock(result.total)}</Big>
+                <p className="text-center text-[13px] text-muted-foreground">
+                    {iHid ? `${questions} survived` : `after ${questions}`}
+                </p>
                 <Board result={result} />
                 <BonusFix result={result}>
                     <EndGameOrShow />

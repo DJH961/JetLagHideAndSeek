@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import { ChevronRight, Skull, Undo2 } from "lucide-react";
 import {
     type ComponentProps,
+    type CSSProperties,
     type ReactNode,
     useEffect,
     useState,
@@ -43,7 +44,7 @@ import { resting } from "@/lib/game/resting";
 import { mapPick } from "@/lib/mapOverlays";
 import { cn } from "@/lib/utils";
 
-import { CardTile, HandTray } from "./CardTile";
+import { CardTile, columns, HandTray, Tray } from "./CardTile";
 import { Choose } from "./Choose";
 import { DeckTask } from "./DeckTask";
 import { useTitle } from "./handTitle";
@@ -134,9 +135,7 @@ const PlayCard = ({
     const { discard: count, draw } = kind.swap!;
     return (
         <Choose
-            title={kind.name}
-            head={`Discard ${count} of ${others.length}`}
-            sub={`Then you draw ${draw} and keep ${draw === 1 ? "it" : "them"}.`}
+            title={`Discard ${count}, then draw ${draw}`}
             cards={others}
             count={count}
             purpose="discard"
@@ -215,18 +214,45 @@ const Held = ({
         );
     }
     if (step === "copy") {
+        const copies = others.filter((c) => canCopy(kindOf(c)));
         return (
-            <Choose
-                title="Duplicate"
-                head="Copy which card?"
-                sub="Duplicate is then played as that card."
-                cards={others.filter((c) => canCopy(kindOf(c)))}
-                count={1}
-                purpose="copy"
-                away="Back"
-                onAway={() => setStep("look")}
-                onDone={([c]) => held.set({ card, as: kindOf(c) })}
-            />
+            <Sheet label="Duplicate" onDismiss={close}>
+                <h2 className="text-[17px] font-semibold">
+                    Play it as a copy of
+                </h2>
+                <Tray>
+                    <div
+                        className="jl-row"
+                        style={
+                            {
+                                "--cols": columns(copies.length),
+                            } as CSSProperties
+                        }
+                    >
+                        {copies.map((c) => (
+                            <CardTile
+                                key={c}
+                                card={c}
+                                mini={copies.length > 3}
+                                onTap={(e) =>
+                                    held.set({
+                                        card,
+                                        as: kindOf(c),
+                                        from: e.currentTarget.getBoundingClientRect(),
+                                    })
+                                }
+                            />
+                        ))}
+                    </div>
+                </Tray>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => setStep("look")}
+                >
+                    Back
+                </button>
+            </Sheet>
         );
     }
 
@@ -287,11 +313,11 @@ const Held = ({
             onClose={close}
         >
             {/* Always there, so that nothing moves while flicking through */}
-            <p className="min-h-5 text-center text-[13px] tabular-nums text-muted-foreground">
+            <p className="min-h-5 px-4 text-[13px] tabular-nums text-muted-foreground">
                 {hint?.text ??
                     (pile && !copy && `${pile.length} left in the deck.`)}
             </p>
-            <Pair>
+            <Pair className="mx-2">
                 <button
                     type="button"
                     className={actionClass}
@@ -430,23 +456,21 @@ export const Hand = () => {
                         </button>
                     )}
                 </div>
-                <div className="px-2">
-                    <HandTray count={hand.length}>
-                        {hand.map((card) => (
-                            <HandTile
-                                key={card}
-                                card={card}
-                                mini
-                                onTap={(e) =>
-                                    take(
-                                        card,
-                                        e.currentTarget.getBoundingClientRect(),
-                                    )
-                                }
-                            />
-                        ))}
-                    </HandTray>
-                </div>
+                <HandTray count={hand.length}>
+                    {hand.map((card) => (
+                        <HandTile
+                            key={card}
+                            card={card}
+                            mini
+                            onTap={(e) =>
+                                take(
+                                    card,
+                                    e.currentTarget.getBoundingClientRect(),
+                                )
+                            }
+                        />
+                    ))}
+                </HandTray>
             </div>
             {hand.length === 0 && (
                 <p className="px-4 text-[13px] tabular-nums text-muted-foreground">

@@ -4,7 +4,8 @@ import { useStore } from "@nanostores/react";
 import { Ban, Dices, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { CardPick, useCardName } from "@/components/deck/CardTile";
+import { CardPick } from "@/components/deck/CardPick";
+import { useCardName } from "@/components/deck/CardTile";
 import {
     actionClass,
     boxClass,

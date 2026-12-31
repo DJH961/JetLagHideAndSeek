@@ -1,8 +1,11 @@
 /** Curses with which the hider looks into the deck. */
 import { useMemo, useState } from "react";
 
-import { actionClass, inputClass } from "@/components/hider/styles";
-import { Note } from "@/components/share/parts";
+import {
+    actionClass,
+    inputClass,
+    primaryClass,
+} from "@/components/hider/styles";
 import { Pair } from "@/components/tabs/parts";
 import {
     DECK_CURSES,
@@ -10,15 +13,10 @@ import {
     kindId,
     settleCurse,
 } from "@/lib/game/hiderDeck";
+import { cn } from "@/lib/utils";
 
-import {
-    CardTable,
-    CardText,
-    CardTile,
-    PickHead,
-    useCardName,
-} from "./CardTile";
-import { goClass } from "./Choose";
+import { CardPick } from "./CardPick";
+import { useCardName } from "./CardTile";
 import { CardPage } from "./Stage";
 
 type Task = { by: string; card: DeckCurse };
@@ -33,7 +31,6 @@ const Search = ({ task, pile, onClose }: Props) => {
     const nameOf = useCardName();
     const [query, setQuery] = useState("");
     const [chosen, setChosen] = useState<string[]>([]);
-    const [touched, setTouched] = useState<string>();
     const count = Math.min(DECK_CURSES["empty-mind"].cards, pile.length);
     // Equal cards once, or as often as they were chosen and one more
     const shown = useMemo(() => {
@@ -49,14 +46,13 @@ const Search = ({ task, pile, onClose }: Props) => {
                     .includes(query.trim().toLowerCase());
             });
     }, [pile, chosen, query]);
-    const ready = chosen.length === count;
     return (
         <CardPage
             label="Empty Mind"
-            title="Empty Mind"
+            title={`Choose any ${count}`}
             onClose={onClose}
             foot={
-                <Pair>
+                <Pair className="mx-2">
                     <button
                         type="button"
                         className={actionClass}
@@ -66,55 +62,39 @@ const Search = ({ task, pile, onClose }: Props) => {
                     </button>
                     <button
                         type="button"
-                        className={goClass("keep")}
-                        disabled={!ready}
+                        className={primaryClass}
+                        disabled={chosen.length !== count}
                         onClick={() => {
                             settleCurse(task, chosen);
                             onClose();
                         }}
                     >
-                        {ready
-                            ? `Take ${count}`
-                            : `Choose ${count - chosen.length}${chosen.length ? " more" : ""}`}
+                        Take {count}
                     </button>
                 </Pair>
             }
         >
-            <PickHead
-                purpose="keep"
-                title={`Take any ${count}`}
-                count={`${chosen.length} of ${count} chosen`}
-            />
-            <input
-                type="search"
-                className={`${inputClass} shrink-0`}
-                aria-label="Name of the card"
-                placeholder="Name of the card"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-            />
-            {shown.length === 0 && <Note>No such card in the deck.</Note>}
-            {shown.length > 0 && (
-                <CardTable cards={shown} fit>
-                    {(card, i) => (
-                        <CardTile
-                            key={card}
-                            card={card}
-                            nth={i}
-                            chosen={chosen.includes(card)}
-                            onTap={() => {
-                                setTouched(card);
-                                if (chosen.includes(card)) {
-                                    setChosen(chosen.filter((c) => c !== card));
-                                } else if (chosen.length < count) {
-                                    setChosen([...chosen, card]);
-                                }
-                            }}
-                        />
-                    )}
-                </CardTable>
-            )}
-            <CardText cards={pile} card={touched} />
+            <div className="jl-page mx-auto flex h-full w-full max-w-md flex-col gap-2 p-2">
+                <input
+                    type="search"
+                    className={cn(inputClass, "shrink-0")}
+                    aria-label="Name of the card"
+                    placeholder="Name of the card"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                />
+                <CardPick
+                    of="draw"
+                    cards={shown}
+                    chosen={chosen}
+                    count={`${chosen.length} of ${count} chosen`}
+                    title={`Choose any ${count}`}
+                    purpose="keep"
+                    scrolls
+                    empty="No such card in the deck."
+                    onChange={(next) => next.length <= count && setChosen(next)}
+                />
+            </div>
         </CardPage>
     );
 };
@@ -123,14 +103,14 @@ const Search = ({ task, pile, onClose }: Props) => {
 const Sort = ({ task, pile, onClose }: Props) => {
     const top = pile.slice(0, DECK_CURSES.prophet.cards);
     const [order, setOrder] = useState<string[]>([]);
-    const [touched, setTouched] = useState<string>();
     return (
         <CardPage
             label="Prophet"
-            title="Prophet"
+            title="The next cards"
+            fits
             onClose={onClose}
             foot={
-                <Pair>
+                <Pair className="mx-2">
                     <button
                         type="button"
                         className={actionClass}
@@ -140,7 +120,7 @@ const Sort = ({ task, pile, onClose }: Props) => {
                     </button>
                     <button
                         type="button"
-                        className={goClass("keep")}
+                        className={primaryClass}
                         disabled={order.length === 0}
                         onClick={() => {
                             settleCurse(task, [
@@ -155,30 +135,18 @@ const Sort = ({ task, pile, onClose }: Props) => {
                 </Pair>
             }
         >
-            <PickHead
-                purpose="keep"
-                title="Tap them in your order"
-                sub="Number 1 is drawn first. The rest keeps its order behind them."
-            />
-            <CardTable cards={top} fit>
-                {(card, i) => (
-                    <CardTile
-                        key={card}
-                        card={card}
-                        nth={i}
-                        place={order.indexOf(card) + 1}
-                        onTap={() => {
-                            setTouched(card);
-                            setOrder(
-                                order.includes(card)
-                                    ? order.filter((c) => c !== card)
-                                    : [...order, card],
-                            );
-                        }}
-                    />
-                )}
-            </CardTable>
-            <CardText cards={top} card={touched} />
+            <div className="jl-page mx-auto flex w-full max-w-md flex-col gap-2 p-2">
+                <p className="px-2 text-[13px] text-muted-foreground">
+                    Number 1 is drawn first, the rest after them.
+                </p>
+                <CardPick
+                    of="draw"
+                    cards={top}
+                    chosen={order}
+                    purpose="order"
+                    onChange={setOrder}
+                />
+            </div>
         </CardPage>
     );
 };

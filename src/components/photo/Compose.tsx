@@ -1,6 +1,6 @@
 import { useStore } from "@nanostores/react";
-import { Camera, Images, Plus, RotateCw, Share2, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { Camera, Images, RotateCw, Share2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 import { DeadlineLabel } from "@/components/game/AnswerTimer";
@@ -42,7 +42,7 @@ const FileButton = ({
     <label
         className={cn(
             primary ? primaryClass : actionClass,
-            "flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-ring",
+            "flex-1 cursor-pointer whitespace-nowrap px-1 focus-within:ring-2 focus-within:ring-ring",
         )}
     >
         <Icon aria-hidden className="size-5 shrink-0" />
@@ -74,56 +74,9 @@ const ALONE: Record<Draft["status"], string> = {
     ready: "Saved on this phone",
 };
 
-const Chosen = ({
-    askKey,
-    draft,
-    alone,
-    children,
-}: {
-    askKey: number;
-    draft: Draft;
-    alone: boolean;
-    /** Beside its cross. */
-    children?: ReactNode;
-}) => {
+const Chosen = ({ askKey, draft }: { askKey: number; draft: Draft }) => {
     const url = useObjectUrl(draft.blob);
-    if (alone) {
-        return (
-            <li className="min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-card">
-                <div className="h-44 bg-muted">
-                    {url && (
-                        <img
-                            src={url}
-                            alt="Chosen photo"
-                            className="size-full object-contain"
-                        />
-                    )}
-                </div>
-                <div className="flex min-h-11 items-center justify-between gap-1 border-t pl-3">
-                    <span
-                        role="status"
-                        className={cn(
-                            "min-w-0 text-[13px] text-muted-foreground",
-                            draft.status === "failed" &&
-                                "font-semibold text-foreground",
-                        )}
-                    >
-                        {ALONE[draft.status]}
-                    </span>
-                    <span className="flex-1" />
-                    {children}
-                    <button
-                        type="button"
-                        aria-label="Remove this photo"
-                        onClick={() => removeDraft(askKey, draft.id)}
-                        className="flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    >
-                        <X aria-hidden className="size-5" />
-                    </button>
-                </div>
-            </li>
-        );
-    }
+    const alone = !useStore(room);
     return (
         <li className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="relative overflow-hidden rounded-md border border-border">
@@ -150,14 +103,11 @@ const Chosen = ({
                     draft.status === "failed" && "font-semibold",
                 )}
             >
-                {STATUS[draft.status]}
+                {(alone ? ALONE : STATUS)[draft.status]}
             </span>
         </li>
     );
 };
-
-const foldClass =
-    "flex min-h-11 shrink-0 items-center gap-1 rounded-md px-2 text-[13px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 /** For hiders: take or choose pictures, then send them. */
 export const Compose = ({
@@ -177,8 +127,6 @@ export const Compose = ({
     const online = useOnline();
     const alone = !useStore(room);
     const [sharing, setSharing] = useState(false);
-    // One picture is enough as a rule
-    const [more, setMore] = useState(false);
 
     useEffect(() => {
         void restoreDrafts(askKey);
@@ -193,7 +141,6 @@ export const Compose = ({
     const stuck = !online || list.some((d) => !d.ref && d.failures >= 2);
 
     const add = async (files: File[]) => {
-        setMore(false);
         for (const file of files.slice(0, MAX_PHOTOS - list.length)) {
             try {
                 await addPhoto(askKey, file);
@@ -229,24 +176,7 @@ export const Compose = ({
             {list.length > 0 && (
                 <ul className="flex gap-2">
                     {list.map((draft) => (
-                        <Chosen
-                            key={draft.id}
-                            askKey={askKey}
-                            draft={draft}
-                            alone={alone}
-                        >
-                            {list.length === 1 && busy === 0 && (
-                                <button
-                                    type="button"
-                                    aria-expanded={more}
-                                    className={foldClass}
-                                    onClick={() => setMore(!more)}
-                                >
-                                    <Plus aria-hidden className="size-4" />
-                                    Another
-                                </button>
-                            )}
-                        </Chosen>
+                        <Chosen key={draft.id} askKey={askKey} draft={draft} />
                     ))}
                 </ul>
             )}
@@ -255,7 +185,7 @@ export const Compose = ({
                     Preparing the photo…
                 </p>
             )}
-            {list.length < MAX_PHOTOS && (!alone || !list.length || more) && (
+            {list.length < MAX_PHOTOS && (
                 <div className="flex flex-wrap gap-2">
                     <FileButton
                         label="Take photo"
@@ -282,12 +212,12 @@ export const Compose = ({
                 </button>
             )}
             {list.length > 0 && (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                     {alone && (
                         <button
                             type="button"
                             aria-label="Share it with another app"
-                            className={cn(actionClass, "min-w-0 flex-1")}
+                            className={cn(actionClass, "flex-1")}
                             disabled={sharing || stopped}
                             onClick={() => void sendOutside()}
                         >
@@ -297,7 +227,7 @@ export const Compose = ({
                     )}
                     <button
                         type="button"
-                        className={cn(primaryClass, "min-w-0 flex-1")}
+                        className={cn(primaryClass, "flex-1")}
                         disabled={!ready}
                         onClick={() => send(false)}
                     >

@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import { ArrowLeft, Skull } from "lucide-react";
 import { atom } from "nanostores";
 import {
+    type ComponentProps,
     type CSSProperties,
     type KeyboardEvent,
     type ReactNode,
@@ -13,6 +14,7 @@ import {
 
 import { RulesIcon } from "@/components/curses/RulesIcon";
 import type { CardKind } from "@/lib/game/hiderDeck";
+import { cn } from "@/lib/utils";
 
 import { CardTile, HandTray } from "./CardTile";
 import { CurseStar, tornEdges, tornLabel } from "./CurseStar";
@@ -30,11 +32,32 @@ export const useModal = () => {
     return ref;
 };
 
+/**
+ * In small steps until all is in sight, see `data-fit` in deck.css: smaller
+ * type, the hand as a line, smaller cards, and only then a text which is cut.
+ */
+const STEPS = 5;
+const fitIn = (dialog: HTMLElement, box: HTMLElement) => {
+    for (let step = 0; step <= STEPS; step++) {
+        dialog.dataset.fit = String(step);
+        if (box.scrollHeight <= box.clientHeight) break;
+    }
+    for (const told of box.querySelectorAll<HTMLElement>(".jl-read")) {
+        told.removeAttribute("data-cut");
+        const card = told.querySelector<HTMLElement>(".jl-wide")!;
+        told.toggleAttribute(
+            "data-cut",
+            card.scrollHeight > card.clientHeight + 1,
+        );
+    }
+};
+
 /** A page over the whole screen, as the pages of a panel look. */
 export const CardPage = ({
     label,
     title,
     back,
+    fits = false,
     onClose,
     onKeyDown,
     children,
@@ -44,6 +67,8 @@ export const CardPage = ({
     title: ReactNode;
     /** An arrow back; without, it is closed with a button of its own. */
     back?: boolean;
+    /** What is on it gets smaller until nothing has to scroll. */
+    fits?: boolean;
     onClose: () => void;
     onKeyDown?: (event: KeyboardEvent) => void;
     children: ReactNode;
@@ -51,6 +76,21 @@ export const CardPage = ({
     foot: ReactNode;
 }) => {
     const ref = useModal();
+    const box = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        if (!fits) return;
+        const fit = () => fitIn(ref.current!, box.current!);
+        fit();
+        // Also when a card is loaded, or the type of the phone changes
+        const watch = new ResizeObserver(fit);
+        watch.observe(box.current!);
+        for (const el of box.current!.querySelectorAll(
+            ".jl-page, .jl-wide-in",
+        )) {
+            watch.observe(el);
+        }
+        return () => watch.disconnect();
+    }, [fits]);
     return (
         <dialog
             ref={ref}
@@ -83,13 +123,14 @@ export const CardPage = ({
                         <RulesIcon section="cards" />
                     </div>
                 </header>
-                <div className="jl-page">
-                    <div className="jl-page-in">{children}</div>
+                <div
+                    ref={box}
+                    className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden"
+                >
+                    {children}
                 </div>
-                <div className="shrink-0">
-                    <div className="mx-auto flex w-full max-w-md flex-col gap-2 p-2">
-                        {foot}
-                    </div>
+                <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-2 pb-2">
+                    {foot}
                 </div>
             </div>
         </dialog>
@@ -97,8 +138,8 @@ export const CardPage = ({
 };
 
 /**
- * The hand on a page of its own: one card large, to flick through or to tap in
- * the row below. It grows from where it lay;
+ * The hand on a page of its own: one card large and the next ones beside it, to
+ * flick through or to tap in the row below. It grows from where it lay;
  * `children` are what can be done with the one in the middle.
  */
 export const HeldCards = ({
@@ -107,6 +148,8 @@ export const HeldCards = ({
     kinds,
     at,
     from,
+    of,
+    tile,
     onAt,
     onClose,
     children,
@@ -117,6 +160,10 @@ export const HeldCards = ({
     kinds: CardKind[];
     at: number;
     from?: DOMRect;
+    /** The tray of the row, where cards are chosen. */
+    of?: ComponentProps<typeof HandTray>["of"];
+    /** What the cards of the row say then. */
+    tile?: (card: string) => Partial<ComponentProps<typeof CardTile>>;
     onAt: (at: number) => void;
     onClose: () => void;
     children: ReactNode;
@@ -140,7 +187,7 @@ export const HeldCards = ({
     useLayoutEffect(() => {
         go(at, false);
         const el = row.current!;
-        const to = el.children[at].firstElementChild!.getBoundingClientRect();
+        const to = el.children[at].getBoundingClientRect();
         if (!from || !to.width || isCalm()) return;
         const x = from.x + from.width / 2 - (to.x + to.width / 2);
         const y = from.y + from.height / 2 - (to.y + to.height / 2);
@@ -184,13 +231,14 @@ export const HeldCards = ({
             }}
             foot={
                 <>
-                    {hand && hand.length > 1 && (
-                        <HandTray count={hand.length} index>
+                    {hand && (
+                        <HandTray count={hand.length} of={of} only={!!tile}>
                             {hand.map((card, i) => (
                                 <CardTile
                                     key={card}
                                     card={card}
                                     mini
+                                    {...tile?.(card)}
                                     up={i === at}
                                     onTap={() => go(i)}
                                 />
@@ -201,14 +249,24 @@ export const HeldCards = ({
                 </>
             }
         >
-            <div ref={row} onScroll={onScroll} className="jl-reel">
+            <div
+                ref={row}
+                onScroll={onScroll}
+                className="jl-hand relative my-auto flex shrink-0 snap-x snap-mandatory gap-4 overflow-x-auto py-4"
+            >
                 {kinds.map((kind, i) => (
                     <div
                         // The same card can be there twice, in one order
                         key={i}
                         aria-hidden={i !== at}
+                        onClick={() => i !== at && go(i)}
+                        className={cn(
+                            "w-[var(--held)] shrink-0 snap-center",
+                            kind.type === "curse" && "jl-torn",
+                        )}
+                        style={kind.type === "curse" ? tornEdges : undefined}
                     >
-                        <GameCard kind={kind} full className="jl-large" />
+                        <GameCard kind={kind} full />
                     </div>
                 ))}
             </div>

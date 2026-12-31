@@ -37,12 +37,6 @@ interface Due {
     die?: boolean;
 }
 
-const KEEP_ALL: Record<number, string> = {
-    0: "Nothing to keep",
-    1: "Keep this card",
-    2: "Keep both",
-};
-
 /** The deck itself, a little thinner as it runs out. */
 const Pile = ({ left, onTap }: { left: number; onTap: () => void }) => (
     <button
@@ -117,22 +111,8 @@ const Draw = ({
         return (
             <Choose
                 key={id}
-                title={number ? `Question ${number}` : "Your draw"}
-                head={
-                    offer.keep < offer.cards.length
-                        ? `Keep ${offer.keep} of ${offer.cards.length}`
-                        : (KEEP_ALL[offer.keep] ?? `Keep all ${offer.keep}`)
-                }
-                sub={
-                    <>
-                        {offer.label}
-                        {offer.asOne && (
-                            <span className="block">
-                                Pocketwatch: time bonuses count as one card.
-                            </span>
-                        )}
-                    </>
-                }
+                title={`${number ? `Question ${number}: draw` : "Draw"} ${offer.cards.length}, keep ${offer.keep}`}
+                label={offer.label}
                 cards={offer.cards}
                 count={offer.keep}
                 asOne={offer.asOne}
@@ -150,9 +130,8 @@ const Draw = ({
         return (
             <Choose
                 key={hand.join()}
-                title="Too many cards"
-                head={`Discard ${over} of ${hand.length}`}
-                sub={`Your hand holds ${limit}. Tap Later to play one instead.`}
+                title={`Discard ${over}`}
+                label={`Your hand holds ${limit}. Tap Later to play one.`}
                 cards={hand}
                 count={over}
                 purpose="discard"
@@ -172,7 +151,7 @@ const Draw = ({
         <Sheet key={key} label="Draw your cards" onDismiss={onLater}>
             <p className="text-[13px] text-muted-foreground">{label}</p>
             <h2 className="text-[17px] font-semibold">{drawText(cards)}</h2>
-            <Tray>
+            <Tray of="draw">
                 <Pile left={deck.pile?.length ?? 100} onTap={draw} />
             </Tray>
             {cards.times > 1 && (

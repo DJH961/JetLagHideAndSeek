@@ -13,7 +13,7 @@ import { room } from "@/lib/share/roomSession";
 import { tidyUp } from "@/lib/tidy";
 import { cn } from "@/lib/utils";
 
-import { Screen, sideBySide, Sparks } from "./Screen";
+import { endButtons, Screen, Sparks } from "./Screen";
 
 /** Asks first, as it counts for everybody. */
 export const EndGameButton = ({ className }: { className?: string }) => {
@@ -39,7 +39,7 @@ export const EndGameButton = ({ className }: { className?: string }) => {
                         after {count} {count === 1 ? "round" : "rounds"}.
                         Nothing is deleted, and you can still go on.
                     </Note>
-                    <div className={sideBySide}>
+                    <div className={endButtons}>
                         <button
                             type="button"
                             className={actionClass}
@@ -100,17 +100,16 @@ export const FinalScreen = () => {
             label="Final result"
             onDismiss={close}
             footer={
-                <div className={sideBySide}>
+                <div className={endButtons}>
                     <button
                         type="button"
-                        className={actionClass}
-                        aria-label="Play on: not over yet"
+                        className={cn(actionClass, "text-[13px]")}
                         onClick={() => {
                             continueGame();
                             finalScreen.set(false);
                         }}
                     >
-                        Play on
+                        Not over yet
                     </button>
                     <button
                         type="button"
@@ -129,6 +128,7 @@ export const FinalScreen = () => {
                 </div>
             }
         >
+            <Sparks />
             <div className="flex flex-col gap-3">
                 <h2 className="flex items-center justify-center gap-2 pt-2 text-[28px] font-black">
                     <Trophy aria-hidden className="size-7 shrink-0" />
@@ -140,8 +140,7 @@ export const FinalScreen = () => {
                     </p>
                 )}
                 {top && (
-                    <div className="relative rounded-md bg-primary p-4 text-center text-primary-foreground">
-                        <Sparks />
+                    <div className="flow-pop rounded-xl bg-primary p-4 text-center text-primary-foreground">
                         <Crown aria-hidden className="mx-auto size-9" />
                         <p className="break-words text-[28px] font-black leading-tight">
                             {joinNames(winners.map((r) => r.team))}
@@ -215,7 +214,7 @@ export const FinalScreen = () => {
                         Questions, results and curses go for good. The area,
                         house rules and players stay.
                     </Note>
-                    <div className={sideBySide}>
+                    <div className={endButtons}>
                         <button
                             type="button"
                             className={actionClass}

@@ -7,33 +7,30 @@ const MOTION = `
     .flow-rise { animation: flow-rise 0.45s ease-out both; }
     .flow-pop { animation: flow-pop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
     .flow-drop { animation: flow-drop 0.6s 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
-    .flow-spark { display: block; position: absolute; top: -8px; width: 7px; height: 7px; animation: flow-fall 1.8s ease-in both; }
+    .flow-spark { display: block; position: absolute; top: -12px; width: 8px; height: 8px; animation: flow-fall 2.6s ease-in both; }
 }
 [data-skip] .flow-rise, [data-skip] .flow-pop, [data-skip] .flow-drop { animation: none; }
 [data-skip] .flow-spark { display: none; }
 @keyframes flow-rise { from { opacity: 0.3; transform: translateY(8px); } }
 @keyframes flow-pop { from { opacity: 0; transform: scale(0.4); } }
 @keyframes flow-drop { from { opacity: 0; transform: translateY(-140px) scale(1.08); } }
-@keyframes flow-fall { 70% { opacity: 1; } to { top: 100%; opacity: 0; } }
+@keyframes flow-fall { to { transform: translateY(100dvh); opacity: 0; } }
 `;
 
-/**
- * Falls once, at the start of an end screen, left and right of what stands in
- * the middle of its parent and never over the words.
- */
+/** Falls once, at the start of an end screen, at both sides and behind the text. */
 export const Sparks = () => (
     <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden"
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
     >
-        {Array.from({ length: 20 }, (_, i) => (
+        {Array.from({ length: 24 }, (_, i) => (
             <span
                 key={i}
                 className="flow-spark"
                 style={{
                     [i % 2 ? "left" : "right"]: `${(i * 5) % 11}%`,
-                    background: `hsl(${(i * 67) % 360} 70% 55%)`,
-                    animationDelay: `${(i % 7) * 0.12}s`,
+                    background: `hsl(${(i * 67) % 360} 85% 55%)`,
+                    animationDelay: `${(i % 8) * 0.14}s`,
                 }}
             />
         ))}
@@ -49,7 +46,6 @@ export const Screen = ({
     onDismiss,
     onTap,
     skip,
-    head,
     footer,
     children,
 }: {
@@ -57,8 +53,6 @@ export const Screen = ({
     onDismiss: () => void;
     onTap?: () => void;
     skip?: boolean;
-    /** Stays above what scrolls. */
-    head?: ReactNode;
     footer?: ReactNode;
     children: ReactNode;
 }) => {
@@ -85,7 +79,6 @@ export const Screen = ({
         >
             <style>{MOTION}</style>
             <div className="mx-auto flex h-full w-full max-w-md flex-col pt-[env(safe-area-inset-top)]">
-                {head && <div className="shrink-0">{head}</div>}
                 <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-3">
                     {children}
                 </div>
@@ -99,6 +92,10 @@ export const Screen = ({
     );
 };
 
-/** Buttons side by side, never stacked, each on one line. */
+/** Buttons side by side, never stacked. */
 export const sideBySide =
-    "flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:whitespace-nowrap [&>button]:px-2";
+    "flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2";
+
+/** The same below an end screen: each on one line, as wide as its words need. */
+export const endButtons =
+    "flex gap-2 [&>button]:min-w-0 [&>button]:flex-auto [&>button]:whitespace-nowrap [&>button]:px-2";
