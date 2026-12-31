@@ -74,17 +74,17 @@ export const AskBar = ({ className }: { className?: string }) => {
                     <div className="grid grid-cols-2 gap-1">
                         <button
                             type="button"
-                            className={actionClass}
-                            onClick={dropProposals}
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
                             className={primaryClass}
                             onClick={askProposals}
                         >
                             Ask the {other}
+                        </button>
+                        <button
+                            type="button"
+                            className={actionClass}
+                            onClick={dropProposals}
+                        >
+                            Cancel
                         </button>
                     </div>
                 </>

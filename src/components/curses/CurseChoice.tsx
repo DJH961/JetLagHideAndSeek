@@ -43,13 +43,13 @@ const Source = ({ group }: { group: CurseGroup }) => {
     const Arrow = open ? ChevronUp : ChevronDown;
     return (
         <div role="group" aria-label={title}>
-            <div className="flex items-stretch">
+            <div className="flex items-stretch hover:bg-accent">
                 <button
                     type="button"
                     aria-expanded={open}
                     aria-controls={list}
                     className={cn(
-                        "flex min-h-[52px] min-w-0 flex-1 items-center gap-3 py-2 pl-4 pr-2 text-left hover:bg-accent",
+                        "flex min-h-[52px] min-w-0 flex-1 items-center gap-3 py-2 pl-4 pr-2 text-left",
                         FOCUS,
                     )}
                     onClick={() => setOpen(!open)}
@@ -80,10 +80,7 @@ const Source = ({ group }: { group: CurseGroup }) => {
                         role="switch"
                         aria-checked={on.length > 0}
                         aria-label={title}
-                        className={cn(
-                            "flex shrink-0 items-center px-4 hover:bg-accent",
-                            FOCUS,
-                        )}
+                        className={cn("flex shrink-0 items-center px-4", FOCUS)}
                         onClick={() =>
                             choose(
                                 on.length ? [] : cards.map((c) => c.id),

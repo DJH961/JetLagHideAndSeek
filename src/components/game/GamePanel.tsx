@@ -365,7 +365,7 @@ const Finish = ({ clock }: { clock: GameClock }) => {
                         });
                     }}
                 >
-                    {wasFound ? "Not found after all" : "Go on playing"}
+                    {wasFound ? "Not found yet" : "Go on playing"}
                 </button>
                 <button
                     type="button"

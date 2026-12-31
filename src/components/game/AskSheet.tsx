@@ -169,9 +169,6 @@ const Report = ({
                 {EFFECT[why]}
                 {inRoom && " Time until they agree counts too."}
             </Note>
-            <button type="button" className={actionClass} onClick={onClose}>
-                Cancel
-            </button>
             <button
                 type="button"
                 className={primaryClass}
@@ -187,6 +184,9 @@ const Report = ({
                 }}
             >
                 {inRoom ? "Ask the hiders" : "Put it right"}
+            </button>
+            <button type="button" className={actionClass} onClick={onClose}>
+                Cancel
             </button>
         </>
     );

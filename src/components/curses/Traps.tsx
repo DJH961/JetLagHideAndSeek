@@ -64,21 +64,21 @@ const Row = ({ trap, hiding }: { trap: Trap; hiding: boolean }) => {
                 <div className="flex gap-2">
                     <button
                         type="button"
-                        className={cn(actionClass, small)}
-                        onClick={() => setSure(null)}
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        type="button"
                         className={cn(primaryClass, small)}
                         onClick={act}
                     >
                         {sure === "spring"
-                            ? `Yes, +${trapWorth(trap, now).minutes} min`
+                            ? `Yes, hiders get ${trapWorth(trap, now).minutes} min`
                             : sprung
-                              ? "Yes, take it back"
+                              ? "Yes, take the time back"
                               : "Yes, remove it"}
+                    </button>
+                    <button
+                        type="button"
+                        className={cn(actionClass, small)}
+                        onClick={() => setSure(null)}
+                    >
+                        Cancel
                     </button>
                 </div>
             ) : (

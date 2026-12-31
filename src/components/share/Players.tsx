@@ -245,19 +245,6 @@ export const Players = () => {
     return (
         <>
             <Pair className="mx-2">
-                <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    className={actionClass}
-                    onClick={() => setChanging(true)}
-                >
-                    {hiding ? (
-                        <Search aria-hidden className="size-4 shrink-0" />
-                    ) : (
-                        <EyeOff aria-hidden className="size-4 shrink-0" />
-                    )}
-                    Change my role
-                </button>
                 {!gone && (
                     <button
                         type="button"
@@ -269,6 +256,19 @@ export const Players = () => {
                         Invite players
                     </button>
                 )}
+                <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    className={actionClass}
+                    onClick={() => setChanging(true)}
+                >
+                    {hiding ? (
+                        <Search aria-hidden className="size-4 shrink-0" />
+                    ) : (
+                        <EyeOff aria-hidden className="size-4 shrink-0" />
+                    )}
+                    Change role
+                </button>
             </Pair>
             {inviting && (
                 <div className="mx-2 rounded-md border bg-card p-1.5">

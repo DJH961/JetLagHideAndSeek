@@ -293,7 +293,9 @@ export const prepareArea = async (only?: PrepareFailures) => {
                     ));
                     if (failures.places.length > 0) {
                         failures.messages.push(
-                            `Places not downloaded: ${failures.places.join(", ").replaceAll("_", " ")}`,
+                            failures.places.length > 3
+                                ? `Places: ${failures.places.length} kinds did not load`
+                                : `Places: ${failures.places.join(", ").replaceAll("_", " ")} did not load`,
                         );
                     }
                 } catch (error) {

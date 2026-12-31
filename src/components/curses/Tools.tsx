@@ -224,11 +224,6 @@ const CoinTool = ({ curse, hiding }: Props<"coin">) => {
                             : "Call it, the app flips the coin"}
                     </p>
                     <Pair>
-                        <Side
-                            text={real ? "Use the app" : "Real coin"}
-                            off={waiting}
-                            onTap={() => setReal(!real)}
-                        />
                         {real ? (
                             <>
                                 <Side
@@ -252,6 +247,11 @@ const CoinTool = ({ curse, hiding }: Props<"coin">) => {
                                 />
                             ))
                         )}
+                        <Side
+                            text={real ? "Use app" : "Real coin"}
+                            off={waiting}
+                            onTap={() => setReal(!real)}
+                        />
                     </Pair>
                 </>
             )}

@@ -198,17 +198,23 @@ export const Fortuna = ({ askKey }: { askKey: number }) => {
                 Fortuna: roll before you draw? 4 to 6 gives twice the cards, 1
                 to 3 none.
             </p>
-            {real ? (
-                <DieInput label="Your die showed" onPick={rolled} />
-            ) : (
-                <Pair>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        onClick={() => rollFortuna(askKey, 0)}
-                    >
-                        No roll
-                    </button>
+            <Pair>
+                <button
+                    type="button"
+                    className={primaryClass}
+                    onClick={() => rolled(1 + Math.floor(Math.random() * 6))}
+                >
+                    <Dices aria-hidden className="size-4" />
+                    Roll
+                </button>
+                <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() => rollFortuna(askKey, 0)}
+                >
+                    No roll
+                </button>
+                {!real && (
                     <button
                         type="button"
                         className={actionClass}
@@ -216,18 +222,9 @@ export const Fortuna = ({ askKey }: { askKey: number }) => {
                     >
                         Real die
                     </button>
-                    <button
-                        type="button"
-                        className={primaryClass}
-                        onClick={() =>
-                            rolled(1 + Math.floor(Math.random() * 6))
-                        }
-                    >
-                        <Dices aria-hidden className="size-4 shrink-0" />
-                        Roll
-                    </button>
-                </Pair>
-            )}
+                )}
+            </Pair>
+            {real && <DieInput label="Your die showed" onPick={rolled} />}
         </div>
     );
 };
@@ -278,9 +275,6 @@ function DrawSheet() {
                 </p>
             )}
             {next.die && <Fortuna askKey={next.key} />}
-            <button type="button" className={actionClass} onClick={putOff}>
-                Later
-            </button>
             <button
                 type="button"
                 className={next.die ? actionClass : primaryClass}
@@ -289,6 +283,9 @@ function DrawSheet() {
                 {next.cards.draw * next.cards.times === 1
                     ? "I have drawn it"
                     : "I have drawn them"}
+            </button>
+            <button type="button" className={actionClass} onClick={putOff}>
+                Later
             </button>
         </Sheet>
     );

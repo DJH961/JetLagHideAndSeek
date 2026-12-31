@@ -15,13 +15,10 @@ import {
 import { room } from "@/lib/share/roomSession";
 
 const dayText = (at: number) =>
-    new Date(at).toLocaleDateString("en-GB", {
+    new Date(at).toLocaleDateString("en-US", {
         day: "numeric",
         month: "short",
     });
-
-const WHY =
-    "Loads the data for all questions now. Otherwise each question loads its own, which needs a signal.";
 
 /** State and action in words, for the area as it is now. */
 export const usePreload = () => {
@@ -37,8 +34,8 @@ export const usePreload = () => {
         return {
             state: "loading" as const,
             inRoom,
-            text: `Loading ${run.percent} %: ${run.progress}`,
-            short: `Preloading map data, ${run.percent} %`,
+            text: `Loading ${run.percent}%: ${run.progress}`,
+            short: `Preloading map data, ${run.percent}%`,
             action: "Stop",
             act: cancelPrepare,
         };
@@ -70,7 +67,9 @@ export const usePreload = () => {
         text:
             inRoom && !stopped
                 ? "Loads by itself while you are in this room."
-                : `${stopped ? "Stopped." : "Optional."} ${WHY}`,
+                : stopped
+                  ? "Stopped. Each question loads its own, with a signal."
+                  : "Optional: all questions at once. Else each loads its own, with a signal.",
         action: "Preload",
         act: () => void prepareArea(),
     };
