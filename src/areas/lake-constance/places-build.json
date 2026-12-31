@@ -24,7 +24,21 @@
                     "amenity": "^(fast_food|restaurant)$",
                     "name": "döner|Döner|doner|kebab|kebap"
                 }
-            ]
+            ],
+            "drop": {
+                "node/2378838284": "doubtful, taken out by the owner: only sells kebab among other things",
+                "node/7386304401": "doubtful, taken out by the owner: only sells kebab among other things",
+                "node/2701233150": "doubtful, taken out by the owner: only sells kebab among other things",
+                "node/1435674077": "doubtful, taken out by the owner: only sells kebab among other things",
+                "node/7036639942": "doubtful, taken out by the owner: only sells kebab among other things",
+                "node/12108377635": "doubtful, taken out by the owner: only sells kebab among other things",
+                "node/5021005009": "doubtful, taken out by the owner: only sells kebab among other things",
+                "way/1365983287": "doubtful, taken out by the owner: only sells kebab among other things",
+                "node/5120299154": "doubtful, taken out by the owner: only sells kebab among other things",
+                "node/4092637290": "doubtful, taken out by the owner: only sells kebab among other things",
+                "node/5191262353": "doubtful, taken out by the owner: only sells kebab among other things",
+                "way/230058035": "doubtful, taken out by the owner: only sells kebab among other things"
+            }
         },
         "bakery": {
             "filters": [
@@ -48,7 +62,27 @@
                 }
             ],
             "drop": {
-                "node/5003371855": "a van which moves around"
+                "node/5003371855": "a van which moves around",
+                "node/12880623202": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/4759754443": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/899490194": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/668982418": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/3124060440": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/3814158122": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/12049371273": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/659907485": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/691565872": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/5894539273": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/1363603202": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/7132233582": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/177717858": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/6898778473": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/8183380233": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/6221895514": "doubtful, taken out by the owner: a café with ice cream among many things",
+                "node/1567061991": "doubtful, taken out by the owner: a café with ice cream among many things"
+            },
+            "names": {
+                "node/12073915145": "Conte, Kluftern"
             }
         },
         "bathing": {
@@ -71,7 +105,37 @@
                 "way/673199229": "the non-swimmer part of a pool, no spot of its own",
                 "node/63310563": "beach of a campsite, for its guests",
                 "way/668130535": "yacht club beach",
-                "way/938046132": "beach of a guest house"
+                "way/938046132": "beach of a guest house",
+                "way/156657226": "doubtful, taken out by the owner: for guests or paying visitors",
+                "way/1305786907": "doubtful, taken out by the owner: for guests or paying visitors",
+                "way/1508271477": "doubtful, taken out by the owner: for guests or paying visitors",
+                "way/1537736508": "doubtful, taken out by the owner: for guests or paying visitors",
+                "way/1332920256": "doubtful, taken out by the owner: for guests or paying visitors",
+                "way/1147588128": "doubtful, taken out by the owner: a nude beach",
+                "way/668127268": "doubtful, taken out by the owner: a nude beach",
+                "node/1630437012": "doubtful, taken out by the owner: a nude beach",
+                "way/121926624": "doubtful, taken out by the owner: a nude beach",
+                "way/17760750": "doubtful, taken out by the owner: a whole small lake",
+                "way/112688120": "doubtful, taken out by the owner: a whole small lake",
+                "way/175868151": "doubtful, taken out by the owner: a whole small lake",
+                "way/60000655": "doubtful, taken out by the owner: a whole small lake",
+                "way/9374063": "doubtful, taken out by the owner: a whole small lake",
+                "way/1083108425": "doubtful, taken out by the owner: perhaps no place to swim",
+                "way/1044787718": "doubtful, taken out by the owner: perhaps no place to swim",
+                "way/1054350547": "doubtful, taken out by the owner: perhaps no place to swim",
+                "way/1147636111": "doubtful, taken out by the owner: perhaps no place to swim",
+                "way/1171114223": "doubtful, taken out by the owner: for guests or paying visitors",
+                "way/1508271478": "doubtful, taken out by the owner: for guests or paying visitors",
+                "way/1054360979": "doubtful, taken out by the owner: a nude beach",
+                "node/8735977024": "doubtful, taken out by the owner: a nude beach",
+                "way/1392839083": "doubtful, taken out by the owner: perhaps no place to swim",
+                "way/1171114224": "doubtful, taken out by the owner: for guests or paying visitors",
+                "node/9062964782": "doubtful, taken out by the owner: a nude beach",
+                "node/9062964783": "doubtful, taken out by the owner: a nude beach",
+                "node/9062964784": "doubtful, taken out by the owner: a nude beach",
+                "way/162685809": "doubtful, taken out by the owner: a nude beach",
+                "way/1535647114": "doubtful, taken out by the owner: beside a spot which is only for guests",
+                "way/162833342": "doubtful, taken out by the owner: a nude beach"
             },
             "names": {
                 "way/28350788": "Bodensee-Therme Konstanz"
@@ -100,14 +164,26 @@
                 "way/209117483": "the same place as Burg Ittendorf",
                 "node/891477480": "the same place as the outline Castell",
                 "way/584852094": "the same house as Tschitscherschlößchen",
-                "way/131840863": "a villa, not a castle"
+                "way/131840863": "a villa, not a castle",
+                "way/51327844": "doubtful, taken out by the owner: a private or small house",
+                "way/166218247": "doubtful, taken out by the owner: a private or small house",
+                "way/204485470": "doubtful, taken out by the owner: a private or small house",
+                "way/98495531": "doubtful, taken out by the owner: a private or small house",
+                "way/137602123": "doubtful, taken out by the owner: a private or small house",
+                "way/425353207": "doubtful, taken out by the owner: a private or small house",
+                "way/309211165": "doubtful, taken out by the owner: a private or small house",
+                "way/641727558": "doubtful, taken out by the owner: a private or small house",
+                "way/229914502": "doubtful, taken out by the owner: a private or small house",
+                "way/282340334": "doubtful, taken out by the owner: a private or small house",
+                "node/7158258898": "doubtful, taken out by the owner: a ruin with little left",
+                "node/9442024453": "doubtful, taken out by the owner: a ruin with little left",
+                "node/1225586743": "doubtful, taken out by the owner: right beside Burg Wildenstein"
             },
             "names": {
                 "way/200969334": "Neues Schloss Kißlegg",
                 "node/513340444": "Altes Schloss Kißlegg",
                 "way/204182586": "Schloss Castell",
                 "way/211154364": "Schloss Altmannshofen",
-                "way/425353207": "Schlössli Büßlingen",
                 "node/1773939767": "Schloss Eppishausen",
                 "way/130550351": "Schloss Gayenhofen, Bludenz",
                 "way/79620363": "Altes Schloss, Tettnang",
@@ -131,12 +207,30 @@
             "drop": {
                 "node/5658539928": "a pizza place",
                 "node/6284572156": "a cider and juice maker, not a brewery",
-                "node/11704455065": "a hobby workshop"
+                "node/11704455065": "a hobby workshop",
+                "node/10936311092": "doubtful, taken out by the owner: an inn which brews itself",
+                "way/87414926": "doubtful, taken out by the owner: an inn which brews itself",
+                "way/186110195": "doubtful, taken out by the owner: an inn which brews itself",
+                "node/1272520991": "doubtful, taken out by the owner: an inn which brews itself",
+                "node/1313260924": "doubtful, taken out by the owner: an inn which brews itself",
+                "way/126332207": "doubtful, taken out by the owner: an inn which brews itself",
+                "node/413890873": "doubtful, taken out by the owner: an inn which brews itself",
+                "node/567443026": "doubtful, taken out by the owner: an inn which brews itself",
+                "node/616127619": "doubtful, taken out by the owner: an inn which brews itself",
+                "way/710939125": "doubtful, taken out by the owner: an inn which brews itself",
+                "way/191263786": "doubtful, taken out by the owner: an inn which brews itself",
+                "way/110289512": "doubtful, taken out by the owner: an inn which brews itself",
+                "node/4816642382": "doubtful, taken out by the owner: an inn which brews itself",
+                "way/323227454": "doubtful, taken out by the owner: an inn which brews itself",
+                "node/2931732572": "doubtful, taken out by the owner: an inn which brews itself",
+                "node/4792183182": "doubtful, taken out by the owner: an inn which brews itself",
+                "node/3499562348": "doubtful, taken out by the owner: an inn which brews itself",
+                "node/7955950747": "doubtful, taken out by the owner: closed or a drinks shop",
+                "way/122777702": "doubtful, taken out by the owner: closed or a drinks shop",
+                "node/825272402": "doubtful, taken out by the owner: closed or a drinks shop"
             },
-            "keep": {
-                "way/122777702": "its inn closed in September 2024 and the map says the future is open",
-                "way/87414926": "a steak house which brews itself, by the map",
-                "node/10936311092": "a restaurant which brews itself, by the map"
+            "names": {
+                "node/9992406417": "Brauhaus Schaan"
             }
         },
         "pier": {
@@ -157,7 +251,14 @@
                 "node/119974645": "the boat to the rock in the Rhine Falls",
                 "node/10676967889": "gravel works at the Rhine mouth, no passenger landing",
                 "node/747419802": "a small river ferry on the Sitter, far from the lake",
-                "node/13078248032": "tour boats at the Rhine Falls"
+                "node/13078248032": "tour boats at the Rhine Falls",
+                "node/297248335": "doubtful, taken out by the owner: unclear which boats call",
+                "node/13078248033": "doubtful, taken out by the owner: unclear which boats call",
+                "node/984030031": "doubtful, taken out by the owner: unclear which boats call",
+                "node/11142512180": "doubtful, taken out by the owner: a small solar ferry",
+                "node/11142461420": "doubtful, taken out by the owner: a small solar ferry",
+                "node/13078248034": "doubtful, taken out by the owner: unclear which boats call",
+                "node/30015167": "doubtful, taken out by the owner: unclear which boats call"
             },
             "names": {
                 "node/290061019": "Mainau",
@@ -168,13 +269,9 @@
                 "node/1161479263": "Konstanz Seestraße",
                 "node/5062852313": "Konstanz Bodenseeforum",
                 "node/277749333": "Ermatingen",
-                "node/297248335": "Marienschlucht",
                 "node/808535627": "Horn TG",
-                "node/300542374": "Horn (Höri)"
-            },
-            "keep": {
-                "node/297248335": "the Marienschlucht was closed for years after a landslide",
-                "node/984030031": "at the Rheinau power station, unclear which boats call"
+                "node/300542374": "Horn (Höri)",
+                "node/263765368": "Reichenau (regular ships)"
             }
         },
         "aldi": {

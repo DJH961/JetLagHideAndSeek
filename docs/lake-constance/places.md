@@ -1,18 +1,18 @@
 # Places for the regional questions
 
-From OpenStreetMap, 31 December 2026. Please look at the doubtful entries. To
-change a list, edit `src/areas/lake-constance/places-build.json` (`drop`, `keep`,
-`names`) and run the two scripts again.
+From OpenStreetMap, 31 December 2026. All entries marked as doubtful were taken
+out on the owner's word; each is under `drop` with its reason. To change a list,
+edit `src/areas/lake-constance/places-build.json` (`drop`, `keep`, `names`) and run the two scripts again.
 
 | Set | Listed |
 | --- | --- |
-| Döner | 294 |
+| Döner | 282 |
 | Bakeries | 782 |
-| Ice cream parlours | 183 |
-| Bathing spots | 235 |
-| Castles | 263 |
-| Breweries | 46 |
-| Ship piers | 60 |
+| Ice cream parlours | 166 |
+| Bathing spots | 223 |
+| Castles | 250 |
+| Breweries | 26 |
+| Ship piers | 57 |
 | Aldi or Hofer | 74 |
 
 Places outside the game area, closed or disused places and doubles (same name
@@ -20,7 +20,7 @@ within 100 m) are out. Places without a name are out, except bathing spots.
 
 ## Döner
 
-**Doubtful:** some are pizzerias, cafés or restaurants which only say on the map
+**Doubtful, taken out:** pizzerias, cafés or restaurants which only say on the map
 that they also sell kebab: Pizzeria Bella Italia, Pizzeria Pronto, Pronto Pizza,
 La Strada Pizza-Lieferservice (delivery), Host Pizza, Café Antik, Bistro Babylon,
 Restaurant Kränzlin, Roava Dining, Wiffe 74, Bossa Pasta, Olivenheim Feinkost.
@@ -38,7 +38,7 @@ Counted: ice cream shops, cafés and snack bars which list ice cream, and other
 places only if their name says ice cream (Eis, Gelat, Glace). So a restaurant or
 pizzeria with ice cream on the menu is not here.
 
-**Doubtful:** cafés where ice cream is one thing among many, such as Walz
+**Doubtful, taken out:** cafés where ice cream is one thing among many, such as Walz
 Bäckerei, Museumscafé and Café Engel.
 
 **Dropped:** Eiscafe Venezia (marked closed), Carcajou Mobile (a van), 6 without
@@ -50,7 +50,7 @@ Beaches and bathing places. Those without a name are called after the nearest
 place, such as "Bathing spot, Hagnau am Bodensee 2". Nameless ones within 300 m
 of another spot are left out, else one shore would list ten little beaches.
 
-**Doubtful:**
+**Doubtful, taken out:**
 - May cost money or be for guests only: "Bathing spot" at Au, Dingelsdorf,
   Frenkenbach, Gaschurn, Iznang and Radolfzell.
 - Nude beaches: FKK Strand Hard, FKK-Badestrand Süßenmühle, FKK-Strand
@@ -70,7 +70,7 @@ of a pool).
 Castles, palaces, manor houses and ruins with something to see. Private ones
 stay: they are landmarks, seen from outside.
 
-**Doubtful:**
+**Doubtful, taken out:**
 - Private or small houses which may not look like a castle: Löwenhof,
   Holdereggen Schlössle (flats), Unterhof, Schlößli Hoornstaad, the many
   "Schlössli".
@@ -93,48 +93,49 @@ Schloss Rauenstein, Schloss Altmannshofen, Schlössli Büßlingen, Mittelweiherb
 
 ## Breweries
 
-**Doubtful:**
+**Doubtful, taken out:**
 - Brauerei Krone: its inn closed in 2024, the future is open.
-- Bahnhof 1911 - Steak & Grill, Augarten and other inns which brew themselves.
+- All 17 inns which brew themselves, such as Augarten, Brauhaus Joh. Albrecht,
+  Barfüßer and Max & Moritz.
 - Brauer Bischoff (a drinks shop), Stammheimer Hopfentropfen.
 
 **Dropped:** Pronto Pizza Presto (pizza), Mosterei Möhl (cider and juice), Pfänder
 Bräu (hobby workshop), 2 without a name.
 
-All 46: Augarten, Bahnhof 1911, Barfuss Brauerei, Barfüßer die Hausbrauerei,
-Biersiederei, Fohrenburg, Brauer Bischoff, Brauerei Egg, Falken, Frastanzer,
-Härle, Krone, Leibinger, Simmerberg, Weberbeck, Brauereigasthof Engel,
-Brauereigasthof Schöre, Brauhaus Joh. Albrecht, Brauhaus Frauenfeld, Brauhaus
-Schaan, Brauwerk, CM Brauhaus, Constanzer Wirtshaus, Edelweissbrauerei Farny,
-Frohsinn, Max & Moritz, Gässli Bräu, Heimbräu, Hermann Bier, Hopfengut No20,
-Hotel und Bräustüble zur Post, Huus-Braui, Inselbrauerei, Königsegger
-WalderBräu, Leutkircher Kulturbrauerei, Meckatzer Löwenbräu, Mohrenbrauerei,
-Reichenauer Inselbier, Ruppaner Brauerei, Schlossbier, Schlossbrauerei Aulendorf,
-Stammheimer Hopfentropfen, Steinacher Hausbrauerei, Stoffel's Stadtbräu,
-Thurtalbräu, Wirtshaus Schalander.
+All 26: Barfuss Brauerei, Biersiederei, Brau Union Brauerei Fohrenburg,
+Brauerei Egg, Brauerei Falken, Brauerei Frastanzer, Brauerei Härle,
+Brauerei Leibinger, Brauerei Weberbeck, Brauhaus Schaan, CM Brauhaus,
+Edelweissbrauerei Farny, Gässli Bräu, Heimbräu, Hermann Bier, Huus-Braui,
+Inselbrauerei, Königsegger WalderBräu AG, Meckatzer Löwenbräu, Mohrenbrauerei,
+Reichenauer Inselbier, Ruppaner Brauerei, Schlossbier,
+Schlossbrauerei Aulendorf, Steinacher Hausbrauerei, Thurtalbräu.
 
 ## Ship piers
 
 Piers within 500 m are one landing, named after the town.
 
-**Doubtful:**
+**Doubtful, taken out:**
 - Marienschlucht: the gorge was closed for years after a landslide.
 - Rheinau: at the power station, unclear which boats call.
 - Reichenau (An der Schiffslände) and Mannenbach-Salenstein: small solar ferry.
-- Landings only used by trip boats may be among them, such as at Neuhausen.
+- Neuhausen: only trip boats at the Rhine Falls.
+
+The piers of the regular ships at Mannenbach and Reichenau stay.
 
 **Dropped:** two river ferry landings on the Sitter, the Rhine Falls boats (two
-entries, one other Neuhausen landing stays), a gravel works landing at Hard.
+entries), a gravel works landing at Hard.
 
-All 60: Allensbach, Altenrhein, Altnau, Arbon, Berlingen, Bodman, Bottighofen,
-Bregenz, Büsingen, Diessenhofen, Dingelsdorf, Ermatingen, Friedrichshafen,
-Gaienhofen, Gottlieben, Güttingen, Hagnau, Hard, Hemmenhofen, Horn (Höri), Horn
-TG, Immenstaad, Iznang, Konstanz (Bodenseeforum, Hafen, Seestraße, Therme,
-Staad), Kressbronn, Kreuzlingen Hafen, Langenargen, Lindau, Ludwigshafen, Mainau,
-Mammern, Mannenbach-Salenstein, Marienschlucht, Meersburg, Neuhausen,
-Nonnenhorn, Nußdorf, Radolfzell, Reichenau (two), Rheinau, Rheineck, Romanshorn,
-Rorschach, Schaffhausen, Sipplingen, Staad SG, Steckborn, Stein am Rhein,
-Unteruhldingen, Uttwil, Wallhausen, Wangen, Wasserburg, Öhningen, Überlingen.
+All 57: Allensbach, Altenrhein, Altnau, Arbon, Berlingen, Bodman, Bottighofen,
+Bregenz, Büsingen am Hochrhein, Diessenhofen, Dingelsdorf, Ermatingen,
+Friedrichshafen, Gaienhofen, Gottlieben, Güttingen, Hagnau am Bodensee, Hard,
+Hemmenhofen, Horn (Höri), Horn TG, Immenstaad am Bodensee, Iznang,
+Konstanz Bodenseeforum, Konstanz Hafen, Konstanz Seestraße, Konstanz Therme,
+Konstanz-Staad, Kressbronn am Bodensee, Kreuzlingen Hafen, Langenargen,
+Lindau (Bodensee), Ludwigshafen, Mainau, Mammern, Mannenbach-Salenstein,
+Meersburg, Nonnenhorn, Nußdorf, Radolfzell am Bodensee, Reichenau,
+Reichenau (regular ships), Rheineck, Romanshorn, Rorschach, Schaffhausen, Sipplingen,
+Staad SG, Steckborn, Stein am Rhein, Unteruhldingen, Uttwil, Wallhausen, Wangen,
+Wasserburg (Bodensee), Öhningen, Überlingen.
 
 ## Aldi or Hofer
 
