@@ -99,6 +99,9 @@ export const degreeStep = (type: string | undefined, size: GameSize) =>
 /** The questions which exist once per level of division. */
 export const DIVISIONS = ["zone", "letter-zone", "admin-measure"];
 
+/** The levels of division which the map knows. */
+export const LEVELS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+
 export type DistanceType = "radius" | "thermometer";
 
 const MILE_KM = 1.609344;
@@ -134,16 +137,18 @@ export const offeredDistances = (
     type: DistanceType,
     chosen: Edition,
     size: GameSize,
-    rules: Pick<HouseRules, "distances" | "xRadar" | "xThermometer">,
+    rules: Pick<HouseRules, "distances" | "xRadar" | "xThermometer" | "picks">,
 ): Distance[] =>
-    sortedDistances(
-        rules.distances?.[type] ??
-            (hasShortList(type, rules)
-                ? EXPERT_DISTANCES[chosen][type][size]
-                : type === "radius"
-                  ? EDITIONS[chosen].radar
-                  : thermometerDistances(chosen, size)),
-    );
+    !isAsked(type, rules)
+        ? []
+        : sortedDistances(
+              rules.distances?.[type] ??
+                  (hasShortList(type, rules)
+                      ? EXPERT_DISTANCES[chosen][type][size]
+                      : type === "radius"
+                        ? EDITIONS[chosen].radar
+                        : thermometerDistances(chosen, size)),
+          );
 
 /**
  * Whether seekers may type their own: radars unless the house rules forbid it,
@@ -152,13 +157,17 @@ export const offeredDistances = (
  */
 export const freeDistance = (
     type: DistanceType,
-    rules: Pick<HouseRules, "freeRadar" | "freeThermometer" | "xRadar">,
+    rules: Pick<
+        HouseRules,
+        "freeRadar" | "freeThermometer" | "xRadar" | "picks"
+    >,
 ) =>
-    type !== "radius"
+    isAsked(type, rules) &&
+    (type !== "radius"
         ? !!rules.freeThermometer
         : rules.xRadar
           ? rules.freeRadar === true
-          : rules.freeRadar !== false;
+          : rules.freeRadar !== false);
 
 /** Why this distance cannot be asked; null when it can. */
 export const distanceProblem = (
@@ -177,6 +186,7 @@ export const distanceProblem = (
         areaKm?: number;
     },
 ) => {
+    if (!isAsked(type, rules)) return "Off in the house rules";
     if (type === "radius" && !rules.longRadars && kilometers(wanted) > areaKm) {
         return "Longer than the game area is wide";
     }
@@ -332,8 +342,7 @@ export const askTypes = (
     size: GameSize | undefined,
     rules: TentacleRules & Pick<HouseRules, "measuring">,
 ): AskType[] => [
-    "radius",
-    "thermometer",
+    ...(["radius", "thermometer"] as const).filter((x) => isAsked(x, rules)),
     ...(hasTentacles(size, rules) ? (["tentacles"] as const) : []),
     "matching",
     ...(rules.measuring === false ? [] : (["measuring"] as const)),
@@ -644,7 +653,8 @@ type AskedRules = Pick<HouseRules, "picks" | "extras" | "regional">;
 
 /**
  * Whether a question, by subject, is in play: matching, measuring, weather and
- * tentacles; in a regional game also the photos of the place. What is chosen
+ * tentacles; "radius" and "thermometer" as a whole; one level of a division
+ * ("matching:zone:6"), which also needs the question itself; in a regional game also the photos of the place. What is chosen
  * there comes first, then what it switches by itself, then the usual rules.
  * Tentacles also need their level, see `tentacleKinds`.
  */
@@ -660,9 +670,11 @@ export const isAsked = (subject: string, rules: AskedRules): boolean => {
     if (REGIONAL.has(value)) return false;
     return (
         rules.picks?.[subject] ??
-        (!isNewQuestion(subject) &&
-            !isOtherReach(subject) &&
-            (hasExtras(rules) || !isExtra(kind, value)))
+        // The level of a division, whose question is switched apart
+        (/:\d+$/.test(subject) ||
+            (!isNewQuestion(subject) &&
+                !isOtherReach(subject) &&
+                (hasExtras(rules) || !isExtra(kind, value))))
     );
 };
 

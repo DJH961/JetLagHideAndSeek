@@ -19,6 +19,7 @@ import {
     catalog,
     drawRandom,
     listQuestions,
+    startLevel,
     stateOf,
 } from "@/lib/game/catalog";
 import { setHouseRules } from "@/lib/game/clock";
@@ -36,7 +37,9 @@ import {
 } from "@/lib/game/ruleChoices";
 import {
     askTypes,
+    distanceProblem,
     distancesOfTentacle,
+    freeDistance,
     isAsked,
     subjectOf,
     tentacleDistance,
@@ -436,6 +439,86 @@ describe("tentacles at their other distance", () => {
             "local:lc-doner",
         );
         expect(setupSentences(text(on), text(far))).toHaveLength(1);
+    });
+});
+
+describe("switches for levels, radar and thermometer", () => {
+    const pick = (...off: string[]): HouseRules => ({
+        ...DEFAULT_RULES,
+        ...pickQuestions(off, false, DEFAULT_RULES),
+    });
+    const entries = (rules: HouseRules, at?: { lat: number; lng: number }) =>
+        catalog("metric", "large", at, undefined, rules);
+
+    it("switch one level of one question", () => {
+        const lake = { lat: 47.66, lng: 9.18 };
+        const levels = (rules: HouseRules, value: string) =>
+            entries(rules, lake)
+                .filter((x) => x.value === value)
+                .map((x) => x.level);
+        expect(levels(DEFAULT_RULES, "zone")).toEqual([2, 4, 6, 8]);
+        const rules = pick("matching:zone:4", "measuring:admin-measure:8");
+        expect(levels(rules, "zone")).toEqual([2, 6, 8]);
+        expect(levels(rules, "letter-zone")).toEqual([2, 4, 6, 8]);
+        expect(levels(rules, "admin-measure")).toEqual([2, 4, 6]);
+        setHouseRules(rules);
+        // The usual one is off: the nearest which is not
+        expect(startLevel("matching", "zone", lake, 3)).toBe(2);
+        expect(startLevel("matching", "letter-zone", lake, 3)).toBe(4);
+        expect(presetOf(rules, "large")).toBeNull();
+        expect(pickCodes(rules)).toEqual([
+            "-matching:zone:4",
+            "-measuring:admin-measure:8",
+        ]);
+        expect(setupSentences(text(DEFAULT_RULES), text(rules))).toEqual([
+            "Division, level 4 (matching) is now off",
+            "Division border, level 8 (measuring) is now off",
+        ]);
+        expect(ownChoices(ruleGroups(rules, "large", "metric"))[0]).toContain(
+            "matching without 1 level of divisions",
+        );
+        // Back to the usual ones, for the one kind only
+        expect(standardQuestions("matching", rules).picks).toEqual({
+            "measuring:admin-measure:8": false,
+        });
+        expect(levelNeeded(rules)).toBe(2);
+    });
+
+    it.each(["radius", "thermometer"] as const)("leave out %s", (type) => {
+        const rules = pick(type);
+        expect(askTypes("large", DEFAULT_RULES)).toContain(type);
+        expect(askTypes("large", rules)).not.toContain(type);
+        expect(entries(rules).some((x) => x.type === type)).toBe(false);
+        expect(freeDistance(type, { ...rules, freeThermometer: true })).toBe(
+            false,
+        );
+        expect(
+            distanceProblem(type, km(5), {
+                edition: "metric",
+                size: "large",
+                rules,
+            }),
+        ).toBe("Off in the house rules");
+        expect(presetOf(rules, "large")).toBeNull();
+        expect(withPreset(rules, "standard")).toEqual(DEFAULT_RULES);
+        expect(standardQuestions("matching", rules).picks).toEqual({
+            [type]: false,
+        });
+        const name = type === "radius" ? "Radar" : "Thermometer";
+        expect(setupSentences(text(DEFAULT_RULES), text(rules))).toEqual([
+            `${name} is now off`,
+        ]);
+        expect(ownChoices(ruleGroups(rules, "large", "metric"))[0]).toContain(
+            `no ${name.toLowerCase()}`,
+        );
+        const html = () =>
+            renderToStaticMarkup(
+                RULE_PAGES[type === "radius" ? "radar" : type]!.content as any,
+            );
+        expect(html()).not.toContain("Sizes to choose from");
+        setHouseRules(DEFAULT_RULES);
+        expect(html()).toContain("Sizes to choose from");
+        expect(levelNeeded(rules)).toBe(2);
     });
 });
 

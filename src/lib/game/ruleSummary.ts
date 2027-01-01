@@ -17,6 +17,7 @@ import {
     choicesOf,
     CUSTOM_CHOICES,
     LENGTH_COMPARE,
+    LEVEL_CHOICES,
     PRESET_NAMES,
     type QuestionChoice,
     type QuestionKind,
@@ -91,10 +92,18 @@ const questionLine = (
     const fewer = all.filter(
         (x) => isAsked(x.subject, {}) && !isAsked(x.subject, rules),
     );
+    const levelsOff = LEVEL_CHOICES.filter(
+        (x) =>
+            x.kind === kind &&
+            isAsked(x.question, rules) &&
+            !isAsked(x.subject, rules),
+    ).length;
     const differs = [
         some(more, "with"),
         some(fewer, "without"),
         kind === "matching" && rules.xLevels && "large divisions only",
+        levelsOff > 0 &&
+            `without ${levelsOff} ${levelsOff === 1 ? "level" : "levels"} of divisions`,
         kind === "matching" &&
             isAsked("matching:same-length-station", rules) &&
             !isAsked(LENGTH_COMPARE, rules) &&
@@ -186,6 +195,15 @@ const distanceLine = (
     chosen: Edition,
 ): RuleLine => {
     const radar = type === "radius";
+    const page = radar ? "radar" : "thermometer";
+    if (!isAsked(type, rules)) {
+        return {
+            title,
+            text: "Left out",
+            page,
+            own: `no ${title.toLowerCase()}`,
+        };
+    }
     const free = freeDistance(type, rules);
     const name = title.toLowerCase();
     const own = [
@@ -208,7 +226,7 @@ const distanceLine = (
         ]
             .filter(Boolean)
             .join(", "),
-        page: radar ? "radar" : "thermometer",
+        page,
         own: own.join(", ") || undefined,
     };
 };

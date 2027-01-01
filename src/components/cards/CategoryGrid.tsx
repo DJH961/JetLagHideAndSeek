@@ -27,6 +27,7 @@ import {
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import {
+    DIVISIONS,
     localOf,
     measure,
     subjectOfPlace,
@@ -142,6 +143,9 @@ export const CategoryGrid = ({
             // Asked or drafted before the rule changed
             (x.value === value ||
                 (inBook.includes(x) &&
+                    // At least one level in play
+                    (!DIVISIONS.includes(x.value) ||
+                        entries.some((y) => y.value === x.value)) &&
                     (!kinds ||
                         x.group === "Custom" ||
                         kinds.includes(x.value as TentacleKind)))),

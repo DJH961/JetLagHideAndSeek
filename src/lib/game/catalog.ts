@@ -9,7 +9,7 @@ import {
     type CategoryKind,
     findCategory,
 } from "@/components/cards/categories";
-import { levelsAt as packLevelsAt } from "@/lib/areas";
+import { defaultZoneLevel, levelsAt as packLevelsAt } from "@/lib/areas";
 import { mapGeoJSON, mapGeoLocation, polyGeoJSON } from "@/lib/context";
 import {
     type Distance,
@@ -53,6 +53,7 @@ import {
     type DistanceType,
     DIVISIONS,
     isAsked,
+    LEVELS,
     measure,
     offeredDistances,
     sortedDistances,
@@ -98,9 +99,38 @@ export interface Asked {
 }
 
 const levelsAt = (at?: { lat: number; lng: number }) =>
-    (at && packLevelsAt(at.lat, at.lng)?.map((x) => x.level)) ?? [
-        2, 3, 4, 5, 6, 7, 8, 9, 10,
-    ];
+    (at && packLevelsAt(at.lat, at.lng)?.map((x) => x.level)) ?? LEVELS;
+
+/** The levels at a place for the switches, whatever is switched. */
+export const levelsToSwitch = (
+    at: { lat: number; lng: number } | undefined,
+    rules: Pick<HouseRules, "xLevels">,
+) =>
+    // By house rule only the first four
+    levelsAt(at).slice(0, rules.xLevels ? 4 : undefined);
+
+/** The levels at which a question about divisions can be asked. */
+export const levelsInPlay = (
+    kind: CategoryKind,
+    value: string,
+    at: { lat: number; lng: number } | undefined,
+    rules: HouseRules,
+) =>
+    levelsToSwitch(at, rules).filter((level) =>
+        isAsked(`${subjectOfPlace(kind, value)}:${level}`, rules),
+    );
+
+/** The level to start with: the usual one, else the nearest in play. */
+export const startLevel = <T extends number>(
+    kind: CategoryKind,
+    value: string,
+    at: { lat: number; lng: number },
+    elsewhere: T,
+) => {
+    const usual = defaultZoneLevel(at.lat, at.lng, elsewhere);
+    const all = levelsInPlay(kind, value, at, houseRules.get());
+    return (_.minBy(all, (x) => Math.abs(x - usual)) ?? usual) as T;
+};
 
 const distances = (
     type: "radius" | "thermometer",
@@ -162,9 +192,7 @@ const places = (
                 name,
             });
             if (!DIVISIONS.includes(c.value)) return [entry(base, c.name)];
-            // By house rule only the first four
-            const levels = levelsAt(at).slice(0, rules.xLevels ? 4 : undefined);
-            return levels.map((level) =>
+            return levelsInPlay(kind, c.value, at, rules).map((level) =>
                 entry(
                     `${base}:${level}`,
                     askedLine(kind, {

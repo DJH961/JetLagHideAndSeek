@@ -16,12 +16,14 @@ import type { HouseRules } from "./model";
 import { packPhotos, photosInPlay, photoSubject } from "./photoRules";
 import { pickRegional, regionOf } from "./regionalGame";
 import {
+    DIVISIONS,
     freeDistance,
     isAsked,
     isExtra,
     isNewQuestion,
     kilometers,
     levelOfTentacle,
+    LEVELS,
     otherSubject,
     subjectOfPlace,
     TENTACLE_KINDS,
@@ -113,6 +115,32 @@ export const CUSTOM_CHOICES = QUESTION_CHOICES.filter(
     (x) => x.group === CUSTOM,
 );
 
+/** Radar and thermometer as a whole. */
+const WHOLE = ["radius", "thermometer"];
+
+const DIVISION_CHOICES = QUESTION_CHOICES.filter((x) =>
+    DIVISIONS.includes(x.subject.split(":")[1]),
+);
+
+/** One level of a division, which only counts while its question is on. */
+export const LEVEL_CHOICES = DIVISION_CHOICES.flatMap((question) =>
+    LEVELS.map((level) => ({
+        ...question,
+        subject: `${question.subject}:${level}`,
+        name: `${question.name}, level ${level}`,
+        question: question.subject,
+        level,
+    })),
+);
+
+/** Everything `picks` can hold. */
+const SWITCHED = [
+    ...QUESTION_CHOICES.map((x) => x.subject),
+    ...LEVEL_CHOICES.map((x) => x.subject),
+    ...WHOLE,
+    LENGTH_COMPARE,
+];
+
 export const choicesOf = (kind: QuestionKind) =>
     QUESTION_CHOICES.filter((x) => x.kind === kind);
 
@@ -203,7 +231,7 @@ export const othersOf = (reach: "near" | "far") =>
 
 /** Those whose answer is not as in a standard game. */
 export const changedChoices = (rules: QuestionRules) =>
-    QUESTION_CHOICES.filter(
+    [...QUESTION_CHOICES, ...LEVEL_CHOICES].filter(
         ({ subject }) =>
             isAsked(subject, withoutRegion(rules)) !== isAsked(subject, {}),
     );
@@ -244,12 +272,11 @@ export const standardQuestions = (
     kind: QuestionKind,
     rules: Pick<HouseRules, "picks" | "extras" | "regional">,
 ): Pick<HouseRules, "picks" | "extras"> => {
-    const all = [...QUESTION_CHOICES.map((x) => x.subject), LENGTH_COMPARE];
     const others = withoutRegion(rules);
-    const on = all.filter((x) =>
+    const on = SWITCHED.filter((x) =>
         isAsked(x, x.startsWith(`${kind}:`) ? {} : others),
     );
-    const off = all.filter((x) => !on.includes(x));
+    const off = SWITCHED.filter((x) => !on.includes(x));
     return {
         extras: undefined,
         ...pickQuestions(on, true, pickQuestions(off, false, {})),
@@ -259,11 +286,9 @@ export const standardQuestions = (
 /** Picks which change something: "+weather:wind", "-matching:sea". */
 export const pickCodes = (all: QuestionRules) => {
     const rules = withoutRegion(all);
-    return [...QUESTION_CHOICES.map((x) => x.subject), LENGTH_COMPARE]
-        .filter(
-            (x) => isAsked(x, rules) !== isAsked(x, { extras: rules.extras }),
-        )
-        .map((x) => `${isAsked(x, rules) ? "+" : "-"}${x}`);
+    return SWITCHED.filter(
+        (x) => isAsked(x, rules) !== isAsked(x, { extras: rules.extras }),
+    ).map((x) => `${isAsked(x, rules) ? "+" : "-"}${x}`);
 };
 
 /* Rules which are on or off, beside the list of questions */
@@ -424,6 +449,13 @@ const decided = (all: HouseRules, size: GameSize) => {
                 (x.kind !== "tentacles" ||
                     tentacles.includes(x.subject) ||
                     (x.group === CUSTOM && level !== "none")) &&
+                isAsked(x.subject, rules),
+        ),
+        WHOLE.map((x) => isAsked(x, rules)),
+        LEVEL_CHOICES.map(
+            (x) =>
+                (x.kind === "measuring" && rules.measuring === false) ||
+                !isAsked(x.question, rules) ||
                 isAsked(x.subject, rules),
         ),
         // Only counts for a question which can be asked

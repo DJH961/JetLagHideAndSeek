@@ -25,7 +25,8 @@ export type Role = "seeker" | "hider";
  * Versions from before the number count as 0.
  *
  * 1: weather, and the matching questions of the expert pack
- * 2: the regional game with its questions, and kinds of tentacles switched off
+ * 2: the regional game with its questions, and switches for tentacles, custom
+ *    questions, levels of divisions, radar and thermometer
  */
 export const APP_LEVEL = 2;
 

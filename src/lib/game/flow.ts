@@ -69,6 +69,7 @@ import { restText } from "./rests";
 import {
     choicesOf,
     LENGTH_COMPARE,
+    LEVEL_CHOICES,
     type ListId,
     LISTS,
     otherLocalChoices,
@@ -494,6 +495,9 @@ const askedDifferences = (a: Parts, b: Parts): Difference[] => {
         was(subject) === now(subject)
             ? []
             : [{ name, was: onOff(was(subject)), now: onOff(now(subject)) }];
+    const levels = LEVEL_CHOICES.flatMap((x) =>
+        line(`${x.name} (${x.kind})`, x.subject),
+    );
     return [
         ...(["matching", "measuring", "weather", "tentacles"] as const).flatMap(
             (kind) => {
@@ -525,6 +529,11 @@ const askedDifferences = (a: Parts, b: Parts): Difference[] => {
             },
         ),
         ...line("Shorter or longer for station names", LENGTH_COMPARE),
+        ...line("Radar", "radius"),
+        ...line("Thermometer", "thermometer"),
+        ...(levels.length <= MOST_LISTED
+            ? levels
+            : [{ name: "Levels of divisions" }]),
     ];
 };
 

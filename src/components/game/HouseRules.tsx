@@ -28,7 +28,10 @@ import {
 import { ChoiceRow } from "@/components/tabs/ChoiceRow";
 import { Fold, Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { Segmented } from "@/components/ui/segmented";
+import { zoneNoun } from "@/lib/areas";
+import { mapGeoLocation } from "@/lib/context";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
+import { levelsToSwitch } from "@/lib/game/catalog";
 import { curseGroups, cursesText } from "@/lib/game/curseGroups";
 import {
     type DistanceKind,
@@ -56,6 +59,7 @@ import {
     choicesOf,
     CUSTOM_CHOICES,
     LENGTH_COMPARE,
+    LEVEL_CHOICES,
     type ListId,
     localChoices,
     otherLocalChoices,
@@ -717,6 +721,82 @@ const QuestionList = ({ kind }: { kind: QuestionKind }) => {
     );
 };
 
+/** One for each level of division there is at the game area. */
+const LevelSwitches = ({ kind }: { kind: "matching" | "measuring" }) => {
+    const rules = useStore(houseRules);
+    const [lat, lng] = useStore(mapGeoLocation).geometry.coordinates;
+    const [open, setOpen] = useState<string | null>(null);
+    const levels = levelsToSwitch({ lat, lng }, rules);
+    return choicesOf(kind)
+        .filter(
+            (x) =>
+                isAsked(x.subject, rules) &&
+                LEVEL_CHOICES.some((y) => y.question === x.subject),
+        )
+        .map(({ subject, name }) => {
+            const list = LEVEL_CHOICES.filter(
+                (x) => x.question === subject && levels.includes(x.level),
+            ).map((x) => {
+                const noun = zoneNoun(lat, lng, x.level);
+                return {
+                    subject: x.subject,
+                    kind,
+                    name: `${name}, ${noun}`,
+                    short: noun[0].toUpperCase() + noun.slice(1),
+                };
+            });
+            const on = list.filter((x) => isAsked(x.subject, rules)).length;
+            return (
+                <Fold
+                    key={subject}
+                    title={`${name}: which levels`}
+                    hint={`${on || "None"} of ${list.length} on`}
+                    open={open === subject}
+                    onToggle={() => setOpen(open === subject ? null : subject)}
+                >
+                    <Rows label={`${name}: which levels`}>
+                        <Checks list={list} />
+                    </Rows>
+                </Fold>
+            );
+        });
+};
+
+/** Radar or thermometer as a whole; the rest of the page only while it is on. */
+const WholeSwitch = ({
+    subject,
+    title,
+    hint,
+    children,
+}: {
+    subject: "radius" | "thermometer";
+    title: string;
+    hint: string;
+    children: ReactNode;
+}) => {
+    const rules = useStore(houseRules);
+    const on = isAsked(subject, rules);
+    return (
+        <>
+            <Rows>
+                <SwitchRow
+                    strong
+                    title={title}
+                    hint={hint}
+                    checked={on}
+                    onChange={(next) =>
+                        requestRules(
+                            pickQuestions([subject], next, rules),
+                            `${title}: ${onOff(next)}`,
+                        )
+                    }
+                />
+            </Rows>
+            {on && children}
+        </>
+    );
+};
+
 const KINDS = {
     matching: "Matching",
     measuring: "Measuring",
@@ -745,6 +825,7 @@ const Matching = () => {
                     }
                 />
             </Rows>
+            <LevelSwitches kind="matching" />
         </>
     );
 };
@@ -767,7 +848,12 @@ const Measuring = () => {
                     }
                 />
             </Rows>
-            {on && <QuestionList kind="measuring" />}
+            {on && (
+                <>
+                    <QuestionList kind="measuring" />
+                    <LevelSwitches kind="measuring" />
+                </>
+            )}
         </>
     );
 };
@@ -1336,11 +1422,31 @@ export const RULE_PAGES: Partial<
         rules: "measuring",
         content: <Measuring />,
     },
-    radar: { title: "Radar", rules: "radius", content: <Radar /> },
+    radar: {
+        title: "Radar",
+        rules: "radius",
+        content: (
+            <WholeSwitch
+                subject="radius"
+                title="Radar questions"
+                hint="Are you within this distance of us?"
+            >
+                <Radar />
+            </WholeSwitch>
+        ),
+    },
     thermometer: {
         title: "Thermometer",
         rules: "thermometer",
-        content: <Thermometer />,
+        content: (
+            <WholeSwitch
+                subject="thermometer"
+                title="Thermometer questions"
+                hint="Did we get closer to you?"
+            >
+                <Thermometer />
+            </WholeSwitch>
+        ),
     },
     tentacles: {
         title: "Tentacles",

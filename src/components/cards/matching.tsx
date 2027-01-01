@@ -14,6 +14,7 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { levelsInPlay, startLevel } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import {
     degreeStep,
@@ -136,6 +137,7 @@ export const MatchingQuestionComponent = ({
     const ending =
         isEnding(question) && data.type === "local" ? data.local : undefined;
     const reach = useStore(lineReach);
+    const rules = useStore(houseRules);
 
     const startCustom = (
         type: "custom-zone" | "custom-points",
@@ -205,7 +207,7 @@ export const MatchingQuestionComponent = ({
             cat:
                 value === "zone" || value === "letter-zone"
                     ? ((data as any).cat ?? {
-                          adminLevel: defaultZoneLevel(data.lat, data.lng, 3),
+                          adminLevel: startLevel("matching", value, data, 3),
                       })
                     : undefined,
             line: lineFor(value, line),
@@ -306,6 +308,12 @@ export const MatchingQuestionComponent = ({
                 <Held questionKey={questionKey} control="level">
                     <ZoneLevel
                         at={data}
+                        allowed={levelsInPlay(
+                            "matching",
+                            data.type,
+                            data,
+                            rules,
+                        )}
                         level={data.cat.adminLevel}
                         onChange={(adminLevel) =>
                             update({ cat: { ...data.cat, adminLevel } })

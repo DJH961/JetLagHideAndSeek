@@ -25,7 +25,6 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { focusedQuestion, panel } from "@/lib/appearance";
-import { defaultZoneLevel } from "@/lib/areas";
 import { addQuestion, leafletMapContext } from "@/lib/context";
 import {
     type Distance,
@@ -41,6 +40,7 @@ import {
     openFirst,
     problemOf,
     type QuestionState,
+    startLevel,
     stateOf,
     stateText,
     useAsked,
@@ -146,16 +146,13 @@ const categoryData = (
         ...(value === "zone" || value === "letter-zone"
             ? {
                   cat: {
-                      adminLevel:
-                          level ?? defaultZoneLevel(centre.lat, centre.lng, 3),
+                      adminLevel: level ?? startLevel(kind, value, centre, 3),
                   },
               }
             : value === "admin-measure"
               ? {
                     cat: {
-                        adminLevel:
-                            level ??
-                            defaultZoneLevel(centre.lat, centre.lng, 4),
+                        adminLevel: level ?? startLevel(kind, value, centre, 4),
                     },
                 }
               : {}),

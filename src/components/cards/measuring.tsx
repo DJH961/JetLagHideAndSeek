@@ -4,13 +4,14 @@ import * as React from "react";
 import CustomInitDialog from "@/components/CustomInitDialog";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
-import { defaultZoneLevel } from "@/lib/areas";
 import {
     customInitPreference,
     questions,
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
+import { levelsInPlay, startLevel } from "@/lib/game/catalog";
+import { houseRules } from "@/lib/game/ledger";
 import { kindFields, valueOf } from "@/lib/game/rules";
 import {
     determineMeasuringBoundary,
@@ -96,6 +97,7 @@ export const MeasuringQuestionComponent = ({
     className?: string;
 }) => {
     useStore(triggerLocalRefresh);
+    const rules = useStore(houseRules);
     const $customInitPref = useStore(customInitPreference);
     const [customDialogOpen, setCustomDialogOpen] = React.useState(false);
     const update = (patch: Record<string, unknown>) =>
@@ -145,7 +147,7 @@ export const MeasuringQuestionComponent = ({
             cat:
                 value === "admin-measure"
                     ? ((data as any).cat ?? {
-                          adminLevel: defaultZoneLevel(data.lat, data.lng, 4),
+                          adminLevel: startLevel("measuring", value, data, 4),
                       })
                     : undefined,
         });
@@ -213,6 +215,12 @@ export const MeasuringQuestionComponent = ({
                 <Held questionKey={questionKey} control="level">
                     <ZoneLevel
                         at={data}
+                        allowed={levelsInPlay(
+                            "measuring",
+                            data.type,
+                            data,
+                            rules,
+                        )}
                         level={(data as any).cat?.adminLevel ?? 4}
                         onChange={(adminLevel) =>
                             update({

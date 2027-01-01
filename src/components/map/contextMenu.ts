@@ -137,23 +137,27 @@ export const fillContextMenu = (map: L.Map) => {
 
     const answering = hider.get().enabled && !!room.get();
     if (!answering) {
-        addPlan("Add radar", (spot) => {
-            const { value, unit } = listed("radius")[3];
-            enter({
-                id: "radius",
-                data: { ...spot, radius: value, unit },
+        if (isAsked("radius", houseRules.get())) {
+            addPlan("Add radar", (spot) => {
+                const { value, unit } = listed("radius")[3];
+                enter({
+                    id: "radius",
+                    data: { ...spot, radius: value, unit },
+                });
             });
-        });
-        addPlan("Add thermometer", ({ lat, lng }) => {
-            const { value, unit } = listed("thermometer")[1];
-            const [lngB, latB] = turf.destination([lng, lat], value, 90, {
-                units: unit,
-            }).geometry.coordinates;
-            enter({
-                id: "thermometer",
-                data: { latA: lat, lngA: lng, latB, lngB },
+        }
+        if (isAsked("thermometer", houseRules.get())) {
+            addPlan("Add thermometer", ({ lat, lng }) => {
+                const { value, unit } = listed("thermometer")[1];
+                const [lngB, latB] = turf.destination([lng, lat], value, 90, {
+                    units: unit,
+                }).geometry.coordinates;
+                enter({
+                    id: "thermometer",
+                    data: { latA: lat, lngA: lng, latB, lngB },
+                });
             });
-        });
+        }
         const [kind] = tentacleKinds(sizeNow.get(), houseRules.get());
         if (kind) {
             addPlan("Add tentacles", (spot) => {

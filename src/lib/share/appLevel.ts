@@ -12,7 +12,7 @@ export const levelNeeded = (rules: HouseRules) => {
     if (
         regionOn(rules) ||
         Object.keys(rules.picks ?? {}).some((x) =>
-            /^tentacles:|:custom/.test(x),
+            /^tentacles:|:custom|:\d+$|^(radius|thermometer)$/.test(x),
         )
     ) {
         return 2;
