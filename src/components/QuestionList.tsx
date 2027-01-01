@@ -143,7 +143,7 @@ const grouped = (
         groups.length > 1 && (
             <h3
                 key={stage}
-                className="px-3 pt-2 text-xs font-semibold text-muted-foreground"
+                className="px-3 pt-2 font-show text-[11px] text-muted-foreground"
             >
                 {heading}
             </h3>

@@ -26,7 +26,7 @@ export const Section = ({
     <section
         className={`${pairedClass} border-t border-border pt-4 first:border-t-0 first:pt-0`}
     >
-        <h2 className="flex items-center gap-2 text-[17px] font-semibold">
+        <h2 className="flex items-center gap-2 font-show text-[15px] leading-tight">
             {title}
         </h2>
         {children}

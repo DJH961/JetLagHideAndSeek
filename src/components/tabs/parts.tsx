@@ -558,9 +558,12 @@ export const Heading = ({
     big,
     right,
     id,
+    plain,
 }: {
     children: ReactNode;
     big?: boolean;
+    /** A sentence, a question or a name: no capitals. */
+    plain?: boolean;
     /** At the end of the line. */
     right?: ReactNode;
     id?: string;
@@ -569,8 +572,15 @@ export const Heading = ({
         <h3
             id={id}
             className={cn(
-                "min-w-0 flex-1 font-semibold tabular-nums",
-                big ? "text-[17px]" : "text-[13px]",
+                "min-w-0 flex-1 tabular-nums",
+                plain ? "font-semibold" : "font-show leading-tight",
+                big
+                    ? plain
+                        ? "text-[17px]"
+                        : "text-[15px]"
+                    : plain
+                      ? "text-[13px]"
+                      : "text-[12px]",
             )}
         >
             {children}

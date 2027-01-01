@@ -165,7 +165,9 @@ export const SoundPage = () => {
                 <BellRing className="size-4" aria-hidden />
                 Send a test
             </button>
-            <Heading big>Nothing arrives?</Heading>
+            <Heading big plain>
+                Nothing arrives?
+            </Heading>
             <ul className="list-disc pl-9 pr-4 text-[13px]">
                 <li>
                     Android: in the app info, check that notifications are not

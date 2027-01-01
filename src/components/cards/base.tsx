@@ -892,7 +892,7 @@ export const QuestionCard = ({
                         className="mr-1 size-[34px]"
                     />
                     <div className="min-w-0 flex-1">
-                        <h2 className="break-words text-[15px] font-semibold leading-tight max-[359px]:text-sm">
+                        <h2 className="break-words font-show text-[14px] leading-tight max-[359px]:text-[13px]">
                             {title} <EndgameFlag askKey={questionKey} />
                             <RandomizedFlag askKey={questionKey} />
                         </h2>

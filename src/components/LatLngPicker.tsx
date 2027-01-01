@@ -546,7 +546,7 @@ export const LatitudeLongitude = ({
                             </DialogTrigger>
                             <DialogContent>
                                 <DialogHeader>
-                                    <DialogTitle className="text-[17px]">
+                                    <DialogTitle className="text-[15px]">
                                         Update {label}
                                     </DialogTitle>
                                 </DialogHeader>

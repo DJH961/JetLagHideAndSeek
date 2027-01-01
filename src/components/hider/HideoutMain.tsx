@@ -100,7 +100,9 @@ const Block = ({ children }: { children: ReactNode }) => (
 /** In place of all that tells where the hider is. */
 const HiddenPlace = () => (
     <>
-        <Heading big>Your location is hidden</Heading>
+        <Heading big plain>
+            Your location is hidden
+        </Heading>
         <p className="px-4 text-[13px]">
             Your station, zone, spot, distances, endgame and unsent answers are
             not shown anywhere, so you can share a screenshot. Answers and the

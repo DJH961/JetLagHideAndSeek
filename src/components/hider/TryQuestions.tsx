@@ -343,7 +343,9 @@ export const TryKind = ({ type }: { type: TryType }) => {
     if (lineFor && at) {
         return (
             <>
-                <Heading big>{lineFor.name}</Heading>
+                <Heading big plain>
+                    {lineFor.name}
+                </Heading>
                 <div className="px-2">
                     <LineChoice
                         type={lineFor.value!}
@@ -758,7 +760,7 @@ export const TryFoot = () => {
     return (
         <div className="flex items-center gap-3 px-4 py-2">
             <div className="min-w-0 flex-1 leading-tight" role="status">
-                <h3 className="text-[15px] font-semibold">All together</h3>
+                <h3 className="font-show text-[13px]">All together</h3>
                 {all.map(
                     ({ station, left, counted }) =>
                         left && (

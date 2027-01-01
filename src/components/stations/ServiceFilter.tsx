@@ -247,7 +247,7 @@ export function ServiceFilter({
     return (
         <section aria-label="Service" className="flex flex-col gap-1">
             <div className="flex min-h-11 items-center justify-between gap-2 pl-4 pr-2">
-                <h4 className="text-[13px] font-semibold">Service</h4>
+                <h4 className="font-show text-[12px]">Service</h4>
                 {last && (
                     <button
                         type="button"

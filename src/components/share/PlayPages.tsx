@@ -69,7 +69,9 @@ const RoomRows = () => (
 /** The first screen without a room and a round. */
 export const HowToPlay = () => (
     <>
-        <Heading big>How do you play?</Heading>
+        <Heading big plain>
+            How do you play?
+        </Heading>
         <Rows label="How do you play?">
             <RoomRows />
             <Row

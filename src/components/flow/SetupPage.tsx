@@ -344,6 +344,7 @@ const WhoHides = () => {
                 />
             )}
             <Heading
+                plain
                 right={
                     <span className="text-[13px] text-muted-foreground">
                         Tap everyone who hides

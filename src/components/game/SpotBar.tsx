@@ -87,7 +87,7 @@ const Places = ({
             label={start ? "Start place" : "Where to go on"}
             onDismiss={onClose}
         >
-            <h2 className="text-[17px] font-semibold">
+            <h2 className="font-show text-[15px]">
                 {start ? "Start place" : "Where to go on"}
             </h2>
             <Note>

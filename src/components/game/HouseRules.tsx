@@ -183,7 +183,7 @@ const PhotoChoice = () => {
                 </button>
             </div>
             <div>
-                <h4 className="text-[13px] font-semibold text-muted-foreground">
+                <h4 className="font-show text-[12px] text-muted-foreground">
                     Your own
                 </h4>
                 {own.map((rule) => (
@@ -263,7 +263,7 @@ const PhotoChoice = () => {
                 </div>
             ))}
             <div>
-                <h4 className="text-[13px] font-semibold text-muted-foreground">
+                <h4 className="font-show text-[12px] text-muted-foreground">
                     {rules.xPhotos
                         ? "More, from the usual list"
                         : "More, from the other list"}
