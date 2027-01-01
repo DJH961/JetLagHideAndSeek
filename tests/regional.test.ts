@@ -696,9 +696,9 @@ describe("a stored regional question", () => {
                 const question = ask(kind, id);
                 expect(subjectOf(question)).toBe(`${kind}:${id}`);
                 expect(valueOf(question.data)).toBe(`local:${id}`);
-                const { name } = findCategory(kind, `local:${id}`);
+                const { line } = findCategory(kind, `local:${id}`);
                 expect(questionTitle(question)).toMatch(
-                    kind === "tentacles" ? `${name} within ` : /: /,
+                    kind === "tentacles" ? `${line} within ` : /: /,
                 );
                 expect(pasted(question, "Same")).not.toMatch(/local|undefined/);
                 const again = questionSchema.parse(
