@@ -218,6 +218,8 @@ const IGNORED = "q:ignored-";
 const SOLO = "q:solo";
 /** When the current round began, and who started it. */
 const ROUND = "q:round";
+/** The picture and colour of a player; see `lib/portraits.ts`. */
+const LOOK = "q:look-";
 /** What a new round leaves alone, besides the game area; see `lib/game`. */
 const isLasting = (key: string) =>
     key === PREPARED ||
@@ -225,6 +227,7 @@ const isLasting = (key: string) =>
     key === "q:plan" ||
     key === "q:deck" ||
     key === "q:size" ||
+    key.startsWith(LOOK) ||
     /^q:(result|agree)-/.test(key);
 /** All a hider may change about a question. */
 const ANSWER_FIELDS = [
@@ -256,7 +259,8 @@ const combinable: Combinable = (key, base, value) =>
     isMark(key) ||
     key.startsWith(CURSE) ||
     key.startsWith(RESUMED) ||
-    key.startsWith(RESUME_NOTE)
+    key.startsWith(RESUME_NOTE) ||
+    key.startsWith(LOOK)
         ? value !== null
         : key.startsWith(PHOTO_ASK)
           ? base === null
@@ -779,6 +783,8 @@ export function gameRecordsFor(role: Role): Record<string, unknown> {
             }
             if (key === PREPARED || key === ROUND || key === SOLO) return false;
             if (key === DISREGARDED || key.startsWith(IGNORED)) return false;
+            // Kept by `lib/portraits.ts` itself
+            if (key.startsWith(LOOK)) return false;
             // Nobody is left to agree to an open request
             if (key.startsWith("q:request-")) {
                 return (value as { state?: string }).state !== "open";
@@ -1274,6 +1280,12 @@ const mergeInto =
             const [a, b] = [mine, theirs] as ({ at: number } | null)[];
             if (!a || !b) return undefined;
             return a.at < b.at ? a : b;
+        }
+        if (key.startsWith(LOOK)) {
+            // By when it was chosen, as one from another room is sent later
+            const [a, b] = [mine, theirs] as ({ at: number } | null)[];
+            if (!a || !b) return undefined;
+            return a.at > b.at ? a : b;
         }
         const result = mergeQuestion(base, mine, theirs, options);
         const value = result && normalize(key, result.value);

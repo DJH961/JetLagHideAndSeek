@@ -1001,6 +1001,7 @@ export const STORED_KEYS = [
     "ownCurses",
     "permanentOverlay",
     "placeWithoutGps",
+    "playerLooks",
     "playWithoutGps",
     "polyGeoJSON",
     "preparedArea",

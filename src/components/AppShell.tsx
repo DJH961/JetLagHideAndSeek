@@ -25,6 +25,7 @@ import { startRegional } from "@/lib/game/regional";
 import { watchSendings } from "@/lib/game/sending";
 import { hider, hidesLocation } from "@/lib/hider";
 import { openPage, resetPages, startPhoneBack } from "@/lib/panelPages";
+import { startLooks } from "@/lib/portraits";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
 import { startRoomPrepare } from "@/lib/share/roomPrepare";
 import { topItems } from "@/lib/topItems";
@@ -165,6 +166,7 @@ export const AppShell = () => {
     useEffect(startRoomPrepare, []);
     useEffect(startLedger, []);
     useEffect(watchSendings, []);
+    useEffect(startLooks, []);
     useEffect(startRegional, []);
     // Shows the regional curses everywhere once they are loaded
     useStore(areaCards);

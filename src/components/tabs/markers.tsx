@@ -1,5 +1,5 @@
-/** People as they are on the map, a little smaller. */
-import { initialsOf } from "@/lib/seekersOnMap";
+/** People in lists: their picture, or letters on their colour. */
+import { Portrait } from "@/components/people/Portrait";
 import { cn } from "@/lib/utils";
 
 export const PlayerMarker = ({
@@ -13,24 +13,32 @@ export const PlayerMarker = ({
     role?: "seeker" | "hider";
     /** An old location, or none. */
     old?: boolean;
-    /** In place of the initials. */
+    /** In place of a person. */
     text?: string;
     className?: string;
-}) => (
-    <span
-        aria-hidden
-        className={cn(
-            "m-0.5 inline-flex shrink-0 items-center justify-center rounded-full border-[3px] text-xs font-semibold leading-none tracking-tight tabular-nums",
-            role === "seeker"
-                ? "size-7 border-white bg-sign text-white shadow-[0_0_0_2px_#14202b]"
-                : "size-[26px] border-[#14202b] bg-white text-[#14202b] shadow-[0_0_0_1px_hsl(var(--input))]",
-            old && "border-dashed opacity-50",
-            className,
-        )}
-    >
-        {text ?? initialsOf(name ?? "")}
-    </span>
-);
+}) => {
+    const look = cn(
+        "m-0.5 size-8 rounded-md border-2",
+        role === "seeker"
+            ? "border-white shadow-[0_0_0_2px_#14202b]"
+            : "border-[#14202b] shadow-[0_0_0_1px_hsl(var(--input))]",
+        old && "border-dashed opacity-60",
+        className,
+    );
+    return text === undefined ? (
+        <Portrait name={name || "?"} className={look} />
+    ) : (
+        <span
+            aria-hidden
+            className={cn(
+                "inline-flex shrink-0 items-center justify-center bg-[#1f2e3e] text-xs font-semibold leading-none tracking-tight tabular-nums text-white",
+                look,
+            )}
+        >
+            {text}
+        </span>
+    );
+};
 
 /** Those who are together: the first ones, then "+5". Names go beside it. */
 export const PlayerMarkers = ({

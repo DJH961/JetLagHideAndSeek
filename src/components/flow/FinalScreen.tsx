@@ -3,9 +3,11 @@ import { useStore } from "@nanostores/react";
 import { useState } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
-import { Crown, Trophy } from "@/components/icons";
+import { Trophy } from "@/components/icons";
+import { Confetti, peopleOf, Plate } from "@/components/people/Plate";
+import { Portraits } from "@/components/people/Portrait";
 import { Note, Sheet } from "@/components/share/parts";
-import { continueGame, endGame, joinNames } from "@/lib/game/clock";
+import { continueGame, endGame, hidesText, joinNames } from "@/lib/game/clock";
 import { finalScreen, resetGames, see } from "@/lib/game/flow";
 import { gameOver, results } from "@/lib/game/ledger";
 import { bestResults, formatClock } from "@/lib/game/model";
@@ -13,7 +15,7 @@ import { room } from "@/lib/share/roomSession";
 import { tidyUp } from "@/lib/tidy";
 import { cn } from "@/lib/utils";
 
-import { endButtons, Screen, Sparks } from "./Screen";
+import { endButtons, Screen } from "./Screen";
 
 /** Asks first, as it counts for everybody. */
 export const EndGameButton = ({ className }: { className?: string }) => {
@@ -90,6 +92,9 @@ export const FinalScreen = () => {
     const ranking = bestResults(all);
     const top = ranking[0];
     const winners = ranking.filter((r) => r.total === top?.total);
+    const people = [...new Set(winners.flatMap(peopleOf))];
+    // "Ann and Ben win"
+    const several = !!top && hidesText(top.team).endsWith(" hide");
     const rounds = [...all].sort((a, b) => a.at - b.at);
     const close = () => {
         if (over) see({ over: over.at });
@@ -128,56 +133,63 @@ export const FinalScreen = () => {
                 </div>
             }
         >
-            <Sparks />
-            <div className="flex flex-col gap-3">
-                <h2 className="flex items-center justify-center gap-2 pt-2 text-[28px] font-black">
-                    <Trophy aria-hidden className="size-7 shrink-0" />
-                    Final result
-                </h2>
+            {top && <Confetti name={people[0]} />}
+            <div className="flex flex-col gap-4">
                 {!top && (
-                    <p className="text-center text-[15px]">
-                        No round was counted.
-                    </p>
+                    <>
+                        <h2 className="flex items-center justify-center gap-2 pt-2 font-show text-[26px]">
+                            <Trophy aria-hidden className="size-7 shrink-0" />
+                            Final result
+                        </h2>
+                        <p className="text-center text-[15px]">
+                            No round was counted.
+                        </p>
+                    </>
                 )}
                 {top && (
-                    <div className="flow-pop rounded-xl bg-primary p-4 text-center text-primary-foreground">
-                        <Crown aria-hidden className="mx-auto size-9" />
-                        <p className="break-words text-[28px] font-black leading-tight">
-                            {joinNames(winners.map((r) => r.team))}
-                        </p>
-                        <p className="text-[15px]">
-                            {winners.length > 1 ? "share the win" : "won"} with
-                        </p>
-                        <p className="text-[40px] font-black leading-none tabular-nums">
-                            {formatClock(top.total)}
-                        </p>
+                    <div className="flow-pop flex flex-col items-center pt-5 text-center">
+                        <Portraits
+                            names={people}
+                            className={cn(
+                                "h-[190px] rounded-t-lg",
+                                people.length === 2 ? "w-[260px]" : "w-[190px]",
+                            )}
+                        />
+                        <h2 className="flex w-full max-w-[323px] flex-col gap-1 rounded-md bg-white dark:bg-[#e9eaeb] px-3 pb-3 pt-2.5 text-[#1f2e3e]">
+                            <span className="break-words text-[17px] font-semibold leading-tight">
+                                {joinNames(winners.map((r) => r.team))}
+                            </span>
+                            <span className="font-show text-[50px] font-black leading-none">
+                                {winners.length > 1 || several
+                                    ? "Win!"
+                                    : "Wins!"}
+                            </span>
+                            <span className="font-clock text-[30px] leading-tight">
+                                {formatClock(top.total)}
+                            </span>
+                        </h2>
                     </div>
                 )}
-                <div className={cn(!top && "hidden")}>
-                    <h3 className="pb-1 text-[15px] font-semibold">
-                        Ranking by longest round
-                    </h3>
-                    <ol className="divide-y divide-border">
-                        {ranking.map((r) => (
-                            <li
-                                key={r.team}
-                                className="flex min-h-11 items-center gap-3 text-[15px]"
-                            >
-                                <span className="w-6 shrink-0 text-center font-black tabular-nums">
-                                    {1 +
+                {ranking.length > winners.length && (
+                    <ol
+                        aria-label="Ranking by longest round"
+                        className="flex flex-col gap-2"
+                    >
+                        {ranking.slice(winners.length).map((r) => (
+                            <li key={r.team}>
+                                <Plate
+                                    place={
+                                        1 +
                                         ranking.filter((x) => x.total > r.total)
-                                            .length}
-                                </span>
-                                <span className="min-w-0 flex-1 break-words">
-                                    {r.team}
-                                </span>
-                                <span className="shrink-0 font-semibold tabular-nums">
-                                    {formatClock(r.total)}
-                                </span>
+                                            .length
+                                    }
+                                    time={formatClock(r.total)}
+                                    of={r}
+                                />
                             </li>
                         ))}
                     </ol>
-                </div>
+                )}
                 <div className={cn(!top && "hidden")}>
                     <h3 className="pb-1 text-[15px] font-semibold">
                         All rounds
