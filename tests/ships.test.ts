@@ -39,9 +39,11 @@ import {
     proposals,
     proposeStations,
 } from "@/lib/game/proposals";
+import { INITIAL_HIDER } from "@/lib/hider";
 import { applyStations } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
 import { hasSwitch, isShipOn, shipChange, shipLinesOff } from "@/lib/ships";
+import { determineHiderAnswer } from "@/maps/hiderAnswer";
 import {
     askedAbout,
     linesAt,
@@ -49,6 +51,7 @@ import {
     loadLines,
     transportsAt,
 } from "@/maps/lines";
+import { questionSchema } from "@/maps/schema";
 import { loadAllStations, loadStations } from "@/maps/stations";
 
 const pack = packById("lake-constance")!;
@@ -403,6 +406,37 @@ describe.skipIf(!shipped)("the ships at Lake Constance", () => {
             expect(
                 turf.distance([lng, lat], [station.lng, station.lat]),
             ).toBeLessThan(0.5);
+        }
+    });
+
+    it("are answered for the whole station, from the pier or the platform", async () => {
+        flip("catamaran", true);
+        const line = "ferry Catamaran Konstanz-Friedrichshafen";
+        const question = questionSchema.parse({
+            id: "matching",
+            key: 1,
+            data: { lat: 47.66, lng: 9.18, type: "same-line", line },
+        });
+        const asked = await askedAbout(await loadStations(), {
+            type: "same-line",
+            line,
+        });
+        for (const { id, at, name, lat, lng } of ship("catamaran").stops) {
+            for (const own of [id, at!]) {
+                const station = { id: own, name, lat, lng };
+                const answer = await determineHiderAnswer(
+                    question,
+                    { ...INITIAL_HIDER, station },
+                    1,
+                    "kilometers",
+                );
+                expect([own, answer]).toMatchObject([
+                    own,
+                    { answerId: "same" },
+                ]);
+                // As on the seekers' map
+                expect(asked!.stops.has(own)).toBe(true);
+            }
         }
     });
 

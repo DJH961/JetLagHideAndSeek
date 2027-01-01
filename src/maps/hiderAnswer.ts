@@ -429,7 +429,8 @@ const determineLine = async (
     const data = question.data as { type: string; line?: string };
     if (!data.line) throw new Unanswerable("The seekers chose no line.");
 
-    const places = await stationList(signal);
+    // With all stops of a station together, as on the seekers' map
+    const places = await loadStations(signal);
     const place = places.find((x) =>
         allStops([x]).some((stop) => stop.properties.id === own.id),
     );
