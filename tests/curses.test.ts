@@ -1583,17 +1583,12 @@ describe("the Hidden Hangman", () => {
         expect(curse.liftedAt).toBeDefined();
     });
 
-    it("counts a wrong word like a wrong letter", async () => {
+    it("does not count a wrong word, as the card says", async () => {
         const { guess } = await play();
         await guess({ letters: "X" });
-        let curse = await guess({ guess: "SALAT" });
-        expect(curse.tools).toMatchObject({ wrong: 2, guess: "" });
-        curse = await guess({ letters: "XU" });
-        expect(curse.tools).toMatchObject({ mask: "_U___", wrong: 2 });
-        for (const word of ["APFEL", "BIRNE", "TISCH", "STUHL", "LAMPE"]) {
-            curse = await guess({ guess: word });
-        }
-        expect(curse.tools).toMatchObject({ losses: 1, last: "MUSLI" });
+        const curse = await guess({ guess: "SALAT" });
+        expect(curse.tools).toMatchObject({ wrong: 1, guess: "" });
+        expect(curse.tools?.losses).toBeUndefined();
     });
 
     it("makes them wait after a loss, and ends by itself", async () => {
