@@ -13,7 +13,15 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
-import { Ban, Dices, Plus, Trash2, TriangleAlert, X } from "@/components/icons";
+import {
+    Ban,
+    Dices,
+    Plus,
+    Send,
+    Trash2,
+    TriangleAlert,
+    X,
+} from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { type CastCost, castCost } from "@/lib/game/castCost";
 import { setSecret } from "@/lib/game/curseEffects";
@@ -707,6 +715,9 @@ export const Compose = ({
                             aria-hidden
                             className="size-4 shrink-0"
                         />
+                    )}
+                    {!warned && !openAsk && !alone && (
+                        <Send aria-hidden className="size-4 shrink-0" />
                     )}
                     {openAsk
                         ? warned

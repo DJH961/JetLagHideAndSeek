@@ -123,7 +123,7 @@ export const PassengerScreen = () => {
                 </h2>
                 <p
                     role="timer"
-                    className="flex items-center justify-center gap-2 text-center text-[44px] font-black leading-none tabular-nums"
+                    className="flex items-center justify-center gap-2 text-center font-clock text-[50px] leading-none"
                 >
                     <Hourglass aria-hidden className="size-7" />
                     {Number.isFinite(left) ? formatClock(left) : "Paused"}

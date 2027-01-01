@@ -274,7 +274,7 @@ export const TopRow = ({
     return (
         <div ref={ref} className="relative">
             <div className={cn("flex", items.length && "h-11")}>
-                {clock(!lead, crowded)}
+                {clock(!lead, others.some(hasPlate))}
                 {lead && (
                     <button
                         key={lead.id}

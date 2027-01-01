@@ -40,6 +40,7 @@ export const FlaskConical = sign("flask");
 export const WandSparkles = sign("wand");
 export const Skull = sign("skull");
 export const Search = sign("search");
+export const ScanSearch = sign("scan");
 export const ListChecks = sign("list");
 export const Trash2 = sign("trash");
 export const Camera = sign("camera");

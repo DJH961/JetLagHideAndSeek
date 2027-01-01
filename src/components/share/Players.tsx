@@ -5,9 +5,9 @@ import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
     CircleArrowUp,
-    EyeOff,
+    HiderIcon,
     MapPin,
-    Search,
+    SeekerIcon,
     Share2,
     Smartphone,
     TriangleAlert,
@@ -262,9 +262,9 @@ export const Players = () => {
                     onClick={() => setChanging(true)}
                 >
                     {hiding ? (
-                        <Search aria-hidden className="size-4 shrink-0" />
+                        <SeekerIcon aria-hidden className="size-4 shrink-0" />
                     ) : (
-                        <EyeOff aria-hidden className="size-4 shrink-0" />
+                        <HiderIcon aria-hidden className="size-4 shrink-0" />
                     )}
                     Change role
                 </button>

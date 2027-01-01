@@ -111,7 +111,7 @@ const Hiding = ({ clock, crowded }: { clock: GameClock; crowded: boolean }) => {
                 // Next to several other things a small phone has no room
                 className={cn(
                     "size-9 rounded-none",
-                    crowded && "max-[389px]:hidden",
+                    crowded && "max-[374px]:hidden",
                 )}
             />
         ));

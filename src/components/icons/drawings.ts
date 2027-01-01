@@ -196,6 +196,7 @@ export const SIGNS = {
     wand: `<path d="M6 82l54-54 14 14-54 54z"/><path d="M78 4l5 13 13 5-13 5-5 13-5-13-13-5 13-5zM34 4l3 9 9 3-9 3-3 9-3-9-9-3 9-3zM84 56l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>`,
     skull: `<path d="M50 6c28 0 41 18 41 38 0 14-6 22-15 27v18a5 5 0 0 1-5 5H29a5 5 0 0 1-5-5V71C15 66 9 58 9 44 9 24 22 6 50 6z"/><circle class="c" cx="33" cy="46" r="11"/><circle class="c" cx="67" cy="46" r="11"/><path class="c" d="M50 57l7 12H43zM39 78h5v16h-5zM56 78h5v16h-5z"/>`,
     search: `<circle class="s w4" cx="42" cy="42" r="28"/><path class="s w4" d="M63 63l26 26"/>`,
+    scan: `<path class="s w3" d="M9 30V9h21M70 9h21v21M91 70v21H70M30 91H9V70"/><circle class="s w3" cx="47" cy="47" r="17"/><path class="s w3" d="M60 60l14 14"/>`,
     list: `<path class="s w3" d="M8 24l9 9 15-17M8 66l9 9 15-17"/><path d="M44 18h50v13H44zM44 60h50v13H44z"/>`,
     trash: `<path d="M36 4h28v9h26v12H10V13h26z"/><path d="M17 31h66l-6 65H23z"/><path class="c" d="M37 42h7v42h-7zM56 42h7v42h-7z"/>`,
     camera: SUBJECTS.photo,
