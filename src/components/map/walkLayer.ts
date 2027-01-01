@@ -320,7 +320,7 @@ export const attachWalk = (map: L.Map) => {
                 : [];
         const { lanes, bars, chips } = marksOf(trail, curves, sizes, dots);
         ink(look.lane, sizes.lane, lanes, butt);
-        ink(look.edge[0], look.edgeWidth, bars, butt);
+        ink(look.lane, look.edgeWidth, bars, butt);
         const { width, height } = sizes.chip;
         for (const { x, y, times } of chips) {
             const icon = L.divIcon({
