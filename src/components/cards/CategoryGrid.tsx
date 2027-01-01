@@ -1,4 +1,5 @@
 import { useStore } from "@nanostores/react";
+import _ from "lodash";
 import { useState } from "react";
 
 import { PlaceIcon } from "@/components/PlaceIcon";
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { defaultZoneLevel } from "@/lib/areas";
 import { defaultCustomQuestions } from "@/lib/context";
+import { formatDistance } from "@/lib/edition";
 import {
     bestOf,
     catalog,
@@ -24,7 +26,12 @@ import {
     useAsked,
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
-import { localOf, subjectOfPlace, tentacleKinds } from "@/lib/game/rules";
+import {
+    localOf,
+    subjectOfPlace,
+    tentacleKinds,
+    tentaclesByReach,
+} from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 import type { TentacleKind } from "@/maps/schema";
 
@@ -100,7 +107,8 @@ export const CategoryGrid = ({
     const game = useAsked();
     const size = useStore(sizeNow);
     const rules = useStore(houseRules);
-    const entries = catalog(useEdition(), size, at, undefined, rules).filter(
+    const chosen = useEdition();
+    const entries = catalog(chosen, size, at, undefined, rules).filter(
         (x) => x.type === kind,
     );
     const [again, setAgain] = useState<{
@@ -128,6 +136,17 @@ export const CategoryGrid = ({
                         x.group === "Custom" ||
                         kinds.includes(x.value as TentacleKind)))),
     );
+    const reaches =
+        kind === "tentacles" ? tentaclesByReach(chosen, size, rules) : [];
+    /** "Within 2 km", while small and large ones can be asked. */
+    const reachOf = (item: Category) => {
+        const own = reaches.find((x) =>
+            x.kinds.includes(item.value as TentacleKind),
+        );
+        return own && reaches.length > 1
+            ? `Within ${formatDistance(own.distance)}`
+            : undefined;
+    };
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
         : GROUPS;
@@ -165,12 +184,21 @@ export const CategoryGrid = ({
                 .filter((c) => stateFor(c).status === "open")
                 .slice(0, 4),
         ],
-        ...groups.map(
+        // Tentacles by distance in place of the groups, if there are several
+        ...(reaches.length > 1
+            ? _.uniq([
+                  ...(custom ? ["Custom"] : []),
+                  ...reaches.map((x) => `Within ${formatDistance(x.distance)}`),
+                  // Drafted before the rules changed
+                  ...groups,
+              ])
+            : groups
+        ).map(
             (group) =>
                 [
                     group,
                     openFirst(
-                        all.filter((c) => c.group === group),
+                        all.filter((c) => (reachOf(c) ?? c.group) === group),
                         stateFor,
                     ),
                 ] as [string, Category[]],
@@ -219,6 +247,10 @@ export const CategoryGrid = ({
                                         <span className="max-w-full break-words">
                                             {item.name}
                                         </span>
+                                        {title === "Recently used" &&
+                                            reachOf(item) && (
+                                                <span>{reachOf(item)}</span>
+                                            )}
                                         {note && (
                                             <span className="max-w-full break-words text-[13px] font-semibold">
                                                 {note}

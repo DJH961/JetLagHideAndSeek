@@ -924,16 +924,7 @@ const TentacleSwitches = () => {
                             <Checks
                                 list={[
                                     ...tentaclesOf(reach),
-                                    ...local
-                                        .filter((x) => x.level === reach)
-                                        .map((x) => ({
-                                            ...x,
-                                            // Their reach does not change
-                                            hint:
-                                                x.reach !== metres(now[reach])
-                                                    ? `Within ${x.reachText}`
-                                                    : undefined,
-                                        })),
+                                    ...local.filter((x) => x.level === reach),
                                 ]}
                             />
                         </Rows>

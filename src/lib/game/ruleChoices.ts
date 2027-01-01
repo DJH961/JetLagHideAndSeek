@@ -9,7 +9,7 @@ import {
     findCategory,
 } from "@/components/cards/categories";
 import type { AreaPack } from "@/lib/areas";
-import { formatDistance, type GameSize } from "@/lib/edition";
+import type { GameSize } from "@/lib/edition";
 import { METRIC_IDS, METRICS } from "@/maps/weather";
 
 import type { HouseRules } from "./model";
@@ -102,16 +102,13 @@ export const regionalChoices = (
     return {
         added: [
             ...(pack.questions ?? []).flatMap(({ id, kinds }) =>
-                kinds.map(({ kind, reach }): RegionalChoice => {
-                    const { name } = findCategory(kind, `local:${id}`);
-                    return {
+                kinds.map(
+                    ({ kind }): RegionalChoice => ({
                         subject: `${kind}:${id}`,
-                        name: reach
-                            ? `${name} within ${formatDistance({ value: reach, unit: "kilometers" })}`
-                            : name,
+                        name: findCategory(kind, `local:${id}`).name,
                         kind,
-                    };
-                }),
+                    }),
+                ),
             ),
             ...usual(pack.swapsIn),
             ...packPhotos(pack).map(
@@ -133,11 +130,7 @@ export const localChoices = (pack: AreaPack) => [
             subject: `${kind}:${id}`,
             kind: kind as RegionalChoice["kind"],
             name: reach ? plural : findCategory(kind, `local:${id}`).name,
-            ...(reach && {
-                level: levelOfTentacle(`local:${id}`),
-                reach: reach * 1000,
-                reachText: formatDistance({ value: reach, unit: "kilometers" }),
-            }),
+            level: reach ? levelOfTentacle(`local:${id}`) : undefined,
         })),
     ),
     ...packPhotos(pack).map(({ id, name }) => ({
@@ -145,8 +138,6 @@ export const localChoices = (pack: AreaPack) => [
         kind: "photo" as const,
         name,
         level: undefined,
-        reach: undefined,
-        reachText: undefined,
     })),
 ];
 

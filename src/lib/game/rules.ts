@@ -415,16 +415,33 @@ export const tentacleDistance = (
     size: GameSize | undefined,
     rules: TentacleRules,
 ): Distance => {
-    const own = regionalById(localOf(kind))?.question.kinds.find(
-        (x) => x.reach,
-    );
-    if (own) return { value: own.reach!, unit: "kilometers" };
     const near =
         kind === "custom"
             ? tentacleReach(size, rules).join() === "near"
             : levelOfTentacle(kind) === "near";
     return tentacleDistances(chosen, rules)[near ? "near" : "far"];
 };
+
+/** The kinds which can be asked by how far they reach, the nearest first. */
+export const tentaclesByReach = (
+    chosen: Edition,
+    size: GameSize | undefined,
+    rules: TentacleRules,
+): { distance: Distance; kinds: TentacleKind[] }[] =>
+    _.chain(tentacleKinds(size, rules))
+        .map((kind) => ({
+            kind,
+            distance: tentacleDistance(chosen, kind, size, rules),
+        }))
+        .groupBy(({ distance }) => measure(distance))
+        .map((list) => ({
+            distance: list[0].distance,
+            kinds: list.map((x) => x.kind),
+        }))
+        .sortBy(({ distance: { value, unit } }) =>
+            turf.convertLength(value, unit, "meters"),
+        )
+        .value();
 
 /** The distances which can be asked. */
 export const offeredTentacles = (

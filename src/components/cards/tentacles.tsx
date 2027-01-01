@@ -166,7 +166,8 @@ export const TentacleQuestionComponent = ({
                         <DistancePicker
                             label="Reach"
                             presets={
-                                data.locationType === "local"
+                                // Of places of your own either distance
+                                kind !== "custom"
                                     ? [
                                           tentacleDistance(
                                               chosen,

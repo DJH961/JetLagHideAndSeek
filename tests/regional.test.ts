@@ -23,6 +23,7 @@ import {
     recentCategories,
     rememberCategory,
 } from "@/components/cards/categories";
+import { CategoryGrid } from "@/components/cards/CategoryGrid";
 import { MatchingQuestionComponent } from "@/components/cards/matching";
 import { MeasuringQuestionComponent } from "@/components/cards/measuring";
 import { TentacleQuestionComponent } from "@/components/cards/tentacles";
@@ -38,7 +39,7 @@ import {
     questions,
     useCustomStations,
 } from "@/lib/context";
-import { gameSize } from "@/lib/edition";
+import { edition, gameSize } from "@/lib/edition";
 import {
     catalog,
     drawRandom,
@@ -68,6 +69,7 @@ import {
     isAsked,
     subjectOf,
     tentacleKinds,
+    tentaclesByReach,
     valueOf,
 } from "@/lib/game/rules";
 import {
@@ -371,10 +373,10 @@ describe("the regional game", () => {
         });
         expect(setupSentences(on, text(without)).sort()).toEqual([
             "A Döner menu board (photo) is now off",
-            "Döner places within 2 km (tentacles) is now off",
+            "Döner places (tentacles) is now off",
         ]);
         expect(setupSentences(text(without), on)).toContain(
-            "Döner places within 2 km (tentacles) is now on",
+            "Döner places (tentacles) is now on",
         );
         expect(
             ruleChangeText(DEFAULT_RULES, { regional: ON.regional }, "large"),
@@ -784,11 +786,75 @@ describe("what is shown", () => {
             ...ON,
             tentacleNear: { value: 3, unit: "kilometers" },
         });
-        expect(page("tentacles")).toContain("Within 2 km");
+        // They follow the distance of the house rules
+        expect(page("tentacles")).toContain("Small, within 3 km");
+        expect(page("tentacles")).not.toContain("2 km");
         goBerlin();
         for (const kind of kinds) {
             expect(page(kind)).not.toMatch(/Lake Constance|Döner|Breweries/);
         }
+    });
+
+    it("offers tentacles by how far they reach", () => {
+        vi.stubGlobal("document", { querySelector: () => null });
+        const km = (value: number) => ({ value, unit: "kilometers" }) as const;
+        const both = tentaclesByReach("metric", "large", ON);
+        expect(both.map((x) => x.distance)).toEqual([km(2), km(25)]);
+        expect(both[0].kinds).toContain("local:lc-doner");
+        expect(both[1].kinds).toContain("local:lc-brewery");
+        // Titles in the order shown, each with what stands under it
+        const menu = (rules: HouseRules) => {
+            setHouseRules(rules);
+            const text = html(CategoryGrid, {
+                kind: "tentacles",
+                onPick: () => {},
+            });
+            return Object.fromEntries(
+                text
+                    .split('role="group" aria-label="')
+                    .slice(1)
+                    .map((x) => [x.slice(0, x.indexOf('"')), x]),
+            );
+        };
+        edition.set("metric");
+        recentCategories.set({ tentacles: ["zoo"] });
+        const all = menu(ON);
+        expect(Object.keys(all)).toEqual([
+            "Recently used",
+            "Within 2 km",
+            "Within 25 km",
+            "Custom",
+        ]);
+        expect(all["Recently used"]).toContain("Within 25 km");
+        expect(all["Within 2 km"]).toMatch(/Museums.*Döner places/);
+        expect(all["Within 2 km"]).not.toMatch(/Breweries|Zoos/);
+        expect(all["Within 25 km"]).toMatch(/Zoos.*Breweries/);
+        // The distances of the house rules, for the regional ones as well
+        const changed = menu({
+            ...ON,
+            tentacleNear: km(3),
+            tentacleFar: km(20),
+        });
+        expect(changed["Within 3 km"]).toMatch(/Museums.*Döner places/);
+        expect(changed["Within 20 km"]).toMatch(/Zoos.*Breweries/);
+        // Small ones only, in the usual groups
+        const near: HouseRules = { ...ON, tentacles: "near" };
+        const small = menu(near);
+        expect(Object.keys(small)).toEqual([
+            "Natural",
+            "Places of interest",
+            "Public utilities",
+            "Custom",
+        ]);
+        expect(JSON.stringify(small)).toContain("Döner places");
+        expect(JSON.stringify(small)).not.toMatch(/Breweries|Zoos|Within/);
+        expect(
+            list(near)
+                .filter((x) => x.type === "tentacles")
+                .every((x) => x.name.endsWith("within 2 km")),
+        ).toBe(true);
+        recentCategories.set({});
+        vi.unstubAllGlobals();
     });
 
     it("draws a card for each kind", () => {

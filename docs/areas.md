@@ -107,6 +107,8 @@ shows of them.
   menu), `about` (`points`, `lines` such as a shore, or `ending` of station
   names), `set` or `endings`, and `kinds`: `{ "kind": "tentacles", "reach": 25 }`,
   `matching` or `measuring`, each with a switch; `"off": true` starts it off.
+  `reach` (km) only says whether it is a small tentacle (up to 5) or a large one;
+  how far it reaches is the distance of the house rules for that size.
 - `swapsOut`: questions with no use here, such as `"measuring:coastline"`. They
   start off with the regional game, and each can be switched on again.
 - `swapsIn`: the opposite, such as `"matching:foreign-country"`.
