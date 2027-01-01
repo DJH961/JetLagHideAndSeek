@@ -30,6 +30,7 @@ import {
     levelTentacles,
     offeredDistances,
     regionOn,
+    tentacleDistances,
     tentacleOffers,
     tentacleSetting,
     tentacleText,
@@ -150,8 +151,14 @@ const tentacleLine = (
             !isAsked(x.subject, rules),
     );
     const offers = tentacleOffers(size, rules).map((x) => x.subject);
-    const more = choicesOf("tentacles").filter(
-        (x) => x.other && offers.includes(x.subject),
+    const reaches = tentacleDistances(chosen, rules);
+    const more = choicesOf("tentacles").flatMap((x) =>
+        x.other && offers.includes(x.subject)
+            ? {
+                  ...x,
+                  name: `${x.short} within ${distanceText(reaches[x.other])}`,
+              }
+            : [],
     );
     const without = [some([...fewer, ...custom], "without"), some(more, "with")]
         .filter(Boolean)

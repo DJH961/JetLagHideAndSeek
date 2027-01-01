@@ -351,7 +351,7 @@ describe("tentacles at their other distance", () => {
         // A medium game: small ones only, now with zoos
         expect(asked(rules, "medium").sort()).toEqual([...NEAR, "zoo"].sort());
         expect(line(rules, "medium").own).toBe(
-            "tentacles with Zoos within the small distance",
+            "tentacles with Zoos within 2 km",
         );
         expect(presetOf(withAlso("tentacles:museum:far"), "medium")).toBe(
             "standard",
