@@ -10,21 +10,8 @@ import { metresApart, TEAM_M, teamText, together } from "@/lib/team";
 
 export type SeekerPoint = OverlayPoint & {
     kind: "seeker";
-    initials: string;
-    /** Too old to say where they are now. */
-    stale: boolean;
-    /** Another marker right here has the label. */
-    quiet?: boolean;
+    player: NonNullable<OverlayPoint["player"]>;
 };
-
-export const initialsOf = (name: string) =>
-    name
-        .trim()
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((word) => [...word][0] ?? "")
-        .join("")
-        .toUpperCase() || "?";
 
 /** Metres which `pixels` stand for in the middle of the map. */
 const metresOnMap = (pixels: number) => {
@@ -39,10 +26,9 @@ const metresOnMap = (pixels: number) => {
 const MARKER_PX = 40;
 
 /**
- * One marker for all who stand together, with their number. `within` is how
- * near that is; those in the hiders' zone are never mixed with others. Markers
- * closer than `cover` would hide each other: old ones join the current ones
- * there, and only one of two keeps its label.
+ * One marker for all who stand together. `within` is how near that is; those in
+ * the hiders' zone are never mixed with others. Markers closer than `cover`
+ * would hide each other: old ones join the current ones there.
  */
 export const seekerPoints = (
     list: Player[],
@@ -69,7 +55,7 @@ export const seekerPoints = (
         together(kind, (p) => p.location!, within),
     );
     const current = [...zone, ...others];
-    const near = (a: SeekerPoint | Player["location"], b: typeof a) =>
+    const near = (a: Player["location"], b: typeof a) =>
         !!cover && metresApart(a!, b!) <= cover;
     const places = current.map((group) => first(group).location);
     const apart = gone.filter((group) => {
@@ -78,36 +64,29 @@ export const seekerPoints = (
         current[at] = [...current[at], ...group];
         return false;
     });
-    return [...current, ...apart]
-        .map((group): SeekerPoint => {
-            const sorted = [...group].sort((a, b) =>
-                a.clientId < b.clientId ? -1 : 1,
-            );
-            const { clientId, location } = first(group);
-            // A phone in a pocket does not make the others old
-            const last = Math.max(...sorted.map((p) => p.location!.at));
-            const names = sorted.map((p) => p.name || "Seeker");
-            const age = now - last;
-            const minutes = Math.floor(age / 60_000);
-            const who =
-                names.length > 2 ? `${names.length} seekers` : teamText(names);
-            return {
-                type: "point",
-                kind: "seeker",
-                id: clientId,
-                lat: location!.lat,
-                lng: location!.lng,
-                label: minutes >= 1 ? `${who}, ${minutes} min ago` : who,
-                initials:
-                    names.length > 1 ? `${names.length}` : initialsOf(names[0]),
-                stale: sorted.every(isOld),
-            };
-        })
-        .map((point, i, all) =>
-            all.slice(0, i).some((other) => near(other, point))
-                ? { ...point, quiet: true }
-                : point,
+    return [...current, ...apart].map((group): SeekerPoint => {
+        // Only the first two are seen on the pin
+        const sorted = [...group].sort(
+            (a, b) =>
+                +isOld(a) - +isOld(b) || (a.clientId < b.clientId ? -1 : 1),
         );
+        const { clientId, location } = first(group);
+        // A phone in a pocket does not make the others old
+        const last = Math.max(...sorted.map((p) => p.location!.at));
+        const names = sorted.map((p) => p.name || "Seeker");
+        const age = now - last;
+        const minutes = Math.floor(age / 60_000);
+        const who = teamText(names, names.length);
+        return {
+            type: "point",
+            kind: "seeker",
+            id: clientId,
+            lat: location!.lat,
+            lng: location!.lng,
+            label: minutes >= 1 ? `${who}, ${minutes} min ago` : who,
+            player: { names, stale: sorted.every(isOld) },
+        };
+    });
 };
 
 export interface SeekerDistance {

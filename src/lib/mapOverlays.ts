@@ -37,6 +37,15 @@ export interface OverlayPoint {
     /** Station badge, the hider, a place of a question, a seeker, a time trap. */
     kind: "station" | "person" | "place" | "seeker" | "trap";
     label: string;
+    /** Drawn as the pin of a player, or of several together. */
+    player?: {
+        /** Of those there; empty: me with `you`, else nobody in particular. */
+        names: string[];
+        you?: boolean;
+        hider?: boolean;
+        /** Too old to say where they are now. */
+        stale?: boolean;
+    };
     color?: string;
     /** Keeps the label visible. */
     permanent?: boolean;

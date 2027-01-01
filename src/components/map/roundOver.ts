@@ -7,12 +7,13 @@ import type { Reveal } from "@/lib/game/model";
 import { tokenColor } from "@/lib/hiderController";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { stopSearch } from "@/lib/searchStation";
+import { teamText, together } from "@/lib/team";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { type MapArea, withinEdge } from "@/maps/engine";
 import type { Units } from "@/maps/schema";
 
-/** Where the names go, as the hiders of a team are close to each other. */
-const SIDES = ["top", "right", "left"] as const;
+/** Closer than this, hiders share a pin. */
+const SAME_SPOT_M = 25;
 
 export const revealOverlays = (
     list: Reveal[],
@@ -21,8 +22,8 @@ export const revealOverlays = (
     gameArea: MapArea | null,
     edge: "inside" | "zone" | undefined,
     color: string,
-): Overlay[] =>
-    list.flatMap(({ name, station, spot }, i): Overlay[] => [
+): Overlay[] => [
+    ...list.flatMap(({ station }, i): Overlay[] => [
         ...(radius > 0
             ? [
                   {
@@ -61,21 +62,25 @@ export const revealOverlays = (
                   },
               ]
             : []),
-        ...(spot
-            ? [
-                  {
-                      type: "point" as const,
-                      kind: "person" as const,
-                      id: `spot-${i}`,
-                      lat: spot.lat,
-                      lng: spot.lng,
-                      label: `${name} hid here`,
-                      permanent: true,
-                      side: SIDES[i % SIDES.length],
-                  },
-              ]
-            : []),
-    ]);
+    ]),
+    // Hiders of one team are close to each other
+    ...together(
+        list.flatMap(({ name, spot }) => (spot ? [{ name, ...spot }] : [])),
+        (one) => one,
+        SAME_SPOT_M,
+    ).map((group, i): Overlay => {
+        const names = group.map((one) => one.name);
+        return {
+            type: "point",
+            kind: "person",
+            id: `spot-${i}`,
+            lat: group[0].lat,
+            lng: group[0].lng,
+            label: `${teamText(names, names.length)} hid here`,
+            player: { names, hider: true },
+        };
+    }),
+];
 
 export const attachRoundOver = () => {
     const draw = () => {

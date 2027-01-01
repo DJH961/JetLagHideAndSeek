@@ -291,9 +291,7 @@ export const tryOverlays = ({ at, list }: TryState): Overlay[] => {
         lat: at.lat,
         lng: at.lng,
         label: "Assumed seekers",
-        // A marker without it breaks the map, and all stores with it
-        initials: "?",
-        stale: false,
+        player: { names: [] },
         color: COLOR,
         permanent: true,
     };

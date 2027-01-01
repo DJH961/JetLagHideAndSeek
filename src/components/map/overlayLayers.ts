@@ -11,26 +11,32 @@ import {
 } from "@/lib/mapOverlays";
 import { onSatellite } from "@/lib/mapStyle";
 import { PATTERN_SVG } from "@/lib/patterns";
+import { looks } from "@/lib/portraits";
 import type { Pattern } from "@/lib/questionStyle";
-import type { SeekerPoint } from "@/lib/seekersOnMap";
+import { roomName } from "@/lib/share/incoming";
 
 import { fadeIn, fadeOut } from "./fade";
 import { GLYPHS } from "./glyphs";
 import { findLabelSpot, labelWidth, screenRings } from "./labels";
+import {
+    escapeHtml,
+    type PinMarkup,
+    type PinState,
+    playerMarkup,
+} from "./playerPin";
 import { splitLayers } from "./splitLayers";
 import { coveredHeight, TOP_INSET } from "./view";
 
 const SVG = "http://www.w3.org/2000/svg";
 
-const escapeHtml = (text: string) =>
-    text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
 const areaIds = new WeakMap<object, number>();
 let nextAreaId = 0;
 
 const signatureOf = (overlay: Overlay) => {
-    // Seekers move and age all the time and are updated in place
-    if (overlay.type === "point" && overlay.kind === "seeker") return "seeker";
+    // Players move and age all the time and are updated in place
+    if (overlay.type === "point" && overlay.player) {
+        return JSON.stringify(["player", !!overlay.onMove, overlay.permanent]);
+    }
     if (overlay.type === "point") {
         const { kind, label, color, number, from, onMove, permanent } = overlay;
         return JSON.stringify([
@@ -63,22 +69,26 @@ const signatureOf = (overlay: Overlay) => {
     ]);
 };
 
-const seekerIcon = ({ initials, stale }: SeekerPoint) =>
-    L.divIcon({
-        className: `jl-point jl-point-seeker${stale ? " jl-stale" : ""}`,
-        iconSize: [44, 44],
-        iconAnchor: [22, 22],
-        html: `<span>${escapeHtml(initials)}</span>`,
+let pinCount = 0;
+
+const playerIcon = ({ width, height, className, svg }: PinMarkup) => {
+    pinCount++;
+    return L.divIcon({
+        className,
+        iconSize: [width, height],
+        // The point of the pin
+        iconAnchor: [width / 2, height - 1],
+        html: svg.replace(/(id="|url\(#)ID/g, `$1jl-player-${pinCount}-`),
     });
+};
 
 const pointIcon = (point: OverlayPoint) => {
     const { kind, color, number } = point;
-    if (kind === "seeker") return seekerIcon(point as SeekerPoint);
     const fill = color ?? "#14202B";
     const content =
         kind === "place"
             ? `<span style="border-color:${fill}">${number ?? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4 20 12 12 20 4 12Z"/></svg>'}</span>`
-            : `<span style="border-color:${fill}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${GLYPHS[kind]}</svg></span>`;
+            : `<span style="border-color:${fill}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${GLYPHS[kind as keyof typeof GLYPHS]}</svg></span>`;
     return L.divIcon({
         className: `jl-point jl-point-${kind}`,
         iconSize: [44, 44],
@@ -114,6 +124,8 @@ interface Drawn {
     layers: L.Layer[];
     popup?: L.Popup;
     label?: L.Marker;
+    /** Of a player. */
+    pin?: PinState & { markup?: PinMarkup; text?: string };
 }
 
 /**
@@ -233,7 +245,98 @@ export const attachOverlays = (
         });
     };
 
+    /** Changes the marker itself, as a new one would flicker. */
+    const updatePlayer = (record: Drawn) => {
+        const marker = record.layers.at(-1) as L.Marker;
+        const point = record.overlay as OverlayPoint;
+        const pin = record.pin!;
+        const markup = playerMarkup(point, pin);
+        if (
+            markup.svg !== pin.markup?.svg ||
+            markup.className !== pin.markup.className
+        ) {
+            pin.markup = markup;
+            marker.setIcon(playerIcon(markup));
+        }
+        const shown = !!(pin.big || point.permanent);
+        // Below the point; where the pin lies there, above
+        const top = pin.lean ? -56 : 0;
+        const text = `${point.label}/${shown}/${top}`;
+        if (text === pin.text) return;
+        pin.text = text;
+        marker.options.title = marker.options.alt = point.label;
+        marker.getElement()?.setAttribute("title", point.label);
+        marker.unbindTooltip();
+        marker.bindTooltip(escapeHtml(point.label), {
+            className: "jl-names",
+            opacity: 0.95,
+            permanent: shown,
+            direction: top ? "top" : "bottom",
+            offset: [0, top || 2],
+        });
+    };
+
+    let big: Drawn | undefined;
+    const enlarge = (record?: Drawn) => {
+        const before = big;
+        big = record;
+        for (const one of [before, record]) {
+            if (!one?.pin) continue;
+            one.pin.big = one === big;
+            (one.layers.at(-1) as L.Marker).setZIndexOffset(
+                one.pin.big ? 2000 : 500,
+            );
+            updatePlayer(one);
+        }
+    };
+    const shrink = () => enlarge();
+
+    const createPlayer = (record: Drawn, point: OverlayPoint) => {
+        record.pin = {};
+        const marker = L.marker([point.lat, point.lng], {
+            icon: playerIcon(playerMarkup(point)),
+            pane: "jl-points",
+            draggable: !!point.onMove,
+            title: point.label,
+            alt: point.label,
+            zIndexOffset: 500,
+        });
+        marker.on("click", () => enlarge(big === record ? undefined : record));
+        marker.on("dragend", () => {
+            const { lat, lng } = marker.getLatLng().wrap();
+            (record.overlay as OverlayPoint).onMove?.(lat, lng);
+        });
+        record.layers.push(marker);
+        updatePlayer(record);
+    };
+
+    /** Question pins lie above: a player right there leans out to one side. */
+    const leanPlayers = () => {
+        const origin = map.getContainer().getBoundingClientRect();
+        const pins = [...map.getContainer().querySelectorAll(".jl-pin")].map(
+            (element) => {
+                const box = element.getBoundingClientRect();
+                return [
+                    (box.left + box.right) / 2 - origin.left,
+                    box.bottom - origin.top,
+                ];
+            },
+        );
+        for (const record of drawn.values()) {
+            if (!record.pin) continue;
+            const at = map.latLngToContainerPoint(
+                (record.layers.at(-1) as L.Marker).getLatLng(),
+            );
+            const over = pins.find(
+                ([x, y]) => Math.abs(x - at.x) < 24 && Math.abs(y - at.y) < 30,
+            );
+            record.pin.lean = over && (over[0] >= at.x - 1 ? "left" : "right");
+            updatePlayer(record);
+        }
+    };
+
     const createPoint = (record: Drawn, point: OverlayPoint) => {
+        if (point.player) return createPlayer(record, point);
         const position: [number, number] = [point.lat, point.lng];
         if (point.from) {
             const line: [number, number][] = [
@@ -259,7 +362,6 @@ export const attachOverlays = (
             draggable: !!point.onMove,
             title: point.label,
             alt: point.label,
-            zIndexOffset: point.kind === "seeker" ? 500 : 0,
         });
         marker.bindTooltip(escapeHtml(point.label), {
             // The place of a question: a quiet name below all pins
@@ -267,9 +369,8 @@ export const attachOverlays = (
                 pane: "jl-tags",
                 className: "jl-tag",
             }),
-            opacity: (point as SeekerPoint).quiet ? 0 : 0.9,
-            permanent:
-                !!point.permanent || !!point.from || point.kind === "seeker",
+            opacity: 0.9,
+            permanent: !!point.permanent || !!point.from,
             direction: point.side ?? "right",
             offset: {
                 right: [14, 0],
@@ -285,27 +386,8 @@ export const attachOverlays = (
         record.layers.push(marker);
     };
 
-    /** Changes the marker itself, as a new one would flicker. */
-    const updateSeeker = (
-        marker: L.Marker,
-        before: SeekerPoint,
-        point: SeekerPoint,
-    ) => {
-        if (
-            before.label === point.label &&
-            before.initials === point.initials &&
-            before.stale === point.stale &&
-            before.quiet === point.quiet
-        ) {
-            return;
-        }
-        marker.options.title = marker.options.alt = point.label;
-        marker.setIcon(seekerIcon(point));
-        marker.setTooltipContent(escapeHtml(point.label));
-        marker.getTooltip()?.setOpacity(point.quiet ? 0 : 0.9);
-    };
-
     const remove = (record: Drawn, softly = false) => {
+        if (big === record) big = undefined;
         if (record.popup && map.hasLayer(record.popup)) map.closePopup();
         const take = softly ? fadeOut : (layer: L.Layer) => layer.remove();
         if (record.label) take(record.label);
@@ -318,7 +400,7 @@ export const attachOverlays = (
         const elements = map
             .getContainer()
             .querySelectorAll(
-                ".jl-pin svg, .jl-point span, .leaflet-control, .jl-bar",
+                ".jl-pin svg, .jl-player svg, .jl-point span, .leaflet-control, .jl-bar",
             );
         return [...elements].map((element) => {
             const box = element.getBoundingClientRect();
@@ -331,6 +413,7 @@ export const attachOverlays = (
 
     /** Names inside areas, at the visible spot with the most room. */
     const placeLabels = () => {
+        leanPlayers();
         const size = map.getSize();
         const view = L.bounds(
             [4, small ? 4 : TOP_INSET],
@@ -420,20 +503,13 @@ export const attachOverlays = (
             const signature = signatureOf(overlay);
             const old = drawn.get(id);
             if (old?.signature === signature) {
-                const before = old.overlay;
                 old.overlay = overlay;
                 if (overlay.type === "point") {
                     (old.layers[old.layers.length - 1] as L.Marker).setLatLng([
                         overlay.lat,
                         overlay.lng,
                     ]);
-                    if (overlay.kind === "seeker") {
-                        updateSeeker(
-                            old.layers[0] as L.Marker,
-                            before as SeekerPoint,
-                            overlay as SeekerPoint,
-                        );
-                    }
+                    if (old.pin) updatePlayer(old);
                     if (overlay.from) {
                         for (const layer of old.layers.slice(0, -1)) {
                             (layer as L.Polyline).setLatLngs([
@@ -510,8 +586,11 @@ export const attachOverlays = (
         panel.listen(relabel),
         panelSize.listen(relabel),
         questions.listen(relabel),
+        looks.listen(draw),
+        roomName.listen(draw),
     ];
     map.on("moveend resize", relabel);
+    map.on("click", shrink);
     draw();
 
     return () => {
@@ -519,6 +598,7 @@ export const attachOverlays = (
         clearTimeout(labelTimer);
         stopPick();
         map.off("moveend resize", relabel);
+        map.off("click", shrink);
         container.removeEventListener("pointerdown", onDown, true);
         container.removeEventListener("click", onClick, true);
         drawn.forEach((record) => remove(record));
