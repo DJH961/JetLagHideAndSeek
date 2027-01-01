@@ -267,8 +267,12 @@ export const attachOverlays = (
         marker.options.title = marker.options.alt = point.label;
         marker.getElement()?.setAttribute("title", point.label);
         marker.unbindTooltip();
-        marker.bindTooltip(escapeHtml(point.label), {
-            className: "jl-names",
+        const [head, ...rest] = escapeHtml(point.label).split("\n");
+        const content = rest.length
+            ? `<strong>${head}</strong>${rest.map((line) => `<br>${line}`).join("")}`
+            : head;
+        marker.bindTooltip(content, {
+            className: `jl-names${rest.length ? " jl-names-more" : ""}`,
             opacity: 0.95,
             permanent: shown,
             direction: top ? "top" : "bottom",
@@ -310,27 +314,52 @@ export const attachOverlays = (
         updatePlayer(record);
     };
 
-    /** Question pins lie above: a player right there leans out to one side. */
+    /**
+     * Who is right at a question pin, which lies above, or at the other team
+     * leans out to a free side.
+     */
     const leanPlayers = () => {
         const origin = map.getContainer().getBoundingClientRect();
-        const pins = [...map.getContainer().querySelectorAll(".jl-pin")].map(
+        const placed: {
+            x: number;
+            y: number;
+            lean?: PinState["lean"];
+            you?: boolean;
+        }[] = [...map.getContainer().querySelectorAll(".jl-pin")].map(
             (element) => {
                 const box = element.getBoundingClientRect();
-                return [
-                    (box.left + box.right) / 2 - origin.left,
-                    box.bottom - origin.top,
-                ];
+                return {
+                    x: (box.left + box.right) / 2 - origin.left,
+                    y: box.bottom - origin.top,
+                };
             },
         );
-        for (const record of drawn.values()) {
-            if (!record.pin) continue;
-            const at = map.latLngToContainerPoint(
+        const playerOf = (record: Drawn) =>
+            (record.overlay as OverlayPoint).player!;
+        const players = [...drawn.values()]
+            .filter((record) => record.pin)
+            .sort((a, b) => +!!playerOf(b).hider - +!!playerOf(a).hider);
+        for (const record of players) {
+            const { x, y } = map.latLngToContainerPoint(
                 (record.layers.at(-1) as L.Marker).getLatLng(),
             );
-            const over = pins.find(
-                ([x, y]) => Math.abs(x - at.x) < 24 && Math.abs(y - at.y) < 30,
+            const { you } = playerOf(record);
+            // I may be marked twice at one place
+            const near = placed.filter(
+                (one) =>
+                    !(you && one.you) &&
+                    Math.abs(one.x - x) < 24 &&
+                    Math.abs(one.y - y) < 30,
             );
-            record.pin.lean = over && (over[0] >= at.x - 1 ? "left" : "right");
+            const sides: PinState["lean"][] =
+                near.length && near[0].x < x - 1
+                    ? [undefined, "right", "left"]
+                    : [undefined, "left", "right"];
+            const lean = sides.find(
+                (side) => !near.some((one) => one.lean === side),
+            );
+            record.pin!.lean = near.length ? lean : undefined;
+            placed.push({ x, y, lean, you });
             updatePlayer(record);
         }
     };
@@ -400,7 +429,7 @@ export const attachOverlays = (
         const elements = map
             .getContainer()
             .querySelectorAll(
-                ".jl-pin svg, .jl-player svg, .jl-point span, .leaflet-control, .jl-bar",
+                ".jl-pin svg, .jl-player > svg, .jl-point span, .leaflet-control, .jl-bar",
             );
         return [...elements].map((element) => {
             const box = element.getBoundingClientRect();

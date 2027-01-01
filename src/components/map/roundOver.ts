@@ -7,13 +7,14 @@ import type { Reveal } from "@/lib/game/model";
 import { tokenColor } from "@/lib/hiderController";
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { stopSearch } from "@/lib/searchStation";
-import { teamText, together } from "@/lib/team";
+import { MARKER_PX, metresOnMap, onZoom } from "@/lib/seekersOnMap";
+import { TEAM_SIZE, teamHead, teamText, together } from "@/lib/team";
 import { zoneRadius } from "@/lib/zoneRadius";
 import { type MapArea, withinEdge } from "@/maps/engine";
 import type { Units } from "@/maps/schema";
 
 /** Closer than this, hiders share a pin. */
-const SAME_SPOT_M = 25;
+const SAME_SPOT_M = 50;
 
 export const revealOverlays = (
     list: Reveal[],
@@ -63,29 +64,62 @@ export const revealOverlays = (
               ]
             : []),
     ]),
-    // Hiders of one team are close to each other
-    ...together(
+];
+
+/** `total`: of so many hiders, also those who did not say where they were. */
+export const hiderPins = (
+    list: Reveal[],
+    total: number,
+    within = SAME_SPOT_M,
+): Overlay[] =>
+    together(
         list.flatMap(({ name, spot }) => (spot ? [{ name, ...spot }] : [])),
         (one) => one,
-        SAME_SPOT_M,
+        within,
     ).map((group, i): Overlay => {
         const names = group.map((one) => one.name);
+        const who = teamText(names, names.length);
+        const head = teamHead(names.length, total, "hiders");
         return {
             type: "point",
             kind: "person",
             id: `spot-${i}`,
             lat: group[0].lat,
             lng: group[0].lng,
-            label: `${teamText(names, names.length)} hid here`,
-            player: { names, hider: true },
+            label: head ? `${head} hid here\n${who}` : `${who} hid here`,
+            player: {
+                names,
+                hider: true,
+                all: names.length >= TEAM_SIZE && names.length >= total,
+            },
         };
-    }),
-];
+    });
 
 export const attachRoundOver = () => {
+    let zones: Overlay[] = [];
+    // Apart from the zones, which would be drawn anew with every zoom
+    const drawPins = () => {
+        const clock = gameClock.get();
+        const list = reveals.get();
+        const pins =
+            clock?.foundAt != null
+                ? hiderPins(
+                      list,
+                      Math.max(list.length, clock.hiders?.length ?? 0),
+                      Math.max(SAME_SPOT_M, metresOnMap(MARKER_PX)),
+                  )
+                : [];
+        const overlays = [...zones, ...pins];
+        if (overlays.length || mapOverlays.get().reveals) {
+            mapOverlays.setKey(
+                "reveals",
+                overlays.length ? overlays : undefined,
+            );
+        }
+    };
     const draw = () => {
         const over = gameClock.get()?.foundAt != null;
-        const overlays = over
+        zones = over
             ? revealOverlays(
                   reveals.get(),
                   zoneRadius.get(),
@@ -95,7 +129,7 @@ export const attachRoundOver = () => {
                   tokenColor("--ring"),
               )
             : [];
-        mapOverlays.setKey("reveals", overlays.length ? overlays : undefined);
+        drawPins();
     };
     let over = gameClock.get()?.foundAt != null;
     const stops = [
@@ -111,6 +145,7 @@ export const attachRoundOver = () => {
         ),
     ];
     draw();
+    stops.push(onZoom(drawPins));
     return () => {
         stops.forEach((stop) => stop());
         mapOverlays.setKey("reveals", undefined);
