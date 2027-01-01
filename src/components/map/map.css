@@ -81,9 +81,9 @@
 }
 
 .jl-player text {
-    font-family: Montserrat, system-ui, sans-serif;
-    font-weight: 800;
-    letter-spacing: -0.03em;
+    font-family: "Barlow Semi Condensed", system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: 0;
     text-anchor: middle;
     fill: #fff;
 }
