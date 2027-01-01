@@ -250,7 +250,7 @@ describe("the stripes", () => {
         expect(
             marksOf(
                 trail,
-                trail.nodes.map((n) => ({ x: n.x / 3, y: n.y / 3 })),
+                trail.nodes.map((n) => ({ x: n.x / 7, y: n.y / 7 })),
                 sizesAt(15),
             ).chips,
         ).toEqual([]);

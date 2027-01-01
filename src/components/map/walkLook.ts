@@ -5,14 +5,14 @@ export const WALK_LOOK = {
         edge: ["#0b1d2c", "#0b1d2c", "#0b1d2c"],
         rim: "#0b1620",
         stripe: "#0b1d2c",
-        stripeOpacity: 0.42,
+        stripeOpacity: 0.55,
     },
     light: {
         core: ["#17456f", "#4f8dbd", "#8fbbdb"],
         edge: ["#0c2740", "#2c638e", "#5b93bb"],
         rim: "#ffffff",
         stripe: "#ffffff",
-        stripeOpacity: 0.62,
+        stripeOpacity: 0.72,
     },
 };
 

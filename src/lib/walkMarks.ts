@@ -240,7 +240,7 @@ export const marksOf = (
             })
             .sort((a, b) => a.off - b.off)
             .map(({ s }) => s);
-        const chipAt = spots.find((s) => {
+        const fits = (s: number, room: number, overDot = false) => {
             const p = placeAt(s);
             const crowded = chips.some(
                 (x) =>
@@ -252,9 +252,31 @@ export const marksOf = (
                     Math.abs(x.x - p.x) < chip.width / 2 + DOT_PX &&
                     Math.abs(x.y - p.y) < chip.height / 2 + DOT_PX,
             );
-            const room = chip.width / 2 + core / 2;
-            return !crowded && !onDot && nearest(p, others(s), room) >= room;
-        });
+            return (
+                !crowded &&
+                (overDot || !onDot) &&
+                nearest(p, others(s), room) >= room
+            );
+        };
+        // On a short stretch the number matters more than stripes beside it
+        const short: number[] = [];
+        for (let s = 0; s <= length; s += 3) {
+            if (Math.min(s, length - s) >= Math.min(reachOf(s), length * 0.4)) {
+                short.push(s);
+            }
+        }
+        short.sort(
+            (a, b) => Math.abs(a - length / 2) - Math.abs(b - length / 2),
+        );
+        const chipAt =
+            spots.find((s) => fits(s, chip.width / 2 + core / 2)) ??
+            (length >= chip.width
+                ? [false, true]
+                      .flatMap((overDot) => short.map((s) => ({ s, overDot })))
+                      .find(({ s, overDot }) =>
+                          fits(s, chip.height / 2 + core / 2, overDot),
+                      )?.s
+                : undefined);
         if (chipAt !== undefined) {
             chips.push({ ...placeAt(chipAt), times });
             const reach = reachOf(chipAt) + pitch * 0.75;
