@@ -38,6 +38,7 @@ export const Top = ({
     sub,
     kind,
     done,
+    scheduled,
     mine,
     count,
     say,
@@ -60,6 +61,7 @@ export const Top = ({
             sub,
             kind,
             done,
+            scheduled,
             mine,
             count,
             say,
@@ -78,6 +80,7 @@ export const Top = ({
         sub,
         kind,
         done,
+        scheduled,
         mine,
         count,
         say,
@@ -89,6 +92,8 @@ export const Top = ({
 
 /** Icons shown for the rest; the list has them all. */
 const MAX_ICONS = 2;
+/** So wide, two of them fit beside a plate. */
+const ROOMY = 390;
 /** A tap so soon after the words changed was meant for those before. */
 const CHANGED_MS = 400;
 
@@ -115,19 +120,27 @@ const Lead = ({ item, crowded }: { item: TopItem; crowded: boolean }) => {
             <AskPlate
                 kind={kind}
                 Icon={Icon}
-                name={<Fit className="font-show">{text}</Fit>}
+                name={
+                    <Fit max={13} className="font-show">
+                        {text}
+                    </Fit>
+                }
                 sub={sub}
                 done={item.done}
+                scheduled={item.scheduled}
                 pop
-                className="h-9"
+                className="h-8"
+                tile="w-8 [&>svg]:size-5"
             />
         );
     }
     if (isCurse(item)) {
         return (
-            <span className="jl-torn flex h-9 min-w-0 items-center gap-2 bg-curse px-3 text-curse-foreground">
+            <span className="jl-torn flex h-8 min-w-0 items-center gap-1.5 bg-curse px-2.5 text-curse-foreground">
                 <span className="min-w-0 flex-1">
-                    <Fit className="font-show">{text}</Fit>
+                    <Fit max={13} className="font-show">
+                        {text}
+                    </Fit>
                     {sub && (
                         <span className="block whitespace-nowrap text-[12px] font-semibold leading-[1.15] tabular-nums">
                             {sub}
@@ -142,11 +155,11 @@ const Lead = ({ item, crowded }: { item: TopItem; crowded: boolean }) => {
                     />
                 )}
                 {crowded && count > 1 ? (
-                    <span className="shrink-0 font-show text-[14px]">
+                    <span className="shrink-0 font-show text-[13px]">
                         +{count - 1}
                     </span>
                 ) : (
-                    <Skull aria-hidden className="size-6 shrink-0" />
+                    <Skull aria-hidden className="size-5 shrink-0" />
                 )}
             </span>
         );
@@ -154,7 +167,7 @@ const Lead = ({ item, crowded }: { item: TopItem; crowded: boolean }) => {
     return (
         <span
             className={cn(
-                "flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[5px] px-2.5 font-semibold",
+                "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[5px] px-2 font-semibold",
                 item.tone ? TONES[item.tone] : "bg-secondary",
             )}
         >
@@ -184,6 +197,7 @@ const Badge = ({ item }: { item: TopItem }) =>
             Icon={item.Icon}
             end={item.end}
             done={item.done}
+            scheduled={item.scheduled}
         />
     ) : isCurse(item) ? (
         <CurseBadge count={item.count} />
@@ -243,7 +257,9 @@ export const TopRow = ({
     const icons =
         others.length > 1 &&
         ((news.length && others.length > 2) || (lead && hasPlate(lead)))
-            ? 1
+            ? news.length || window.innerWidth < ROOMY
+                ? 1
+                : MAX_ICONS
             : MAX_ICONS;
     const more = others.slice(icons);
     const isNew = (x: TopItem) => unseen.includes(x.id);

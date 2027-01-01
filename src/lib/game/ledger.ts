@@ -913,6 +913,8 @@ export const replyOf = (key: number) =>
     sentReplies.get().find((r) => r.key === key);
 /** Whether a hider sent it, and not a seeker typed the answer in. */
 export const isSentReply = (key: number) => replyOf(key) !== undefined;
+/** Questions replied to on this phone: whoever did it needs no notice. */
+export const ownReplies = new Set<number>();
 /** Cards already drawn for a reply that was taken back to change it. */
 const drawnBefore = new Map<number, { asked?: number; at: number }>();
 
@@ -956,6 +958,7 @@ export const reply = (
         undone.get().find((u) => u.key === key && u.asked === asked?.at)
             ?.drawnAt;
     markSending("reply", key, at);
+    ownReplies.add(key);
     writeRecords(
         {
             [`q:reply-${key}`]: {

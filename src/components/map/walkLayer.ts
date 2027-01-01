@@ -25,10 +25,12 @@ import {
     withoutStays,
 } from "@/lib/walkTrail";
 
-import { ageOf, shadeNumber, shadeOf, WALK_LOOK } from "./walkLook";
+import { ageOf, shadeNumber, shadeOf, spanOf, WALK_LOOK } from "./walkLook";
 
 /** Whether there is a trail on the map now, for its legend. */
 export const walkOnMap = atom(false);
+/** How many minutes back its colours go. */
+export const walkMinutes = atom(0);
 
 const PANE = "jl-walk";
 const CHIP_PANE = "jl-walk-numbers";
@@ -278,12 +280,14 @@ export const attachWalk = (map: L.Map) => {
             map.project(flat.back(x, y), zoom),
         );
         const now = Date.now() / 1000;
+        const span = spanOf(endgameWalk.get().steps[0][3], now);
+        walkMinutes.set(Math.round(span / 60));
         const curves = curvesOf(trail, points, sizes);
         const { byShade, over } = piecesOf(
             trail,
             curves,
             sizes.core * 1.2,
-            (time) => shadeNumber(time, now),
+            (time) => shadeNumber(time, now, span),
             (node) => points[node],
         );
         const { core } = sizes;

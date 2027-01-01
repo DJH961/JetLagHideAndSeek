@@ -41,6 +41,7 @@ import {
     gameNow,
     houseRules,
     isPhotoKey,
+    ownReplies,
     queue,
     records,
     replies,
@@ -367,7 +368,8 @@ const notice = (event: GameEvent, told: Set<string>) => {
     if (!found || told.has(id)) return;
     told.add(id);
     tellOnce(found.tag);
-    tell(found, event.key);
+    // One of ours went out by itself: no sound for that
+    if (event.type !== "queued") tell(found, event.key);
     showGameToast(event.type, {
         question,
         ask,
@@ -453,8 +455,9 @@ const watchUndos = () => {
     return () => stops.forEach((stop) => stop());
 };
 
-/** For the hiders too: what they played instead of an answer. Without a sound. */
+/** For the other hiders: what one of them played instead of an answer. No sound. */
 const tellPlayed = (key: number, outcome: "veto" | "randomize") => {
+    if (ownReplies.has(key)) return;
     const ask = askOf(key);
     const reply = replyOf(key);
     if (!ask || isStale("answered", ask, reply, gameNow())) return;
@@ -468,7 +471,7 @@ const tellPlayed = (key: number, outcome: "veto" | "randomize") => {
         ask,
         reply,
         number,
-        sentence: `You ${outcome === "veto" ? "vetoed" : "randomized"} question ${number || ""}: ${ask.label}`,
+        sentence: `Your team ${outcome === "veto" ? "vetoed" : "randomized"} question ${number || ""}: ${ask.label}`,
         onOpen: () => openQuestion(key),
         toastId: `game-${id}`,
     });

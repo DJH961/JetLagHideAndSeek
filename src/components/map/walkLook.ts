@@ -1,4 +1,4 @@
-/** The colours of the search trail: now, half an hour and an hour ago. */
+/** The colours of the search trail: now, half way back and at its start. */
 export const WALK_LOOK = {
     dark: {
         core: ["#2f7fc4", "#7db4dd", "#c9dfef"],
@@ -31,17 +31,21 @@ const mix = (a: string, b: string, share: number) =>
         })
         .join("")}`;
 
-/** `age` from 0 for now to 1 for an hour ago. */
+/** `age` from 0 for now to 1 for the start of the search. */
 export const shadeOf = ([now, half, old]: string[], age: number) =>
     age < 0.5 ? mix(now, half, age * 2) : mix(half, old, age * 2 - 1);
 
-/** So many shades, of two minutes each. */
 const SHADES = 30;
-const HOUR_S = 3600;
+/** A search younger than this does not use all shades yet. */
+const SHORTEST_S = 20 * 60;
 
-/** 0 for now up to `SHADES` for an hour ago and before; the middle if unknown. */
-export const shadeNumber = (time: number | null, now: number) =>
+/** Seconds from the first position until now: the colours go over all of it. */
+export const spanOf = (first: number | null | undefined, now: number) =>
+    Math.max(SHORTEST_S, first ? now - first : 0);
+
+/** 0 for now up to `SHADES` for the start; the middle if the time is unknown. */
+export const shadeNumber = (time: number | null, now: number, span: number) =>
     time === null
         ? Math.round(SHADES / 2)
-        : Math.round(Math.min(1, Math.max(0, (now - time) / HOUR_S)) * SHADES);
+        : Math.round(Math.min(1, Math.max(0, (now - time) / span)) * SHADES);
 export const ageOf = (shade: number) => shade / SHADES;

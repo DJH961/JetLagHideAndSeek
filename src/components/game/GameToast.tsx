@@ -218,7 +218,7 @@ export const showGameToast = (
     const show = () =>
         showNotice(
             { ...look(), sentence, onOpen },
-            { toastId, autoClose: 8000 },
+            { toastId, autoClose: type === "queued" ? BRIEF_MS : 8000 },
         );
     if (type === "answered" && reply?.outcome === "randomize") {
         // Unless it was taken back by then

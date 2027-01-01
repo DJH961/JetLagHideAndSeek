@@ -30,6 +30,8 @@ export type TopItem = {
     kind?: Kind;
     /** Over, and about to go. */
     done?: boolean;
+    /** An answer which the other side sees only when the time is up. */
+    scheduled?: boolean;
     /** This player did it, so nobody has to notice it: no dot. */
     mine?: boolean;
     /** How many curses there are. */
@@ -62,12 +64,13 @@ export const RANK = {
     frozen: 55,
     check: 50,
     curse: 45,
+    /** Above the curses, which are no matter for a hider. */
+    scheduled: 46,
     /** For seekers only a curse is a time limit. */
     waiting: 44,
     search: 42,
     location: 40,
     restSoon: 35,
-    sent: 30,
     trap: 25,
     start: 15,
     note: 10,
@@ -242,6 +245,10 @@ export const setTopItem = (
           )
         : rest;
     topItems.set(next);
+    // Also what was new before they did it: a question, now answered
+    if (item?.mine && topUnseen.get().includes(id)) {
+        topUnseen.set(without(topUnseen.get(), id));
+    }
     if (!item) {
         if (old) gone.set(id, { at: now, about: old.about ?? [] });
         // Drawn anew it keeps its moment and its dot

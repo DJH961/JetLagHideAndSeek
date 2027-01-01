@@ -2,7 +2,7 @@ import { useStore } from "@nanostores/react";
 
 import { needsBright } from "@/lib/mapStyle";
 
-import { walkOnMap } from "./walkLayer";
+import { walkMinutes, walkOnMap } from "./walkLayer";
 import { shadeOf, WALK_LOOK } from "./walkLook";
 
 /** A short piece of the line, parted in two or in three. */
@@ -30,9 +30,18 @@ const Sample = ({
     </svg>
 );
 
+/** "40 min", "1 h 20". */
+const ago = (minutes: number) => {
+    const rest = String(minutes % 60).padStart(2, "0");
+    return minutes < 60
+        ? `${minutes} min`
+        : `${Math.floor(minutes / 60)} h${rest === "00" ? "" : ` ${rest}`}`;
+};
+
 /** What the colours and the parted lines of the search trail mean. */
 export const WalkLegend = () => {
     const shown = useStore(walkOnMap);
+    const minutes = useStore(walkMinutes);
     const bright = useStore(needsBright);
     if (!shown) return null;
     const look = bright ? WALK_LOOK.dark : WALK_LOOK.light;
@@ -48,7 +57,7 @@ export const WalkLegend = () => {
                         background: `linear-gradient(90deg, ${now}, ${half}, ${old})`,
                     }}
                 />
-                1 h ago
+                {ago(minutes)} ago
             </span>
             <span className="flex items-center gap-1.5">
                 <Sample look={look} twice />

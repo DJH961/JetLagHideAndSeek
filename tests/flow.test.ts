@@ -387,6 +387,18 @@ describe("set-up", () => {
                 ["Bob"],
             ),
         ).toEqual(["Hal"]);
+        // Ann is first: not again, though she hid longest ago
+        const names = list.map((p) => p.name).filter((n) => n !== "Ann");
+        expect(
+            flow.suggestNextHiders(
+                list,
+                [
+                    { ...run("Ann", 1), total: 99 },
+                    ...names.map((n, i) => run(n, 2 + i)),
+                ],
+                [names[names.length - 1]],
+            ),
+        ).toEqual([names[0]]);
         const board = flow.leaderboard([run("Ann", 5), run("Bob", 9)], "9");
         expect(board.newBest).toBe(true);
         expect(board.rows.map((r) => [r.rank, r.current])).toEqual([

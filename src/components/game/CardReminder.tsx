@@ -26,6 +26,7 @@ import {
     curses,
     gameClock,
     houseRules,
+    ownReplies,
     replies,
     rollFortuna,
     sentReplies,
@@ -174,6 +175,7 @@ const useNoCardsNotice = () => {
             if (before.has(reply.key) || !ask) continue;
             // Its banner says so
             if (reply.outcome === "veto") continue;
+            if (ownReplies.has(reply.key)) continue;
             const reason = noCardsReason(ask, reply, clock, rules);
             if (reason) {
                 noticeToast(CircleSlash, "No cards", {
