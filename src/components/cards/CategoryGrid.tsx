@@ -90,13 +90,38 @@ interface Item extends Category {
     state: QuestionState;
 }
 
-/** The questions of a kind which can be asked here, in the book's groups. */
+/**
+ * With small and large tentacles: "Within 2 km" of a kind of place, by the
+ * house rules. Null while all of them reach equally far.
+ */
+export const useReach = () => {
+    const chosen = useEdition();
+    const size = useStore(sizeNow);
+    const rules = useStore(houseRules);
+    const texts = offeredTentacles(chosen, size, rules).map(formatDistance);
+    if (new Set(texts).size < 2) return null;
+    return (value: string) =>
+        `Within ${formatDistance(
+            tentacleDistance(
+                chosen,
+                value as TentacleKind | "custom",
+                size,
+                rules,
+            ),
+        )}`;
+};
+
+/**
+ * The questions of a kind which can be asked here, in the book's groups, or
+ * tentacles by how far they reach.
+ */
 export const useCategories = (
     kind: CategoryKind,
     at?: { lat: number; lng: number },
     /** Of the card they are chosen for, which has its own list of levels. */
     value?: string,
-): [CategoryGroup, Item[]][] => {
+): [string, Item[]][] => {
+    const reach = useReach();
     const game = useAsked();
     const size = useStore(sizeNow);
     const rules = useStore(houseRules);
@@ -160,6 +185,20 @@ export const useCategories = (
             ) ?? own.find((x) => x.state === state)!;
         return [{ ...item, key: item.value, level: best.level, state }];
     };
+    if (kind === "tentacles" && reach) {
+        const places = all
+            .filter((x) => x.group !== "Custom")
+            .flatMap(itemsOf);
+        const own = all.filter((x) => x.group === "Custom").flatMap(itemsOf);
+        const near = Object.entries(
+            _.groupBy(places, (x) => reach(x.value)),
+        ).sort(([, a], [, b]) => rank(a) - rank(b));
+        const last: [string, Item[]] = [
+            `Custom, ${reach("custom").toLowerCase()}`,
+            own,
+        ];
+        return custom ? [last, ...near] : [...near, last];
+    }
     return groups.map((group) => [
         group,
         all.filter((x) => x.group === group).flatMap(itemsOf),
