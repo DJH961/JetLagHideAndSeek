@@ -1168,7 +1168,8 @@ describe("undo of a misclick", () => {
 
     it("refuses a question which is too old or has a reply", async () => {
         const { ann, hal } = await asked();
-        serverTime += 30_000;
+        // The time to undo, and that to send it
+        serverTime += 34_000;
         expect(ann.undo.undoAsk(1)).toBe(false);
         ann.submitQuestion(2);
         await quick(ann, hal);
@@ -1306,7 +1307,9 @@ describe("undo of a misclick", () => {
         expect(ann.ledger.closedKeys.get().has(1)).toBe(false);
         serverTime += 1000;
         hal.ledger.reply(1, "veto");
-        serverTime += 30_000;
+        // Time runs only once it is out
+        await quick(hal, ann);
+        serverTime += 34_000;
         expect(hal.undo.undoReply(1)).toBe(false);
     });
 

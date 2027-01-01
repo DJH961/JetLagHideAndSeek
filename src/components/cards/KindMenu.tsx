@@ -22,7 +22,7 @@ import { KIND_COLORS } from "@/lib/kinds";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 
 import type { CategoryKind } from "./categories";
-import { useCategories, useReach } from "./CategoryGrid";
+import { useCategories } from "./CategoryGrid";
 import { useEdition } from "./shared";
 
 /** As the menu of the show has them. */
@@ -55,14 +55,11 @@ const Categories = ({
     at?: At;
     book?: boolean;
 }) => {
-    const reach = useReach();
-    const groups = useCategories(kind, at)
-        .map(([title, items]): [string, typeof items] => [
-            title,
-            items.filter((x) => !book || x.group !== "Custom"),
-        ])
-        .filter(([, items]) => items.length > 0);
-    const tiles = (items: (typeof groups)[number][1]) => (
+    // One block to save height; the page of tentacles groups them by distance
+    const items = useCategories(kind, at)
+        .flatMap(([, x]) => x)
+        .filter((x) => !book || x.group !== "Custom");
+    return (
         <span className={ROW}>
             {items.map((item) => (
                 <SubjectTile
@@ -75,18 +72,6 @@ const Categories = ({
             ))}
         </span>
     );
-    if (kind !== "tentacles" || !reach) {
-        return tiles(groups.flatMap(([, items]) => items));
-    }
-    // Which place belongs to which distance
-    return groups.map(([title, items]) => (
-        <span key={title} className="flex flex-col gap-1">
-            <span className="text-[13px] font-semibold leading-tight">
-                {title}
-            </span>
-            {tiles(items)}
-        </span>
-    ));
 };
 
 /** Photos, weather and distances, which are written on their tiles. */

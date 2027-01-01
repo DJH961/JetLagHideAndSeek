@@ -501,7 +501,8 @@ describe("the house rules for Randomize", () => {
         await all(ann, hal);
         const next = hal.ledger.asks.get().find((a) => a.key === key)!;
         expect(next.at).toBe(at + 2500);
-        const used = hal.ledger.replyOf(1)!.at - first.at;
+        // The time runs from when it was sent
+        const used = hal.ledger.replyOf(1)!.at - first.start!;
         expect(next.minutes).toBeCloseTo(
             mode === "new" ? first.minutes : first.minutes - used / 60_000,
             3,
