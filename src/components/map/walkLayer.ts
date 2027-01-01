@@ -6,7 +6,13 @@ import { endgameWalk, showWalk, startEndgameWalk } from "@/lib/endgameWalk";
 import { mapPick } from "@/lib/mapOverlays";
 import { needsBright } from "@/lib/mapStyle";
 import { searchState, stationSearch } from "@/lib/searchStation";
-import { marksOf, sizesAt } from "@/lib/walkMarks";
+import {
+    type Curve,
+    curvesOf,
+    marksOf,
+    partOf,
+    sizesAt,
+} from "@/lib/walkMarks";
 import { snapped, streetNet } from "@/lib/walkSnap";
 import { startWalkStreets, walkStreets } from "@/lib/walkStreets";
 import {
@@ -74,64 +80,92 @@ const Ink = L.Path.extend({
     },
 }) as unknown as new (options: L.PathOptions) => L.Path;
 
-const between = (a: Point, b: Point) => ({
-    x: (a.x + b.x) / 2,
-    y: (a.y + b.y) / 2,
-});
-
-/** The first pixels of a line, to go on below the next piece. */
-const startOf = (line: Point[], length: number) => {
-    const list: Point[] = [];
-    let left = length;
-    for (let i = 1; i < line.length && left > 0; i++) {
-        const [a, b] = [line[i - 1], line[i]];
-        const part = Math.hypot(b.x - a.x, b.y - a.y);
-        const f = part > left ? left / part : 1;
-        list.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
-        left -= part;
+/** When every edge was walked last, for both of its ends. */
+const timesOf = ({ lines, edges, at }: Trail) => {
+    const times = new Map<number, [a: number | null, b: number | null]>();
+    for (const line of lines) {
+        for (let i = 1; i < line.length; i++) {
+            const [from, to] = [line[i - 1], line[i]];
+            const id = at[from.node].find(
+                (x) => edges[x].a === to.node || edges[x].b === to.node,
+            );
+            if (id === undefined) continue;
+            times.set(
+                id,
+                edges[id].a === from.node ? [from.t, to.t] : [to.t, from.t],
+            );
+        }
     }
-    return list;
+    return times;
 };
 
-/** The lines cut where the shade changes, and their open ends. */
+/** Pieces of two shades lie on each other for so much, without a gap. */
+const LAP_PX = 0.6;
+
+/** The lines cut where the shade changes, the oldest first. */
 const piecesOf = (
-    { lines }: Trail,
-    points: Point[],
+    trail: Trail,
+    curves: Curve[],
+    /** How far a line goes on above the ends of others. */
+    reach: number,
     shade: (time: number | null) => number,
-    under: number,
+    nodePoint: (node: number) => Point,
 ) => {
-    const byShade = new Map<number, { pieces: Point[][]; ends: Point[][] }>();
-    const of = (key: number) => {
-        let found = byShade.get(key);
-        if (!found) byShade.set(key, (found = { pieces: [], ends: [] }));
-        return found;
+    const times = timesOf(trail);
+    const shadeOfEdge = (id: number) => {
+        const [a, b] = times.get(id) ?? [null, null];
+        return shade(a === null || b === null ? (a ?? b) : (a + b) / 2);
     };
-    for (const line of lines) {
-        const parts: { shade: number; points: Point[] }[] = [];
-        line.forEach(({ node, t }, i) => {
-            const point = points[node];
-            const now = shade(t);
-            const part = parts[parts.length - 1];
-            if (part?.shade === now) part.points.push(point);
-            else if (!part) parts.push({ shade: now, points: [point] });
-            else {
-                // Halfway, where the line is straight: a clean cut
-                const cut = between(points[line[i - 1].node], point);
-                part.points.push(cut);
-                parts.push({ shade: now, points: [cut, point] });
+    const byShade = new Map<number, Point[][]>();
+    const add = (key: number, line: Point[]) => {
+        const list = byShade.get(key);
+        if (list) list.push(line);
+        else byShade.set(key, [line]);
+    };
+    /** Where a line ends at another one, that one goes on above it. */
+    const over = new Map<number, Point[][]>();
+    const ends = new Set<number>();
+    trail.strokes.forEach(({ nodes }) => {
+        for (const node of [nodes[0], nodes[nodes.length - 1]]) {
+            if (trail.at[node].length > 2) ends.add(node);
+        }
+    });
+    trail.strokes.forEach(({ nodes, edges }, k) => {
+        const curve = curves[k];
+        let from = 0;
+        let now = shadeOfEdge(edges[0]);
+        add(now, [curve.points[0]]);
+        edges.forEach((id, i) => {
+            const next =
+                i + 1 < edges.length ? shadeOfEdge(edges[i + 1]) : null;
+            if (next === now) return;
+            const to = curve.placeOf(i + 1);
+            add(now, partOf(curve, from - LAP_PX, to + LAP_PX));
+            from = to;
+            if (next !== null) now = next;
+        });
+        add(now, [curve.points[curve.points.length - 1]]);
+        nodes.slice(1, -1).forEach((node, i) => {
+            if (!ends.has(node)) return;
+            const s = curve.placeOf(i + 1);
+            for (const [id, from, to] of [
+                [edges[i], s - reach, s],
+                [edges[i + 1], s, s + reach],
+            ]) {
+                const key = shadeOfEdge(id);
+                const line = partOf(curve, from, to);
+                over.set(key, [...(over.get(key) ?? []), line]);
             }
         });
-        const [first, last] = [parts[0], parts[parts.length - 1]];
-        of(first.shade).ends.push([first.points[0]]);
-        of(last.shade).ends.push([last.points[last.points.length - 1]]);
-        parts.forEach((part, i) => {
-            const next = parts[i + 1];
-            if (next) part.points.push(...startOf(next.points, under));
-            if (part.points.length > 1) of(part.shade).pieces.push(part.points);
-        });
+    });
+    for (const { node, t } of trail.lines
+        .filter((line) => line.length === 1)
+        .flat()) {
+        add(shade(t), [nodePoint(node)]);
     }
-    // The newest on top
-    return [...byShade].sort(([a], [b]) => b - a);
+    const oldestFirst = (list: typeof byShade) =>
+        [...list].sort(([a], [b]) => b - a);
+    return { byShade: oldestFirst(byShade), over: oldestFirst(over) };
 };
 
 const clock = (seconds: number) =>
@@ -244,53 +278,55 @@ export const attachWalk = (map: L.Map) => {
             map.project(flat.back(x, y), zoom),
         );
         const now = Date.now() / 1000;
-        const pieces = piecesOf(
+        const curves = curvesOf(trail, points, sizes);
+        const { byShade, over } = piecesOf(
             trail,
-            points,
+            curves,
+            sizes.core * 1.2,
             (time) => shadeNumber(time, now),
-            sizes.core / 2 + 2,
+            (node) => points[node],
         );
         const { core } = sizes;
+        const butt = { opacity: 1, lineCap: "butt" };
         ink(
             look.rim,
-            core + 4.4,
-            trail.lines.map((line) => line.map(({ node }) => points[node])),
-            { opacity: 1 },
+            core + look.rimWidth * 2,
+            byShade.flatMap(([, lines]) => lines),
+            { opacity: look.rimOpacity },
         );
         for (const [weight, colors] of [
-            [core + 2.2, look.edge],
+            [core + look.edgeWidth * 2, look.edge],
             [core, look.core],
         ] as const) {
-            for (const [shade, { pieces: lines, ends }] of pieces) {
+            for (const [shade, lines] of byShade) {
                 const color = shadeOf(colors, ageOf(shade));
-                ink(color, weight, lines, { opacity: 1, lineCap: "butt" });
-                ink(color, weight, ends, { opacity: 1 });
+                const isDot = (line: Point[]) => line.length === 1;
+                ink(
+                    color,
+                    weight,
+                    lines.filter((x) => !isDot(x)),
+                    butt,
+                );
+                ink(color, weight, lines.filter(isDot), { opacity: 1 });
             }
+        }
+        for (const [shade, lines] of over) {
+            ink(shadeOf(look.core, ageOf(shade)), core, lines, butt);
         }
         const search = searchState.get();
         const dots =
             search?.state === "ready"
                 ? search.locations.map((x) => map.project([x.lat, x.lng], zoom))
                 : [];
-        const { stripes, bars, chips } = marksOf(trail, points, sizes, dots);
-        const lineOf = ([ax, ay, bx, by]: (typeof stripes)[number]) => [
-            { x: ax, y: ay },
-            { x: bx, y: by },
-        ];
-        ink(look.stripe, 1.2 + (core - 4.6) * 0.16, stripes.map(lineOf), {
-            opacity: look.stripeOpacity,
-            lineCap: "butt",
-        });
-        ink(look.stripe, 1.8 + (core - 4.6) * 0.16, bars.map(lineOf), {
-            opacity: 1,
-            lineCap: "butt",
-        });
+        const { lanes, bars, chips } = marksOf(trail, curves, sizes, dots);
+        ink(look.lane, sizes.lane, lanes, butt);
+        ink(look.lane, look.edgeWidth, bars, butt);
         const { width, height } = sizes.chip;
         for (const { x, y, times } of chips) {
             const icon = L.divIcon({
-                className: `jl-walk-chip${needsBright.get() ? " jl-walk-chip-dark" : ""}`,
+                className: "jl-walk-chip",
                 iconSize: [width, height],
-                html: `<span style="font-size:${(height * 0.72).toFixed(1)}px">${times}×</span>`,
+                html: `<span style="font-size:${(height * 0.8).toFixed(1)}px">${times}×</span>`,
             });
             layers.addLayer(
                 L.marker(map.unproject([x, y], zoom), {

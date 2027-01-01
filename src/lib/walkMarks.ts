@@ -1,6 +1,7 @@
 /**
- * The faint stripes, the bars at both ends and the number on parts walked more
- * than once, in pixels of the screen. They keep clear of all other lines, corners and ends.
+ * The search trail as it is drawn, in pixels of the screen: smooth lines,
+ * which are parted lengthwise into two or three where one walked twice or
+ * three times, a thin bar where such a part begins and ends, and its number.
  */
 import { cellKey, toSegment, type Trail } from "@/lib/walkTrail";
 
@@ -9,9 +10,9 @@ type Point = { x: number; y: number };
 export interface Sizes {
     /** The coloured line. */
     core: number;
-    /** From stripe to stripe; 0 for no stripes. */
-    pitch: number;
-    /** The number; 0 wide for none. */
+    /** The fine lines which part it lengthwise; 0 for no marks. */
+    lane: number;
+    /** The number. */
     chip: { width: number; height: number };
 }
 
@@ -19,24 +20,89 @@ export interface Sizes {
 export const sizesAt = (zoom: number): Sizes => {
     const near = Math.min(1, Math.max(0, (zoom - 15) / 3));
     return {
-        core: 4.6 + near * 4.4,
-        pitch: zoom < 14.75 ? 0 : 7 + near * 3,
-        chip:
-            zoom < 14.75
-                ? { width: 0, height: 0 }
-                : { width: 17 + near * 5, height: 12 + near * 3 },
+        core: 3.8 + near * 3.2,
+        lane: zoom < 14.75 ? 0 : 0.8 + near * 0.6,
+        chip: { width: 14 + near * 3, height: 10 + near * 2 },
     };
 };
 
-export interface Marks {
-    stripes: [x1: number, y1: number, x2: number, y2: number][];
-    /** Across the line, where a part walked more than once begins and ends. */
-    bars: Marks["stripes"];
-    chips: (Point & { times: number })[];
+/** A smooth line; `old` is the way along the trail's own points. */
+export interface Curve {
+    points: Point[];
+    /** Pixels from the start, along this line. */
+    along: number[];
+    length: number;
+    /** The place along this line of the trail's point `i`. */
+    placeOf: (i: number) => number;
 }
 
-/** A line with the way along it, for places so many pixels from its start. */
-const measured = (points: Point[]) => {
+/** Less than this from a straight line cannot be seen. */
+const PLAIN_PX = 0.7;
+
+const simple = (points: Point[], least: number) => {
+    const keep = new Set([0, points.length - 1]);
+    const open: [number, number][] = [[0, points.length - 1]];
+    while (open.length) {
+        const [from, to] = open.pop()!;
+        let most = least;
+        let at = -1;
+        for (let i = from + 1; i < to; i++) {
+            const { x, y } = points[i];
+            const away = toSegment(x, y, points[from], points[to]);
+            if (away > most) [most, at] = [away, i];
+        }
+        if (at < 0) continue;
+        keep.add(at);
+        open.push([from, at], [at, to]);
+    }
+    return [...keep].sort((a, b) => a - b);
+};
+
+/** Without tiny bends, and with round corners. */
+export const curveOf = (raw: Point[], radius: number): Curve => {
+    const own = [0];
+    for (let i = 1; i < raw.length; i++) {
+        own.push(
+            own[i - 1] +
+                Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y),
+        );
+    }
+    const kept = simple(raw, PLAIN_PX);
+    const points: Point[] = [];
+    /** The way along `raw` at every point. */
+    const old: number[] = [];
+    const add = (x: number, y: number, at: number) => {
+        points.push({ x, y });
+        old.push(at);
+    };
+    kept.forEach((id, i) => {
+        const p = raw[id];
+        const [a, b] = [raw[kept[i - 1]], raw[kept[i + 1]]];
+        const into = a ? Math.hypot(p.x - a.x, p.y - a.y) : 0;
+        const out = b ? Math.hypot(b.x - p.x, b.y - p.y) : 0;
+        if (!into || !out) return add(p.x, p.y, own[id]);
+        const [ax, ay] = [(a.x - p.x) / into, (a.y - p.y) / into];
+        const [bx, by] = [(b.x - p.x) / out, (b.y - p.y) / out];
+        const half =
+            Math.acos(Math.max(-1, Math.min(1, -ax * bx - ay * by))) / 2;
+        const room = Math.min(
+            radius * Math.min(1.6, Math.tan(half)),
+            into * 0.5,
+            out * 0.5,
+        );
+        const from = own[id] - ((own[id] - own[kept[i - 1]]) * room) / into;
+        const to = own[id] + ((own[kept[i + 1]] - own[id]) * room) / out;
+        const count = Math.max(1, Math.ceil(half * 6));
+        for (let k = 0; k <= count; k++) {
+            const f = k / count;
+            const [u, v] = [(1 - f) ** 2 * room, f ** 2 * room];
+            add(
+                p.x + ax * u + bx * v,
+                p.y + ay * u + by * v,
+                from + (to - from) * f,
+            );
+        }
+    });
     const along = [0];
     for (let i = 1; i < points.length; i++) {
         along.push(
@@ -47,341 +113,279 @@ const measured = (points: Point[]) => {
                 ),
         );
     }
-    const length = along[along.length - 1];
-    const placeAt = (s: number): Point => {
-        const want = Math.min(length, Math.max(0, s));
-        let low = 1;
-        let high = points.length - 1;
-        while (low < high) {
-            const middle = (low + high) >> 1;
-            if (along[middle] < want) low = middle + 1;
-            else high = middle;
-        }
-        const part = along[low] - along[low - 1] || 1;
-        const f = (want - along[low - 1]) / part;
-        const [a, b] = [points[low - 1], points[low]];
-        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    return {
+        points,
+        along,
+        length: along[along.length - 1],
+        placeOf: (i) => {
+            const k = Math.max(1, firstFrom(old, own[i]));
+            const part = old[k] - old[k - 1];
+            const f = part ? (own[i] - old[k - 1]) / part : 1;
+            return (
+                along[k - 1] +
+                (along[k] - along[k - 1]) * Math.min(1, Math.max(0, f))
+            );
+        },
     };
-    /** The direction around a place, evened out over `reach` to both sides. */
-    const angleAt = (s: number, reach: number) => {
-        const middle = Math.min(Math.max(s, reach), length - reach);
-        const a = placeAt(middle - reach);
-        const b = placeAt(middle + reach);
-        return Math.atan2(b.y - a.y, b.x - a.x);
-    };
-    return { along, length, placeAt, angleAt };
 };
 
-const turn = (a: number, b: number) => {
-    const d = Math.abs(a - b) % (2 * Math.PI);
-    return d > Math.PI ? 2 * Math.PI - d : d;
+/** The first place in a rising list which is not below `want`. */
+const firstFrom = (list: number[], want: number) => {
+    let low = 0;
+    let high = list.length - 1;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (list[middle] < want) low = middle + 1;
+        else high = middle;
+    }
+    return low;
 };
 
-/** From the direction of the line to that of a stripe. */
-const SLANT = (52 * Math.PI) / 180;
-/** Bent more than this within a stripe's reach is a corner and stays plain. */
-const CORNER = (32 * Math.PI) / 180;
+const pointAt = ({ points, along, length }: Curve, s: number): Point => {
+    const want = Math.min(length, Math.max(0, s));
+    const k = Math.max(1, firstFrom(along, want));
+    if (k >= points.length) return points[0];
+    const f = (want - along[k - 1]) / (along[k] - along[k - 1] || 1);
+    const [a, b] = [points[k - 1], points[k]];
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+};
+
+/** The direction around a place, evened out over `reach` to both sides. */
+const angleAt = (curve: Curve, s: number, reach: number) => {
+    const middle = Math.min(Math.max(s, reach), curve.length - reach);
+    const a = pointAt(curve, middle - reach);
+    const b = pointAt(curve, middle + reach);
+    return Math.atan2(b.y - a.y, b.x - a.x);
+};
+
+export const partOf = (curve: Curve, from: number, to: number) => {
+    const { points, along } = curve;
+    const list = [pointAt(curve, from)];
+    for (
+        let i = firstFrom(along, from);
+        i < points.length && along[i] < to;
+        i++
+    ) {
+        if (along[i] > from) list.push(points[i]);
+    }
+    list.push(pointAt(curve, to));
+    return list;
+};
+
+export const curvesOf = (
+    { strokes }: Trail,
+    points: Point[],
+    { core }: Sizes,
+) =>
+    strokes.map(({ nodes }) =>
+        curveOf(
+            nodes.map((id) => points[id]),
+            core * 1.5,
+        ),
+    );
+
+export interface Marks {
+    /** Along parts walked more than once: one fine line for twice, else two. */
+    lanes: Point[][];
+    /** Across the line, where such a part begins and ends. */
+    bars: [Point, Point][];
+    chips: (Point & { times: number })[];
+}
+
+/** The same line, so many pixels to the side. */
+const beside = (line: Point[], away: number) =>
+    line.map(({ x, y }, i) => {
+        const a = line[Math.max(0, i - 1)];
+        const b = line[Math.min(line.length - 1, i + 1)];
+        const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        return {
+            x: x - ((b.y - a.y) / length) * away,
+            y: y + ((b.x - a.x) / length) * away,
+        };
+    });
+
 const LOOK_PX = 1.5;
-const DOT_PX = 8;
+const DOT_PX = 7;
 
 export const marksOf = (
-    { nodes, edges, at, stretches }: Trail,
-    /** The nodes in pixels. */
-    points: Point[],
-    { core, pitch, chip }: Sizes,
+    { edges, at, strokes }: Trail,
+    curves: Curve[],
+    { core, lane, chip }: Sizes,
     /** What no number may lie on, such as the dot of the station. */
     dots: Point[] = [],
 ): Marks => {
-    const stripes: Marks["stripes"] = [];
-    const bars: Marks["bars"] = [];
-    const chips: Marks["chips"] = [];
-    /** Two parts which meet share one bar. */
-    const barred = new Set<number>();
-    if (!pitch || nodes.length === 0) return { stripes, bars, chips };
-
-    /** Free from the middle of another line, so that a junction is plain. */
-    const clear = core / 2 + pitch * 0.85;
-    const size = Math.max(clear, chip.width / 2 + core) + 4;
-    const grid = new Map<number, number[]>();
-    const cellOf = (v: number) => Math.floor(v / size);
-    edges.forEach((edge, id) => {
-        if (edge.times === 0) return;
-        const [a, b] = [points[edge.a], points[edge.b]];
-        for (
-            let x = cellOf(Math.min(a.x, b.x));
-            x <= cellOf(Math.max(a.x, b.x));
-            x++
-        ) {
+    const marks: Marks = { lanes: [], bars: [], chips: [] };
+    if (!lane) return marks;
+    /** From the middle of another line, so that a junction is plain. */
+    const clear = core * 0.9 + 1.2;
+    const size = chip.width / 2 + core + 4;
+    const cellOf = (x: number) => Math.floor(x / size);
+    const grid = new Map<number, [stroke: number, piece: number][]>();
+    curves.forEach(({ points }, stroke) => {
+        for (let i = 1; i < points.length; i++) {
+            const [a, b] = [points[i - 1], points[i]];
             for (
-                let y = cellOf(Math.min(a.y, b.y));
-                y <= cellOf(Math.max(a.y, b.y));
-                y++
+                let x = cellOf(Math.min(a.x, b.x));
+                x <= cellOf(Math.max(a.x, b.x));
+                x++
             ) {
-                const key = cellKey(x, y);
-                const list = grid.get(key);
-                if (list) list.push(id);
-                else grid.set(key, [id]);
+                for (
+                    let y = cellOf(Math.min(a.y, b.y));
+                    y <= cellOf(Math.max(a.y, b.y));
+                    y++
+                ) {
+                    const key = cellKey(x, y);
+                    const list = grid.get(key);
+                    if (list) list.push([stroke, i]);
+                    else grid.set(key, [[stroke, i]]);
+                }
             }
         }
     });
-    /** How near the nearest line is which `skip` does not leave out. */
-    const nearest = (
-        { x, y }: Point,
-        skip: (id: number) => boolean,
-        reach: number,
-    ) => {
-        let least = reach;
+    /** How near the nearest other line is, or this one coming back. */
+    const nearest = (own: number, s: number, { x, y }: Point) => {
+        let least = Infinity;
         for (let i = cellOf(x) - 1; i <= cellOf(x) + 1; i++) {
             for (let j = cellOf(y) - 1; j <= cellOf(y) + 1; j++) {
-                for (const id of grid.get(cellKey(i, j)) ?? []) {
-                    const { a, b } = edges[id];
-                    const away = toSegment(x, y, points[a], points[b]);
-                    if (away < least && !skip(id)) least = away;
+                for (const [stroke, k] of grid.get(cellKey(i, j)) ?? []) {
+                    const { points, along } = curves[stroke];
+                    if (
+                        stroke === own &&
+                        along[k - 1] - s < clear * 4 &&
+                        s - along[k] < clear * 4
+                    ) {
+                        continue;
+                    }
+                    least = Math.min(
+                        least,
+                        toSegment(x, y, points[k - 1], points[k]),
+                    );
                 }
             }
         }
         return least;
     };
 
-    const all = stretches
-        .map((stretch) => {
-            const line = measured(stretch.nodes.map((id) => points[id]));
-            return { ...stretch, line };
-        })
-        .sort((a, b) => b.line.length - a.line.length);
-
-    for (const { nodes: ids, edges: own, times, line } of all) {
-        const { along, length, placeAt, angleAt } = line;
-        const place = new Map(own.map((id, i) => [id, i]));
-        // The same street going on beyond an end is no other line
-        const beyond = new Set<number>();
-        [ids[0], ids[ids.length - 1]].forEach((end, i) => {
-            let node = end;
-            let edge = i ? own[own.length - 1] : own[0];
-            let sum = 0;
-            while (at[node].length === 2 && sum < clear * 3) {
-                const next = at[node][0] === edge ? at[node][1] : at[node][0];
-                if (place.has(next) || beyond.has(next)) break;
-                beyond.add(next);
-                node = edges[next].a === node ? edges[next].b : edges[next].a;
-                sum += Math.max(
-                    0.1,
-                    Math.hypot(
-                        points[edges[next].a].x - points[edges[next].b].x,
-                        points[edges[next].a].y - points[edges[next].b].y,
-                    ),
-                );
-                edge = next;
+    const runs = strokes.flatMap((stroke, id) => {
+        const curve = curves[id];
+        const list: {
+            id: number;
+            curve: Curve;
+            from: number;
+            to: number;
+            times: number;
+            first: number;
+            last: number;
+        }[] = [];
+        stroke.edges.forEach((edge, i) => {
+            const { times } = edges[edge];
+            const run = list[list.length - 1];
+            const to = curve.placeOf(i + 1);
+            if (run?.times === times) {
+                run.to = to;
+                run.last = i + 1;
+            } else {
+                list.push({
+                    id,
+                    curve,
+                    from: curve.placeOf(i),
+                    to,
+                    times,
+                    first: i,
+                    last: i + 1,
+                });
             }
         });
-        const others = (s: number) => (id: number) => {
-            if (beyond.has(id)) return true;
-            const i = place.get(id);
-            // Its own line counts where it comes back beside itself
-            return (
-                i !== undefined &&
-                along[i] - s < clear * 3 &&
-                s - along[i + 1] < clear * 3
-            );
-        };
+        return list.filter(
+            (run) => run.times > 1 && run.to - run.from > core * 1.5,
+        );
+    });
+    runs.sort((a, b) => b.to - b.from - (a.to - a.from));
 
-        const count = Math.max(1, Math.ceil(length / LOOK_PX));
+    const barred = new Set<number>();
+    for (const { id, curve, from, to, times, first, last } of runs) {
+        const count = Math.ceil((to - from) / LOOK_PX);
+        const step = (to - from) / count;
         const free: boolean[] = [];
         for (let i = 0; i <= count; i++) {
-            const s = (i / count) * length;
-            const reach = Math.min(core, s, length - s);
-            const bent =
-                turn(
-                    angleAt(s - core / 2, core / 2),
-                    angleAt(s + core / 2, core / 2),
-                ) > CORNER;
-            free.push(
-                !(reach > 0 && bent) &&
-                    nearest(placeAt(s), others(s), clear) >= clear,
-            );
+            const s = from + i * step;
+            free.push(nearest(id, s, pointAt(curve, s)) >= clear);
         }
-        const step = length / count;
-        const gaps = () => {
-            const list: [from: number, to: number][] = [];
-            let from = -1;
-            free.forEach((is, i) => {
-                if (is && from < 0) from = i;
-                if (from >= 0 && (!is || i === count)) {
-                    list.push([from * step, (is ? i : i - 1) * step]);
-                    from = -1;
-                }
-            });
-            return list;
-        };
-
-        // The number: near the middle of the stretch, where there is room
-        const reachOf = (s: number) => {
-            const angle = angleAt(s, chip.width / 2);
-            return Math.min(
-                chip.width / 2 / Math.max(0.01, Math.abs(Math.cos(angle))),
-                chip.height / 2 / Math.max(0.01, Math.abs(Math.sin(angle))),
-            );
-        };
-        const spots = gaps()
-            .flatMap(([from, to]) => {
-                const list: { s: number; off: number }[] = [];
-                // Plain ends, as with the stripes below
-                const first = Math.max(from, pitch * 0.8);
-                const last = Math.min(to, length - pitch * 0.8);
-                for (let s = from; s <= to; s += 3) {
-                    const reach = reachOf(s);
-                    const sides = [s - first - reach, last - s - reach];
-                    const less = Math.min(...sides);
-                    // Stripes on one side at least, or it is too short
-                    if (less < 0 || Math.max(...sides) < pitch * 2.5) continue;
-                    const off = Math.abs(s - length / 2);
-                    const lopsided = less < pitch * 2.5;
-                    list.push({ s, off: lopsided ? off + length : off });
-                }
-                return list;
-            })
-            .sort((a, b) => a.off - b.off)
-            .map(({ s }) => s);
-        const fits = (s: number, room: number, overDot = false) => {
-            const p = placeAt(s);
-            const crowded = chips.some(
-                (x) =>
-                    Math.abs(x.x - p.x) < chip.width + 6 &&
-                    Math.abs(x.y - p.y) < chip.height + 6,
-            );
-            const onDot = dots.some(
-                (x) =>
-                    Math.abs(x.x - p.x) < chip.width / 2 + DOT_PX &&
-                    Math.abs(x.y - p.y) < chip.height / 2 + DOT_PX,
-            );
-            return (
-                !crowded &&
-                (overDot || !onDot) &&
-                nearest(p, others(s), room) >= room
-            );
-        };
-        // On a short stretch the number matters more than stripes beside it
-        const short: number[] = [];
-        for (let s = 0; s <= length; s += 3) {
-            if (Math.min(s, length - s) >= Math.min(reachOf(s), length * 0.4)) {
-                short.push(s);
-            }
-        }
-        short.sort(
-            (a, b) => Math.abs(a - length / 2) - Math.abs(b - length / 2),
-        );
-        const chipAt =
-            spots.find((s) => fits(s, chip.width / 2 + core / 2)) ??
-            (length >= chip.width
-                ? [false, true]
-                      .flatMap((overDot) => short.map((s) => ({ s, overDot })))
-                      .find(({ s, overDot }) =>
-                          fits(s, chip.height / 2 + core / 2, overDot),
-                      )?.s
-                : undefined);
-        const clearEnds = [...free];
-        if (chipAt !== undefined) {
-            chips.push({ ...placeAt(chipAt), times });
-            const reach = reachOf(chipAt) + pitch * 0.75;
-            for (let i = 0; i <= count; i++) {
-                if (Math.abs(i * step - chipAt) < reach) free[i] = false;
-            }
-        }
-
-        // Bars across the line where the part begins and ends. At a junction
-        // just beside it, so that it stays plain
-        const reach = core / 2 + 1.1;
-        [0, length].forEach((end, i) => {
-            const node = ids[i ? ids.length - 1 : 0];
-            const ahead = i ? -1 : 1;
-            let s = end;
-            if (at[node].length > 2) {
-                const open = free.length - 1;
-                let k = i ? open : 0;
-                while (k >= 0 && k <= open && !clearEnds[k]) k += ahead;
-                if (k < 0 || k > open) return;
-                s = k * step - ahead * pitch * 0.35;
-            } else if (barred.has(node)) return;
-            if (length < pitch * 2) return;
+        // The bars, beside a junction and not in it
+        const ends = [from, to];
+        [0, 1].forEach((end) => {
+            const node = strokes[id].nodes[end ? last : first];
+            let k = end ? count : 0;
+            while (k >= 0 && k <= count && !free[k]) k += end ? -1 : 1;
+            if (k < 0 || k > count) return;
+            const s = (ends[end] = from + k * step);
+            if (at[node].length === 2 && barred.has(node)) return;
             barred.add(node);
-            const { x, y } = placeAt(s);
-            const under = chips[chips.length - 1];
-            if (
-                chipAt !== undefined &&
-                Math.abs(under.x - x) < chip.width / 2 + 1 &&
-                Math.abs(under.y - y) < chip.height / 2 + 1
-            ) {
-                return;
-            }
-            const angle = angleAt(s, core / 2) + Math.PI / 2;
-            const dx = Math.cos(angle) * reach;
-            const dy = Math.sin(angle) * reach;
-            bars.push([x - dx, y - dy, x + dx, y + dy]);
+            const angle = angleAt(curve, s, core / 2) + Math.PI / 2;
+            const { x, y } = pointAt(curve, s);
+            const [dx, dy] = [Math.cos(angle), Math.sin(angle)].map(
+                (q) => q * (core / 2 + 1),
+            );
+            marks.bars.push([
+                { x: x - dx, y: y - dy },
+                { x: x + dx, y: y + dy },
+            ]);
         });
 
-        // The stripes count: pairs for twice, threes for three times
-        const group = Math.min(times, 4);
-        const tight = pitch * 0.5;
-        const half = core / 2 - 0.5;
-        const stripeAt = (s: number): Marks["stripes"][number] => {
-            const { x, y } = placeAt(s);
-            const angle = angleAt(s, core / 2) - SLANT;
-            const long = half / Math.sin(SLANT);
-            const dx = Math.cos(angle) * long;
-            const dy = Math.sin(angle) * long;
-            return [x - dx, y - dy, x + dx, y + dy];
-        };
-        let last: Marks["stripes"][number] | null = null;
-        for (const [a, b] of gaps()) {
-            // Clear of the bars at the ends
-            const from = a > 0 ? a : pitch * 0.9;
-            const to = b < length ? b : length - pitch * 0.9;
-            const wide = (group - 1) * tight;
-            if (to - from < wide) continue;
-            const groups = Math.max(
-                1,
-                Math.round((to - from - wide) / (wide + pitch * 2.4)) + 1,
+        // The number: near the middle, clear of other lines and numbers
+        const middle = (from + to) / 2;
+        const spots = free
+            .map((is, i) => ({ is, s: from + i * step }))
+            .filter(
+                ({ is, s }) =>
+                    is &&
+                    Math.min(s - ends[0], ends[1] - s) > chip.height * 0.6,
+            )
+            .sort((a, b) => Math.abs(a.s - middle) - Math.abs(b.s - middle));
+        const fits = (s: number, room: number, overDot: boolean) => {
+            const p = pointAt(curve, s);
+            const hits = (list: Point[], dx: number, dy: number) =>
+                list.some(
+                    (q) => Math.abs(q.x - p.x) < dx && Math.abs(q.y - p.y) < dy,
+                );
+            return (
+                !hits(marks.chips, chip.width + 6, chip.height + 6) &&
+                (overDot ||
+                    !hits(
+                        dots,
+                        chip.width / 2 + DOT_PX,
+                        chip.height / 2 + DOT_PX,
+                    )) &&
+                nearest(id, s, p) >= room
             );
-            const period = groups > 1 ? (to - from - wide) / (groups - 1) : 0;
-            const first = groups > 1 ? from : (from + to - wide) / 2;
-            for (let i = 0; i < groups; i++) {
-                const marks: Marks["stripes"] = [];
-                for (let k = 0; k < group; k++) {
-                    marks.push(stripeAt(first + i * period + k * tight));
-                }
-                // A group with one left out would say another number
-                const all = last ? [last, ...marks] : marks;
-                if (
-                    all.some(
-                        (x, k) => k > 0 && tooNear(all[k - 1], x, pitch * 0.25),
-                    )
-                ) {
-                    continue;
-                }
-                stripes.push(...marks);
-                last = marks[group - 1];
-            }
+        };
+        const [wide, tight] = [chip.width, chip.height].map(
+            (x) => x / 2 + core / 2 + 1,
+        );
+        const spot =
+            spots.find(({ s }) => fits(s, wide, false)) ??
+            spots.find(({ s }) => fits(s, tight, false)) ??
+            spots.find(({ s }) => fits(s, tight, true));
+        if (spot) {
+            marks.chips.push({ ...pointAt(curve, spot.s), times });
         }
-    }
-    return { stripes, bars, chips };
-};
 
-/** Whether two stripes come nearer to each other than `least`. */
-const tooNear = (
-    [ax, ay, bx, by]: Marks["stripes"][number],
-    [cx, cy, dx, dy]: Marks["stripes"][number],
-    least: number,
-) => {
-    const [a, b, c, d] = [
-        { x: ax, y: ay },
-        { x: bx, y: by },
-        { x: cx, y: cy },
-        { x: dx, y: dy },
-    ];
-    return (
-        toSegment(ax, ay, c, d) < least ||
-        toSegment(bx, by, c, d) < least ||
-        toSegment(cx, cy, a, b) < least ||
-        toSegment(dx, dy, a, b) < least
-    );
+        let start = -1;
+        free.forEach((is, i) => {
+            if (is && start < 0) start = i;
+            if (start < 0 || (is && i < count)) return;
+            const a = Math.max(from + start * step, ends[0] + 0.7);
+            const b = Math.min(from + (is ? i : i - 1) * step, ends[1] - 0.7);
+            start = -1;
+            if (b - a < 2) return;
+            const line = partOf(curve, a, b);
+            if (times === 2) marks.lanes.push(line);
+            // Three parts as wide as each other; more only says the number
+            else {
+                const away = (core + lane) / 6;
+                marks.lanes.push(beside(line, away), beside(line, -away));
+            }
+        });
+    }
+    return marks;
 };

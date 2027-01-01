@@ -30,8 +30,14 @@ export interface Trail {
     at: number[][];
     /** The way itself, only where nothing newer lies on it. Oldest first. */
     lines: { node: number; t: number | null }[][];
-    /** Joined parts walked equally often, more than once: node after node. */
-    stretches: { nodes: number[]; edges: number[]; times: number }[];
+    /** The whole net in long lines, each edge once, straight on at junctions. */
+    strokes: Stroke[];
+}
+
+export interface Stroke {
+    nodes: number[];
+    /** Edge `i` is between the nodes `i` and `i + 1`. */
+    edges: number[];
 }
 
 const far = (a: { x: number; y: number }, b: { x: number; y: number }) =>
@@ -430,13 +436,9 @@ export const trailOf = (ways: Spot[][]): Trail => {
     const net = at.map((list) => list.filter((id) => !stubs.has(id)));
     settleTimes(edges, net, left);
     edges.forEach((edge, i) => (edge.times = left[i]));
-    return {
-        nodes,
-        edges,
-        at: net,
-        lines,
-        stretches: stretchesOf(nodes, edges, net),
-    };
+    const pairs = straightOn(nodes, edges, net);
+    settlePlaces(nodes, edges, net, pairs);
+    return { nodes, edges, at: net, lines, strokes: strokesOf(edges, pairs) };
 };
 
 /** A dead end shorter than this is GPS, not a way. */
@@ -530,96 +532,128 @@ const settleTimes = (edges: Edge[], at: number[][], times: number[]) => {
     });
 };
 
-const LEAST_STRETCH_M = 15;
 /** Straight on through a junction, at most this much to a side. */
 const STRAIGHT = Math.cos((50 * Math.PI) / 180);
+/** Nodes this far away tell the direction better than the next one. */
+const DIRECTION_M = 12;
 
-const stretchesOf = (
+const otherEnd = ({ a, b }: Edge, node: number) => (a === node ? b : a);
+
+/** At every node, the edges which go on into each other. */
+type Pairs = [a: number, b: number][][];
+
+const straightOn = (
     nodes: { x: number; y: number }[],
     edges: Edge[],
     at: number[][],
-): Trail["stretches"] => {
-    const other = (id: number, node: number) =>
-        edges[id].a === node ? edges[id].b : edges[id].a;
-    const pairs = new Map<string, number>();
-    const join = (node: number, a: number, b: number) => {
-        pairs.set(`${node},${a}`, b);
-        pairs.set(`${node},${b}`, a);
-    };
-    at.forEach((list, node) => {
-        const byTimes = new Map<number, number[]>();
-        for (const id of list) {
-            const { times } = edges[id];
-            if (times < 2) continue;
-            byTimes.set(times, [...(byTimes.get(times) ?? []), id]);
-        }
-        for (const same of byTimes.values()) {
-            if (list.length === 2 && same.length === 2) {
-                join(node, same[0], same[1]);
-                continue;
+): Pairs =>
+    at.map((list, node) => {
+        if (list.length < 2) return [];
+        if (list.length === 2) return [[list[0], list[1]]];
+        const from = nodes[node];
+        const ways = list.map((id) => {
+            let edge = id;
+            let end = otherEnd(edges[id], node);
+            while (
+                at[end].length === 2 &&
+                far(from, nodes[end]) < DIRECTION_M
+            ) {
+                edge = at[end][0] === edge ? at[end][1] : at[end][0];
+                end = otherEnd(edges[edge], end);
+                if (end === node) break;
             }
-            const way = (id: number) => {
-                const { x, y } = nodes[other(id, node)];
-                const length = edges[id].length || 1;
-                return [
-                    (x - nodes[node].x) / length,
-                    (y - nodes[node].y) / length,
-                ];
+            const length = far(from, nodes[end]) || 1;
+            return {
+                x: (nodes[end].x - from.x) / length,
+                y: (nodes[end].y - from.y) / length,
             };
-            const options = same
-                .flatMap((a, i) =>
-                    same.slice(i + 1).map((b) => {
-                        const [ax, ay] = way(a);
-                        const [bx, by] = way(b);
-                        return { a, b, straight: -(ax * bx + ay * by) };
-                    }),
-                )
-                .filter((x) => x.straight > STRAIGHT)
-                .sort((x, y) => y.straight - x.straight);
-            const used = new Set<number>();
-            for (const { a, b } of options) {
-                if (used.has(a) || used.has(b)) continue;
-                used.add(a).add(b);
-                join(node, a, b);
-            }
+        });
+        const options = list
+            .flatMap((a, i) =>
+                list.slice(i + 1).map((b, k) => {
+                    const [p, q] = [ways[i], ways[i + 1 + k]];
+                    return { a, b, straight: -(p.x * q.x + p.y * q.y) };
+                }),
+            )
+            .filter((x) => x.straight > STRAIGHT)
+            .sort((x, y) => y.straight - x.straight);
+        const used = new Set<number>();
+        const pairs: Pairs[number] = [];
+        for (const { a, b } of options) {
+            if (used.has(a) || used.has(b)) continue;
+            used.add(a).add(b);
+            pairs.push([a, b]);
         }
+        return pairs;
     });
 
-    const seen = new Set<number>();
-    const stretches: Trail["stretches"] = [];
-    edges.forEach((first, id) => {
-        if (first.times < 2 || seen.has(id)) return;
-        seen.add(id);
-        const follow = (node: number) => {
-            const list: { node: number; edge: number }[] = [];
-            let end = node;
-            let edge = id;
-            for (;;) {
-                const next = pairs.get(`${end},${edge}`);
-                if (next === undefined || seen.has(next)) return list;
-                seen.add(next);
-                end = other(next, end);
-                list.push({ node: end, edge: next });
-                edge = next;
+const SETTLE_ROUNDS = 8;
+
+/**
+ * Takes out the small jumps where a measured way joins another one. Places on
+ * streets are exact and stay.
+ */
+const settlePlaces = (
+    nodes: Node[],
+    edges: Edge[],
+    at: number[][],
+    pairs: Pairs,
+) => {
+    for (let n = 0; n < SETTLE_ROUNDS; n++) {
+        const moved = nodes.map((node, id) => {
+            // An end at a junction stays on the line it ends at
+            if (node.on || !pairs[id].length) return null;
+            let [x, y] = [0, 0];
+            for (const edge of pairs[id].flat()) {
+                const beside = nodes[otherEnd(edges[edge], id)];
+                x += beside.x;
+                y += beside.y;
             }
-        };
-        const back = follow(first.a).reverse();
-        const on = follow(first.b);
-        const all = [...back.map((x) => x.edge), id, ...on.map((x) => x.edge)];
-        const length = all.reduce((sum, x) => sum + edges[x].length, 0);
-        if (length < LEAST_STRETCH_M) return;
-        stretches.push({
+            const count = pairs[id].length * 2;
+            return {
+                x: (node.x + x / count) / 2,
+                y: (node.y + y / count) / 2,
+            };
+        });
+        moved.forEach((place, id) => place && Object.assign(nodes[id], place));
+    }
+    for (const edge of edges) {
+        if (at[edge.a].length) edge.length = far(nodes[edge.a], nodes[edge.b]);
+    }
+};
+
+const strokesOf = (edges: Edge[], pairs: Pairs): Stroke[] => {
+    const seen = new Set<number>();
+    const follow = (id: number, node: number) => {
+        const list: { node: number; edge: number }[] = [];
+        let [edge, end] = [id, node];
+        for (;;) {
+            const pair = pairs[end].find((x) => x.includes(edge));
+            const next = pair && (pair[0] === edge ? pair[1] : pair[0]);
+            if (next === undefined || seen.has(next)) return list;
+            seen.add(next);
+            end = otherEnd(edges[next], end);
+            list.push({ node: end, edge: next });
+            edge = next;
+        }
+    };
+    const strokes: Stroke[] = [];
+    edges.forEach((first, id) => {
+        if (first.times === 0 || seen.has(id)) return;
+        seen.add(id);
+        const back = follow(id, first.a).reverse();
+        const on = follow(id, first.b);
+        strokes.push({
             nodes: [
                 ...back.map((x) => x.node),
                 first.a,
                 first.b,
                 ...on.map((x) => x.node),
             ],
-            edges: all,
-            times: first.times,
+            edges: [...back.map((x) => x.edge), id, ...on.map((x) => x.edge)],
         });
     });
-    return stretches;
+    return strokes;
 };
 
 /** The times of the nearest place on the trail, if it is near enough. */
