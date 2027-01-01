@@ -4,6 +4,7 @@
  */
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
+import { computed } from "nanostores";
 import { useEffect, useRef, useState } from "react";
 
 import { useEdition } from "@/components/cards/shared";
@@ -50,6 +51,11 @@ const seen = persistentAtom<string[]>("drawsSeen", [], {
     decode: JSON.parse,
 });
 const idOf = (draw: Draw) => `${draw.from}@${draw.reply}@${draw.key}`;
+/** Whether the reel has told what was drawn, for the banner after it. */
+export const drawSeen = computed(
+    seen,
+    (list) => (draw: Draw) => list.includes(idOf(draw)),
+);
 
 /** How long the result stays after the reel has stopped. */
 const STAY_MS = 2000;

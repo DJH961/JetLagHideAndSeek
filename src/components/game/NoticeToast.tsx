@@ -19,6 +19,8 @@ export interface NoticeLook {
     sentence: string;
     /** Makes the toast a button. */
     onOpen?: () => void;
+    /** The plate of the show it is written on. */
+    plate?: "ask" | "answer" | "veto" | "random";
 }
 
 export const NoticeBody = ({
@@ -75,7 +77,13 @@ export const NoticeBody = ({
  */
 export const showNotice = (look: NoticeLook, options?: ToastOptions) =>
     whenSeen(options?.toastId, () => {
-        toast(<NoticeBody {...look} />, { ...options, icon: false });
+        toast(<NoticeBody {...look} />, {
+            ...options,
+            icon: false,
+            ...(look.plate && {
+                className: `jl-plate jl-plate-${look.plate}`,
+            }),
+        });
     });
 
 /** The short form: an icon and a few words. */
