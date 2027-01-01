@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { seekerPoints, seekerTeams } from "@/lib/seekersOnMap";
+import { seekerPoints, seekerTeams, type TeamPoint } from "@/lib/seekersOnMap";
 import { LOCATION_FRESH_MS, type Player } from "@/lib/share/gameRoom";
 import { splitOff, splitText, teamText } from "@/lib/team";
 
@@ -42,7 +42,7 @@ describe("a team", () => {
         );
         const points = seekerPoints(list, now);
         expect(points.map((p) => [p.player.names.join(""), p.label])).toEqual([
-            ["ABCD", "A, B, C and D"],
+            ["ABCD", "4 of 5 seekers\nA, B, C and D"],
             ["E", "E"],
         ]);
         // Zoomed out, where they would cover each other
@@ -89,8 +89,8 @@ describe("a team", () => {
                 inside: new Set(inside),
             }).map((p) => [p.label, p.player.stale]);
         const list = [old(seeker("A", 0)), seeker("B", 10), seeker("C", 20)];
-        // Faded only if all are old; those seen on the pin are the current ones
-        expect(at(list)).toEqual([["B, C and A", false]]);
+        // Faded only if all are old; the old ones are told apart
+        expect(at(list)).toEqual([["B and C\nA, 5 min ago", false]]);
         expect(at([list[0], old(seeker("D", 30))])[0][1]).toBe(true);
         expect(at([list[0], seeker("E", 900)])).toHaveLength(2);
         // The hiders' zone still counts its own
@@ -103,6 +103,55 @@ describe("a team", () => {
             6 + 10 / 111_195,
             7,
         );
+    });
+
+    it("is all of them only if every seeker is there now", () => {
+        const pin = (...list: Player[]) => seekerPoints(list, now)[0];
+        const three = ["A", "B", "C"].map((name) => seeker(name, 0));
+        expect(pin(...three).player.all).toBe(true);
+        expect(pin(...three).label).toBe("All 3 seekers\nA, B and C");
+        for (const other of [
+            seeker("D"),
+            old(seeker("D", 0)),
+            seeker("D", 900),
+        ]) {
+            const point = pin(...three, other);
+            expect(point.player.all).toBe(false);
+            expect(point.label).toContain("3 of 4 seekers\nA, B and C");
+        }
+        // I count too, where I share my place
+        const me = (east?: number) => seeker("Me", east, { isMe: true });
+        expect(pin(...three, me(0)).label).toBe(
+            "All 4 seekers\nA, B, C and you",
+        );
+        expect(pin(...three, me()).player.all).toBe(false);
+        expect(pin(three[0], me(0)).player.names).toEqual(["A"]);
+    });
+
+    it("keeps its marker and its members while the GPS jumps", () => {
+        const at = (a: number, c: number, before?: TeamPoint[]) =>
+            seekerPoints(
+                [seeker("A", a), seeker("B", 0), seeker("C", c)],
+                now,
+                { before },
+            );
+        // Too far to join, but not to stay
+        expect(at(0, 180)).toHaveLength(2);
+        const joined = at(0, 140);
+        expect(joined).toHaveLength(1);
+        const stayed = at(0, 180, joined);
+        expect(stayed).toHaveLength(1);
+        const left = at(0, 210, stayed);
+        expect(left.map((p) => p.members.join(""))).toEqual(["AB", "C"]);
+        expect(at(0, 180, left)).toHaveLength(2);
+        // Without A the marker goes on with another leader
+        const without = at(900, 0, stayed);
+        const rest = without.find((p) => p.members.includes("B"))!;
+        expect([rest.id, rest.leader]).toEqual([stayed[0].id, "B"]);
+        expect(new Set(without.map((p) => p.id)).size).toBe(2);
+        // A is back: the place stays that of B
+        const [back] = at(0, 0, without);
+        expect([back.id, back.leader]).toEqual([stayed[0].id, "B"]);
     });
 
     it("has one distance, split at the border of the zone", () => {

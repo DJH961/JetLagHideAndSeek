@@ -43,6 +43,8 @@ export interface OverlayPoint {
         names: string[];
         you?: boolean;
         hider?: boolean;
+        /** They are the whole side. */
+        all?: boolean;
         /** Too old to say where they are now. */
         stale?: boolean;
     };

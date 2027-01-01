@@ -1,4 +1,6 @@
 /** The pins of players: as big as question pins, with letters or a picture. */
+import { SIGNS } from "@/components/icons/drawings";
+import { solidMarkup } from "@/components/icons/solid";
 import type { OverlayPoint } from "@/lib/mapOverlays";
 import {
     initials,
@@ -9,10 +11,13 @@ import {
     PLAYER_COLORS,
 } from "@/lib/portraits";
 import { roomName } from "@/lib/share/incoming";
+import { TEAM_SIZE } from "@/lib/team";
 
 const SHAPE =
     "M20 45C18 39 14.5 36.5 9.5 33.5A17 17 0 1 1 30.5 33.5C25.5 36.5 22 39 20 45Z";
 const DARK = "#1b2838";
+/** Behind the symbol of the seekers. */
+const SLATE = "#34475b";
 /** White letters cannot be read on the yellow itself. */
 const DEEP_YELLOW = "#b86f00";
 /** How much bigger after a tap. */
@@ -79,6 +84,27 @@ const face = ({ deep, text, picture }: Face, x: number, width: number) =>
             : letters(text, x + width / 2, width < 20)
     }`;
 
+/** The ring, in as many equal parts as there are players. */
+const ringOf = (rings: string[]) => {
+    const at = (i: number) => {
+        const angle = (i / rings.length) * 2 * Math.PI;
+        const x = 20 + 40 * Math.sin(angle);
+        return `${x.toFixed(2)} ${(20 - 40 * Math.cos(angle)).toFixed(2)}`;
+    };
+    return rings
+        .map(
+            (ring, i) =>
+                `<path d="M20 20L${at(i)}A40 40 0 0 1 ${at(i + 1)}Z" fill="${ring}" stroke="${DARK}" stroke-width="1.2"/>`,
+        )
+        .join("");
+};
+
+/** The symbol of the side, and how many of it are there. */
+const teamHeadOf = (hider: boolean, badge: string) => {
+    const width = badge.length > 2 ? 24 : badge.length > 1 ? 19 : 16;
+    return `<circle cx="20" cy="20" r="13.5" fill="${hider ? colors("red").deep : SLATE}"/><svg x="9.5" y="9.5" width="21" height="21" viewBox="0 0 100 100" color="#fff">${solidMarkup(SIGNS[hider ? "hider" : "seeker"], "ID-sign")}</svg><rect x="${34 - width / 2}" y="-3" width="${width}" height="16" rx="8" fill="#fff" stroke="${DARK}" stroke-width="1.6"/><text x="34" y="9" font-size="11" style="fill:${DARK}">${badge}</text>`;
+};
+
 export interface PinState {
     /** After a tap. */
     big?: boolean;
@@ -91,26 +117,34 @@ export const playerMarkup = (
     point: OverlayPoint,
     { big, lean }: PinState = {},
 ) => {
-    const { names, hider } = point.player!;
-    const faces = facesOf(point);
-    const [a, b] = faces;
+    const { names, hider, all } = point.player!;
+    const isTeam = names.length >= TEAM_SIZE;
+    const [a, b] = facesOf(point);
     const edge = hider ? "#fff" : DARK;
-    const more = names.length - 2;
     const scale = big ? BIG : 1;
     return {
         width: 40 * scale,
         height: 47 * scale,
         className: `jl-player${hider ? " jl-player-hider" : ""}${point.player!.stale ? " jl-stale" : ""}${big ? " jl-big" : ""}${lean ? ` jl-lean-${lean}` : ""}`,
         svg: `<svg width="${40 * scale}" height="${47 * scale}" viewBox="0 0 40 47" aria-hidden="true"><defs><clipPath id="ID"><circle cx="20" cy="20" r="13.5"/></clipPath><clipPath id="IDh"><path d="${SHAPE}"/></clipPath></defs><path d="${SHAPE}" fill="${edge}" stroke="${edge}" stroke-width="3.5" stroke-linejoin="round"/><g clip-path="url(#IDh)"><rect width="40" height="47" fill="${a.ring}"/>${
-            b ? `<rect x="20" width="20" height="47" fill="${b.ring}"/>` : ""
-        }</g><g class="jl-head"><g clip-path="url(#ID)">${
-            b
-                ? `${face(a, 6.5, 13.5)}${face(b, 20, 13.5)}<path d="M20 6v28" stroke="${edge}" stroke-width="1"/>`
-                : face(a, 6.5, 27)
-        }</g>${
-            b && more > 0
-                ? `<circle cx="34" cy="6" r="7" fill="${DARK}" stroke="#fff" stroke-width="1.2"/><text x="34" y="9" font-size="8">+${more}</text>`
-                : ""
+            isTeam && !hider
+                ? ringOf(
+                      names.map(
+                          (name) =>
+                              colors(lookOf(looks.get(), name).color).ring,
+                      ),
+                  )
+                : b
+                  ? `<rect x="20" width="20" height="47" fill="${b.ring}"/>`
+                  : ""
+        }</g><g class="jl-head">${
+            isTeam
+                ? teamHeadOf(!!hider, all ? "All" : `${names.length}`)
+                : `<g clip-path="url(#ID)">${
+                      b
+                          ? `${face(a, 6.5, 13.5)}${face(b, 20, 13.5)}<path d="M20 6v28" stroke="${edge}" stroke-width="1"/>`
+                          : face(a, 6.5, 27)
+                  }</g>`
         }</g></svg>`,
     };
 };

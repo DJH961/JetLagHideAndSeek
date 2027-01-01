@@ -73,7 +73,7 @@
 }
 
 /* Players: told apart by letters or pictures, the hider by the white edge */
-.jl-player svg {
+.jl-player > svg {
     display: block;
     overflow: visible;
     filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.47));
@@ -88,20 +88,20 @@
     fill: #fff;
 }
 
-.jl-player.jl-stale svg {
+.jl-player.jl-stale > svg {
     opacity: 0.65;
 }
 
-.jl-player.jl-stale.jl-big svg {
+.jl-player.jl-stale.jl-big > svg {
     opacity: 0.8;
 }
 
 /* Lying beside a question pin, with the face upright */
-.jl-player.jl-lean-left svg {
+.jl-player.jl-lean-left > svg {
     transform: rotate(-95deg);
 }
 
-.jl-player.jl-lean-right svg {
+.jl-player.jl-lean-right > svg {
     transform: rotate(95deg);
 }
 
@@ -140,6 +140,10 @@
     text-align: center;
     font-size: 13px;
     font-weight: 600;
+}
+
+.leaflet-container .leaflet-tooltip.jl-names-more {
+    font-weight: 400;
 }
 
 .jl-point svg {
