@@ -89,9 +89,9 @@ export const BottomBar = () => {
                                 panel.set($panel === id ? "map" : id)
                             }
                             className={cn(
-                                "flex w-full flex-col items-center justify-center gap-0.5 text-xs tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                                "flex w-full flex-col items-center justify-center gap-0.5 font-show text-[11px] leading-4 max-[359px]:text-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                                 $panel === id
-                                    ? "font-semibold text-foreground"
+                                    ? "text-foreground"
                                     : "text-muted-foreground",
                             )}
                         >
@@ -104,7 +104,7 @@ export const BottomBar = () => {
                             >
                                 <Icon className="size-5" aria-hidden />
                                 {!!counts[id] && (
-                                    <span className="absolute -right-1 -top-1 min-w-4 rounded-full border border-card bg-foreground px-1 text-center text-xs font-semibold leading-4 tabular-nums text-card">
+                                    <span className="absolute -right-1 -top-1 min-w-4 rounded-full border border-card bg-foreground px-1 text-center font-sans text-xs font-semibold leading-4 tabular-nums text-card">
                                         {counts[id]}
                                     </span>
                                 )}

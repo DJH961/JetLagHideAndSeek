@@ -129,7 +129,7 @@ const houseSection = (
                     "A radar wider than the map is blocked.",
                     "A minute between two waiting questions, so that a curse fits in.",
                     "Either side may resume the clock while an answer is late.",
-                    "Questions of the show and custom questions can be asked too.",
+                    "Questions of the show and custom zones can be asked too.",
                 ],
             },
             {
@@ -688,7 +688,7 @@ export const ruleSections = (
                     heading: "Found",
                     text: [
                         `The seekers have spotted the hider and are within ${metric ? "1.5 m" : "5 feet"}. Either side taps it, and the clock stops at that tap.`,
-                        '"Not found yet" takes it back until the result is saved.',
+                        '"Tapped by mistake" takes it back until the result is saved.',
                     ],
                 },
             ],

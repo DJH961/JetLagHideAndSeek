@@ -2,7 +2,6 @@
 import { useStore } from "@nanostores/react";
 import { useState } from "react";
 
-import { EndGameOrShow } from "@/components/flow/FinalScreen";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
     CirclePause,
@@ -16,6 +15,7 @@ import {
     Play,
     Plus,
     Trophy,
+    Undo2,
 } from "@/components/icons";
 import { peopleOf } from "@/components/people/Plate";
 import { Portraits } from "@/components/people/Portrait";
@@ -366,13 +366,14 @@ const Finish = ({ clock }: { clock: GameClock }) => {
                         writeRecords({ "q:bonus": null });
                         raiseFlag("unfound", {
                             title: wasFound
-                                ? "Not found yet"
+                                ? "Not found after all"
                                 : "The round goes on",
                             detail: "The clock runs again",
                         });
                     }}
                 >
-                    {wasFound ? "Not found yet" : "Go on playing"}
+                    <Undo2 aria-hidden className="size-4 shrink-0" />
+                    {wasFound ? "Undo, still hiding" : "Undo, play on"}
                 </button>
                 <button
                     type="button"
@@ -414,9 +415,7 @@ const Saved = ({ result }: { result: Result }) => (
                 Next round
             </button>
         </Pair>
-        <BonusFix result={result}>
-            <EndGameOrShow />
-        </BonusFix>
+        <BonusFix result={result} />
         <p className="px-1.5 py-1 text-[13px] text-muted-foreground">
             Plan the next hiding place for up to 10 minutes.
         </p>

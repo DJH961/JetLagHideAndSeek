@@ -124,7 +124,7 @@ const TopBar = () => {
                         aria-haspopup="dialog"
                         aria-label={`You are a ${role}. Change role`}
                         onClick={() => setConfirming(true)}
-                        className="flex h-11 items-center gap-2 rounded-md border border-input bg-card px-3 text-sm font-medium text-card-foreground shadow-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex h-11 items-center gap-2 rounded-md border border-input bg-card px-3 font-show text-[13px] text-card-foreground shadow-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <Icon aria-hidden className="size-4" />
                         {enabled ? "Hider" : "Seeker"}

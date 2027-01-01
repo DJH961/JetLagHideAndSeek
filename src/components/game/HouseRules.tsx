@@ -14,6 +14,7 @@ import {
 import {
     Blend,
     Camera,
+    ClipboardPaste,
     CloudSun,
     type LucideIcon,
     MapPin,
@@ -1362,20 +1363,38 @@ const RegionalSwitch = () => {
 const CustomSwitch = () => {
     const rules = useStore(houseRules);
     const all = CUSTOM_CHOICES.map((x) => x.subject);
-    const on = all.filter((x) => isAsked(x, rules)).length;
+    const chosen = CUSTOM_CHOICES.filter((x) => isAsked(x.subject, rules));
+    const on = chosen.length;
     return (
         <SwitchRow
             icon={Pencil}
             title="Custom questions"
-            hint={`Zones, points and places you draw yourself${
-                on > 0 && on < all.length ? `. ${on} of ${all.length} on` : ""
-            }`}
+            hint={
+                on > 0 && on < all.length
+                    ? `On: ${chosen.map((x) => x.name.toLowerCase()).join(", ")}`
+                    : "Zones, points and places you draw yourself"
+            }
             checked={on > 0}
             onChange={(next) =>
                 requestRules(
                     pickQuestions(all, next, rules),
                     `Custom questions: ${onOff(next)}`,
                 )
+            }
+        />
+    );
+};
+
+const PasteSwitch = () => {
+    const on = !!useStore(houseRules).paste;
+    return (
+        <SwitchRow
+            icon={ClipboardPaste}
+            title="Paste question"
+            hint="Add one you copied, such as from a chat"
+            checked={on}
+            onChange={(paste) =>
+                requestRules({ paste }, `Paste question: ${onOff(paste)}`)
             }
         />
     );
@@ -1397,6 +1416,7 @@ const Questions = () => (
                 />
             ))}
         <CustomSwitch />
+        <PasteSwitch />
         <RegionalSwitch />
     </Rows>
 );

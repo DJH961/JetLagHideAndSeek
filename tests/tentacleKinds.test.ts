@@ -172,7 +172,7 @@ describe("kinds of tentacles", () => {
         expect(askTypes("large", noNear)).toContain("tentacles");
         expect(line(without(...NEAR, ...FAR)).text).toBe("None");
         expect(setupSentences(text(DEFAULT_RULES), text(noNear))).toEqual([
-            "Kinds of tentacles is now 5 of 9",
+            "Kinds of tentacles is now 4 of 9",
         ]);
     });
 
@@ -272,7 +272,7 @@ describe("kinds of tentacles", () => {
         expect(page()).toContain("Large, within 25 km");
         // Each once per distance, and places of your own
         expect(page().match(/type="checkbox"/g)).toHaveLength(16 + 1);
-        expect(page().match(/checked=""/g)).toHaveLength(8 + 1);
+        expect(page().match(/checked=""/g)).toHaveLength(8);
         expect(page()).toContain("Others within 2 km");
         expect(page()).toContain("Not in the rulebook. None of 4 on");
         expect(page()).not.toContain("Back to the usual ones");
@@ -562,16 +562,28 @@ describe("custom questions", () => {
     const has = (kind: "matching" | "measuring" | "tentacles", r: HouseRules) =>
         categoriesOf(kind, r).filter((x) => x.group === "Custom").length;
 
-    it("are on at first, and switched all at once or one by one", () => {
+    it("are the zones only at first, and switched all at once or one by one", () => {
         expect(CUSTOM_CHOICES.map((x) => x.subject).sort()).toEqual([
             "matching:custom-points",
             "matching:custom-zone",
             "measuring:custom-measure",
             "tentacles:custom",
         ]);
-        expect(has("matching", DEFAULT_RULES)).toBe(2);
-        expect(has("measuring", DEFAULT_RULES)).toBe(1);
-        expect(has("tentacles", DEFAULT_RULES)).toBe(1);
+        expect(has("matching", DEFAULT_RULES)).toBe(1);
+        expect(has("measuring", DEFAULT_RULES)).toBe(0);
+        expect(has("tentacles", DEFAULT_RULES)).toBe(0);
+        const every: HouseRules = {
+            ...DEFAULT_RULES,
+            ...pickQuestions(
+                CUSTOM_CHOICES.map((x) => x.subject),
+                true,
+                DEFAULT_RULES,
+            ),
+        };
+        expect(has("matching", every)).toBe(2);
+        expect(has("measuring", every)).toBe(1);
+        expect(has("tentacles", every)).toBe(1);
+        expect(line(every).text).toBe("2 + 25 km, with Custom places");
         const off: HouseRules = {
             ...DEFAULT_RULES,
             ...pickQuestions(
@@ -586,19 +598,23 @@ describe("custom questions", () => {
         // The questions of the book stay, and older apps are told
         expect(asked(off)).toHaveLength(8);
         expect(levelNeeded(off)).toBe(2);
-        expect(line(off).text).toBe("2 + 25 km, without Custom places");
+        expect(line(off).text).toBe("2 + 25 km");
         const points: HouseRules = {
             ...DEFAULT_RULES,
-            ...pickQuestions(["matching:custom-points"], false, DEFAULT_RULES),
+            ...pickQuestions(["matching:custom-points"], true, DEFAULT_RULES),
         };
-        expect(has("matching", points)).toBe(1);
-        expect(has("tentacles", points)).toBe(1);
+        expect(has("matching", points)).toBe(2);
+        expect(has("tentacles", points)).toBe(0);
     });
 
-    it("leave Common and Expert as they were", () => {
-        for (const preset of ["common", "expert"] as const) {
+    it("are zones in Common only, and places in no set", () => {
+        for (const preset of ["common", "standard", "expert"] as const) {
             const rules = withPreset(DEFAULT_RULES, preset);
-            expect(JSON.stringify(rules.picks ?? {})).not.toContain("custom");
+            expect(
+                CUSTOM_CHOICES.map((x) => x.subject).filter((x) =>
+                    isAsked(x, rules),
+                ),
+            ).toEqual(preset === "common" ? ["matching:custom-zone"] : []);
             expect(presetOf(rules, "large")).toBe(preset);
         }
     });
@@ -607,10 +623,11 @@ describe("custom questions", () => {
         const questionsPage = () =>
             renderToStaticMarkup(RULE_PAGES.questions!.content as any);
         expect(questionsPage()).toContain("Custom questions");
+        expect(questionsPage()).toContain("On: custom zones");
         setHouseRules({
             ...DEFAULT_RULES,
-            ...pickQuestions(["tentacles:custom"], false, DEFAULT_RULES),
+            ...pickQuestions(["tentacles:custom"], true, DEFAULT_RULES),
         });
-        expect(questionsPage()).toContain("3 of 4 on");
+        expect(questionsPage()).toContain("On: custom zones, custom places");
     });
 });

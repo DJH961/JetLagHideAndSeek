@@ -94,6 +94,10 @@ export const Screen = ({
     );
 };
 
+/** For what is seldom wanted, away from the buttons: a line to tap. */
+export const quietClass =
+    "mx-auto flex min-h-11 items-center gap-1.5 px-2 text-[13px] text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 /** Buttons side by side, never stacked. */
 export const sideBySide =
     "flex gap-2 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2";

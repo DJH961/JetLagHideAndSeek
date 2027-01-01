@@ -70,6 +70,7 @@ describe("Standard, Expert, Common or own", () => {
             { noCards: false },
             { lateResume: false },
             { queueGap: false },
+            { paste: true },
             { randomizeSame: false },
             { randomizeTime: "rest" },
             { longRadars: true },

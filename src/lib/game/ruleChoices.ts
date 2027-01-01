@@ -365,7 +365,10 @@ const expertPicks = () => {
     const matching = choicesOf("matching")
         .filter((x) => x.group !== CUSTOM)
         .map((x) => x.subject);
-    const off = matching.filter((x) => !EXPERT_MATCHING.includes(x));
+    const off = [
+        ...matching.filter((x) => !EXPERT_MATCHING.includes(x)),
+        ...CUSTOM_CHOICES.map((x) => x.subject),
+    ];
     const on = [
         ...EXPERT_MATCHING,
         ...choicesOf("weather").map((x) => x.subject),
@@ -400,6 +403,7 @@ const DECIDED: Partial<HouseRules> = {
     noCards: undefined,
     lateResume: undefined,
     queueGap: undefined,
+    paste: undefined,
     randomizeSame: undefined,
     randomizeTime: undefined,
     veto: "block",
@@ -511,6 +515,7 @@ const decided = (all: HouseRules, size: GameSize) => {
         rules.noCards !== false,
         rules.lateResume !== false,
         rules.queueGap !== false,
+        !!rules.paste,
         rules.veto,
         rules.randomizeSame !== false,
         rules.randomizeTime ?? "new",

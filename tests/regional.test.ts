@@ -825,8 +825,12 @@ describe("what is shown", () => {
             "Recently used",
             "Within 2 km",
             "Within 25 km",
-            "Custom, within 25 km",
         ]);
+        // Places of your own, once switched on
+        const drawn = { picks: { "tentacles:custom": true } };
+        expect(Object.keys(menu({ ...ON, ...drawn }))).toContain(
+            "Custom, within 25 km",
+        );
         expect(all["Recently used"]).toContain("Zoos, 25 km");
         expect(all["Within 2 km"]).toMatch(/Museums.*Döner places/);
         expect(all["Within 2 km"]).not.toMatch(/Breweries|Zoos/);
@@ -846,8 +850,8 @@ describe("what is shown", () => {
             "Natural",
             "Places of interest",
             "Public utilities",
-            "Custom",
         ]);
+        expect(Object.keys(menu({ ...near, ...drawn }))).toContain("Custom");
         expect(JSON.stringify(small)).toContain("Döner places");
         expect(JSON.stringify(small)).not.toMatch(/Breweries|Zoos|Within/);
         expect(

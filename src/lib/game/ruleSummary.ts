@@ -158,8 +158,10 @@ const tentacleLine = (
         (x) =>
             x.kind === "tentacles" &&
             level !== "none" &&
-            !isAsked(x.subject, rules),
+            isAsked(x.subject, rules) !== isAsked(x.subject, {}),
     );
+    const added = custom.filter((x) => isAsked(x.subject, rules));
+    const gone = custom.filter((x) => !added.includes(x));
     const offers = tentacleOffers(size, rules).map((x) => x.subject);
     const reaches = tentacleDistances(chosen, rules);
     const more = choicesOf("tentacles").flatMap((x) =>
@@ -170,7 +172,10 @@ const tentacleLine = (
               }
             : [],
     );
-    const without = [some([...fewer, ...custom], "without"), some(more, "with")]
+    const without = [
+        some([...fewer, ...gone], "without"),
+        some([...more, ...added], "with"),
+    ]
         .filter(Boolean)
         .join(", ");
     const own = [
@@ -309,6 +314,16 @@ export const ruleGroups = (
                           : `${ownPhotos.length} photos`,
                 },
                 questionLine("weather", "Weather", rules),
+                ...(rules.paste
+                    ? [
+                          {
+                              title: "Paste question",
+                              text: "On",
+                              page: "questions",
+                              own: "pasting questions",
+                          } satisfies RuleLine,
+                      ]
+                    : []),
                 ...regionalLine(rules),
             ],
         },

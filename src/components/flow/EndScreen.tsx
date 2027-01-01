@@ -5,7 +5,13 @@ import { BonusCards } from "@/components/deck/BonusCards";
 import { BonusFix, Percent } from "@/components/game/BonusFix";
 import { Minutes, PenaltyAnswer } from "@/components/game/ProposePenalty";
 import { actionClass, primaryClass } from "@/components/hider/styles";
-import { Crown, Map as MapIcon, MapPin, Trophy } from "@/components/icons";
+import {
+    Crown,
+    Map as MapIcon,
+    MapPin,
+    Trophy,
+    Undo2,
+} from "@/components/icons";
 import { FoundCard } from "@/components/people/FoundCard";
 import { peopleOf, Plate } from "@/components/people/Plate";
 import { Note } from "@/components/share/parts";
@@ -66,7 +72,7 @@ import { cn } from "@/lib/utils";
 import { EndGameOrShow } from "./FinalScreen";
 import { KeptCheck } from "./KeptCheck";
 import { RulesIcon } from "./RulesIcon";
-import { endButtons, Screen, Sparks } from "./Screen";
+import { endButtons, quietClass, Screen, Sparks } from "./Screen";
 
 const COUNT_MS = 1600;
 
@@ -252,18 +258,6 @@ const Count = ({ clock }: { clock: GameClock }) => {
                     <div className={endButtons}>
                         <button
                             type="button"
-                            className={cn(actionClass, "text-[13px]")}
-                            onClick={() => {
-                                if (undoFound())
-                                    writeRecords({ "q:bonus": null });
-                            }}
-                        >
-                            {clock.stoppedBy === undefined
-                                ? "Not found yet"
-                                : "Go on playing"}
-                        </button>
-                        <button
-                            type="button"
                             className={actionClass}
                             onClick={() => close(clock)}
                         >
@@ -329,6 +323,18 @@ const Count = ({ clock }: { clock: GameClock }) => {
                         </span>
                     )}
                 </p>
+                <button
+                    type="button"
+                    className={cn(quietClass, "-my-2")}
+                    onClick={() => {
+                        if (undoFound()) writeRecords({ "q:bonus": null });
+                    }}
+                >
+                    <Undo2 aria-hidden className="size-4 shrink-0" />
+                    {clock.stoppedBy === undefined
+                        ? "Tapped by mistake? Let the clock run on"
+                        : "Stopped by mistake? Play on"}
+                </button>
                 <div
                     ref={checks}
                     className="flow-rise flex flex-col gap-3 empty:hidden"
@@ -691,7 +697,7 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
             }
         >
             <Sparks />
-            <div className="flex flex-col gap-3">
+            <div className="flex min-h-full flex-col gap-3">
                 <h2 className="flex items-center justify-center gap-2 pt-2 font-show text-[24px]">
                     <Trophy aria-hidden className="size-7 shrink-0" />
                     Leaderboard
@@ -705,9 +711,10 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                     {questions}
                 </p>
                 <Board result={result} />
-                <BonusFix result={result}>
+                <BonusFix result={result} />
+                <div className="mt-auto">
                     <EndGameOrShow />
-                </BonusFix>
+                </div>
             </div>
         </Screen>
     );

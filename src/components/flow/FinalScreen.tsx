@@ -15,10 +15,10 @@ import { room } from "@/lib/share/roomSession";
 import { tidyUp } from "@/lib/tidy";
 import { cn } from "@/lib/utils";
 
-import { endButtons, Screen } from "./Screen";
+import { endButtons, quietClass, Screen } from "./Screen";
 
 /** Asks first, as it counts for everybody. */
-export const EndGameButton = ({ className }: { className?: string }) => {
+const EndGameButton = () => {
     const [asking, setAsking] = useState(false);
     const inRoom = !!useStore(room);
     const count = useStore(results).length;
@@ -26,10 +26,10 @@ export const EndGameButton = ({ className }: { className?: string }) => {
         <>
             <button
                 type="button"
-                className={cn(actionClass, className)}
+                className={quietClass}
                 onClick={() => setAsking(true)}
             >
-                End game
+                No more rounds? End the game
             </button>
             {asking && (
                 <Sheet label="End the game" onDismiss={() => setAsking(false)}>
@@ -67,20 +67,20 @@ export const EndGameButton = ({ className }: { className?: string }) => {
     );
 };
 
-/** Beside the results: ends the game, or shows how it ended. */
+/** Below the results: ends the game, or shows how it ended. */
 export const EndGameOrShow = () => {
     const over = useStore(gameOver);
     return over ? (
         <button
             type="button"
-            className={cn(actionClass, "text-[13px]")}
+            className={quietClass}
             onClick={() => finalScreen.set(true)}
         >
             <Trophy aria-hidden className="size-4" />
             Final result
         </button>
     ) : (
-        <EndGameButton className="text-[13px]" />
+        <EndGameButton />
     );
 };
 

@@ -637,6 +637,13 @@ export const isExtra = (kind: string, value: string) =>
 export const hasExtras = (rules: Pick<HouseRules, "extras">) =>
     rules.extras !== false;
 
+/** Places the players draw themselves: off unless they want them. */
+const DRAWN_PLACES = [
+    "matching:custom-points",
+    "measuring:custom-measure",
+    "tentacles:custom",
+];
+
 export const isNewQuestion = (subject: string) => {
     const [kind, value] = subject.split(":");
     return (
@@ -673,6 +680,7 @@ export const isAsked = (subject: string, rules: AskedRules): boolean => {
         // The level of a division, whose question is switched apart
         (/:\d+$/.test(subject) ||
             (!isNewQuestion(subject) &&
+                !DRAWN_PLACES.includes(subject) &&
                 !isOtherReach(subject) &&
                 (hasExtras(rules) || !isExtra(kind, value))))
     );

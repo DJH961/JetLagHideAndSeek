@@ -388,17 +388,22 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                         double={double}
                         onOpen={setView}
                     />
-                    <div className="mt-1 grid grid-cols-2 gap-1">
-                        <button
-                            type="button"
-                            className={BUTTON}
-                            onClick={async () => {
-                                if (await pasteQuestion()) onClose();
-                            }}
-                        >
-                            <ClipboardPaste aria-hidden className="size-4" />
-                            Paste question
-                        </button>
+                    <div className="mt-1 grid auto-cols-fr grid-flow-col gap-1">
+                        {rules.paste && (
+                            <button
+                                type="button"
+                                className={BUTTON}
+                                onClick={async () => {
+                                    if (await pasteQuestion()) onClose();
+                                }}
+                            >
+                                <ClipboardPaste
+                                    aria-hidden
+                                    className="size-4"
+                                />
+                                Paste question
+                            </button>
+                        )}
                         <button
                             type="button"
                             className={BUTTON}

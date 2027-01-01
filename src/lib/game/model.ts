@@ -572,6 +572,8 @@ export interface HouseRules {
     lateResume?: boolean;
     /** A minute for a curse between two waiting questions; on at first. */
     queueGap?: boolean;
+    /** A question copied elsewhere can be pasted into the menu; off at first. */
+    paste?: boolean;
     /** Randomize may draw the same question again; only `false` forbids it. */
     randomizeSame?: boolean;
     /** Time for the drawn question; absent: "new", the full time. */

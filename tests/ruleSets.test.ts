@@ -36,6 +36,7 @@ const own: HouseRules = {
     noCards: false,
     lateResume: false,
     queueGap: false,
+    paste: true,
     randomizeSame: false,
     randomizeTime: "rest",
     edge: "zone",

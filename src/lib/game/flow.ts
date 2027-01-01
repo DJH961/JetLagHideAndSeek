@@ -272,6 +272,7 @@ const ruleParts = (
         // Only when it differs, so that older phones read the same text
         ...(rules.lateResume === false ? ["no resume"] : []),
         ...(rules.queueGap === false ? ["no minute between"] : []),
+        ...(rules.paste ? ["paste"] : []),
     ],
     randomize: [rules.randomizeSame !== false, rules.randomizeTime ?? "new"],
     undo: rules.undoSeconds ?? UNDO_SECONDS,
