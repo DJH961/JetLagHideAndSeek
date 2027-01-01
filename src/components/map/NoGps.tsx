@@ -21,6 +21,7 @@ const useMyPlace = () => {
                 kind: "person",
                 ...place,
                 label: "You",
+                player: { names: [], you: true },
                 onMove: (lat, lng) => handPlace.set({ lat, lng }),
             },
         ]);

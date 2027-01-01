@@ -265,6 +265,9 @@ const hereMark = (
             lat: at.lat,
             lng: at.lng,
             label: `${where}: ${truth.label}`,
+            ...(truth.basis === "spot" && {
+                player: { names: [], you: true, hider: true },
+            }),
             permanent: true,
         },
     ];

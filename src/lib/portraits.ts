@@ -47,7 +47,7 @@ const newKey = () => `${PREFIX}${crypto.randomUUID().slice(0, 13)}`;
 
 /** Longer than `MAX_PICTURE`, for what later versions may send. */
 const MAX_RECEIVED = 60_000;
-const PICTURE = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/;
+export const PICTURE = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/;
 
 export const parseLook = (value: unknown): Chosen | null => {
     const { name, picture, color, at } = (value ?? {}) as Partial<Chosen>;

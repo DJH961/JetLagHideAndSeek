@@ -15,6 +15,7 @@
 .jl-pin,
 .jl-dot,
 .jl-point,
+.jl-player,
 .jl-arrow,
 .jl-label {
     background: none;
@@ -71,23 +72,74 @@
     height: 30px;
 }
 
-/* Seekers: a filled dark disc with initials and a double ring, told apart by
-   shape and brightness, not by hue */
-.jl-point-seeker span {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    border: 3px solid #fff;
-    background: #0b3c78;
-    color: #fff;
-    box-shadow:
-        0 0 0 2px #14202b,
-        0 1px 4px 2px rgb(0 0 0 / 0.4);
+/* Players: told apart by letters or pictures, the hider by the white edge */
+.jl-player svg {
+    display: block;
+    overflow: visible;
+    filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.47));
+    transform-origin: 50% 98%;
 }
 
-.jl-point-seeker.jl-stale span {
-    border-style: dashed;
-    opacity: 0.5;
+.jl-player text {
+    font-family: Montserrat, system-ui, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    text-anchor: middle;
+    fill: #fff;
+}
+
+.jl-player.jl-stale svg {
+    opacity: 0.65;
+}
+
+.jl-player.jl-stale.jl-big svg {
+    opacity: 0.8;
+}
+
+/* Lying beside a question pin, with the face upright */
+.jl-player.jl-lean-left svg {
+    transform: rotate(-95deg);
+}
+
+.jl-player.jl-lean-right svg {
+    transform: rotate(95deg);
+}
+
+.jl-player .jl-head {
+    transform-origin: 20px 20px;
+}
+
+.jl-player.jl-lean-left .jl-head {
+    transform: rotate(95deg);
+}
+
+.jl-player.jl-lean-right .jl-head {
+    transform: rotate(-95deg);
+}
+
+.jl-player.jl-big .jl-head {
+    animation: jl-grow 160ms ease-out;
+}
+
+@keyframes jl-grow {
+    from {
+        scale: 0.7;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jl-player.jl-big .jl-head {
+        animation: none;
+    }
+}
+
+.leaflet-container .leaflet-tooltip.jl-names {
+    width: max-content;
+    max-width: 220px;
+    white-space: normal;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
 }
 
 .jl-point svg {

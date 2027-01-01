@@ -1417,6 +1417,7 @@ export const hiderOverlays = (
             lat: spot.lat,
             lng: spot.lng,
             label: "You",
+            player: { names: [], you: true, hider: true },
             // A fixed one can't be dragged away
             onMove:
                 holdsSpot() || state.locked
