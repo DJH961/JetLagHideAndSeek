@@ -60,6 +60,7 @@ export const replyHangman = () => {
         const letters = String(tools.letters ?? "");
         const guess = String(tools.guess ?? "");
         if (letters === tools.seen && !guess) continue;
+        // By the card only wrong letters count, not wrong words
         const { mask, wrong } = lookUp(word, letters);
         if (guess === word || mask === word) {
             changeCurse(id, { tools: { ...tools, mask: word, guess: "" } });

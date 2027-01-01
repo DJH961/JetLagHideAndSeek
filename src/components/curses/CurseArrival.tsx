@@ -2,11 +2,11 @@
  * A curse as it reaches the seekers: a moment of its own, only to be read. What
  * became of it is asked later, on the screen behind the skull in the top row.
  */
-import { Skull, TriangleAlert } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 
 import { IconTile } from "@/components/game/Line";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Skull, TriangleAlert } from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { todoNow } from "@/lib/game/curseNow";
 import type { Curse } from "@/lib/game/model";
@@ -58,7 +58,7 @@ export const CurseArrival = ({
                     <span className="absolute right-2 top-2">
                         <RulesIcon section="curses" />
                     </span>
-                    <h2 className="flex min-h-8 items-center gap-2 pr-10 text-[17px] font-bold">
+                    <h2 className="flex min-h-8 items-center gap-2 pr-10 font-show text-[15px] leading-tight">
                         <Skull aria-hidden className="jl-skull size-5" />
                         New curse: {curse.name}
                     </h2>
@@ -93,7 +93,7 @@ export const CurseArrival = ({
                 <p className="text-[13px] font-semibold tabular-nums">
                     New curse{curse.number && `, No. ${curse.number}`}
                 </p>
-                <h2 className="w-full break-words text-[22px] font-bold leading-tight">
+                <h2 className="w-full break-words font-show text-[19px] leading-tight">
                     {curse.name}
                 </h2>
                 {curse.task && (

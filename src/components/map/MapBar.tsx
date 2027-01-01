@@ -1,8 +1,8 @@
 import { useStore } from "@nanostores/react";
 import * as L from "leaflet";
-import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { showQuestion } from "@/lib/appearance";
 import { drawingQuestionKey } from "@/lib/context";

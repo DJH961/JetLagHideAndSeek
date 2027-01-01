@@ -12,7 +12,8 @@ import { Row, Rows } from "@/components/tabs/parts";
 import { colorblindMode } from "@/lib/appearance";
 import { hidingRadiusUnits, questions } from "@/lib/context";
 import { hider, type HiderBasis, runningEndgame } from "@/lib/hider";
-import { type PinColor, pinStyle } from "@/lib/questionStyle";
+import type { Kind } from "@/lib/kinds";
+import { kindStyle } from "@/lib/questionStyle";
 import {
     areaText,
     percentText,
@@ -89,8 +90,8 @@ export const spotIn = (found: SearchResult) => {
     );
 };
 
-const Number = ({ number, color }: { number: number; color: PinColor }) => {
-    const { fill, ink, pattern } = pinStyle(color, useStore(colorblindMode));
+const Number = ({ number, kind }: { number: number; kind: Kind }) => {
+    const { fill, ink, pattern } = kindStyle(kind, useStore(colorblindMode));
     return (
         <span
             className="relative inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white text-[13px] font-semibold tabular-nums shadow-[0_0_0_1px_hsl(var(--input))]"
@@ -207,12 +208,7 @@ export const MyZone = () => {
                                                 q && (
                                                     <Number
                                                         number={row.number}
-                                                        color={
-                                                            q.id ===
-                                                            "thermometer"
-                                                                ? q.data.colorA
-                                                                : q.data.color
-                                                        }
+                                                        kind={q.id}
                                                     />
                                                 )
                                             }

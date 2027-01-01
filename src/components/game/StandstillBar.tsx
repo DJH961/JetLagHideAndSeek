@@ -1,8 +1,8 @@
 /** In the list on top: a pause or rest which is on, or a rest soon to come. */
 import { useStore } from "@nanostores/react";
-import { CirclePause, Coffee } from "lucide-react";
 import { useState } from "react";
 
+import { CirclePause, Coffee } from "@/components/icons";
 import { cutRest, extendRest, resumeGame } from "@/lib/game/clock";
 import { gameNow, second } from "@/lib/game/ledger";
 import {

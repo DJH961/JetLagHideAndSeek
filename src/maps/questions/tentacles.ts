@@ -2,6 +2,7 @@ import * as turf from "@turf/turf";
 import _ from "lodash";
 
 import { mapGeoJSON } from "@/lib/context";
+import { valueOf } from "@/lib/game/rules";
 import {
     findTentacleLocations,
     type RequestOptions,
@@ -17,9 +18,31 @@ import {
 } from "@/maps/geo-utils";
 import { overlapOf } from "@/maps/geo-utils/overlap";
 import { insideOf, metroAround, metroCells } from "@/maps/metro";
+import { regionalPoints } from "@/maps/regional";
 import type { TentacleQuestion, Units } from "@/maps/schema";
 
 import { createMemo } from "./memo";
+
+/** The places of an area pack within reach. */
+const regionalPointsNear = async ({
+    local,
+    lat,
+    lng,
+    radius,
+    unit,
+}: TentacleQuestion & { locationType: "local" }) => {
+    // First roughly, as the exact way is slow for hundreds of places
+    const near = (await regionalPoints(local)).filter(
+        (x) => turf.distance([lng, lat], x, { units: unit }) <= radius * 1.02,
+    );
+    return filterPointsWithinRadius(
+        turf.featureCollection(near),
+        lng,
+        lat,
+        radius,
+        unit,
+    );
+};
 
 const loadPoints = async (
     question: TentacleQuestion,
@@ -34,11 +57,13 @@ const loadPoints = async (
                   question.radius,
                   question.unit,
               )
-            : await findTentacleLocations(
-                  question as TentacleLocationQuery,
-                  undefined,
-                  options,
-              );
+            : question.locationType === "local"
+              ? await regionalPointsNear(question)
+              : await findTentacleLocations(
+                    question as TentacleLocationQuery,
+                    undefined,
+                    options,
+                );
     throwIfAborted(options.signal);
     // The hiders cannot be nearest to what is not in the game
     const area = mapGeoJSON.get() as MapArea | null;
@@ -79,7 +104,7 @@ export const tentaclePartition = async (
         return { points: turf.featureCollection(points) as any, cells: [] };
     }
     const key = JSON.stringify([
-        locationType,
+        valueOf(question),
         lat,
         lng,
         radius,

@@ -2,6 +2,8 @@
 import "./deck.css";
 
 import { useStore } from "@nanostores/react";
+import type { CSSProperties, ReactNode } from "react";
+
 import {
     Copy,
     Dices,
@@ -10,9 +12,7 @@ import {
     type LucideIcon,
     Skull,
     Trash2,
-} from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
-
+} from "@/components/icons";
 import type { GameSize } from "@/lib/edition";
 import { curseCard, taskText } from "@/lib/game/curses";
 import { type CardKind } from "@/lib/game/hiderDeck";

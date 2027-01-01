@@ -1,14 +1,15 @@
 /** Every question of the book, and how far each one is used up this round. */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
+import _ from "lodash";
 
 import {
     askedLine,
-    CATEGORIES,
     categoriesOf,
     type CategoryKind,
+    findCategory,
 } from "@/components/cards/categories";
-import { levelsAt as packLevelsAt } from "@/lib/areas";
+import { defaultZoneLevel, levelsAt as packLevelsAt } from "@/lib/areas";
 import { mapGeoJSON, mapGeoLocation, polyGeoJSON } from "@/lib/context";
 import {
     type Distance,
@@ -18,7 +19,6 @@ import {
     type GameSize,
 } from "@/lib/edition";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
-import type { TentacleKind } from "@/maps/schema";
 import { METRIC_IDS, METRICS } from "@/maps/weather";
 
 import { bannedBy, freeRadars } from "./curseEffects";
@@ -45,6 +45,7 @@ import {
     timesAsked,
 } from "./model";
 import { photosInPlay } from "./photoRules";
+import { regionHere } from "./regionalGame";
 import { timeText } from "./rests";
 import {
     type AskType,
@@ -52,12 +53,13 @@ import {
     type DistanceType,
     DIVISIONS,
     isAsked,
+    LEVELS,
     measure,
     offeredDistances,
     sortedDistances,
     subjectOfPlace,
-    tentacleDistance,
-    tentacleKinds,
+    tentacleDistances,
+    tentacleOffers,
 } from "./rules";
 
 export interface Entry {
@@ -97,9 +99,38 @@ export interface Asked {
 }
 
 const levelsAt = (at?: { lat: number; lng: number }) =>
-    (at && packLevelsAt(at.lat, at.lng)?.map((x) => x.level)) ?? [
-        2, 3, 4, 5, 6, 7, 8, 9, 10,
-    ];
+    (at && packLevelsAt(at.lat, at.lng)?.map((x) => x.level)) ?? LEVELS;
+
+/** The levels at a place for the switches, whatever is switched. */
+export const levelsToSwitch = (
+    at: { lat: number; lng: number } | undefined,
+    rules: Pick<HouseRules, "xLevels">,
+) =>
+    // By house rule only the first four
+    levelsAt(at).slice(0, rules.xLevels ? 4 : undefined);
+
+/** The levels at which a question about divisions can be asked. */
+export const levelsInPlay = (
+    kind: CategoryKind,
+    value: string,
+    at: { lat: number; lng: number } | undefined,
+    rules: HouseRules,
+) =>
+    levelsToSwitch(at, rules).filter((level) =>
+        isAsked(`${subjectOfPlace(kind, value)}:${level}`, rules),
+    );
+
+/** The level to start with: the usual one, else the nearest in play. */
+export const startLevel = <T extends number>(
+    kind: CategoryKind,
+    value: string,
+    at: { lat: number; lng: number },
+    elsewhere: T,
+) => {
+    const usual = defaultZoneLevel(at.lat, at.lng, elsewhere);
+    const all = levelsInPlay(kind, value, at, houseRules.get());
+    return (_.minBy(all, (x) => Math.abs(x - usual)) ?? usual) as T;
+};
 
 const distances = (
     type: "radius" | "thermometer",
@@ -118,26 +149,30 @@ const tentacles = (
     size: GameSize,
     rules: HouseRules,
 ): Entry[] => {
-    const kinds = tentacleKinds(size, rules);
-    return CATEGORIES.tentacles
-        .filter((c) => kinds.includes(c.value as TentacleKind))
-        .map((c) => {
-            const reach = tentacleDistance(
-                edition,
-                c.value as TentacleKind,
-                size,
-                rules,
-            );
-            const name = `${c.name} within ${formatDistance(reach)}`;
-            return {
-                type: "tentacles",
-                value: c.value,
-                distance: reach,
-                subject: `tentacles:${c.value}`,
-                label: name,
-                name,
-            };
-        });
+    const all = tentacleDistances(edition, rules);
+    const categories = categoriesOf("tentacles", rules);
+    const ordered = _.sortBy(
+        // Both distances can be set to the same
+        _.uniqBy(
+            tentacleOffers(size, rules),
+            ({ kind, reach }) => `${kind} ${measure(all[reach])}`,
+        ),
+        ({ kind }) => categories.findIndex((c) => c.value === kind),
+    );
+    return ordered.map(({ kind, reach: level, subject }) => {
+        const c = findCategory("tentacles", kind);
+        const reach = all[level];
+        const within = `within ${formatDistance(reach)}`;
+        return {
+            type: "tentacles",
+            value: c.value,
+            distance: reach,
+            subject,
+            // The one which was asked, and the entry of a list
+            label: `${c.line} ${within}`,
+            name: `${c.name} ${within}`,
+        };
+    });
 };
 
 const places = (
@@ -158,9 +193,7 @@ const places = (
                 name,
             });
             if (!DIVISIONS.includes(c.value)) return [entry(base, c.name)];
-            // By house rule only the first four
-            const levels = levelsAt(at).slice(0, rules.xLevels ? 4 : undefined);
-            return levels.map((level) =>
+            return levelsInPlay(kind, c.value, at, rules).map((level) =>
                 entry(
                     `${base}:${level}`,
                     askedLine(kind, {
@@ -200,7 +233,7 @@ export const catalog = (
     ...places("matching", at, rules),
     ...(rules.measuring === false ? [] : places("measuring", at, rules)),
     ...weather().filter((x) => isAsked(x.subject, rules)),
-    ...photosInPlay(size, photos, rules.xPhotos).map(
+    ...photosInPlay(size, photos, rules.xPhotos, rules).map(
         (rule): Entry => ({
             type: "photo",
             subject: `photo:${rule.id}`,
@@ -278,6 +311,20 @@ export const entryProblem = (entry: Entry, edition: Edition) =>
         ? problemOf(entry.type, entry.distance!, edition)
         : null;
 
+/**
+ * A point of the game area which is the same on every phone. A drawn or
+ * ready-made area leaves the place chosen before it as it was.
+ */
+export const gameMiddle = () => {
+    const area = polyGeoJSON.get();
+    if (!area?.features.length) {
+        const [lat, lng] = mapGeoLocation.get().geometry.coordinates;
+        return { lat, lng };
+    }
+    const [lng, lat] = turf.pointOnFeature(area as any).geometry.coordinates;
+    return { lat, lng };
+};
+
 /** What the book holds of each category in this game, kept while it is so. */
 let bookOf: { key: unknown[]; subjects: Map<AskType, string[]> } | null = null;
 
@@ -291,15 +338,14 @@ const expertBook = (type: AskType, rules: HouseRules) => {
         place,
         mapGeoJSON.get(),
         polyGeoJSON.get(),
+        rules.regional && regionHere.get(),
     ];
     if (!bookOf || bookOf.key.some((x, i) => x !== key[i])) {
-        // The middle of the game, so that every phone finds the same divisions
-        const [lat, lng] = place.geometry.coordinates;
         const subjects = new Map<AskType, string[]>();
         for (const entry of catalog(
             chosen,
             sizeNow.get(),
-            { lat, lng },
+            gameMiddle(),
             rules.photos,
             rules,
         )) {
@@ -318,7 +364,13 @@ const isUsed = (subject: string, asked: Ask[], known: Reply[]) => {
     if (!rules.xOnce) return false;
     const type = subject.split(":")[0] as AskType;
     if (type === "radius" && freeRadars()) return false;
-    return usedUp(type, asked, known, expertBook(type, rules)).has(subject);
+    return usedUp(
+        type,
+        asked,
+        known,
+        expertBook(type, rules),
+        rules.veto === "block",
+    ).has(subject);
 };
 
 /** Whether the house rules keep it from being asked now. */
@@ -466,8 +518,9 @@ export const queuedText = (
 
 /** What has been asked, for `stateOf`. */
 export const useAsked = (): Asked => {
-    // Some curses keep questions from being asked
+    // Some curses keep questions from being asked, and a region has its own
     useStore(curses);
+    useStore(regionHere);
     return {
         asks: useStore(asks),
         replies: useStore(replies),

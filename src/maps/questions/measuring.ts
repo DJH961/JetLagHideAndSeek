@@ -16,6 +16,7 @@ import {
     mapGeoLocation,
     polyGeoJSON,
 } from "@/lib/context";
+import { valueOf } from "@/lib/game/rules";
 import {
     fetchCoastline,
     findAdminBoundary,
@@ -26,7 +27,12 @@ import {
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
-import { areaBorders, areaDivision, zonePackAt } from "@/maps/areaZones";
+import {
+    areaBorders,
+    areaDivision,
+    areaLands,
+    zonePackAt,
+} from "@/maps/areaZones";
 import {
     arcBufferToPoint,
     arcDistance,
@@ -37,8 +43,13 @@ import {
 } from "@/maps/geo-utils";
 import { safeUnion } from "@/maps/geo-utils";
 import { areMany } from "@/maps/geo-utils/areMany";
-import { inBackground, splitInBackground } from "@/maps/heavy";
+import {
+    inBackground,
+    splitByForeignInBackground,
+    splitInBackground,
+} from "@/maps/heavy";
 import { closerToSea } from "@/maps/heights";
+import { regionalShapes } from "@/maps/regional";
 import type { APILocations, MeasuringQuestion } from "@/maps/schema";
 
 import { createMemo, createSharedMemo } from "./memo";
@@ -141,8 +152,15 @@ const bboxExtension = (
 /** The coast is only known to within a few km, and areas may end at it. */
 const COAST_MARGIN_KM = 3;
 
-/** The pieces of the coast which the game area has. */
-export const coastNear = (coast: any, area: any): Feature<LineString>[] => {
+/** Areas often end right at a border, and their outline is simplified here. */
+const BORDER_REACH_KM = 1;
+
+/** The pieces of the coast, or of other lines, which the game area has. */
+export const coastNear = (
+    coast: any,
+    area: any,
+    marginKm = COAST_MARGIN_KM,
+): Feature<LineString>[] => {
     const wide = turf.buffer(turf.bboxPolygon(turf.bbox(area)), 10)!;
     const box = turf.bbox(wide);
     const pieces = turf
@@ -155,7 +173,7 @@ export const coastNear = (coast: any, area: any): Feature<LineString>[] => {
         turf.simplify(turf.featureCollection(area.features ?? [area]) as any, {
             tolerance: 0.005,
         }),
-        COAST_MARGIN_KM,
+        marginKm,
     ) as any;
     return pieces.filter((line) =>
         reach.features.some((part: any) => turf.booleanIntersects(line, part)),
@@ -207,10 +225,24 @@ const hasAllBorders = (
     adminLevel: number,
 ) => {
     const pack = zonePackAt(lat, lng);
-    // Below the country itself, whose outline is its only border
-    return adminLevel > 2 && pack?.levels?.some((x) => x.level === adminLevel)
+    // The outline of a country is its only border, but a pack may have several
+    return (adminLevel > 2 || !pack?.country) &&
+        pack?.levels?.some((x) => x.level === adminLevel)
         ? pack.id
         : null;
+};
+
+/**
+ * The countries around, where the app knows several: a national border is then
+ * as far as the next country's land. So water which is nobody's has no border,
+ * yet the other shore counts. Null for all other divisions.
+ */
+export const landsAround = async (
+    at: { lat: number; lng: number },
+    adminLevel: number,
+) => {
+    const pack = adminLevel === 2 ? zonePackAt(at.lat, at.lng) : undefined;
+    return pack && !pack.country ? await areaLands(pack.id) : null;
 };
 
 export const determineMeasuringBoundary = async (
@@ -258,18 +290,26 @@ export const determineMeasuringBoundary = async (
             }
             (question as any).cat.zoneName = zoneInfo.name;
 
+            const area = mapGeoJSON.get() ?? mapData;
+            // One outside is not in the game
+            const inGame = (lines: any[]) =>
+                !area ||
+                lines.some((x) => coastNear(x, area, BORDER_REACH_KM).length)
+                    ? lines
+                    : false;
+
             // The nearest border may be far from the seekers' own zone
             const own = hasAllBorders(question, adminLevel);
-            if (own) {
-                return [await areaBorders(own, adminLevel)];
-            }
+            if (own) return inGame([await areaBorders(own, adminLevel)]);
 
             // Convert the polygon to its outline (the border)
             const outline = turf.polygonToLine(zoneInfo.boundary);
             // Areas with several parts give several outlines
-            return outline.type === "FeatureCollection"
-                ? outline.features
-                : [outline];
+            return inGame(
+                outline.type === "FeatureCollection"
+                    ? outline.features
+                    : [outline],
+            );
         }
         case "coastline": {
             const area = mapGeoJSON.get() ?? mapData;
@@ -372,6 +412,8 @@ export const determineMeasuringBoundary = async (
 
             return combinePoints(data.elements);
         }
+        case "local":
+            return regionalShapes(question.local);
         case "custom-measure":
             if (!(question as any).geo?.features?.length) return false;
             return turf.combine(
@@ -453,6 +495,7 @@ const bufferedDeterminer = async (
                 ? turf.bbox(area)
                 : undefined,
         geo: (question as any).geo,
+        local: (question as any).local,
         adminLevel: (question as any).cat?.adminLevel,
     });
     return buffers(key, async () => {
@@ -480,7 +523,10 @@ const bufferedDeterminer = async (
     });
 };
 
-const splits = createSharedMemo<Awaited<ReturnType<typeof splitAtBorders>>>();
+const splits = createSharedMemo<
+    | Awaited<ReturnType<typeof splitAtBorders>>
+    | { closer: unknown; farther: unknown }
+>();
 
 /** Both answers at once; null where the general way has to do. */
 const splitByBorder = async (
@@ -488,17 +534,28 @@ const splitByBorder = async (
     options: RequestOptions,
     mapData: any,
 ) => {
-    const lines: any[] = await determineMeasuringBoundary(
+    const lines: any[] | false = await determineMeasuringBoundary(
         question,
         options,
         mapData,
     );
+    if (!lines) return null;
     const { lat, lng } = question;
     const { adminLevel } = (question as any).cat;
     return splits(
         mapData,
         [lat, lng, adminLevel].join(),
         async (signal) => {
+            const lands = await landsAround(question, adminLevel);
+            if (lands) {
+                const { closer, further } = await splitByForeignInBackground(
+                    lands,
+                    { lat, lng },
+                    safeUnion(mapData),
+                    signal,
+                );
+                return { closer, farther: further };
+            }
             let division;
             const own = hasAllBorders(question, adminLevel);
             if (own) {
@@ -538,16 +595,18 @@ const splitByMany = async (
     mapData: any,
 ) => {
     const { type, lat, lng } = question;
-    if (type !== "water" && !type.endsWith("-full")) return null;
+    // These also may be few: the hider's distances are worked out this way
+    const always = type === "water" || type === "local";
+    if (!always && !type.endsWith("-full")) return null;
     const features = await determineMeasuringBoundary(
         question,
         options,
         mapData,
     );
-    if (!features || (type !== "water" && !areMany(features))) return null;
+    if (!features || (!always && !areMany(features))) return null;
     return manySplits(
         mapData,
-        [type, lat, lng].join(),
+        [valueOf(question), lat, lng].join(),
         (signal) =>
             splitInBackground(
                 features,

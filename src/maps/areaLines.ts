@@ -101,6 +101,26 @@ export const linesWith = async (relation: number) => {
     return null;
 };
 
+const shorter = new WeakMap<AreaLines, Map<string, AreaLines>>();
+
+/** Without the lines of these names; the same object when there are none. */
+export const withoutLines = (data: AreaLines, refs: string[]): AreaLines => {
+    if (refs.length === 0) return data;
+    const known = shorter.get(data) ?? new Map<string, AreaLines>();
+    shorter.set(data, known);
+    const key = [...refs].sort().join("\n");
+    const out = new Set(refs);
+    const found = known.get(key) ?? {
+        ...data,
+        relations: data.relations.filter((x) => !out.has(x[2])),
+        shapes: _.omitBy(data.shapes, (_way, id) =>
+            out.has(id.slice(id.indexOf(" ") + 1)),
+        ),
+    };
+    known.set(key, found);
+    return found;
+};
+
 /** As the map server would answer: every direction, then its stops. */
 export const areaElements = _.memoize((data: AreaLines) =>
     data.relations.flatMap(([id, route, ref, colour, stops]) => [

@@ -177,9 +177,10 @@ describe("categories", () => {
                 ? [x._def.value]
                 : (x._def.options?.flatMap(literals) ??
                   literals(x._def.innerType)));
-        const types = schema.options.flatMap((x: any) =>
-            literals(x.shape.type),
-        );
+        // The regional ones are listed by their id, see `findCategory`
+        const types = schema.options
+            .flatMap((x: any) => literals(x.shape.type))
+            .filter((x) => x !== "local");
         expect(CATEGORIES[kind].map((x) => x.value).sort()).toEqual(
             [...types].sort(),
         );

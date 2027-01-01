@@ -1,5 +1,4 @@
-import { BookOpen } from "lucide-react";
-
+import { BookOpen } from "@/components/icons";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 
 /** A book at the end of a heading; its margins keep the row as low as before. */

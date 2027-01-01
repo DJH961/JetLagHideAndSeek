@@ -1,6 +1,6 @@
-import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { TriangleAlert } from "@/components/icons";
 import { Pair } from "@/components/tabs/parts";
 
 export function Warning({

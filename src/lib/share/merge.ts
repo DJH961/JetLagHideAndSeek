@@ -35,6 +35,7 @@ const GROUPS = [
     [
         "type",
         "locationType",
+        "local",
         "cat",
         "geo",
         "line",
@@ -139,7 +140,7 @@ export function mergeQuestion(
 
     // Whoever alone changed the type wins what depends on it: the other's
     // edit was about a type which is gone.
-    const type = ["type", "locationType"];
+    const type = ["type", "locationType", "local"];
     const [iSwitched, theySwitched] = [changedByMe(type), changedByThem(type)];
     // Sending the start of a thermometer parks the end pin there: somebody's
     // new aim must not become the real end.
@@ -182,7 +183,13 @@ export function mergeCurse(
 ): Record<string, unknown> {
     const result = mergeSettings(base, mine, theirs, options);
     // One photo or the other, never half of each
-    for (const field of ["photo", "donePhoto", "subject", "passenger", "failed"]) {
+    for (const field of [
+        "photo",
+        "donePhoto",
+        "subject",
+        "passenger",
+        "failed",
+    ]) {
         const either = [mine[field], theirs[field]];
         if (
             either[0] &&

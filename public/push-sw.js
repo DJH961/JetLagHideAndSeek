@@ -73,7 +73,7 @@ const questionText = ({ id, data }, names = {}) => {
               ? data.metric
               : data.type;
     const said =
-        names[`${id}:${kind}`] ??
+        names[`${id}:${kind === "local" ? `local:${data.local}` : kind}`] ??
         String(kind ?? "")
             .replace(/-full$/, "")
             .replace(/[_-]/g, " ");

@@ -4,10 +4,10 @@
  */
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
-import { Check } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass } from "@/components/hider/styles";
+import { Check } from "@/components/icons";
 import { LineBadge } from "@/components/LineBadge";
 import {
     shownLines,
@@ -20,9 +20,9 @@ import { cn } from "@/lib/utils";
 import type { Line, LineMode } from "@/maps/lines";
 
 import { useData } from "./stationData";
-import { isLong, LineLead, MODE_NAMES } from "./StationRows";
+import { isLong, LineLead, lineTitle, MODE_NAMES } from "./StationRows";
 
-const MODES: LineMode[] = ["train", "tram", "bus"];
+const MODES: LineMode[] = ["train", "tram", "bus", "funicular", "ferry"];
 
 const flip = (ids: string[], on: boolean) =>
     shownLines.set(switched(shownLines.get(), ids, on));
@@ -83,7 +83,7 @@ const Rail = ({ lines }: { lines: Line[] }) => {
             {lines.map((line) => {
                 const left = counts?.get(line.id);
                 const way = ends.get(line.id);
-                const name = `${MODE_NAMES[line.mode][0]} ${line.ref}`;
+                const name = lineTitle(line);
                 return (
                     <SwitchRow
                         key={line.id}

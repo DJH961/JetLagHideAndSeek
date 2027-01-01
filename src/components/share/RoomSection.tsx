@@ -1,5 +1,16 @@
 /** The Game tab: the round first, then all else as cells and tiles. */
 import { useStore } from "@nanostores/react";
+import { useEffect, useState } from "react";
+
+import { CurseRow } from "@/components/curses/Curses";
+import { useSetupPages } from "@/components/flow/SetupPage";
+import { CheckAnswers } from "@/components/game/CheckAnswers";
+import { EndPage, LeaveSheet } from "@/components/game/EndPage";
+import { GamePanel } from "@/components/game/GamePanel";
+import { NeedsYouList } from "@/components/game/NeedsYouList";
+import { Results, useBestText } from "@/components/game/Results";
+import { RoundNotes, useNotesText } from "@/components/game/RoundNotes";
+import { primaryClass } from "@/components/hider/styles";
 import {
     BookOpen,
     CircleAlert,
@@ -16,18 +27,8 @@ import {
     TrainFront,
     Trophy,
     Users,
-} from "lucide-react";
-import { useEffect, useState } from "react";
-
-import { CurseRow } from "@/components/curses/Curses";
-import { useSetupPages } from "@/components/flow/SetupPage";
-import { CheckAnswers } from "@/components/game/CheckAnswers";
-import { EndPage, LeaveSheet } from "@/components/game/EndPage";
-import { GamePanel } from "@/components/game/GamePanel";
-import { NeedsYouList } from "@/components/game/NeedsYouList";
-import { Results, useBestText } from "@/components/game/Results";
-import { RoundNotes, useNotesText } from "@/components/game/RoundNotes";
-import { primaryClass } from "@/components/hider/styles";
+} from "@/components/icons";
+import { PicturePage, usePictureTitle } from "@/components/people/PicturePage";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 import {
     Cell,
@@ -229,7 +230,7 @@ const Overview = ({ parts }: { parts: GameParts }) => {
         },
         parts.results && {
             icon: Trophy,
-            title: "Results",
+            title: "Leaderboard",
             value: best,
             page: "results",
         },
@@ -351,6 +352,7 @@ export const RoomSection = () => {
     const clock = useStore(gameClock);
     const rules = useRules();
     const setup = useSetupPages();
+    const pictureTitle = usePictureTitle();
     useFirstPage();
     return (
         <TabPages
@@ -361,6 +363,10 @@ export const RoomSection = () => {
                     title: "Players",
                     rules: "round",
                     content: <Players />,
+                },
+                picture: inRoom && {
+                    title: pictureTitle,
+                    content: <PicturePage />,
                 },
                 phone: inRoom && {
                     title: "Somebody’s phone does not work",
@@ -374,7 +380,7 @@ export const RoomSection = () => {
                     keep: true,
                 },
                 results: {
-                    title: "Results",
+                    title: "Leaderboard",
                     rules: "results",
                     content: <Results />,
                 },

@@ -1,4 +1,4 @@
-import { CircleAlert, CloudOff, Radio, RefreshCw } from "lucide-react";
+import { CircleAlert, CloudOff, Radio, RefreshCw } from "@/components/icons";
 
 const syncing = { icon: RefreshCw, short: "Syncing", long: "Syncing" };
 

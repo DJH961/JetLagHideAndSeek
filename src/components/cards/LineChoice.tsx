@@ -7,7 +7,13 @@ import { LineBadge } from "@/components/LineBadge";
 import { showColourWords } from "@/lib/appearance";
 import { colourName } from "@/lib/colourName";
 import { allStops } from "@/maps/geo-utils";
-import { type Line, lineFor, linesAt, lineText } from "@/maps/lines";
+import {
+    type Line,
+    lineFor,
+    linesAt,
+    lineText,
+    transportsAt,
+} from "@/maps/lines";
 
 import { BUTTON } from "./shared";
 
@@ -50,7 +56,7 @@ export const LineChoice = ({
     if (type === "same-mode") {
         return (
             <div className="grid grid-cols-3 gap-1">
-                {["train", "tram", "bus"].map((mode) => (
+                {transportsAt(stations ?? []).map((mode) => (
                     <button
                         key={mode}
                         type="button"

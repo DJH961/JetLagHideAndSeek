@@ -1,10 +1,10 @@
 import { useStore } from "@nanostores/react";
-import { Camera, Images, RotateCw, Share2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 import { DeadlineLabel } from "@/components/game/AnswerTimer";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Camera, Images, RotateCw, Send, Share2, X } from "@/components/icons";
 import { asks, gameClock, reply, second } from "@/lib/game/ledger";
 import { deadlineOf } from "@/lib/game/model";
 import {
@@ -231,6 +231,9 @@ export const Compose = ({
                         disabled={!ready}
                         onClick={() => send(false)}
                     >
+                        {!alone && ready && (
+                            <Send aria-hidden className="size-4 shrink-0" />
+                        )}
                         {busy > 0
                             ? "Preparing photo"
                             : list.some((d) => !d.ref)
@@ -239,7 +242,9 @@ export const Compose = ({
                                   : "Uploading"
                               : alone
                                 ? "My answer"
-                                : "Send now"}
+                                : later
+                                  ? "Send now"
+                                  : "Send to seekers"}
                     </button>
                     {later && (
                         <button

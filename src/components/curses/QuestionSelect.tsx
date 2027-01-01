@@ -16,12 +16,15 @@ export const QuestionSelect = ({
     value,
     onChange,
     without = [],
+    not,
 }: {
     label: string;
     value: string;
     onChange: (subject: string) => void;
     /** Categories already taken. */
     without?: string[];
+    /** One question which cannot be chosen. */
+    not?: string;
 }) => {
     const rules = useStore(houseRules);
     const entries = catalog(
@@ -46,7 +49,7 @@ export const QuestionSelect = ({
             {types.map((type) => (
                 <optgroup key={type} label={NAMES[type]}>
                     {entries
-                        .filter((e) => e.type === type)
+                        .filter((e) => e.type === type && e.subject !== not)
                         .map((e) => (
                             <option key={e.subject} value={e.subject}>
                                 {NAMES[type]}: {e.name.replace(/^.*?: /, "")}

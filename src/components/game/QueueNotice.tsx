@@ -1,10 +1,10 @@
 /** For seekers: what keeps them from asking, and which questions wait. */
 import { useStore } from "@nanostores/react";
-import { ArrowDown, ArrowUp, Clock, ListOrdered, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { BUTTON } from "@/components/cards/shared";
 import { noticeToast } from "@/components/game/NoticeToast";
+import { ArrowDown, ArrowUp, Clock, ListOrdered, X } from "@/components/icons";
 import { questions } from "@/lib/context";
 import { queuedText, reasonText, stateOf, useAsked } from "@/lib/game/catalog";
 import {

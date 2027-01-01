@@ -14,8 +14,7 @@
         {
             "level": 6,
             "label": "2nd division: district",
-            "noun": "district",
-            "missing": "No district here: some cantons have none. Choose another zone level."
+            "noun": "district"
         },
         {
             "level": 8,
@@ -24,10 +23,648 @@
         }
     ],
     "defaultLevel": 4,
-    "lineData": { "version": "2026-12-29", "modes": ["train"] },
+    "lineData": {
+        "version": "2026-12-31",
+        "modes": ["train", "ferry", "funicular"]
+    },
+    "zones": true,
+    "placeData": {
+        "version": "2026-12-31"
+    },
+    "questions": [
+        {
+            "id": "lc-doner",
+            "group": "Places of interest",
+            "name": "Döner place",
+            "plural": "Döner places",
+            "about": "points",
+            "set": "doner",
+            "kinds": [
+                {
+                    "kind": "tentacles",
+                    "reach": 2
+                }
+            ]
+        },
+        {
+            "id": "lc-bakery",
+            "group": "Places of interest",
+            "name": "Bakery",
+            "plural": "Bakeries",
+            "about": "points",
+            "set": "bakery",
+            "kinds": [
+                {
+                    "kind": "tentacles",
+                    "reach": 2
+                }
+            ]
+        },
+        {
+            "id": "lc-ice-cream",
+            "group": "Places of interest",
+            "name": "Ice cream parlour",
+            "plural": "Ice cream parlours",
+            "about": "points",
+            "set": "icecream",
+            "kinds": [
+                {
+                    "kind": "tentacles",
+                    "reach": 2
+                }
+            ]
+        },
+        {
+            "id": "lc-bathing",
+            "group": "Natural",
+            "name": "Bathing spot",
+            "plural": "Bathing spots",
+            "about": "points",
+            "set": "bathing",
+            "kinds": [
+                {
+                    "kind": "tentacles",
+                    "reach": 2
+                }
+            ]
+        },
+        {
+            "id": "lc-castle",
+            "group": "Places of interest",
+            "name": "Castle",
+            "plural": "Castles",
+            "about": "points",
+            "set": "castle",
+            "kinds": [
+                {
+                    "kind": "matching"
+                },
+                {
+                    "kind": "measuring"
+                }
+            ]
+        },
+        {
+            "id": "lc-brewery",
+            "group": "Places of interest",
+            "name": "Brewery",
+            "plural": "Breweries",
+            "about": "points",
+            "set": "brewery",
+            "kinds": [
+                {
+                    "kind": "tentacles",
+                    "reach": 25
+                },
+                {
+                    "kind": "matching"
+                },
+                {
+                    "kind": "measuring"
+                }
+            ]
+        },
+        {
+            "id": "lc-pier",
+            "group": "Transit",
+            "name": "Ship pier",
+            "plural": "Ship piers",
+            "about": "points",
+            "set": "pier",
+            "kinds": [
+                {
+                    "kind": "matching"
+                },
+                {
+                    "kind": "measuring"
+                }
+            ]
+        },
+        {
+            "id": "lc-aldi",
+            "group": "Places of interest",
+            "name": "Aldi or Hofer",
+            "plural": "Aldi and Hofer shops",
+            "about": "points",
+            "set": "aldi",
+            "kinds": [
+                {
+                    "kind": "matching"
+                },
+                {
+                    "kind": "measuring"
+                }
+            ]
+        },
+        {
+            "id": "lc-shore",
+            "group": "Natural",
+            "name": "Lake shore",
+            "plural": "Lake shores",
+            "about": "lines",
+            "set": "shore",
+            "kinds": [
+                {
+                    "kind": "measuring"
+                }
+            ]
+        },
+        {
+            "id": "lc-ending",
+            "group": "Transit",
+            "name": "Place name ending",
+            "plural": "Place name endings",
+            "about": "ending",
+            "endings": [
+                "ingen",
+                "hausen",
+                "hofen",
+                "stetten",
+                "kirchen",
+                "ikon",
+                "wil",
+                "weiler",
+                "wiler",
+                "heim",
+                "dorf",
+                "stadt",
+                "burg",
+                "berg",
+                "bach",
+                "ach",
+                "au",
+                "feld",
+                "horn",
+                "kirch",
+                "see",
+                "egg",
+                "furt",
+                "ried",
+                "zell",
+                "stein",
+                "wald",
+                "hafen",
+                "anz",
+                "enz",
+                "ans",
+                "ems",
+                "en"
+            ],
+            "kinds": [
+                {
+                    "kind": "matching"
+                }
+            ]
+        }
+    ],
+    "swapsOut": [
+        "matching:major-city",
+        "matching:landmass",
+        "matching:aquarium",
+        "matching:sea",
+        "measuring:city",
+        "measuring:coastline",
+        "measuring:highspeed-measure-shinkansen",
+        "measuring:seven11",
+        "tentacles:cinema",
+        "tentacles:hospital",
+        "tentacles:aquarium",
+        "tentacles:metro"
+    ],
+    "swapsIn": ["matching:foreign-country"],
+    "photos": [
+        {
+            "id": "lc-menu",
+            "name": "A Döner menu board",
+            "must": ["Prices readable", "Name and address of the shop covered"],
+            "note": "A menu in the window counts as well."
+        },
+        {
+            "id": "lc-fountain",
+            "name": "A village fountain or statue",
+            "must": [
+                "All of it in the picture",
+                "Names and other writing covered"
+            ]
+        },
+        {
+            "id": "lc-bakery-counter",
+            "name": "A bakery counter",
+            "must": [
+                "Taken from outside, through the window",
+                "Name of the bakery covered"
+            ],
+            "note": "Names of breads and pastries may stay."
+        }
+    ],
+    "ships": [
+        {
+            "id": "ferry-meersburg",
+            "name": "Car ferry Konstanz-Meersburg",
+            "ticket": "included",
+            "season": "All year",
+            "trips": "Several an hour",
+            "link": "https://www.stadtwerke-konstanz.de/faehre/fahrplan/",
+            "lines": ["Ferry Konstanz-Meersburg"],
+            "stops": [
+                {
+                    "id": "node/1944950861",
+                    "name": "Konstanz-Staad (ferry)",
+                    "lat": 47.6823,
+                    "lng": 9.2117
+                },
+                {
+                    "id": "node/528141312",
+                    "name": "Meersburg (ferry)",
+                    "lat": 47.6949,
+                    "lng": 9.2645
+                }
+            ]
+        },
+        {
+            "id": "ferry-romanshorn",
+            "name": "Car ferry Friedrichshafen-Romanshorn",
+            "ticket": "included",
+            "season": "All year",
+            "trips": "Hourly",
+            "link": "https://www.bodensee-schiffe.ch/faehre/fahrplan/",
+            "lines": ["Ferry Friedrichshafen-Romanshorn"],
+            "stops": [
+                {
+                    "id": "node/6753150651",
+                    "name": "Friedrichshafen Hafen",
+                    "lat": 47.65148,
+                    "lng": 9.4824
+                },
+                {
+                    "id": "node/2509270355",
+                    "name": "Romanshorn",
+                    "lat": 47.56553,
+                    "lng": 9.37929
+                }
+            ]
+        },
+        {
+            "id": "lake",
+            "name": "Whole lake: Konstanz, Überlingen, Bregenz",
+            "ticket": "extra",
+            "season": "Daily, 26 March to 10 October 2027",
+            "trips": "2 a day end to end (4 h), more on short parts",
+            "price": "day pass 25 to 47.50 € (2027)",
+            "link": "https://www.bsb.de/",
+            "lines": ["Ship Konstanz-Bregenz", "Ship Konstanz-Überlingen"],
+            "stops": [
+                {
+                    "id": "node/296577611",
+                    "name": "Konstanz",
+                    "lat": 47.66053,
+                    "lng": 9.1791,
+                    "at": "node/939682216"
+                },
+                {
+                    "id": "node/290061019",
+                    "name": "Mainau",
+                    "lat": 47.70728,
+                    "lng": 9.20085,
+                    "off": true
+                },
+                {
+                    "id": "node/434533897",
+                    "name": "Meersburg (ship)",
+                    "lat": 47.69199,
+                    "lng": 9.27167
+                },
+                {
+                    "id": "node/860974270",
+                    "name": "Hagnau",
+                    "lat": 47.67248,
+                    "lng": 9.31354
+                },
+                {
+                    "id": "node/3812445457",
+                    "name": "Immenstaad",
+                    "lat": 47.66098,
+                    "lng": 9.36765
+                },
+                {
+                    "id": "node/2426556999",
+                    "name": "Friedrichshafen Hafen",
+                    "lat": 47.65043,
+                    "lng": 9.48306,
+                    "at": "node/6753150651"
+                },
+                {
+                    "id": "node/308691320",
+                    "name": "Langenargen (ship)",
+                    "lat": 47.59427,
+                    "lng": 9.53925
+                },
+                {
+                    "id": "node/274071038",
+                    "name": "Kressbronn (ship)",
+                    "lat": 47.58584,
+                    "lng": 9.59885
+                },
+                {
+                    "id": "node/4228028291",
+                    "name": "Nonnenhorn (ship)",
+                    "lat": 47.57483,
+                    "lng": 9.60496
+                },
+                {
+                    "id": "node/4396669828",
+                    "name": "Wasserburg (ship)",
+                    "lat": 47.56526,
+                    "lng": 9.63025
+                },
+                {
+                    "id": "node/274070990",
+                    "name": "Lindau-Insel",
+                    "lat": 47.54374,
+                    "lng": 9.68217,
+                    "at": "node/13801901"
+                },
+                {
+                    "id": "node/6637549789",
+                    "name": "Bregenz Hafen",
+                    "lat": 47.50666,
+                    "lng": 9.7476,
+                    "at": "node/3006564368"
+                },
+                {
+                    "id": "node/1276757645",
+                    "name": "Unteruhldingen",
+                    "lat": 47.72277,
+                    "lng": 9.22597
+                },
+                {
+                    "id": "node/264892288",
+                    "name": "Dingelsdorf",
+                    "lat": 47.74167,
+                    "lng": 9.15858
+                },
+                {
+                    "id": "node/286470361",
+                    "name": "Überlingen",
+                    "lat": 47.76558,
+                    "lng": 9.15967,
+                    "at": "node/51990845"
+                }
+            ]
+        },
+        {
+            "id": "rorschach-lindau",
+            "name": "Rorschach-Lindau",
+            "ticket": "extra",
+            "season": "Weekends from 26 March 2027, daily from 6 May",
+            "trips": "5 a day, about 1 h",
+            "link": "https://www.bodensee-schiffe.ch/kursschifffahrt-fahrplaene/",
+            "lines": ["Ship Rorschach-Lindau"],
+            "stops": [
+                {
+                    "id": "node/26046771",
+                    "name": "Rorschach Hafen",
+                    "lat": 47.47894,
+                    "lng": 9.49364,
+                    "at": "node/1349145903"
+                },
+                {
+                    "id": "node/4396669828",
+                    "name": "Wasserburg (ship)",
+                    "lat": 47.56526,
+                    "lng": 9.63025
+                },
+                {
+                    "id": "node/274070990",
+                    "name": "Lindau-Insel",
+                    "lat": 47.54374,
+                    "lng": 9.68217,
+                    "at": "node/13801901"
+                },
+                {
+                    "id": "node/6637549789",
+                    "name": "Bregenz Hafen",
+                    "lat": 47.50666,
+                    "lng": 9.7476,
+                    "at": "node/3006564368"
+                }
+            ]
+        },
+        {
+            "id": "untersee-rhine",
+            "name": "Untersee and Rhine: Kreuzlingen-Schaffhausen",
+            "ticket": "extra",
+            "season": "Thursday to Sunday from 26 March 2027, daily from 1 May",
+            "trips": "3 a day, 4 on Sundays",
+            "price": "day pass CHF 49.50 (2027)",
+            "link": "https://www.urh.ch/fahrplan",
+            "lines": ["Ship Kreuzlingen-Schaffhausen"],
+            "stops": [
+                {
+                    "id": "node/472313920",
+                    "name": "Kreuzlingen Hafen",
+                    "lat": 47.65265,
+                    "lng": 9.18244,
+                    "at": "node/2486668293"
+                },
+                {
+                    "id": "node/277750352",
+                    "name": "Konstanz",
+                    "lat": 47.65968,
+                    "lng": 9.18007,
+                    "at": "node/939682216"
+                },
+                {
+                    "id": "node/277753497",
+                    "name": "Gottlieben",
+                    "lat": 47.66464,
+                    "lng": 9.13493
+                },
+                {
+                    "id": "node/277749333",
+                    "name": "Ermatingen (ship)",
+                    "lat": 47.6754,
+                    "lng": 9.08556
+                },
+                {
+                    "id": "node/263765368",
+                    "name": "Reichenau (island)",
+                    "lat": 47.68954,
+                    "lng": 9.05429
+                },
+                {
+                    "id": "node/52177312",
+                    "name": "Mannenbach-Salenstein",
+                    "lat": 47.6754,
+                    "lng": 9.04728,
+                    "at": "node/2486375610"
+                },
+                {
+                    "id": "node/277747357",
+                    "name": "Berlingen",
+                    "lat": 47.67552,
+                    "lng": 9.01771,
+                    "at": "node/2486344596"
+                },
+                {
+                    "id": "node/277747264",
+                    "name": "Gaienhofen",
+                    "lat": 47.67831,
+                    "lng": 8.9833
+                },
+                {
+                    "id": "node/277746605",
+                    "name": "Steckborn",
+                    "lat": 47.6687,
+                    "lng": 8.98124,
+                    "at": "node/2486323397"
+                },
+                {
+                    "id": "node/277746593",
+                    "name": "Hemmenhofen",
+                    "lat": 47.67052,
+                    "lng": 8.96892
+                },
+                {
+                    "id": "node/277746288",
+                    "name": "Wangen (Höri)",
+                    "lat": 47.65825,
+                    "lng": 8.92971
+                },
+                {
+                    "id": "node/277745554",
+                    "name": "Mammern (ship)",
+                    "lat": 47.6487,
+                    "lng": 8.91661
+                },
+                {
+                    "id": "node/277744799",
+                    "name": "Öhningen",
+                    "lat": 47.65172,
+                    "lng": 8.89446
+                },
+                {
+                    "id": "node/574118504",
+                    "name": "Stein am Rhein",
+                    "lat": 47.65985,
+                    "lng": 8.85667,
+                    "at": "node/2456031551"
+                },
+                {
+                    "id": "node/984761699",
+                    "name": "Diessenhofen (ship)",
+                    "lat": 47.69046,
+                    "lng": 8.74888
+                },
+                {
+                    "id": "node/277742975",
+                    "name": "Büsingen",
+                    "lat": 47.69537,
+                    "lng": 8.6932,
+                    "off": true
+                },
+                {
+                    "id": "node/1832610278",
+                    "name": "Schaffhausen (ship)",
+                    "lat": 47.69528,
+                    "lng": 8.64096
+                }
+            ]
+        },
+        {
+            "id": "radolfzell-reichenau",
+            "name": "Radolfzell-Reichenau",
+            "ticket": "extra",
+            "season": "Wednesday to Sunday, from 26 March 2027",
+            "trips": "4 a day",
+            "price": "8.60 €, day pass 17.20 € (2027)",
+            "link": "https://www.bsb.de/",
+            "lines": ["Ship Radolfzell-Reichenau"],
+            "stops": [
+                {
+                    "id": "node/945983847",
+                    "name": "Radolfzell",
+                    "lat": 47.73489,
+                    "lng": 8.96937,
+                    "at": "node/1128306277"
+                },
+                {
+                    "id": "node/295077312",
+                    "name": "Iznang",
+                    "lat": 47.718,
+                    "lng": 8.96221
+                },
+                {
+                    "id": "node/52177312",
+                    "name": "Mannenbach-Salenstein",
+                    "lat": 47.6754,
+                    "lng": 9.04728,
+                    "at": "node/2486375610"
+                },
+                {
+                    "id": "node/263765368",
+                    "name": "Reichenau (island)",
+                    "lat": 47.68954,
+                    "lng": 9.05429
+                }
+            ]
+        },
+        {
+            "id": "wallhausen-ueberlingen",
+            "name": "Wallhausen-Überlingen",
+            "ticket": "extra",
+            "season": "Daily, 3 April to 3 October 2027",
+            "trips": "9 a day, 7 on weekends",
+            "price": "6 € (2026)",
+            "link": "https://www.personenschifffahrt-bodensee.de/fahrpl%C3%A4ne",
+            "lines": ["Ship Wallhausen-Überlingen"],
+            "stops": [
+                {
+                    "id": "node/1264238554",
+                    "name": "Wallhausen",
+                    "lat": 47.74867,
+                    "lng": 9.13407
+                },
+                {
+                    "id": "node/2587000003",
+                    "name": "Überlingen",
+                    "lat": 47.76573,
+                    "lng": 9.15958,
+                    "at": "node/51990845"
+                }
+            ]
+        },
+        {
+            "id": "catamaran",
+            "name": "Catamaran Konstanz-Friedrichshafen",
+            "ticket": "extra",
+            "season": "All year",
+            "trips": "About hourly",
+            "price": "14.30 € (2026)",
+            "link": "https://www.der-katamaran.de/",
+            "lines": ["Catamaran Konstanz-Friedrichshafen"],
+            "stops": [
+                {
+                    "id": "node/281211321",
+                    "name": "Konstanz",
+                    "lat": 47.66057,
+                    "lng": 9.17967,
+                    "at": "node/939682216"
+                },
+                {
+                    "id": "node/274071083",
+                    "name": "Friedrichshafen Hafen",
+                    "lat": 47.64978,
+                    "lng": 9.48283,
+                    "at": "node/6753150651"
+                }
+            ]
+        }
+    ],
     "ready": {
         "aliases": ["Bodensee", "Lac de Constance", "Lago di Costanza"],
         "detail": "Germany, Switzerland, Austria",
+        "start": { "size": "large", "minutes": 120 },
         "legacyStationEdits": true,
         "outline": [
             [8.5223, 47.698],

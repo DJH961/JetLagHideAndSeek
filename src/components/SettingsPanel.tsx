@@ -1,5 +1,6 @@
 /** The Settings tab: what is only for this phone. */
 import { useStore } from "@nanostores/react";
+
 import {
     Eye,
     GraduationCap,
@@ -7,8 +8,7 @@ import {
     RotateCcw,
     Settings,
     SunMoon,
-} from "lucide-react";
-
+} from "@/components/icons";
 import { colorblindMode, theme } from "@/lib/appearance";
 import { baseTileLayer, showTutorial, tutorialStep } from "@/lib/context";
 import { openGameSetup } from "@/lib/gameTab";

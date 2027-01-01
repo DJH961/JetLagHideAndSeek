@@ -1,12 +1,12 @@
 import { useStore } from "@nanostores/react";
 import * as L from "leaflet";
-import { Crosshair } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMap } from "react-leaflet";
 import { toast } from "react-toastify";
 
-import { coversOf } from "@/components/map/view";
+import { Crosshair } from "@/components/icons";
+import { bringIntoView, coversOf } from "@/components/map/view";
 import { panel, panelSize } from "@/lib/appearance";
 import { followMe } from "@/lib/context";
 import { gps, handPlace, noGps } from "@/lib/gps";
@@ -113,13 +113,17 @@ export const ShowMeButton = () => {
     const on = useStore(followMe);
     const hidden = useStore(hidesLocation);
 
+    /** Above an open panel. */
+    const goTo = (lat: number, lng: number, zoom: number) =>
+        bringIntoView(map, L.latLngBounds([[lat, lng]]), {
+            zoom: Math.max(map.getZoom(), zoom),
+        });
+
     const show = () => {
         if (noGps.get()) {
             const { enabled, spot, station } = hider.get();
             const me = enabled ? (spot ?? station) : handPlace.get();
-            if (me) {
-                map.setView([me.lat, me.lng], Math.max(map.getZoom(), 13));
-            }
+            if (me) goTo(me.lat, me.lng, 13);
             if (!enabled) placeMe();
             else if (!me) openPage("hider", "place");
             return;
@@ -131,11 +135,7 @@ export const ShowMeButton = () => {
             return;
         }
         geolocation.getCurrentPosition(
-            ({ coords }) =>
-                map.setView(
-                    [coords.latitude, coords.longitude],
-                    Math.max(map.getZoom(), 15),
-                ),
+            ({ coords }) => goTo(coords.latitude, coords.longitude, 15),
             (error) =>
                 toast.error(
                     error.code === 1

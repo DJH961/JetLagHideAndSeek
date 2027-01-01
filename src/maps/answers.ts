@@ -1,5 +1,6 @@
 import * as turf from "@turf/turf";
 
+import { isEnding } from "@/lib/game/rules";
 import { type Area, computeQuestionArea, type MapArea } from "@/maps/engine";
 import { isLineQuestion } from "@/maps/lines";
 import type { Question, TentacleQuestion } from "@/maps/schema";
@@ -58,7 +59,7 @@ const ZONE_ONLY_TYPES = new Set([
 export const affectsArea = (question: Question) =>
     !(
         (question.id === "matching" || question.id === "measuring") &&
-        ZONE_ONLY_TYPES.has(question.data.type)
+        (ZONE_ONLY_TYPES.has(question.data.type) || isEnding(question))
     );
 
 const isLength = (question: Question) =>

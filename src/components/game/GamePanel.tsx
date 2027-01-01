@@ -1,22 +1,24 @@
 /** The round on top of the Game tab: who hides, and what can be done now. */
 import { useStore } from "@nanostores/react";
+import { useState } from "react";
+
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
     CirclePause,
     CircleSlash,
     ClipboardCheck,
     Coffee,
-    EyeOff,
     FastForward,
     Flag,
+    HiderIcon,
     type LucideIcon,
     Play,
     Plus,
     Trophy,
-} from "lucide-react";
-import { useState } from "react";
-
-import { EndGameOrShow } from "@/components/flow/FinalScreen";
-import { actionClass, primaryClass } from "@/components/hider/styles";
+    Undo2,
+} from "@/components/icons";
+import { peopleOf } from "@/components/people/Plate";
+import { Portraits } from "@/components/people/Portrait";
 import { Sheet } from "@/components/share/parts";
 import { PlayerMarkers } from "@/components/tabs/markers";
 import { Pair, Row, Rows, Sign } from "@/components/tabs/parts";
@@ -58,7 +60,6 @@ import { needsYou } from "@/lib/game/needsYou";
 import { standstill } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";
-import { initialsOf } from "@/lib/seekersOnMap";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { teamText } from "@/lib/team";
@@ -80,12 +81,6 @@ const useSeekers = (hiderIds?: string[]) =>
             hiderIds ? !hiderIds.includes(p.clientId) : p.role !== "hider",
         )
         .map((p) => p.name || "Unnamed");
-
-/** The first letters of one hider, the number of several. */
-const hidersMark = ({ hiders, team }: GameClock) =>
-    hiders.length > 1
-        ? `${hiders.length}`
-        : initialsOf(hiders[0]?.name || team);
 
 /** In a room the round starts from the set-up. */
 const Before = () => {
@@ -297,8 +292,20 @@ const Running = ({ clock }: { clock: GameClock }) => {
     return (
         <Sign
             {...(hidersText(clock) === "Hiders"
-                ? { icon: EyeOff }
-                : { letter: hidersMark(clock) })}
+                ? { icon: HiderIcon }
+                : {
+                      disc: (
+                          <Portraits
+                              names={peopleOf({
+                                  team: clock.team,
+                                  names: clock.hiders
+                                      .map((h) => h.name)
+                                      .filter(Boolean),
+                              })}
+                              className="ml-1 size-10 rounded border-2 border-white"
+                          />
+                      ),
+                  })}
             title={hidesText(hidersText(clock))}
             sub={seekText(seekers)}
             right={seekers.length > 0 && <PlayerMarkers names={seekers} />}
@@ -359,13 +366,14 @@ const Finish = ({ clock }: { clock: GameClock }) => {
                         writeRecords({ "q:bonus": null });
                         raiseFlag("unfound", {
                             title: wasFound
-                                ? "Not found yet"
+                                ? "Not found after all"
                                 : "The round goes on",
                             detail: "The clock runs again",
                         });
                     }}
                 >
-                    {wasFound ? "Not found yet" : "Go on playing"}
+                    <Undo2 aria-hidden className="size-4 shrink-0" />
+                    {wasFound ? "Undo, still hiding" : "Undo, play on"}
                 </button>
                 <button
                     type="button"
@@ -407,9 +415,7 @@ const Saved = ({ result }: { result: Result }) => (
                 Next round
             </button>
         </Pair>
-        <BonusFix result={result}>
-            <EndGameOrShow />
-        </BonusFix>
+        <BonusFix result={result} />
         <p className="px-1.5 py-1 text-[13px] text-muted-foreground">
             Plan the next hiding place for up to 10 minutes.
         </p>

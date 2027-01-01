@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react";
-import { Flag } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Flag } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { panel, panelSize } from "@/lib/appearance";

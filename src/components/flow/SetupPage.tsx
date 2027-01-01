@@ -3,6 +3,18 @@
  * agreement of both sides. What a cell or tile opens is a page of its own.
  */
 import { useStore } from "@nanostores/react";
+import * as turf from "@turf/turf";
+import { Fragment, useEffect, useState } from "react";
+
+import { useAskBar } from "@/components/game/AskBar";
+import { RULE_PAGES, useRuleGroups } from "@/components/game/HouseRules";
+import { Minutes } from "@/components/game/ProposePenalty";
+import { useRulesInUse } from "@/components/game/SavedRules";
+import {
+    actionClass,
+    inputClass,
+    primaryClass,
+} from "@/components/hider/styles";
 import {
     Check,
     CirclePause,
@@ -18,18 +30,7 @@ import {
     Timer,
     TrainFront,
     Users,
-} from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
-
-import { useAskBar } from "@/components/game/AskBar";
-import { RULE_PAGES, useRuleGroups } from "@/components/game/HouseRules";
-import { Minutes } from "@/components/game/ProposePenalty";
-import { useRulesInUse } from "@/components/game/SavedRules";
-import {
-    actionClass,
-    inputClass,
-    primaryClass,
-} from "@/components/hider/styles";
+} from "@/components/icons";
 import { PreloadRow } from "@/components/PreloadRow";
 import { Note, Sheet } from "@/components/share/parts";
 import { StationSetupPanel } from "@/components/stations/StationSetupPanel";
@@ -46,9 +47,10 @@ import {
 } from "@/components/tabs/parts";
 import type { TabPage } from "@/components/tabs/TabPages";
 import { RawInput } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
 import { UnitSelect } from "@/components/UnitSelect";
-import { applyEdition, applyGameSize } from "@/lib/applyEdition";
-import { areaLabel } from "@/lib/areas";
+import { applyEdition } from "@/lib/applyEdition";
+import { areaLabel, readyPackOf } from "@/lib/areas";
 import {
     customStations,
     disabledStations,
@@ -61,7 +63,15 @@ import {
     trainStations,
     useCustomStations,
 } from "@/lib/context";
-import { type Edition, edition, EDITIONS, type GameSize } from "@/lib/edition";
+import {
+    type Distance,
+    type Edition,
+    edition,
+    EDITIONS,
+    formatDistance,
+    type GameSize,
+    gameSize,
+} from "@/lib/edition";
 import { defaultTeam, hidersNow } from "@/lib/game/clock";
 import {
     agree,
@@ -89,6 +99,7 @@ import {
 } from "@/lib/game/ledger";
 import { dropProposal, proposals, propose } from "@/lib/game/proposals";
 import { type Preset, PRESET_NAMES, presetOf } from "@/lib/game/ruleChoices";
+import { HIDING_MINUTES } from "@/lib/game/rules";
 import { applyPreset } from "@/lib/game/ruleSets";
 import {
     groupSummary,
@@ -100,9 +111,16 @@ import { seeSetup, setupOnMap } from "@/lib/game/setupPage";
 import { SETUP_SECTIONS, type SetupPage } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";
+import { currentAreaKey } from "@/lib/prepareArea";
 import { type Player, players, type Role } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
 import { room } from "@/lib/share/roomSession";
+import {
+    chooseSize,
+    isAsSuggested,
+    RADIUS_CHOICES,
+    suggested,
+} from "@/lib/startValues";
 import { teamText } from "@/lib/team";
 import { cn } from "@/lib/utils";
 
@@ -167,7 +185,8 @@ const GROUP_ICONS: Record<RuleGroupId, LucideIcon> = {
 };
 
 const PRESET_HINTS: Record<Preset, string> = {
-    standard: "The usual game",
+    standard: "The rulebook as printed",
+    common: "The rulebook with the usual house rules",
     expert: "Harder: other questions, short lists, more curses",
 };
 
@@ -225,11 +244,12 @@ const RuleGroups = () => {
         <Rows label="House rules">
             <ChoiceRow
                 title="Rules"
-                hint={now ? PRESET_HINTS[now] : "Own rules, neither of the two"}
+                hint={now ? PRESET_HINTS[now] : "Own rules, none of the three"}
                 value={now}
                 options={[
                     { value: "standard", label: PRESET_NAMES.standard },
                     { value: "expert", label: PRESET_NAMES.expert },
+                    { value: "common", label: PRESET_NAMES.common },
                 ]}
                 onChange={(next) => {
                     if (next === now) return;
@@ -243,7 +263,7 @@ const RuleGroups = () => {
                     key={group.id}
                     icon={GROUP_ICONS[group.id]}
                     title={group.title}
-                    hint={groupSummary(group)}
+                    hint={groupSummary(group, now)}
                     onClick={open(group.id)}
                 />
             ))}
@@ -344,6 +364,7 @@ const WhoHides = () => {
                 />
             )}
             <Heading
+                plain
                 right={
                     <span className="text-[13px] text-muted-foreground">
                         Tap everyone who hides
@@ -492,6 +513,8 @@ const Setup = () => {
                         onClick={open("size")}
                     />
                     <Cell
+                        // No half row is left empty
+                        wide={!!clock}
                         icon={TrainFront}
                         title="Stations"
                         value={stations}
@@ -567,6 +590,15 @@ const Area = () => (
     </>
 );
 
+const radiusKey = ({ value, unit }: Distance) => `${value} ${unit}`;
+
+/** As the rulebook writes them. */
+const FRACTIONS: Record<string, string> = {
+    "0.125 miles": "⅛ mi",
+    "0.25 miles": "¼ mi",
+    "0.5 miles": "½ mi",
+};
+
 const RadiusInput = () => {
     const $radius = useStore(hidingRadius);
     const $unit = useStore(hidingRadiusUnits);
@@ -600,26 +632,61 @@ const RadiusInput = () => {
         else hidingRadius.set(value);
     };
 
+    const choices = RADIUS_CHOICES[useStore(edition) ?? "metric"];
+    const now = turf.convertLength($radius, $unit, "meters");
+
     return (
-        <div className="flex flex-auto gap-1">
-            <RawInput
-                aria-label="Hiding zone radius"
-                inputMode="decimal"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={commit}
-                onKeyDown={(e) => e.key === "Enter" && commit()}
-                className="h-11 min-w-16 flex-1 tabular-nums"
+        <div className="flex flex-auto flex-wrap gap-1">
+            <Segmented
+                label="Hiding zone radius"
+                className="flex-auto"
+                value={
+                    choices
+                        .map(radiusKey)
+                        .find(
+                            (_, i) =>
+                                Math.abs(
+                                    turf.convertLength(
+                                        choices[i].value,
+                                        choices[i].unit,
+                                        "meters",
+                                    ) - now,
+                                ) < 1,
+                        ) ?? null
+                }
+                options={choices.map((x) => ({
+                    value: radiusKey(x),
+                    label: FRACTIONS[radiusKey(x)] ?? formatDistance(x),
+                }))}
+                onChange={(key) => {
+                    const { value, unit } = choices.find(
+                        (x) => radiusKey(x) === key,
+                    )!;
+                    if (locked) return ask(value, unit);
+                    hidingRadius.set(value);
+                    hidingRadiusUnits.set(unit);
+                }}
             />
-            <div className="w-32 [&>button]:h-11">
-                <UnitSelect
-                    unit={$unit}
-                    onChange={(unit) =>
-                        locked
-                            ? ask(asked?.value ?? $radius, unit)
-                            : hidingRadiusUnits.set(unit)
-                    }
+            <div className="flex flex-auto gap-1">
+                <RawInput
+                    aria-label="Hiding zone radius, own"
+                    inputMode="decimal"
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onBlur={commit}
+                    onKeyDown={(e) => e.key === "Enter" && commit()}
+                    className="h-11 w-16 flex-1 tabular-nums"
                 />
+                <div className="w-[7.25rem] [&>button]:h-11 [&>button]:px-2">
+                    <UnitSelect
+                        unit={$unit}
+                        onChange={(unit) =>
+                            locked
+                                ? ask(asked?.value ?? $radius, unit)
+                                : hidingRadiusUnits.set(unit)
+                        }
+                    />
+                </div>
             </div>
         </div>
     );
@@ -649,12 +716,37 @@ const askSize = (key: "size" | "edition", value: Edition | GameSize) => {
     );
 };
 
+/** Why it starts like this; null once somebody has changed it. */
+const useSuggested = () => {
+    const last = useStore(suggested);
+    const area = useStore(polyGeoJSON);
+    const imperial = useStore(edition) === "imperial";
+    useStore(currentAreaKey);
+    useStore(gameSize);
+    useStore(hidingRadius);
+    useStore(hidingRadiusUnits);
+    useStore(roundPlan);
+    if (!last || !isAsSuggested()) return null;
+    const pack = readyPackOf(area);
+    if (pack?.ready?.start) return `Suggested for ${pack.name}`;
+    const size = Math.round(imperial ? last.km2 / 2.589988 : last.km2);
+    return [
+        `Suggested for ${size.toLocaleString("en")} ${imperial ? "mi²" : "km²"}`,
+        last.stations !== null && ` and ${last.stations} stations`,
+        last.start.dense && ", which are close together",
+    ]
+        .filter(Boolean)
+        .join("");
+};
+
 const Size = () => {
     const locked = useStore(isLocked);
+    const why = useSuggested();
     return (
         <Rows>
             <ChoiceRow
                 title="Game size"
+                hint={why ?? undefined}
                 value={useStore(sizeNow)}
                 options={[
                     { value: "small", label: "Small" },
@@ -662,7 +754,7 @@ const Size = () => {
                     { value: "large", label: "Large" },
                 ]}
                 onChange={(value) =>
-                    locked ? askSize("size", value) : applyGameSize(value)
+                    locked ? askSize("size", value) : chooseSize(value)
                 }
             />
             <ChoiceRow
@@ -686,15 +778,30 @@ const Size = () => {
     );
 };
 
-const HidingTime = () => (
-    <div className="shrink-0 border-y bg-card px-4 py-3">
-        <Minutes
-            label="Hiding time in minutes"
-            value={hidingMinutesOf(useStore(roundPlan), useStore(sizeNow))}
-            onChange={(minutes) => writePlan({ minutes })}
-        />
-    </div>
-);
+const HidingTime = () => {
+    const size = useStore(sizeNow);
+    const minutes = hidingMinutesOf(useStore(roundPlan), size);
+    const why = useSuggested();
+    return (
+        <>
+            <div className="shrink-0 border-y bg-card px-4 py-3">
+                <Minutes
+                    label="Hiding time in minutes"
+                    value={minutes}
+                    onChange={(minutes) => writePlan({ minutes })}
+                />
+            </div>
+            {why && minutes !== HIDING_MINUTES[size] && (
+                <div className="px-4">
+                    <Note>
+                        {why}. The rulebook has {HIDING_MINUTES[size]} minutes
+                        for a {size} game.
+                    </Note>
+                </div>
+            )}
+        </>
+    );
+};
 
 const Team = () => {
     const { usual, name, typed } = useTeam();

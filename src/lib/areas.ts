@@ -41,6 +41,82 @@ const readyStationSchema = z.object({
     seasonal: z.boolean().optional(),
 });
 
+/** A question of the place itself, asked while its regional game is on. */
+const regionalQuestionSchema = z
+    .object({
+        /** Kept in records and in the house rules; never change it. */
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        name: z.string().min(1),
+        plural: z.string().min(1),
+        /** Where it stands in the menu, among the usual ones. */
+        group: z.enum(["Transit", "Places of interest", "Natural"]),
+        /** Places, lines such as a shore, or how a station's name ends. */
+        about: z.enum(["points", "lines", "ending"]),
+        /** The key in `places.json`; absent for "ending". */
+        set: z.string().optional(),
+        /** Endings of station names; none of them counts as one of its own. */
+        endings: z.array(z.string().min(1)).optional(),
+        /** Each is one question with a switch of its own. */
+        kinds: z
+            .array(
+                z
+                    .object({
+                        kind: z.enum(["matching", "measuring", "tentacles"]),
+                        /** Tentacles: how far they reach, in km. */
+                        reach: z.number().positive().optional(),
+                        /** Starts switched off. */
+                        off: z.boolean().optional(),
+                    })
+                    .strict()
+                    .refine((x) => (x.kind === "tentacles") === !!x.reach),
+            )
+            .min(1),
+    })
+    .strict()
+    .refine((x) => (x.about === "ending" ? !!x.endings : !!x.set));
+
+const regionalPhotoSchema = z
+    .object({
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        name: z.string().min(1),
+        must: z.array(z.string()),
+        note: z.string().optional(),
+    })
+    .strict();
+
+/** Ships which the players can add to a ready-made area, line by line. */
+const shipSchema = z
+    .object({
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        name: z.string().min(1),
+        /** Whether the ticket of the area covers it. */
+        ticket: z.enum(["included", "extra"]),
+        season: z.string().optional(),
+        trips: z.string().optional(),
+        price: z.string().optional(),
+        link: z.string().url().optional(),
+        /** Names of its lines in `lines.json`. */
+        lines: z.array(z.string()),
+        stops: z
+            .array(
+                readyStationSchema
+                    .pick({ id: true, name: true, lat: true, lng: true })
+                    .extend({
+                        /** Belongs to this listed station, so adds none. */
+                        at: z.string().optional(),
+                        /** Stays off when the line is switched on. */
+                        off: z.boolean().optional(),
+                    })
+                    .strict(),
+            )
+            .min(2),
+    })
+    .strict();
+
+export type RegionalQuestion = z.infer<typeof regionalQuestionSchema>;
+export type RegionalPhoto = z.infer<typeof regionalPhotoSchema>;
+export type Ship = z.infer<typeof shipSchema>;
+
 export const manifestSchema = z
     .object({
         id: z.string().regex(/^[a-z0-9-]+$/),
@@ -81,12 +157,29 @@ export const manifestSchema = z
             .object({
                 version: z.string(),
                 /** What the file holds, when that is not everything. */
-                modes: z.array(z.enum(["train", "tram", "bus"])).optional(),
+                modes: z
+                    .array(
+                        z.enum(["train", "tram", "bus", "ferry", "funicular"]),
+                    )
+                    .optional(),
             })
             .strict()
             .optional(),
         /** `public/areas/<id>/service.json`. */
         timetable: z.object({ credit: z.string() }).strict().optional(),
+        /** `public/areas/<id>/places.json`, for `questions`. */
+        placeData: z.object({ version: z.string() }).strict().optional(),
+        questions: z.array(regionalQuestionSchema).optional(),
+        /** Subjects which start switched off while the regional game is on. */
+        swapsOut: z
+            .array(z.string().regex(/^(matching|measuring|tentacles):[\w-]+$/))
+            .optional(),
+        /** Subjects which start on with it, though they are off elsewhere. */
+        swapsIn: z
+            .array(z.string().regex(/^(matching|measuring|tentacles):[\w-]+$/))
+            .optional(),
+        photos: z.array(regionalPhotoSchema).optional(),
+        ships: z.array(shipSchema).optional(),
         cardRegions: z
             .record(
                 z.string(),
@@ -117,6 +210,17 @@ export const manifestSchema = z
                 detail: z.string().optional(),
                 outline: z.array(lngLat).min(4),
                 stations: z.array(readyStationSchema),
+                /**
+                 * What a game here starts with, in place of what its size
+                 * suggests. Without `minutes` the hiding time of the rulebook.
+                 */
+                start: z
+                    .object({
+                        size: z.enum(["small", "medium", "large"]),
+                        minutes: z.number().int().positive().optional(),
+                    })
+                    .strict()
+                    .optional(),
                 /** Owns station edits saved before there were several. */
                 legacyStationEdits: z.boolean().optional(),
             })
@@ -168,6 +272,7 @@ const shapeOf = _.memoize((pack: AreaPack) => {
     const area = turf.polygon([outline]);
     return {
         area,
+        box: turf.bbox(area),
         border: turf.polygonToLine(area) as GeoJSON.Feature<GeoJSON.LineString>,
     };
 });
@@ -237,8 +342,24 @@ export const shareInPack = (
 /** A border is only known to about 100 m, and so are stations at it. */
 const BORDER_METRES = 500;
 
+/** Far from it, so that the long way around the border can be left out. */
+const isFar = (pack: AreaPack, lat: number, lng: number) => {
+    const shape = shapeOf(pack);
+    if (!shape) return true;
+    const [west, south, east, north] = shape.box;
+    const up = BORDER_METRES / 100_000;
+    const aside = up / Math.cos((lat * Math.PI) / 180);
+    return (
+        lat < south - up ||
+        lat > north + up ||
+        lng < west - aside ||
+        lng > east + aside
+    );
+};
+
 export const nearPack = (pack: AreaPack, lat: number, lng: number) =>
-    inPack(pack, lat, lng) || metresToBorder(pack, lat, lng) < BORDER_METRES;
+    !isFar(pack, lat, lng) &&
+    (inPack(pack, lat, lng) || metresToBorder(pack, lat, lng) < BORDER_METRES);
 
 /** The first pack around a point which has what is wanted. */
 export const packAt = (
@@ -344,20 +465,35 @@ export const readyArea = (pack: AreaPack): MapArea => ({
     ],
 });
 
-/** Only the listed stations; those with trains on a few days are left out. */
-export const readyStations = (pack: AreaPack) => ({
-    useCustomStations: true,
-    includeDefaultStations: false,
-    customStations: pack.ready!.stations.map(({ id, name, lat, lng }) => ({
-        id,
-        name,
-        lat,
-        lng,
-    })),
-    disabledStations: pack
-        .ready!.stations.filter((x) => x.seasonal)
-        .map((x) => x.id),
-});
+/** The stops of a ship which are not among the listed stations anyway. */
+export const piersOf = (pack: AreaPack, ship: Ship) =>
+    ship.stops.filter(
+        (stop) => !pack.ready?.stations.some((x) => x.id === stop.id),
+    );
+
+/**
+ * Only the listed stations, with the ships which the ticket covers; those with
+ * trains on a few days are left out.
+ */
+export const readyStations = (pack: AreaPack) => {
+    const piers = _.uniqBy(
+        (pack.ships ?? [])
+            .filter((x) => x.ticket === "included")
+            .flatMap((x) => piersOf(pack, x)),
+        "id",
+    );
+    return {
+        useCustomStations: true,
+        includeDefaultStations: false,
+        customStations: [...pack.ready!.stations, ...piers].map(
+            ({ id, name, lat, lng }) => ({ id, name, lat, lng }),
+        ),
+        disabledStations: [
+            ...pack.ready!.stations.filter((x) => x.seasonal),
+            ...piers.filter((x) => x.off),
+        ].map((x) => x.id),
+    };
+};
 
 /** The Stations panel's types, as the map's tags. */
 const TYPE_TAGS: Record<string, Record<string, string>> = {
@@ -376,16 +512,39 @@ export const readyTypes = (pack: AreaPack) =>
 
 const listed = _.memoize(
     () =>
-        new Map(
-            AREA_PACKS.flatMap((x) => x.ready?.stations ?? []).map((x) => [
-                x.id,
-                x,
+        new Map<string, { types: string[] }>(
+            AREA_PACKS.flatMap((pack) => [
+                ...(pack.ships ?? []).flatMap((ship) =>
+                    piersOf(pack, ship).map(
+                        (x): [string, { types: string[] }] => [
+                            x.id,
+                            { types: ["Ferry"] },
+                        ],
+                    ),
+                ),
+                ...(pack.ready?.stations ?? []).map((x) => [x.id, x] as const),
             ]),
         ),
 );
 
 /**
- * The tags of a listed station, none for any other. Looked up and not saved
+ * The listed stations, and of the ships' piers those among `stations`. Piers
+ * which belong to a listed station are part of it.
+ */
+const typed = (pack: AreaPack, stations: string[]) => [
+    ...pack.ready!.stations,
+    ..._.uniqBy(
+        (pack.ships ?? []).flatMap((ship) =>
+            piersOf(pack, ship)
+                .filter((x) => !x.at && stations.includes(x.id))
+                .map((x) => ({ id: x.id, types: ["Ferry"], seasonal: x.off })),
+        ),
+        "id",
+    ),
+];
+
+/**
+ * The tags of a listed station or pier, none for any other. Looked up and not saved
  * with the list, so lists from before the types have them too.
  */
 export const listedTags = (id: string): Record<string, string> =>
@@ -395,8 +554,14 @@ export const listedTags = (id: string): Record<string, string> =>
     );
 
 /** How many stations of a type there are, and how many take part. */
-export const typeCount = (pack: AreaPack, type: string, disabled: string[]) => {
-    const all = pack.ready!.stations.filter((x) => x.types.includes(type));
+export const typeCount = (
+    pack: AreaPack,
+    type: string,
+    disabled: string[],
+    /** Ids of the stations of the game, for the piers of ships. */
+    stations: string[] = [],
+) => {
+    const all = typed(pack, stations).filter((x) => x.types.includes(type));
     return {
         all: all.length,
         on: all.filter((x) => !disabled.includes(x.id)).length,
@@ -404,8 +569,13 @@ export const typeCount = (pack: AreaPack, type: string, disabled: string[]) => {
 };
 
 /** A train station with a ferry does not tell whether ferries take part. */
-export const isTypeOn = (pack: AreaPack, type: string, disabled: string[]) =>
-    pack.ready!.stations.some(
+export const isTypeOn = (
+    pack: AreaPack,
+    type: string,
+    disabled: string[],
+    stations: string[] = [],
+) =>
+    typed(pack, stations).some(
         (x) =>
             x.types.length === 1 &&
             x.types[0] === type &&
@@ -421,9 +591,10 @@ export const switchType = (
     type: string,
     on: boolean,
     disabled: string[],
+    stations: string[] = [],
 ) => {
-    const ids = pack
-        .ready!.stations.filter(
+    const ids = typed(pack, stations)
+        .filter(
             (x) =>
                 x.types.includes(type) &&
                 disabled.includes(x.id) === on &&

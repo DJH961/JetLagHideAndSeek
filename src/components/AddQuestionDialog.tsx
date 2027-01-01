@@ -1,20 +1,18 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import {
-    ArrowLeft,
-    Camera,
-    ClipboardPaste,
-    ListChecks,
-    Plus,
-    X,
-} from "lucide-react";
 import { atom } from "nanostores";
 import React from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
 
-import { PlayingCards } from "@/components/game/CardCount";
 import { OpenQuestions } from "@/components/game/OpenQuestions";
+import {
+    ArrowLeft,
+    ClipboardPaste,
+    ListChecks,
+    Plus,
+    X,
+} from "@/components/icons";
 import { PhotoGalleryButton } from "@/components/photo/PhotoGallery";
 import { PhotoPicker } from "@/components/photo/PhotoPicker";
 import {
@@ -25,7 +23,6 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { focusedQuestion, panel } from "@/lib/appearance";
-import { defaultZoneLevel } from "@/lib/areas";
 import { addQuestion, leafletMapContext } from "@/lib/context";
 import {
     type Distance,
@@ -38,9 +35,9 @@ import {
     catalog,
     type Entry,
     entryProblem,
-    openFirst,
     problemOf,
     type QuestionState,
+    startLevel,
     stateOf,
     stateText,
     useAsked,
@@ -61,10 +58,10 @@ import { stopForRest } from "@/lib/game/resting";
 import {
     askTypes,
     cardLine,
-    cardsOf,
     degreeStep,
     freeDistance,
     hasWeather,
+    kindFields,
     lengthStart,
     measure,
     tentacleDistance,
@@ -81,13 +78,14 @@ import type { Question, TentacleKind, Units } from "@/maps/schema";
 
 import { type CategoryKind, rememberCategory } from "./cards/categories";
 import { CategoryGrid, ConfirmAgain } from "./cards/CategoryGrid";
+import { KindMenu } from "./cards/KindMenu";
 import { NumberInput } from "./cards/NumberInput";
 import { RulesIcon } from "./cards/RulesIcon";
 import { BUTTON, BUTTON_SELECTED, FIELD, useEdition } from "./cards/shared";
 import { MetricGrid } from "./cards/weather";
 import { coveredHeight, TOP_INSET } from "./map/view";
 import { headerSlot } from "./PanelSheet";
-import { TypeIcon } from "./TypeIcon";
+import { DistanceText, TileButton, TILES } from "./SubjectTile";
 
 /** Seekers ask from where they are, so a room's live location comes first. */
 const ownLocation = () => {
@@ -133,7 +131,7 @@ const categoryData = (
     if (kind === "tentacles") {
         return {
             ...centre,
-            locationType: value,
+            ...kindFields(kind, value),
             radius: reach.value,
             unit: reach.unit,
             ...(value === "custom" && { places: [] }),
@@ -141,20 +139,17 @@ const categoryData = (
     }
     return {
         ...centre,
-        type: value,
+        ...kindFields(kind, value),
         ...(value === "zone" || value === "letter-zone"
             ? {
                   cat: {
-                      adminLevel:
-                          level ?? defaultZoneLevel(centre.lat, centre.lng, 3),
+                      adminLevel: level ?? startLevel(kind, value, centre, 3),
                   },
               }
             : value === "admin-measure"
               ? {
                     cat: {
-                        adminLevel:
-                            level ??
-                            defaultZoneLevel(centre.lat, centre.lng, 4),
+                        adminLevel: level ?? startLevel(kind, value, centre, 4),
                     },
                 }
               : {}),
@@ -199,12 +194,14 @@ export const startEntry = (entry: Entry, key?: number) => {
         add({ ...centre, metric: value });
     } else {
         rememberCategory(type, value!);
-        const reach = tentacleDistance(
-            edition.get() ?? "metric",
-            value as TentacleKind | "custom",
-            sizeNow.get(),
-            houseRules.get(),
-        );
+        const reach =
+            distance ??
+            tentacleDistance(
+                edition.get() ?? "metric",
+                value as TentacleKind | "custom",
+                sizeNow.get(),
+                houseRules.get(),
+            );
         add(categoryData(type, value!, reach, centre, level));
     }
     return true;
@@ -232,8 +229,6 @@ const pasteQuestion = async () => {
 type View = Question["id"] | "photo" | "left" | null;
 
 const TITLES = { ...QUESTION_LABELS, photo: "Photo", left: "What is left" };
-
-const TYPE_BUTTON = `${BUTTON} min-h-20 flex-col py-1 text-center`;
 
 /** A distance typed by the seekers, ready to be added. */
 const OwnDistance = ({
@@ -338,13 +333,10 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
 
     const distances =
         view === "radius" || view === "thermometer"
-            ? openFirst(
-                  withAsked(
-                      catalog(chosen, size, undefined, undefined, rules),
-                      game.asks,
-                  ).filter((x) => x.type === view),
-                  (x) => stateOf(x.subject, game),
-              )
+            ? withAsked(
+                  catalog(chosen, size, undefined, undefined, rules),
+                  game.asks,
+              ).filter((x) => x.type === view)
             : [];
     const free =
         (view === "radius" || view === "thermometer") &&
@@ -374,7 +366,7 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                         Back
                     </button>
                 )}
-                <h2 className="min-w-0 flex-1 text-[15px] font-semibold">
+                <h2 className="font-show min-w-0 flex-1 text-[15px]">
                     {view ? TITLES[view] : "Add question"}
                 </h2>
                 {view && view !== "left" && <RulesIcon section={view} />}
@@ -389,51 +381,39 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
             </div>
 
             {!view && (
-                <div className="grid grid-cols-2 gap-1">
-                    {types.map((id) => (
-                        <button
-                            key={id}
-                            type="button"
-                            className={TYPE_BUTTON}
-                            onClick={() => setView(id)}
-                        >
-                            {id === "photo" ? (
-                                <Camera aria-hidden className="size-7" />
-                            ) : (
-                                <TypeIcon type={id} />
-                            )}
-                            <span className="text-[15px] font-semibold">
-                                {TITLES[id]}
-                            </span>
-                            <span className="sr-only">
-                                {cardLine(id, double)}
-                            </span>
-                            <span className="-my-2 scale-[0.75]">
-                                <PlayingCards
-                                    cards={{ ...cardsOf(id, double), times: 1 }}
+                <>
+                    <KindMenu
+                        types={types}
+                        at={seekersPoint()}
+                        double={double}
+                        onOpen={setView}
+                    />
+                    <div className="mt-1 grid auto-cols-fr grid-flow-col gap-1">
+                        {rules.paste && (
+                            <button
+                                type="button"
+                                className={BUTTON}
+                                onClick={async () => {
+                                    if (await pasteQuestion()) onClose();
+                                }}
+                            >
+                                <ClipboardPaste
+                                    aria-hidden
+                                    className="size-4"
                                 />
-                            </span>
+                                Paste question
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className={BUTTON}
+                            onClick={() => setView("left")}
+                        >
+                            <ListChecks aria-hidden className="size-4" />
+                            What is left
                         </button>
-                    ))}
-                    <button
-                        type="button"
-                        className={TYPE_BUTTON}
-                        onClick={async () => {
-                            if (await pasteQuestion()) onClose();
-                        }}
-                    >
-                        <ClipboardPaste aria-hidden className="size-7" />
-                        Paste question
-                    </button>
-                    <button
-                        type="button"
-                        className={`${BUTTON} col-span-2`}
-                        onClick={() => setView("left")}
-                    >
-                        <ListChecks aria-hidden className="size-4" />
-                        What is left
-                    </button>
-                </div>
+                    </div>
+                </>
             )}
 
             {view && view !== "left" && (
@@ -449,43 +429,44 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                             ? `Radius around ${ownLocation() ? "your location" : "the middle of the map"}`
                             : `Distance travelled, starting at ${ownLocation() ? "your location" : "the middle of the map"}`}
                     </p>
-                    <div className="grid grid-cols-3 gap-1">
+                    <div className={TILES}>
                         {distances.map((entry) => {
                             const state = stateOf(entry.subject, game);
                             const problem = entryProblem(entry, chosen);
                             const note = problem ?? stateText(state);
                             return (
-                                <button
+                                <TileButton
                                     key={entry.subject}
-                                    type="button"
+                                    kind={view}
+                                    text={
+                                        <DistanceText>
+                                            {formatDistance(entry.distance!)}
+                                        </DistanceText>
+                                    }
+                                    label={formatDistance(entry.distance!)}
+                                    note={note}
+                                    off={!!problem}
                                     disabled={state.blocked || !!problem}
-                                    className={`${BUTTON} flex-col tabular-nums ${note ? "border-dashed bg-muted text-muted-foreground" : ""}`}
                                     onClick={() =>
                                         note
                                             ? setAgain({ entry, state })
                                             : start(entry)
                                     }
-                                >
-                                    {formatDistance(entry.distance!)}
-                                    {note && (
-                                        <span className="leading-tight">
-                                            {note}
-                                        </span>
-                                    )}
-                                </button>
+                                />
                             );
                         })}
                         {free && (
-                            <button
-                                type="button"
-                                aria-expanded={own}
-                                className={BUTTON}
+                            <TileButton
+                                kind={view}
+                                text="Own"
+                                name={
+                                    view === "radius"
+                                        ? "Own radar"
+                                        : "Own distance"
+                                }
+                                expanded={own}
                                 onClick={() => setOwn(!own)}
-                            >
-                                {view === "radius"
-                                    ? "Own radar"
-                                    : "Own distance"}
-                            </button>
+                            />
                         )}
                     </div>
                     {free && own && (
@@ -524,16 +505,18 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                 <CategoryGrid
                     kind={view}
                     at={seekersPoint()}
-                    onPick={(value, level) => {
+                    onPick={(value, level, distance) => {
                         const centre = startingPoint();
                         if (!centre) return;
                         rememberCategory(view, value);
-                        const reach = tentacleDistance(
-                            chosen,
-                            value as TentacleKind | "custom",
-                            size,
-                            rules,
-                        );
+                        const reach =
+                            distance ??
+                            tentacleDistance(
+                                chosen,
+                                value as TentacleKind | "custom",
+                                size,
+                                rules,
+                            );
                         added(
                             addQuestion({
                                 id: view,

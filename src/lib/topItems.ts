@@ -9,6 +9,7 @@ import { persistentAtom } from "@nanostores/persistent";
 import type { LucideIcon } from "lucide-react";
 import { atom } from "nanostores";
 
+import type { Kind } from "@/lib/kinds";
 import { isLooking } from "@/lib/looking";
 
 /** `ask` waits for this player, `warn` has gone wrong. */
@@ -23,6 +24,20 @@ export type TopItem = {
     text: string;
     /** A time or a sign after the text. */
     end?: string;
+    /** A second line, for a question or a curse; it holds the time then. */
+    sub?: string;
+    /** A question: drawn as its plate, with the icon on this kind's colour. */
+    kind?: Kind;
+    /** Over, and about to go. */
+    done?: boolean;
+    /** An answer which the other side sees only when the time is up. */
+    scheduled?: boolean;
+    /** This player did it, so nobody has to notice it: no dot. */
+    mine?: boolean;
+    /** How many curses there are. */
+    count?: number;
+    /** What is read out, if the text alone does not say it. */
+    say?: string;
     /** No questions while it is on: a sign, as the name needs the room. */
     blocks?: boolean;
     /** None for what merely goes on, such as the endgame. */
@@ -49,10 +64,13 @@ export const RANK = {
     frozen: 55,
     check: 50,
     curse: 45,
+    /** Above the curses, which are no matter for a hider. */
+    scheduled: 46,
+    /** For seekers only a curse is a time limit. */
+    waiting: 44,
     search: 42,
     location: 40,
     restSoon: 35,
-    sent: 30,
     trap: 25,
     start: 15,
     note: 10,
@@ -227,6 +245,10 @@ export const setTopItem = (
           )
         : rest;
     topItems.set(next);
+    // Also what was new before they did it: a question, now answered
+    if (item?.mine && topUnseen.get().includes(id)) {
+        topUnseen.set(without(topUnseen.get(), id));
+    }
     if (!item) {
         if (old) gone.set(id, { at: now, about: old.about ?? [] });
         // Drawn anew it keeps its moment and its dot
@@ -235,7 +257,9 @@ export const setTopItem = (
         }, SAME_MS);
     } else if (news && !(topOpen.get() && isLooking())) {
         topNews.set([...without(topNews.get(), id), id]);
-        topUnseen.set([...without(topUnseen.get(), id), id]);
+        if (!item.mine) {
+            topUnseen.set([...without(topUnseen.get(), id), id]);
+        }
         runNews();
     }
     remember(now);

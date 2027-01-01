@@ -6,15 +6,6 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import {
-    BookOpen,
-    Map as MapIcon,
-    MapPin,
-    ScanSearch,
-    TriangleAlert,
-    Users,
-    X,
-} from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -23,6 +14,15 @@ import { endgameNews } from "@/components/EndgameBanner";
 import { IconTile, Line, lineAction, lineMain } from "@/components/game/Line";
 import { Top } from "@/components/game/Top";
 import { selectedStation } from "@/components/hider/stationsController";
+import {
+    BookOpen,
+    Map as MapIcon,
+    MapPin,
+    ScanSearch,
+    TriangleAlert,
+    Users,
+    X,
+} from "@/components/icons";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 import { Button } from "@/components/ui/button";
 import { panel } from "@/lib/appearance";

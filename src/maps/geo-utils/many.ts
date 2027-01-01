@@ -8,7 +8,7 @@ import * as bufferOperator from "@arcgis/core/geometry/operators/bufferOperator.
 import * as unionOperator from "@arcgis/core/geometry/operators/unionOperator.js";
 import * as geometryJsonUtils from "@arcgis/core/geometry/support/jsonUtils.js";
 import * as turf from "@turf/turf";
-import type { Feature, Geometry, MultiPolygon } from "geojson";
+import type { Feature, Geometry, MultiPolygon, Polygon } from "geojson";
 import _ from "lodash";
 
 import { overlapOf } from "./overlap";
@@ -96,14 +96,18 @@ export const metresToNearest = (
     { lat, lng }: { lat: number; lng: number },
 ) => nearest(flatten(features, planeAround(lng, lat).toPlane));
 
-/** All within as many metres of one of the shapes as `at` is; null for none. */
+/**
+ * All within as many metres of one of the shapes as `at` is, or within `reach`;
+ * null for none.
+ */
 export const asNearAs = (
     features: Feature<any>[],
     at: { lat: number; lng: number },
+    reach?: number,
 ): Feature<MultiPolygon> | null => {
     const { toPlane, fromPlane } = planeAround(at.lng, at.lat);
     const flat = flatten(features, toPlane);
-    const metres = nearest(flat);
+    const metres = reach ?? nearest(flat);
     if (!Number.isFinite(metres) || metres < 1) return null;
     // Such a detail is lost in the rounded edge anyway
     const detail = metres * DEVIATION;
@@ -186,6 +190,43 @@ export const splitByDistance = (
         closer: overlapOf(area, near),
         further: overlapOf(area, everythingBut(near)),
     };
+};
+
+/**
+ * How far a place is from the next country: the second nearest of `lands`, as
+ * the nearest is its own. On water which is nobody's it is the same measure.
+ */
+export const metresToForeign = (
+    lands: Feature<any>[],
+    at: { lat: number; lng: number },
+) => _.sortBy(lands.map((land) => metresToNearest([land], at)))[1] ?? Infinity;
+
+/** The parts of the play area nearer to the next country than `at`. */
+export const splitByForeign = (
+    lands: Feature<any>[],
+    at: { lat: number; lng: number },
+    area: Shape,
+) => {
+    const metres = metresToForeign(lands, at);
+    if (!Number.isFinite(metres) || metres < 1) {
+        return { closer: null, further: area };
+    }
+    // Near to two of them: one's own, and the next
+    const near = lands.map((land) => asNearAs([land], at, metres));
+    const both = near.flatMap((one, i) =>
+        near.slice(i + 1).flatMap((other) => {
+            const shared = one && other && overlapOf(one, other);
+            const part = shared && overlapOf(area, shared);
+            return part ? [part as Feature<Polygon | MultiPolygon>] : [];
+        }),
+    );
+    if (!both.length) return { closer: null, further: area };
+    const closer =
+        both.length > 1 ? turf.union(turf.featureCollection(both))! : both[0];
+    const further = turf.difference(
+        turf.featureCollection([area as typeof closer, closer]),
+    );
+    return { closer, further };
 };
 
 const WORLD = [

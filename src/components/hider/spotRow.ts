@@ -1,14 +1,14 @@
 /** How the hider's spot stands, for its one row and the sign of the Hideout. */
 import { useStore } from "@nanostores/react";
+
+import { distanceText } from "@/components/EndgameBanner";
 import {
     Footprints,
     Hand,
     Lock,
     type LucideIcon,
     TriangleAlert,
-} from "lucide-react";
-
-import { distanceText } from "@/components/EndgameBanner";
+} from "@/components/icons";
 import { hider } from "@/lib/hider";
 import {
     gpsView,

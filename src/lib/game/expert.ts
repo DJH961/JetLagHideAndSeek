@@ -8,17 +8,23 @@ import type { AskType } from "./rules";
 
 /**
  * What of a category cannot be asked now. Once every question in `book` was
- * asked, the category starts afresh. Vetoed and randomized ones do not count.
+ * asked, the category starts afresh. Randomized ones do not count, and vetoed
+ * ones only if `vetoCounts`.
  */
 export const usedUp = (
     type: AskType,
     asks: Ask[],
     replies: Reply[],
     book: string[],
+    vetoCounts = true,
 ): Set<string> => {
     const uncounted = new Set(
         replies
-            .filter((r) => r.outcome === "veto" || r.outcome === "randomize")
+            .filter(
+                (r) =>
+                    r.outcome === "randomize" ||
+                    (r.outcome === "veto" && !vetoCounts),
+            )
             .map((r) => r.key),
     );
     const used = new Set<string>();

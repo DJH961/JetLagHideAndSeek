@@ -381,6 +381,23 @@ describe("the minute between queued questions", () => {
         stop();
     });
 
+    it("does not wait if the house rules say so", async () => {
+        const { ann, hal, spread, stop } = await running();
+        ann.changeHouseRules({ queueGap: false });
+        ann.ledger.ask({ key: 1 });
+        await spread();
+        ann.ledger.ask({ key: 2 });
+        await spread();
+        hal.ledger.reply(1, "answered", { patch: { within: true } });
+        await spread();
+        ann.add(3);
+        ann.ledger.ask({ key: 3 });
+        hal.ledger.reply(2, "answered", { patch: { within: true } });
+        await all(hal, ann, hal, ann);
+        expect(ann.data(3).submittedAt).toBeDefined();
+        stop();
+    });
+
     it("lets a question be asked by hand when none waits", async () => {
         const { ann, hal, spread, stop } = await running();
         ann.add(3);

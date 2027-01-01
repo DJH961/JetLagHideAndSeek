@@ -1,5 +1,4 @@
 import { useStore } from "@nanostores/react";
-import { ArrowLeft, X } from "lucide-react";
 import { atom } from "nanostores";
 import {
     type FocusEvent,
@@ -10,6 +9,7 @@ import {
     useState,
 } from "react";
 
+import { ArrowLeft, X } from "@/components/icons";
 import { panel, panelSize } from "@/lib/appearance";
 import { back, pageHeads, type SheetPanel } from "@/lib/panelPages";
 import { cn } from "@/lib/utils";
@@ -282,7 +282,13 @@ export const PanelSheet = ({
                         ref={heading}
                         tabIndex={-1}
                         onClick={toggleSize}
-                        className="outline-none min-w-0 flex-1 truncate text-[15px] font-semibold"
+                        // A long one stays small letters, capitals would cut it off
+                        className={cn(
+                            "outline-none min-w-0 flex-1 truncate",
+                            (title?.length ?? 0) <= 18
+                                ? "font-show text-[14px]"
+                                : "text-[15px] font-semibold",
+                        )}
                     >
                         {title}
                     </h2>

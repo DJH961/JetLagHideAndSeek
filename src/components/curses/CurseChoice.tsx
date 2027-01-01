@@ -1,9 +1,9 @@
 /** Set-up: which curses are in play, by where they come from. */
 import { useStore } from "@nanostores/react";
-import { ChevronDown, ChevronUp } from "lucide-react";
 import { useId, useState } from "react";
 
 import { boxClass, checkClass } from "@/components/hider/styles";
+import { ChevronDown, ChevronUp } from "@/components/icons";
 import { SwitchMark } from "@/components/settingsParts";
 import { Heading, Row, Rows } from "@/components/tabs/parts";
 import {

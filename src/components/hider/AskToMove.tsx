@@ -1,15 +1,15 @@
 /** Asking the seekers for another hiding place, or playing the Move card. */
 import { useStore } from "@nanostores/react";
+import { type ReactNode, useState } from "react";
+
+import { Move } from "@/components/curses/Powerups";
+import { held } from "@/components/deck/held";
 import {
     Footprints,
     type LucideIcon,
     MessageCircleQuestion,
     Undo2,
-} from "lucide-react";
-import { type ReactNode, useState } from "react";
-
-import { Move } from "@/components/curses/Powerups";
-import { held } from "@/components/deck/held";
+} from "@/components/icons";
 import { Row } from "@/components/tabs/parts";
 import {
     AlertDialog,

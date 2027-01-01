@@ -1,8 +1,8 @@
 import { useStore } from "@nanostores/react";
-import { MapIcon, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { MapIcon, RotateCcw, Trash2 } from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { Row, Rows } from "@/components/tabs/parts";
 import { dropAreaChange } from "@/lib/areaChange";

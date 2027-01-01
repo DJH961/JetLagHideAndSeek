@@ -15,9 +15,10 @@ export interface Badge {
     off?: boolean;
 }
 
-const MODES: LineMode[] = ["train", "tram", "bus"];
+/** The timetable has the first three, by their place here. */
+const MODES: LineMode[] = ["train", "tram", "bus", "funicular", "ferry"];
 
-/** Trains, trams, buses, each by number: 2 before 10. */
+/** Trains, trams, buses and the rest, each by number: 2 before 10. */
 export const sortBadges = (badges: Badge[]) =>
     [...badges].sort(
         (a, b) =>

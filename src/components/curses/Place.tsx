@@ -41,7 +41,7 @@ export const PlaceStatus = ({ curse }: { curse: Curse }) => {
     };
     return (
         <>
-            <p role="status" className="text-2xl font-bold tabular-nums">
+            <p role="status" className="font-clock text-[28px] leading-8">
                 {progress.now === null
                     ? "Position unknown"
                     : rewind
@@ -145,7 +145,7 @@ export const PlaceWatch = ({ curses }: { curses: Curse[] }) => {
     const close = () => closedAsk.set(null);
     return (
         <Sheet label="No asking here" onDismiss={close}>
-            <h2 className="text-[17px] font-semibold">No asking here</h2>
+            <h2 className="font-show text-[15px]">No asking here</h2>
             <p className="text-[15px]">
                 You are inside a circle of the Plagued Word.
             </p>

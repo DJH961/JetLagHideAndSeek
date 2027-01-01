@@ -19,6 +19,7 @@ import {
     useCustomStations as useCustomStationsAtom,
 } from "@/lib/context";
 import { houseRules } from "@/lib/game/ledger";
+import { isEnding, regionalById } from "@/lib/game/rules";
 import { INITIAL_HIDER } from "@/lib/hider";
 import { nextTask } from "@/lib/nextTask";
 import { questionNumber } from "@/lib/numbering";
@@ -62,6 +63,7 @@ import {
 } from "@/maps/hiderAnswer";
 import { askedAbout, isLineQuestion } from "@/maps/lines";
 import { isNone } from "@/maps/none";
+import { endingOf } from "@/maps/regional";
 import type { Question, Units } from "@/maps/schema";
 import {
     convertRadius,
@@ -569,7 +571,8 @@ export async function filterZones(
 
     if (
         question.id === "matching" &&
-        (question.data.type === "same-first-letter-station" ||
+        (isEnding(question) ||
+            question.data.type === "same-first-letter-station" ||
             question.data.type === "same-length-station" ||
             question.data.type === "same-train-line")
     ) {
@@ -621,6 +624,19 @@ export async function filterZones(
         if (!englishName) {
             skip("the nearest station has no English name.");
             return circles;
+        }
+
+        if (isEnding(question)) {
+            const endings =
+                regionalById(question.data.local)?.question.endings ?? [];
+            const ending = endingOf(englishName, endings);
+            return circles.filter((circle) => {
+                const name = extractStationName(circle.properties);
+                if (!name) return true;
+                return (
+                    (endingOf(name, endings) === ending) === question.data.same
+                );
+            });
         }
 
         if (question.data.type === "same-first-letter-station") {

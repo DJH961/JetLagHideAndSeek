@@ -1,5 +1,4 @@
 import { useStore } from "@nanostores/react";
-import { CircleCheck, CircleHelp, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -10,6 +9,7 @@ import {
     pairedClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { CircleCheck, CircleHelp, TriangleAlert } from "@/components/icons";
 import { Note, Rows } from "@/components/share/parts";
 import { panel, showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";

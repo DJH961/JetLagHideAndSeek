@@ -1,8 +1,8 @@
 import { useStore } from "@nanostores/react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { type Panel, panel, panelSize } from "@/lib/appearance";
 import { showTutorial, tutorialStep } from "@/lib/context";

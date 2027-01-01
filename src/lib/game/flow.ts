@@ -3,8 +3,10 @@
  * the leaderboard and the two resets. No React.
  */
 import { persistentAtom } from "@nanostores/persistent";
+import _ from "lodash";
 import { atom, computed } from "nanostores";
 
+import { AREA_PACKS, type AreaPack } from "@/lib/areas";
 import {
     additionalMapGeoLocations,
     customStations,
@@ -62,13 +64,17 @@ import {
     UNDO_SECONDS,
 } from "./model";
 import { ownPhotos, photosInPlay } from "./photoRules";
+import { regionalCodes, regionHere, regionsNear } from "./regionalGame";
 import { restText } from "./rests";
 import {
     choicesOf,
     LENGTH_COMPARE,
+    LEVEL_CHOICES,
     type ListId,
     LISTS,
+    otherLocalChoices,
     pickCodes,
+    regionalChoices,
     SWITCHES,
     type SwitchId,
 } from "./ruleChoices";
@@ -77,6 +83,7 @@ import {
     hasExtras,
     HIDING_MINUTES,
     isAsked,
+    tentacleSetting,
     tentacleText,
     thermometerDistances,
 } from "./rules";
@@ -191,6 +198,7 @@ export const SETUP_PARTS = {
     // Questions
     picks: "Questions",
     extras: "Extra questions",
+    regional: "Regional questions",
     lists: "Lists of questions",
     distances: "Distances",
     tentacles: "Tentacles",
@@ -226,7 +234,8 @@ export interface SetupSource {
 
 /** Absent from the text when as in the rulebook, as older phones have none. */
 const ownTentacles = (rules: HouseRules, size: GameSize, chosen: Edition) => {
-    const text = tentacleText(chosen, size, rules);
+    // Which kinds are switched off is part of the questions
+    const text = tentacleText(chosen, size, tentacleSetting(rules));
     return text === tentacleText(chosen, size, {}) ? undefined : text;
 };
 
@@ -235,9 +244,16 @@ const MORE: SwitchId[] = ["xNo", "xVeto", "xCurses"];
 const codes = (list: string[]) => list.join() || undefined;
 
 /** The house rules as parts of the set-up. */
-const ruleParts = (rules: HouseRules, size: GameSize, chosen: Edition) => ({
+const ruleParts = (
+    rules: HouseRules,
+    size: GameSize,
+    chosen: Edition,
+    /** Those whose regional game can matter. */
+    packs: AreaPack[],
+) => ({
     // Left out when as usual, so that older phones read the same text
     picks: codes(pickCodes(rules)),
+    regional: regionalCodes(rules, packs),
     lists: codes([
         ...LIST_IDS.filter((id) => rules[id]),
         ...(rules.xLevels ? ["xLevels"] : []),
@@ -250,7 +266,14 @@ const ruleParts = (rules: HouseRules, size: GameSize, chosen: Edition) => ({
         answerMinutes("radius", size, rules),
         answerMinutes("photo", size, rules),
     ],
-    late: [rules.clockStops !== false, rules.noCards !== false],
+    late: [
+        rules.clockStops !== false,
+        rules.noCards !== false,
+        // Only when it differs, so that older phones read the same text
+        ...(rules.lateResume === false ? ["no resume"] : []),
+        ...(rules.queueGap === false ? ["no minute between"] : []),
+        ...(rules.paste ? ["paste"] : []),
+    ],
     randomize: [rules.randomizeSame !== false, rules.randomizeTime ?? "new"],
     undo: rules.undoSeconds ?? UNDO_SECONDS,
     edge: rules.edge ?? "inside",
@@ -272,7 +295,8 @@ const ruleParts = (rules: HouseRules, size: GameSize, chosen: Edition) => ({
         !!rules.appCards.balanced,
     ],
     photos: print([
-        photosInPlay(size, rules.photos, rules.xPhotos)
+        // Those of a regional game are part of it
+        photosInPlay(size, rules.photos, rules.xPhotos, {})
             .map((p) => p.id)
             .sort(),
         ownPhotos(rules.photos).map((p) => [p.id, p.name, p.must]),
@@ -313,7 +337,7 @@ export const setupText = ({
         radius: `${stations.hidingRadius} ${stations.hidingRadiusUnits}`,
         size: `${size} ${chosen}`,
         hiding: hidingMinutes,
-        ...ruleParts(rules, size, chosen),
+        ...ruleParts(rules, size, chosen, regionsNear(area)),
         // Not who uploaded it, or when
         deck: deck?.cards.length
             ? print(
@@ -392,9 +416,14 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
         ["Time to answer", `${questions} min`],
         ["Time for photos", `${photos} min`],
     ],
-    late: ([stops, none]) => [
+    late: ([stops, none, ...less]) => [
         ["Clock stop for late answers", onOff(stops)],
         ["No cards for late answers", onOff(none)],
+        ["Resuming late answers", onOff(!less.includes("no resume"))],
+        [
+            "A minute between waiting questions",
+            onOff(!less.includes("no minute between")),
+        ],
     ],
     randomize: ([same, time]) => [
         ["Randomize repeating", onOff(same)],
@@ -458,6 +487,7 @@ const KIND_NAMES = {
     matching: "Matching questions",
     measuring: "Measuring questions",
     weather: "Weather questions",
+    tentacles: "Kinds of tentacles",
 };
 /** More changes than this to one kind of question are not listed singly. */
 const MOST_LISTED = 3;
@@ -477,35 +507,88 @@ const askedDifferences = (a: Parts, b: Parts): Difference[] => {
         was(subject) === now(subject)
             ? []
             : [{ name, was: onOff(was(subject)), now: onOff(now(subject)) }];
+    const levels = LEVEL_CHOICES.flatMap((x) =>
+        line(`${x.name} (${x.kind})`, x.subject),
+    );
     return [
-        ...(["matching", "measuring", "weather"] as const).flatMap((kind) => {
-            const all = choicesOf(kind);
-            const each = all.flatMap((x) =>
-                line(
-                    // "Museum" is in more than one kind
-                    kind === "weather" ? x.name : `${x.name} (${kind})`,
-                    x.subject,
-                ),
-            );
-            if (each.length <= MOST_LISTED) return each;
-            const count = (asked: typeof now) => {
-                const on = all.filter((x) => asked(x.subject)).length;
-                return on === 0
-                    ? "off"
-                    : on === all.length
-                      ? "on"
-                      : `${on} of ${all.length}`;
-            };
-            const [old, next] = [count(was), count(now)];
-            // As many as before, but others
-            return [
-                old === next
-                    ? { name: KIND_NAMES[kind] }
-                    : { name: KIND_NAMES[kind], was: old, now: next },
-            ];
-        }),
+        ...(["matching", "measuring", "weather", "tentacles"] as const).flatMap(
+            (kind) => {
+                const all = choicesOf(kind);
+                const each = all.flatMap((x) =>
+                    line(
+                        // "Museum" is in more than one kind
+                        kind === "weather" ? x.name : `${x.name} (${kind})`,
+                        x.subject,
+                    ),
+                );
+                if (each.length <= MOST_LISTED) return each;
+                const count = (asked: typeof now) => {
+                    const usual = all.filter((x) => !x.other);
+                    const on = usual.filter((x) => asked(x.subject)).length;
+                    return on === 0
+                        ? "off"
+                        : on === usual.length
+                          ? "on"
+                          : `${on} of ${usual.length}`;
+                };
+                const [old, next] = [count(was), count(now)];
+                // As many as before, but others
+                return [
+                    old === next
+                        ? { name: KIND_NAMES[kind] }
+                        : { name: KIND_NAMES[kind], was: old, now: next },
+                ];
+            },
+        ),
         ...line("Shorter or longer for station names", LENGTH_COMPARE),
+        ...line("Radar", "radius"),
+        ...line("Thermometer", "thermometer"),
+        ...(levels.length <= MOST_LISTED
+            ? levels
+            : [{ name: "Levels of divisions" }]),
     ];
+};
+
+/** The regional game, then its switches; those are kept while it is off. */
+const regionalDifferences = (a: unknown, b: unknown): Difference[] => {
+    const [was, now] = [a, b].map((x) => (x ?? {}) as Record<string, string[]>);
+    return AREA_PACKS.flatMap((pack): Difference[] => {
+        const [old, next] = [was[pack.id], now[pack.id]];
+        if (!old !== !next) {
+            return [
+                {
+                    name: SETUP_PARTS.regional,
+                    was: old ? pack.name : "off",
+                    now: next ? pack.name : "off",
+                },
+            ];
+        }
+        if (!old) return [];
+        const { added, left } = regionalChoices(pack);
+        const known = [...added, ...left, ...otherLocalChoices(pack)];
+        const codes = _.xor(old, next);
+        const subjects = _.uniq(codes.map((x) => x.slice(1)));
+        if (subjects.length > MOST_LISTED) {
+            return [{ name: SETUP_PARTS.regional }];
+        }
+        return subjects.flatMap((subject): Difference[] => {
+            const choice = known.find((x) => x.subject === subject);
+            if (!choice) return [{ name: SETUP_PARTS.regional }];
+            const is = next.includes(`+${subject}`)
+                ? true
+                : next.includes(`-${subject}`)
+                  ? false
+                  : // Back to how it starts
+                    old.includes(`-${subject}`);
+            return [
+                {
+                    name: `${choice.name} (${choice.kind})`,
+                    was: onOff(!is),
+                    now: onOff(is),
+                },
+            ];
+        });
+    });
 };
 
 const differences = (a: Parts, b: Parts): Difference[] =>
@@ -513,6 +596,7 @@ const differences = (a: Parts, b: Parts): Difference[] =>
         if (k === "extras") return [];
         if (k === "picks") return askedDifferences(a, b);
         if (JSON.stringify(a[k]) === JSON.stringify(b[k])) return [];
+        if (k === "regional") return regionalDifferences(a[k], b[k]);
         const words = WORDS[k];
         if (!words) return [{ name: SETUP_PARTS[k] }];
         const old = words(a[k]);
@@ -545,9 +629,10 @@ export const ruleChangeText = (
         Object.entries({ ...rules, ...change }).filter(([, v]) => v !== null),
     ) as unknown as HouseRules;
     const chosen = edition.get() ?? "metric";
+    const here = regionHere.get();
     const parts = (x: HouseRules) => ({
-        ...ruleParts(x, size, chosen),
-        tentacles: tentacleText(chosen, size, x),
+        ...ruleParts(x, size, chosen, here ? [here] : []),
+        tentacles: tentacleText(chosen, size, tentacleSetting(x)),
     });
     return differences(parts(rules), parts(next))
         .map(({ name, was, now }) => {
@@ -713,7 +798,10 @@ export const startRound = () => {
 
 /* After the round */
 
-/** In turn: who hid longest ago, or never, as many as hid last. */
+/**
+ * In turn: who hid longest ago, or never, as many as hid last. Never somebody
+ * of the run in first place, unless there is nobody else.
+ */
 export const suggestNextHiders = (
     list: Pick<Player, "clientId" | "name">[],
     done: Result[],
@@ -724,7 +812,10 @@ export const suggestNextHiders = (
         const at = done.findLastIndex((r) => r.names.includes(p.name));
         return at < 0 && last.includes(p.clientId) ? done.length : at;
     };
-    return [...list]
+    const best = Math.max(...done.map((r) => r.total));
+    const first = done.filter((r) => r.total === best).flatMap((r) => r.names);
+    const others = list.filter((p) => !first.includes(p.name));
+    return [...(others.length ? others : list)]
         .sort((a, b) => turn(a) - turn(b))
         .slice(0, count)
         .map((p) => p.clientId);
@@ -946,6 +1037,7 @@ export const STORED_KEYS = [
     "curseCasting",
     "cursePopups",
     "curseSecrets",
+    "startValues",
     "curseStarts",
     "curseTold",
     "curseSeen",
@@ -1001,6 +1093,7 @@ export const STORED_KEYS = [
     "ownCurses",
     "permanentOverlay",
     "placeWithoutGps",
+    "playerLooks",
     "playWithoutGps",
     "polyGeoJSON",
     "preparedArea",

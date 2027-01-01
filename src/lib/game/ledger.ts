@@ -13,6 +13,16 @@ import { commitPinMove } from "@/lib/pinMove";
 import { gameEvent, roundCount } from "@/lib/share/gameEvents";
 import { players, stageOf } from "@/lib/share/gameRoom";
 import {
+    type GotMark,
+    gotName,
+    SENT,
+    type Sent,
+    type SentMark,
+    sentName,
+    startOf,
+} from "@/lib/share/handshake";
+import {
+    markSending,
     publishRecords,
     room,
     roomStarted,
@@ -73,7 +83,7 @@ import { answerMinutes, MINUTE, readRulesFrom, subjectOf } from "./rules";
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-|resume-)/;
+    /^q:(game|hold|queue|wait-|pdraft-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-|resume-|sent-|got-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -85,7 +95,7 @@ const local = persistentAtom<Records>(
 export const gameNow = () => Date.now() + (room.get()?.state.clockOffset ?? 0);
 
 /** What the seekers plan to ask; the phone of a hider shows nothing of it. */
-const PLANS = /^q:(queue$|wait-)/;
+const PLANS = /^q:(queue$|wait-|pdraft-)/;
 
 let last: { text: string; value: Records } = { text: "{}", value: {} };
 /** All records of the game. The room changes with every sync, these rarely. */
@@ -366,10 +376,43 @@ const restTimes = computed(records, (all) =>
         .filter((draw) => draw.rest !== undefined),
 );
 
+/** Marks of what has not left this phone yet, by name. */
+const unsent = computed(room, (session) =>
+    Object.entries(session?.state.records ?? {})
+        .filter(([name, r]) => name.startsWith(SENT) && r.pending)
+        .map(([name]) => name)
+        .join(" "),
+);
+
+/** When it was sent for good, for what was asked or replied at `of`. */
+const starts = computed(
+    [records, unsent],
+    (all, waits) => (what: Sent, key: number, of: number) =>
+        startOf(
+            of,
+            all[sentName(what, key)] as SentMark | undefined,
+            all[gotName(what, key)] as GotMark | undefined,
+            waits.split(" ").includes(sentName(what, key)),
+        ),
+);
+
+/** From when on the seconds to take a reply back count. */
+export const replyStart = (told: Reply) =>
+    starts.get()("reply", told.key, told.at);
+
 /** Everything asked in this round, oldest first. Drafts are not. */
 export const asks = computed(
-    [questions, photoAsks, replies, sizeNow, shorter, houseRules, restTimes],
-    (all, photos, answers, size, less, rules, rests): Ask[] => {
+    [
+        questions,
+        photoAsks,
+        replies,
+        sizeNow,
+        shorter,
+        houseRules,
+        restTimes,
+        starts,
+    ],
+    (all, photos, answers, size, less, rules, rests, startAt): Ask[] => {
         const found = [
             ...all
                 .filter((q) => stageOf(q) !== "draft" && !isOfCurse(q))
@@ -403,7 +446,13 @@ export const asks = computed(
             )?.rest;
             const full = rest === undefined ? ask.minutes : rest / MINUTE;
             const minutes = Math.max(1, full - (less[ask.key] ?? 0));
-            before.push({ ...ask, minutes, cost });
+            const start = startAt("ask", ask.key, ask.at);
+            before.push({
+                ...ask,
+                minutes,
+                cost,
+                ...(start !== ask.at && { start }),
+            });
         }
         return before;
     },
@@ -535,7 +584,86 @@ export const unqueue = (key?: unknown) => {
     if ((all[OLD_QUEUE] as Queue | undefined)?.key === gone) {
         changes[OLD_QUEUE] = null;
     }
+    // One of an older version has no draft of its own to go back to
+    const draft = photoDrafts.get().find((d) => d.key === gone);
+    if (draft && !all[draftName(draft.key)]) {
+        changes[draftName(draft.key)] = draft;
+    }
     if (Object.keys(changes).length) writeRecords(changes);
+};
+
+/* Photo questions which are not asked yet */
+
+/**
+ * Record `q:pdraft-<key>`: a photo question the seekers keep ready. Shared among
+ * them like a draft on the map, and like the waiting list not shown to hiders.
+ */
+export interface PhotoDraft extends Required<Queue> {
+    /** Name of the seeker who made it; empty once it was taken back. */
+    by: string;
+    at: number;
+    /** How many questions were on the map before it; without it, the last. */
+    place?: number;
+}
+
+const draftName = (key: number) => `q:pdraft-${key}`;
+
+/** The one which waits in line is a draft still, whichever version put it there. */
+export const photoDrafts = computed(
+    [records, list<PhotoDraft>("q:pdraft-"), waiting],
+    (all, own, queued): PhotoDraft[] => [
+        ...own.filter((d) => all[`q:ask-${d.key}`] === undefined),
+        ...queued.flatMap(({ key, photo, by, at }) =>
+            photo && !all[draftName(key)] ? [{ key, photo, by, at }] : [],
+        ),
+    ],
+);
+
+/** Keeps a photo question ready, and returns its key; each only once. */
+export const draftPhoto = (photo: PhotoDraft["photo"]) => {
+    const known = photoDrafts
+        .get()
+        .find((d) => d.photo.subject === photo.subject);
+    if (known) return known.key;
+    const key = Math.random();
+    putPhotoDraft({
+        key,
+        photo,
+        by: room.get()?.name ?? "",
+        at: Math.round(gameNow()),
+        place: questions.get().filter((q) => !isOfCurse(q)).length,
+    });
+    return key;
+};
+
+export const putPhotoDraft = (draft: PhotoDraft) =>
+    writeRecords({ [draftName(draft.key)]: draft }, { soon: true });
+
+export const dropPhotoDraft = (key: number) => {
+    const all = records.get();
+    const changes: Records = { [draftName(key)]: null };
+    if (all[`q:wait-${key}`]) changes[`q:wait-${key}`] = null;
+    if (oldKey() === key) changes[OLD_QUEUE] = null;
+    writeRecords(changes, { soon: true });
+};
+
+/** A photo question asked again needs a new key; every phone finds the same. */
+export const nextPhotoKey = (key: number) => (key + 0.38196601) % 1;
+
+/** The records which make a photo question that was asked a draft again. */
+export const photoAsDraft = (key: number): Records => {
+    const asked = isPhotoKey(key) ? askOf(key) : undefined;
+    if (!asked) return {};
+    const again = nextPhotoKey(key);
+    const { subject, label } = asked;
+    return {
+        [draftName(again)]: {
+            key: again,
+            photo: { subject, label },
+            by: "",
+            at: Math.round(gameNow()),
+        } satisfies PhotoDraft,
+    };
 };
 
 /** Moves a question one place up (-1) or down (1). */
@@ -587,7 +715,7 @@ export const QUEUE_GAP_MS = MINUTE;
  * of the queue too (`q:queued-<key>`); null when it is not held.
  */
 export const queueWaitsUntil = (now = gameNow()) => {
-    if (!queue.get()) return null;
+    if (!queue.get() || houseRules.get().queueGap === false) return null;
     let last: { ask: Ask; at: number } | null = null;
     for (const { key, revealAt } of replies.get()) {
         const asked = askOf(key);
@@ -678,7 +806,8 @@ export const sendPhotoAsk = (
     key: number,
     { subject, label }: NonNullable<Queue["photo"]>,
     at = Math.round(gameNow()),
-) =>
+) => {
+    markSending("ask", key, at);
     writeRecords(
         {
             [`q:ask-${key}`]: {
@@ -694,9 +823,13 @@ export const sendPhotoAsk = (
                 ),
                 cost: 1,
             } satisfies Ask,
+            ...(records.get()[draftName(key)] !== undefined && {
+                [draftName(key)]: null,
+            }),
         },
         { soon: true },
     );
+};
 
 const askNow = ({ key, photo }: Queue) => {
     // A pin that was just moved counts where it is now
@@ -780,6 +913,8 @@ export const replyOf = (key: number) =>
     sentReplies.get().find((r) => r.key === key);
 /** Whether a hider sent it, and not a seeker typed the answer in. */
 export const isSentReply = (key: number) => replyOf(key) !== undefined;
+/** Questions replied to on this phone: whoever did it needs no notice. */
+export const ownReplies = new Set<number>();
 /** Cards already drawn for a reply that was taken back to change it. */
 const drawnBefore = new Map<number, { asked?: number; at: number }>();
 
@@ -822,6 +957,8 @@ export const reply = (
         (before && before.asked === asked?.at ? before.at : undefined) ??
         undone.get().find((u) => u.key === key && u.asked === asked?.at)
             ?.drawnAt;
+    markSending("reply", key, at);
+    ownReplies.add(key);
     writeRecords(
         {
             [`q:reply-${key}`]: {
@@ -1049,9 +1186,6 @@ const enforceUndos = (now: number, seeking: boolean) => {
  */
 export const movedBack = atom<{ key: number; first: number } | null>(null);
 
-/** A photo question asked again needs a new key; every phone finds the same. */
-const nextPhotoKey = (key: number) => (key + 0.38196601) % 1;
-
 /** Puts all but one of the open questions back to the front of the list. */
 const resolveCrossing = (now: number) => {
     const session = room.get();
@@ -1133,6 +1267,34 @@ const sendWaiting = (now: number) => {
     }
 };
 
+/** Tells the other side that what they sent has arrived on this phone. */
+const acknowledge = (now: number, seeking: boolean) => {
+    const session = room.get();
+    if (!session) return;
+    const all = records.get();
+    const what: Sent = seeking ? "reply" : "ask";
+    const list = seeking
+        ? sentReplies.get().filter((r) => !r.entered)
+        : asks.get().filter((a) => !replyOf(a.key));
+    const got: Records = {};
+    for (const { key, at } of list) {
+        const name = sentName(what, key);
+        const sent = all[name] as SentMark | undefined;
+        const old = all[gotName(what, key)] as GotMark | undefined;
+        // Older versions do not say when they sent it, nor look at this
+        if (sent?.of !== at || old?.of === at) continue;
+        // Sent from here, before this phone changed sides
+        const { clientId, pending } = session.state.records[name];
+        if (pending || clientId === session.clientId) continue;
+        got[gotName(what, key)] = {
+            key,
+            of: at,
+            at: Math.round(now),
+        } satisfies GotMark;
+    }
+    if (Object.keys(got).length) writeRecords(got, { soon: true });
+};
+
 /** Shows held back answers and asks the waiting question once allowed. */
 const settle = () => {
     if (working || !isInformed()) return;
@@ -1140,6 +1302,7 @@ const settle = () => {
     try {
         const now = gameNow();
         const seeking = !hider.get().enabled;
+        acknowledge(now, seeking);
         enforceUndos(now, seeking);
         if (seeking) replaceEntered(now);
         for (const { key, revealAt, patch, outcome } of sentReplies.get()) {

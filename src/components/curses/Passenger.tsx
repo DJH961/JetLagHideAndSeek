@@ -1,9 +1,9 @@
 /** Curse of the Passenger Princess: who it is, and what they see meanwhile. */
 import { useStore } from "@nanostores/react";
-import { Ban, ChevronRight, Hourglass } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass, inputClass } from "@/components/hider/styles";
+import { Ban, ChevronRight, Hourglass } from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import { isSpent } from "@/lib/game/curseEffects";
 import { openCurses, openedCurse } from "@/lib/game/curses";
@@ -123,7 +123,7 @@ export const PassengerScreen = () => {
                 </h2>
                 <p
                     role="timer"
-                    className="flex items-center justify-center gap-2 text-center text-[44px] font-black leading-none tabular-nums"
+                    className="flex items-center justify-center gap-2 text-center font-clock text-[50px] leading-none"
                 >
                     <Hourglass aria-hidden className="size-7" />
                     {Number.isFinite(left) ? formatClock(left) : "Paused"}

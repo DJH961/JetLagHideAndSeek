@@ -1,8 +1,8 @@
 /** For hiders: thermometers under way, which have no answer yet. */
 import { useStore } from "@nanostores/react";
-import { MapPin } from "lucide-react";
 
 import { BUTTON } from "@/components/cards/shared";
+import { MapPin } from "@/components/icons";
 import { formatCoordinates } from "@/components/LatLngPicker";
 import { TypeIcon } from "@/components/TypeIcon";
 import { panel } from "@/lib/appearance";

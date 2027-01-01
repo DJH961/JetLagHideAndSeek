@@ -1,7 +1,6 @@
 /** For hiders: find a curse, adjust it, add the photo and send it. */
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
-import { Ban, Dices, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CardPick } from "@/components/deck/CardPick";
@@ -14,6 +13,15 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import {
+    Ban,
+    Dices,
+    Plus,
+    Send,
+    Trash2,
+    TriangleAlert,
+    X,
+} from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { type CastCost, castCost } from "@/lib/game/castCost";
 import { setSecret } from "@/lib/game/curseEffects";
@@ -152,6 +160,8 @@ const BannedPicker = ({
                 label={`Banned question ${i + 1}`}
                 value={chosen}
                 without={value.filter((_, j) => j !== i)}
+                // Not the one they have to answer now
+                not={openQuestion()?.subject}
                 onChange={(subject) =>
                     onChange(value.map((old, j) => (j === i ? subject : old)))
                 }
@@ -328,7 +338,10 @@ export const Compose = ({
     const turn = draft.card === "u-turn";
     const [works, setWorks] = useState<boolean | null>(spec.cast ? null : true);
     useStore(second);
-    const blocking = activeCurses().find((c) => c.blocks);
+    // Questions or transit, either of them counts
+    const blocking = activeCurses().find(
+        (c) => c.blocks || specOf(c.card).noTransit,
+    );
     const me = useStore(hider);
     const alone = useStore(hidesAlone);
     const tooLate = !!found?.notInEndgame && !!runningEndgame(me);
@@ -346,9 +359,9 @@ export const Compose = ({
             ) &&
             `Not filled in: ${spec.give?.map((f) => f.label).join(", ")}.`,
         travel && !place && "No place is chosen.",
-        blocks &&
+        (blocks || spec.noTransit) &&
             blocking &&
-            `${blocking.name} blocks questions already. The rulebook allows only one such curse at a time.`,
+            `${blocking.name} blocks ${blocking.blocks ? "questions" : "transit"} already. The rulebook allows only one such curse at a time.`,
     ]
         .filter(Boolean)
         .join(" ");
@@ -708,6 +721,9 @@ export const Compose = ({
                             className="size-4 shrink-0"
                         />
                     )}
+                    {!warned && !openAsk && !alone && (
+                        <Send aria-hidden className="size-4 shrink-0" />
+                    )}
                     {openAsk
                         ? warned
                             ? "Play now anyway…"
@@ -750,7 +766,7 @@ export const Compose = ({
 const TOO_LATE = "Not allowed in the endgame.";
 
 const Group = ({ title }: { title: string }) => (
-    <li className="pt-2 text-[13px] font-semibold text-muted-foreground">
+    <li className="pt-2 font-show text-[12px] text-muted-foreground">
         {title}
     </li>
 );

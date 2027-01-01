@@ -1,16 +1,16 @@
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { LocateFixed, MapPin } from "lucide-react";
 
 import { categoriesOf } from "@/components/cards/categories";
 import { noticeToast } from "@/components/game/NoticeToast";
+import { LocateFixed, MapPin } from "@/components/icons";
 import { measureFrom } from "@/components/map/measure";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { copyCoordinates } from "@/lib/copyCoordinates";
 import { edition, EDITIONS, EXPERT_DISTANCES } from "@/lib/edition";
 import { enterAsked, gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { stopForRest } from "@/lib/game/resting";
-import { hasShortList, isAsked } from "@/lib/game/rules";
+import { hasShortList, isAsked, kindFields } from "@/lib/game/rules";
 import { tentacleDistance, tentacleKinds } from "@/lib/game/rules";
 import { mapsPointUrl } from "@/lib/googleMaps";
 import { hider, hidesLocation } from "@/lib/hider";
@@ -44,7 +44,7 @@ const listed = (type: "radius" | "thermometer") =>
 /** The first one in play, as the usual one may be left out. */
 const firstOf = (kind: "matching" | "measuring") => {
     const [first] = categoriesOf(kind, houseRules.get());
-    return first && { type: first.value };
+    return first && kindFields(kind, first.value);
 };
 
 /** Asks at the place itself, as the finger may just have rested there. */
@@ -137,23 +137,27 @@ export const fillContextMenu = (map: L.Map) => {
 
     const answering = hider.get().enabled && !!room.get();
     if (!answering) {
-        addPlan("Add radar", (spot) => {
-            const { value, unit } = listed("radius")[3];
-            enter({
-                id: "radius",
-                data: { ...spot, radius: value, unit },
+        if (isAsked("radius", houseRules.get())) {
+            addPlan("Add radar", (spot) => {
+                const { value, unit } = listed("radius")[3];
+                enter({
+                    id: "radius",
+                    data: { ...spot, radius: value, unit },
+                });
             });
-        });
-        addPlan("Add thermometer", ({ lat, lng }) => {
-            const { value, unit } = listed("thermometer")[1];
-            const [lngB, latB] = turf.destination([lng, lat], value, 90, {
-                units: unit,
-            }).geometry.coordinates;
-            enter({
-                id: "thermometer",
-                data: { latA: lat, lngA: lng, latB, lngB },
+        }
+        if (isAsked("thermometer", houseRules.get())) {
+            addPlan("Add thermometer", ({ lat, lng }) => {
+                const { value, unit } = listed("thermometer")[1];
+                const [lngB, latB] = turf.destination([lng, lat], value, 90, {
+                    units: unit,
+                }).geometry.coordinates;
+                enter({
+                    id: "thermometer",
+                    data: { latA: lat, lngA: lng, latB, lngB },
+                });
             });
-        });
+        }
         const [kind] = tentacleKinds(sizeNow.get(), houseRules.get());
         if (kind) {
             addPlan("Add tentacles", (spot) => {
@@ -167,7 +171,7 @@ export const fillContextMenu = (map: L.Map) => {
                     id: "tentacles",
                     data: {
                         ...spot,
-                        locationType: kind,
+                        ...kindFields("tentacles", kind),
                         radius: value,
                         unit,
                     } as any,

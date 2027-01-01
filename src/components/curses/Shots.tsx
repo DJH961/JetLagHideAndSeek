@@ -1,9 +1,9 @@
 /** The photos the seekers take for a curse: as many as it asks for. */
 import { useStore } from "@nanostores/react";
-import { Camera, Images, RotateCw, X } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass } from "@/components/hider/styles";
+import { Camera, Images, RotateCw, X } from "@/components/icons";
 import { Pictures, useObjectUrl } from "@/components/photo/Pictures";
 import { useOnline } from "@/components/photo/util";
 import { removeShot } from "@/lib/game/curses";

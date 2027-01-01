@@ -1,17 +1,5 @@
 /** One station: whether it is possible, its lines, and what to do with it. */
 import { useStore } from "@nanostores/react";
-import {
-    Check,
-    CircleSlash,
-    ExternalLink,
-    EyeOff,
-    House,
-    type LucideIcon,
-    MapPinned,
-    Navigation,
-    ScanSearch,
-    Undo2,
-} from "lucide-react";
 import { useEffect } from "react";
 
 import {
@@ -23,6 +11,18 @@ import {
     shownStation,
 } from "@/components/hider/stationsController";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import {
+    Check,
+    CircleSlash,
+    ExternalLink,
+    EyeOff,
+    House,
+    type LucideIcon,
+    MapPinned,
+    Navigation,
+    ScanSearch,
+    Undo2,
+} from "@/components/icons";
 import { Pair } from "@/components/tabs/parts";
 import { mapsPointUrl, mapsRouteUrl } from "@/lib/googleMaps";
 import { hider } from "@/lib/hider";

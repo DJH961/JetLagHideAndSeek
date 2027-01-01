@@ -31,6 +31,7 @@ import {
     type StationSettings,
 } from "@/lib/share/mapState";
 import { room } from "@/lib/share/roomSession";
+import { startWithArea } from "@/lib/startValues";
 import { TRAIN_STATIONS, WITH_SMALL_STOPS } from "@/lib/trainStops";
 import { determineMapBoundaries } from "@/maps/api";
 import type { MapArea } from "@/maps/engine";
@@ -139,6 +140,7 @@ export const withUndo = (change: () => void) => {
             area.additionalLocations.length > 0 ||
             hasOwnStations(stations));
     change();
+    const takeBackStart = startWithArea();
     // Nobody has chosen the kinds of stations: a new area is a new game
     if (
         fromBefore &&
@@ -161,6 +163,7 @@ export const withUndo = (change: () => void) => {
         applyStations(stations);
         trainStopsFromBefore.set(fromBefore);
         mapGeoJSON.set(boundary);
+        takeBackStart();
         if (lost) {
             disregardedStations.set(ignored);
             hider.set(hiding);

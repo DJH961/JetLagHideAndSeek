@@ -1,9 +1,9 @@
 /** Full screens of a game in order: kick-off, the end, what is next. */
 import { useStore } from "@nanostores/react";
-import { ClipboardCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { primaryClass } from "@/components/hider/styles";
+import { ClipboardCheck } from "@/components/icons";
 import { savedResult } from "@/lib/game/clock";
 import {
     endKey,
@@ -26,6 +26,7 @@ import { type GameClock, phaseOf } from "@/lib/game/model";
 import { startSetupPage } from "@/lib/game/setupPage";
 import { roundNews } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
+import { followStartValues } from "@/lib/startValues";
 import { cn } from "@/lib/utils";
 
 import { EndScreen } from "./EndScreen";
@@ -50,6 +51,7 @@ export const FlowScreens = () => {
     const [kickoff, setKickoff] = useState<GameClock | null>(null);
 
     useEffect(startSetupSync, []);
+    useEffect(followStartValues, []);
     useEffect(startSetupPage, []);
 
     const fresh =

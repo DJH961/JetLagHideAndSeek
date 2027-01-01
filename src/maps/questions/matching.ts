@@ -10,6 +10,7 @@ import {
     mapGeoLocation,
     polyGeoJSON,
 } from "@/lib/context";
+import { isEnding } from "@/lib/game/rules";
 import {
     findAdminBoundary,
     findPlacesInZone,
@@ -26,6 +27,7 @@ import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
 import { landmassAround } from "@/maps/landmass";
 import { isNatureType, natureBoundary } from "@/maps/nature";
+import { regionalPoints } from "@/maps/regional";
 import type { APILocations, MatchingQuestion } from "@/maps/schema";
 
 import { createMemo } from "./memo";
@@ -94,6 +96,8 @@ export const findMatchingPlaces = async (
         case "custom-points": {
             return question.geo!;
         }
+        case "local":
+            return regionalPoints(question.local);
         case "aquarium-full":
         case "zoo-full":
         case "theme_park-full":
@@ -195,7 +199,8 @@ export const determineMatchingBoundary = async (
     question: MatchingQuestion,
     options: RequestOptions = {},
 ): Promise<any> => {
-    const { cat, geo, step } = question as {
+    const { cat, geo, step, local } = question as {
+        local?: string;
         cat?: unknown;
         geo?: unknown;
         step?: number;
@@ -207,6 +212,7 @@ export const determineMatchingBoundary = async (
         cat,
         geo,
         step,
+        local,
         // Worked out within a box, which can follow a moved area
         box: isNatureType(question.type) ? gameBox(question) : undefined,
         entirety: polyGeoJSON.get() ?? [
@@ -238,6 +244,8 @@ const computeMatchingBoundary = async (
     question: MatchingQuestion,
     options: RequestOptions,
 ) => {
+    // Tells which stations it can be, not where
+    if (isEnding({ id: "matching", data: question })) return false;
     let boundary;
 
     switch (question.type) {
@@ -326,7 +334,7 @@ const computeMatchingBoundary = async (
             if (!englishName) {
                 const name = zone.properties?.name;
 
-                if (/^[a-zA-Z]$/.test(name[0])) {
+                if (/^\p{Script=Latin}$/u.test(name[0])) {
                     englishName = name;
                 } else {
                     toast.error("No English name found for this zone");
@@ -405,6 +413,7 @@ const computeMatchingBoundary = async (
         case "consulate-full":
         case "park-full":
         case "zoo-aquarium-full":
+        case "local":
         case "custom-points": {
             const data: any = await findMatchingPlaces(question, options);
             const places = Array.isArray(data)

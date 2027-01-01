@@ -1,9 +1,17 @@
 import { persistentAtom } from "@nanostores/persistent";
 
 import type { PlaceValue } from "@/components/PlaceIcon";
-import { zoneNoun } from "@/lib/areas";
+import { AREA_PACKS, type RegionalQuestion, zoneNoun } from "@/lib/areas";
 import type { HouseRules } from "@/lib/game/model";
-import { isAsked, subjectOfPlace } from "@/lib/game/rules";
+import {
+    isAsked,
+    localOf,
+    otherSubject,
+    regionalById,
+    regionOn,
+    subjectOfPlace,
+    valueOf,
+} from "@/lib/game/rules";
 
 export type CategoryKind = "matching" | "measuring" | "tentacles";
 
@@ -230,36 +238,111 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
     ],
     tentacles: [
-        category("Transit", "metro", "Metro lines", "Metro lines"),
+        category("Transit", "metro", "Metro lines", "Metro line"),
         ...PLACES.filter(([, value]) => TENTACLE_TYPES.includes(value)).map(
-            ([group, value, , plural]) =>
-                category(group, value, plural, plural),
+            ([group, value, singular, plural]) =>
+                category(group, value, plural, singular),
         ),
-        category("Custom", "custom", "Custom places", "Custom places"),
+        category("Custom", "custom", "Custom places", "Custom place"),
     ],
 };
 
-type CategoryRules = Pick<HouseRules, "picks" | "extras">;
+/** "brewery" within a sentence; a name such as "Aldi or Hofer" stays. */
+export const inSentence = (name: string) =>
+    /\s\p{Lu}/u.test(name) ? name : name[0].toLowerCase() + name.slice(1);
+
+const REGIONAL_LINES: Record<
+    RegionalQuestion["about"],
+    (name: string) => string
+> = {
+    points: (name) => `Nearest ${inSentence(name)}`,
+    lines: (name) => `Distance to ${inSentence(name)}`,
+    ending: (name) => name,
+};
+
+/** The questions of all area packs; each is one object for good. */
+const REGIONAL = (["matching", "measuring", "tentacles"] as const).flatMap(
+    (kind) =>
+        AREA_PACKS.flatMap((pack) =>
+            (pack.questions ?? [])
+                .filter((x) => x.kinds.some((y) => y.kind === kind))
+                .map(({ id, name, plural, about, group }) => ({
+                    kind,
+                    pack: pack.id,
+                    category:
+                        kind === "tentacles"
+                            ? category(group, `local:${id}`, plural, name)
+                            : category(
+                                  group,
+                                  `local:${id}`,
+                                  name,
+                                  REGIONAL_LINES[about](name),
+                              ),
+                })),
+        ),
+);
+
+type CategoryRules = Pick<HouseRules, "picks" | "extras" | "regional">;
+
+/** Those of the regional game which can be asked; none without one. */
+export const regionalCategories = (
+    kind: CategoryKind,
+    rules: CategoryRules,
+) => {
+    const pack = regionOn(rules)?.id;
+    return pack
+        ? REGIONAL.filter(
+              (x) =>
+                  x.kind === kind &&
+                  x.pack === pack &&
+                  (isAsked(subjectOfPlace(kind, x.category.value), rules) ||
+                      (kind === "tentacles" &&
+                          isAsked(otherSubject(x.category.value), rules))),
+          ).map((x) => x.category)
+        : [];
+};
 
 /** What can be asked of a kind; old doubles and what is not in play left out. */
-export const categoriesOf = (kind: CategoryKind, rules: CategoryRules = {}) =>
-    CATEGORIES[kind].filter(
+export const categoriesOf = (kind: CategoryKind, rules: CategoryRules = {}) => [
+    ...CATEGORIES[kind].filter(
         ({ group, value }) =>
             group !== "Old" &&
-            (group === "Custom" ||
-                kind === "tentacles" ||
+            ((kind === "tentacles" && group !== "Custom") ||
                 isAsked(subjectOfPlace(kind, value), rules)),
-    );
+    ),
+    ...regionalCategories(kind, rules),
+];
 
-export const findCategory = (kind: CategoryKind, value: string) =>
-    CATEGORIES[kind].find((x) => x.value === value)!;
+/** By `valueOf`; a regional one is found wherever the game is. */
+export const findCategory = (kind: CategoryKind, value: string): Category => {
+    if (localOf(value) === undefined) {
+        return CATEGORIES[kind].find((x) => x.value === value)!;
+    }
+    return (
+        REGIONAL.find((x) => x.kind === kind && x.category.value === value)
+            ?.category ??
+        // Of a newer app
+        category(
+            "Places of interest",
+            value,
+            "Regional question",
+            regionalById(localOf(value))?.question.name ?? "Regional question",
+        )
+    );
+};
 
 /** What the card asks, with the kind of zone by name: "Same commune". */
 export const askedLine = (
     kind: CategoryKind,
-    data: { type: string; lat?: number; lng?: number; cat?: any },
+    data: {
+        type: string;
+        local?: string;
+        lat?: number;
+        lng?: number;
+        cat?: any;
+    },
 ): string | undefined => {
-    const line = findCategory(kind, data.type)?.line;
+    const line = findCategory(kind, valueOf(data))?.line;
     if (!["zone", "letter-zone", "admin-measure"].includes(data.type)) {
         return line;
     }
@@ -269,18 +352,24 @@ export const askedLine = (
     return `First letter of the ${noun}`;
 };
 
-/** The last four categories used of each kind, newest first. */
+/**
+ * The last four categories used of each kind, newest first; four regional ones
+ * besides, so that they take no place from the others.
+ */
 export const recentCategories = persistentAtom<
     Partial<Record<CategoryKind, string[]>>
 >("recentCategories", {}, { encode: JSON.stringify, decode: JSON.parse });
 
 export const rememberCategory = (kind: CategoryKind, value: string) => {
     const all = recentCategories.get();
+    const used = [value, ...(all[kind] ?? []).filter((x) => x !== value)];
+    const isLocal = (x: string) => localOf(x) !== undefined;
     recentCategories.set({
         ...all,
-        [kind]: [value, ...(all[kind] ?? []).filter((x) => x !== value)].slice(
-            0,
-            4,
+        [kind]: used.filter(
+            (x, i) =>
+                used.slice(0, i).filter((y) => isLocal(x) === isLocal(y))
+                    .length < 4,
         ),
     });
 };

@@ -1,9 +1,9 @@
 /** For hiders only: each group of seekers, with ways to look them up. */
 import { useStore } from "@nanostores/react";
-import { ClipboardCopy, Flag } from "lucide-react";
 
 import { distanceText } from "@/components/EndgameBanner";
 import { GoogleMapsLink } from "@/components/GoogleMapsLink";
+import { ClipboardCopy, Flag } from "@/components/icons";
 import { PlayerMarkers } from "@/components/tabs/markers";
 import { Row, Rows } from "@/components/tabs/parts";
 import { useSeekerGroups } from "@/components/tabs/SeekerCells";

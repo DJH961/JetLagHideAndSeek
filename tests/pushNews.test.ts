@@ -769,3 +769,26 @@ describe("my own change of a record from another phone", () => {
         ).toHaveLength(1);
     });
 });
+
+describe("a regional question", () => {
+    it("is called by its name", () => {
+        const at = { lat: 47.6, lng: 9.2, submittedAt: 900_000 };
+        const news = newsFrom(
+            {
+                "q:2": theirs({
+                    id: "matching",
+                    key: 2,
+                    data: {
+                        ...at,
+                        answered: false,
+                        type: "local",
+                        local: "lc-castle",
+                    },
+                }),
+            },
+            ctx("hider", { names: { "matching:local:lc-castle": "Castle" } }),
+            NOW,
+        );
+        expect(JSON.stringify(news)).toContain("Matching: Castle");
+    });
+});

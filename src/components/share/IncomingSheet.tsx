@@ -104,7 +104,7 @@ const QuestionOffer = ({ question }: { question: Question }) => {
             <>
                 <Title>{questionTitle(question)}</Title>
                 <p className="text-[15px]">
-                    In a live room, questions reach you once the seekers submit
+                    In a live room, questions reach you once the seekers send
                     them.
                 </p>
                 <Cancel label="Close" />

@@ -1,12 +1,12 @@
 /** Seekers who must stay where they are: a line on top, and a warning. */
 import { useStore } from "@nanostores/react";
-import { Snowflake } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
 import { Line, lineAction } from "@/components/game/Line";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { Top } from "@/components/game/Top";
+import { Snowflake } from "@/components/icons";
 import { here } from "@/lib/game/cursePlace";
 import { raiseFlag } from "@/lib/game/flags";
 import {

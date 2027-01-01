@@ -4,6 +4,7 @@ import PresetsDialog from "@/components/PresetsDialog";
 import { panel } from "@/lib/appearance";
 import { levelPackAt } from "@/lib/areas";
 import { drawingQuestionKey } from "@/lib/context";
+import { LEVELS } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 
 import { BUTTON } from "./shared";
@@ -50,18 +51,23 @@ export const CustomControls = ({
 export const ZoneLevel = ({
     at,
     level,
+    allowed,
     onChange,
     disabled,
 }: {
     /** The question's pin, which decides the levels offered. */
     at: { lat: number; lng: number };
     level: number;
+    /** Those of the house rules. */
+    allowed: number[];
     onChange: (level: number) => void;
     disabled?: boolean;
 }) => {
     const pack = levelPackAt(at.lat, at.lng);
     const local = pack?.levels ?? null;
     const name = local ? "Zone type" : "OSM zone level";
+    // Asked or drafted before the rule changed
+    const offered = (x: number) => x === level || allowed.includes(x);
     // One line where nothing can be chosen
     if (disabled) {
         return (
@@ -85,14 +91,16 @@ export const ZoneLevel = ({
                         Level {level} (not in {pack!.name})
                     </option>
                 )}
-                {local?.map((x) => (
-                    <option key={x.level} value={x.level}>
-                        {x.label}
-                        {x.note ? ` (${x.note})` : ""}
-                    </option>
-                ))}
+                {local
+                    ?.filter((x) => offered(x.level))
+                    .map((x) => (
+                        <option key={x.level} value={x.level}>
+                            {x.label}
+                            {x.note ? ` (${x.note})` : ""}
+                        </option>
+                    ))}
                 {!local &&
-                    [2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => (
+                    LEVELS.filter(offered).map((x) => (
                         <option key={x} value={x}>
                             Level {x}
                             {x === 2

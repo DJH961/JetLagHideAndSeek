@@ -1,13 +1,13 @@
 /** Choosing the stations of the game, before it starts. */
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
-import { MapPin } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 
 import { shownStation } from "@/components/hider/stationsController";
 import { actionClass, inputClass } from "@/components/hider/styles";
 import { useLines } from "@/components/hider/useLines";
 import type { useAllStations } from "@/components/hider/useStationList";
+import { MapPin } from "@/components/icons";
 import { SwitchMark } from "@/components/settingsParts";
 import { SearchField } from "@/components/stations/SearchField";
 import {

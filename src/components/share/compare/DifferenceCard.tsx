@@ -1,12 +1,12 @@
 import { useStore } from "@nanostores/react";
-import { Plus, TriangleAlert, Undo2 } from "lucide-react";
 import { useState } from "react";
 
+import { Plus, TriangleAlert, Undo2 } from "@/components/icons";
 import { PatternFill } from "@/components/PatternFill";
 import { Button } from "@/components/ui/button";
 import { colorblindMode } from "@/lib/appearance";
 import { defaultUnit, questions } from "@/lib/context";
-import { type PinColor, pinStyle, questionNumber } from "@/lib/questionStyle";
+import { kindStyle, questionNumber } from "@/lib/questionStyle";
 import { reachDifference, type ZoneCheck } from "@/lib/share/compare";
 import {
     addTheirs,
@@ -26,12 +26,11 @@ import type { Card } from "./model";
 import { showOnMap } from "./showOnMap";
 import { details, isUnanswered, sentence, theirAnswer } from "./words";
 
-/** The question's number in its pin colour, as on its card. */
+/** The question's number in the colour of its kind, as on its card. */
 const Disc = ({ question }: { question: Question }) => {
     const colorblind = useStore(colorblindMode);
     const number = questionNumber(useStore(questions), question.key);
-    const data = question.data as any;
-    const style = pinStyle((data.color ?? data.colorA) as PinColor, colorblind);
+    const style = kindStyle(question.id, colorblind);
     return (
         <span
             className="relative inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-input"

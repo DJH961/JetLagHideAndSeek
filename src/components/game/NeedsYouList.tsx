@@ -1,5 +1,7 @@
 /** On top of the Game tab: what waits for this player. */
 import { useStore } from "@nanostores/react";
+
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
     Check,
     ClipboardCheck,
@@ -7,9 +9,7 @@ import {
     MapPinOff,
     MessageCircleQuestion,
     Scale,
-} from "lucide-react";
-
-import { actionClass, primaryClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { NeedsYou, Pair } from "@/components/tabs/parts";
 import { mySide } from "@/lib/game/clock";
 import { asks, gameNow } from "@/lib/game/ledger";

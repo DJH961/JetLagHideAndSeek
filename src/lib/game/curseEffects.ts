@@ -331,9 +331,28 @@ export const secrets = persistentAtom<Record<string, string>>(
 export const setSecret = (curse: string, subject: string) =>
     secrets.set({ ...secrets.get(), [curse]: subject });
 
+/** Played: it is over, unless the question or the answer is taken back. */
+export const gildedUsed = (curse: string) => setSecret(`${curse}:used`, "yes");
+
 /** The curse if this question is the secret one of this phone. */
 export const gildedFor = (key: number) => {
     const ask = asks.get().find((a) => a.key === key);
+    const paid = (curse: Curse) =>
+        replies
+            .get()
+            .some(
+                (r) =>
+                    r.outcome === "veto" &&
+                    r.reward &&
+                    asks
+                        .get()
+                        .some(
+                            (a) =>
+                                a.key === r.key &&
+                                a.at > curse.at &&
+                                a.subject === ask?.subject,
+                        ),
+            );
     return (
         (ask &&
             curses
@@ -341,9 +360,11 @@ export const gildedFor = (key: number) => {
                 .find(
                     (curse) =>
                         curse.card === "gilded-inquiry" &&
-                        curse.liftedAt === undefined &&
+                        (curse.liftedAt === undefined ||
+                            !!secrets.get()[`${curse.id}:used`]) &&
                         ask.at > curse.at &&
-                        secrets.get()[curse.id] === ask.subject,
+                        secrets.get()[curse.id] === ask.subject &&
+                        !paid(curse),
                 )) ||
         null
     );

@@ -1,6 +1,11 @@
 /** What a curse does to the game, as a few signs instead of a sentence. */
-import { Ban, Check, Gift, Hourglass, type LucideIcon } from "lucide-react";
-
+import {
+    Ban,
+    Check,
+    Gift,
+    Hourglass,
+    type LucideIcon,
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 const Fact = ({

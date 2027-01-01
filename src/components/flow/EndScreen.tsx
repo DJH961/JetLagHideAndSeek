@@ -1,16 +1,25 @@
 import { useStore } from "@nanostores/react";
-import { Crown, Flag, Map as MapIcon, MapPin, Trophy } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { BonusCards } from "@/components/deck/BonusCards";
 import { BonusFix, Percent } from "@/components/game/BonusFix";
 import { Minutes, PenaltyAnswer } from "@/components/game/ProposePenalty";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import {
+    Crown,
+    Map as MapIcon,
+    MapPin,
+    Trophy,
+    Undo2,
+} from "@/components/icons";
+import { FoundCard } from "@/components/people/FoundCard";
+import { peopleOf, Plate } from "@/components/people/Plate";
 import { Note } from "@/components/share/parts";
 import { panel } from "@/lib/appearance";
 import {
     agreedBy,
     hidersText,
+    hidesText,
     isAgreed,
     joinNames,
     mySide,
@@ -63,7 +72,7 @@ import { cn } from "@/lib/utils";
 import { EndGameOrShow } from "./FinalScreen";
 import { KeptCheck } from "./KeptCheck";
 import { RulesIcon } from "./RulesIcon";
-import { endButtons, Screen, Sparks } from "./Screen";
+import { endButtons, quietClass, Screen, Sparks } from "./Screen";
 
 const COUNT_MS = 1600;
 
@@ -95,7 +104,7 @@ const useCountUp = (target: number, skip: boolean) => {
 };
 
 const Big = ({ children }: { children: ReactNode }) => (
-    <p className="text-center text-[56px] font-black leading-none tabular-nums">
+    <p className="text-center font-clock text-[56px] leading-none">
         {children}
     </p>
 );
@@ -123,6 +132,9 @@ const useRound = (clock: GameClock) => {
                 : iHid
                   ? "They found you"
                   : "Found",
+        was: iHid
+            ? "You were hidden"
+            : `${hidersText(clock)} ${hidesText(hidersText(clock)).endsWith(" hide") ? "were" : "was"} hidden`,
         hid: iHid ? "You hid for" : `${hidersText(clock)} hid for`,
     };
 };
@@ -136,7 +148,7 @@ const close = (clock: GameClock) => {
 
 /** Before the result is saved: bonus cards, deductions, total. */
 const Count = ({ clock }: { clock: GameClock }) => {
-    const { iHid, inRoom, hid, headline, questions, enabled } = useRound(clock);
+    const { iHid, inRoom, was, questions, enabled } = useRound(clock);
     const $asks = useStore(asks);
     const $replies = useStore(replies);
     const $penalties = useStore(penalties);
@@ -238,24 +250,12 @@ const Count = ({ clock }: { clock: GameClock }) => {
                                     </span>
                                 )}
                             </p>
-                            <p className="shrink-0 text-[min(40px,11vw)] font-black leading-none tabular-nums">
+                            <p className="shrink-0 font-clock text-[min(44px,12vw)] leading-none">
                                 {formatClock(result.total)}
                             </p>
                         </div>
                     )}
                     <div className={endButtons}>
-                        <button
-                            type="button"
-                            className={cn(actionClass, "text-[13px]")}
-                            onClick={() => {
-                                if (undoFound())
-                                    writeRecords({ "q:bonus": null });
-                            }}
-                        >
-                            {clock.stoppedBy === undefined
-                                ? "Not found yet"
-                                : "Go on playing"}
-                        </button>
                         <button
                             type="button"
                             className={actionClass}
@@ -291,16 +291,50 @@ const Count = ({ clock }: { clock: GameClock }) => {
         >
             <Sparks />
             <div className="flex flex-col gap-3">
-                <h2 className="flow-pop flex items-center justify-center gap-2 pt-2 text-[min(32px,7.6vw)] font-black leading-tight">
-                    <Flag aria-hidden className="size-[1em] shrink-0" />
-                    <span className="whitespace-nowrap">{headline}</span>
-                    <RulesIcon section="results" />
-                </h2>
-                <p className="text-center text-[15px]">{hid}</p>
-                <Big>{formatClock(shown)}</Big>
-                <p className="text-center text-[15px] text-muted-foreground">
-                    {questions}
+                <div className="relative pt-2">
+                    <FoundCard
+                        people={peopleOf({
+                            team: hidersText(clock),
+                            names: clock.hiders
+                                .map((h) => h.name)
+                                .filter(Boolean),
+                        })}
+                        words={
+                            clock.stoppedBy !== undefined
+                                ? ["Round", "ended"]
+                                : [
+                                      clock.hiders.length > 1
+                                          ? "Hiders"
+                                          : "Hider",
+                                      "found!",
+                                  ]
+                        }
+                        time={formatClock(shown)}
+                    />
+                    <span className="absolute right-0 top-0">
+                        <RulesIcon section="results" />
+                    </span>
+                </div>
+                <p className="text-center text-[15px]">
+                    {was}
+                    {questions && (
+                        <span className="block text-muted-foreground">
+                            {questions}
+                        </span>
+                    )}
                 </p>
+                <button
+                    type="button"
+                    className={cn(quietClass, "-my-2")}
+                    onClick={() => {
+                        if (undoFound()) writeRecords({ "q:bonus": null });
+                    }}
+                >
+                    <Undo2 aria-hidden className="size-4 shrink-0" />
+                    {clock.stoppedBy === undefined
+                        ? "Tapped by mistake? Let the clock run on"
+                        : "Stopped by mistake? Play on"}
+                </button>
                 <div
                     ref={checks}
                     className="flow-rise flex flex-col gap-3 empty:hidden"
@@ -447,13 +481,6 @@ const Count = ({ clock }: { clock: GameClock }) => {
     );
 };
 
-/** Gold, silver and bronze, dark on light in both themes. */
-const MEDALS = [
-    "bg-[#f2c230] text-[#14202b]",
-    "bg-[#c9d1d8] text-[#14202b]",
-    "bg-[#d99a66] text-[#14202b]",
-];
-
 const Board = ({ result }: { result: Result }) => {
     const { rows, newBest } = leaderboard(useStore(results), result.id);
     const mine = useRef<HTMLLIElement>(null);
@@ -469,17 +496,18 @@ const Board = ({ result }: { result: Result }) => {
                     New best
                 </p>
             )}
-            <ol className="flex flex-col gap-1">
+            <ol className="flex flex-col gap-2">
                 {rows.map(({ result: r, rank, current }, i) => (
                     <li
                         key={r.id}
                         ref={current ? mine : undefined}
                         aria-current={current || undefined}
                         className={cn(
-                            "flex min-h-12 items-center gap-3 rounded-md px-3 py-1",
+                            "rounded-[5px]",
+                            // An edge and a word, not only a colour
                             current
-                                ? "flow-drop bg-primary font-bold text-primary-foreground"
-                                : "flow-rise border border-border",
+                                ? "flow-drop outline outline-[3px] outline-offset-2 outline-foreground"
+                                : "flow-rise",
                         )}
                         style={
                             current
@@ -489,28 +517,18 @@ const Board = ({ result }: { result: Result }) => {
                                   }
                         }
                     >
-                        <span
-                            className={cn(
-                                "flex size-8 shrink-0 items-center justify-center rounded-full text-[20px] font-black tabular-nums",
-                                MEDALS[rank - 1],
-                            )}
-                        >
-                            {rank}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                            <span className="block break-words text-[15px] leading-tight">
-                                {r.team}
-                            </span>
-                            {r.names.length > 0 &&
-                                joinNames(r.names) !== r.team && (
-                                    <span className="block break-words text-[13px] leading-tight">
-                                        {joinNames(r.names)}
-                                    </span>
-                                )}
-                        </span>
-                        <span className="shrink-0 text-[17px] tabular-nums">
-                            {formatClock(r.total)}
-                        </span>
+                        <Plate
+                            place={rank}
+                            time={formatClock(r.total)}
+                            of={r}
+                            note={
+                                current
+                                    ? "This round"
+                                    : r.names.length > 0 &&
+                                      joinNames(r.names) !== r.team &&
+                                      joinNames(r.names)
+                            }
+                        />
                     </li>
                 ))}
             </ol>
@@ -679,8 +697,8 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
             }
         >
             <Sparks />
-            <div className="flex flex-col gap-3">
-                <h2 className="flex items-center justify-center gap-2 pt-2 text-[28px] font-black">
+            <div className="flex min-h-full flex-col gap-3">
+                <h2 className="flex items-center justify-center gap-2 pt-2 font-show text-[24px]">
                     <Trophy aria-hidden className="size-7 shrink-0" />
                     Leaderboard
                     <RulesIcon section="results" />
@@ -693,9 +711,10 @@ const Saved = ({ clock, result }: { clock: GameClock; result: Result }) => {
                     {questions}
                 </p>
                 <Board result={result} />
-                <BonusFix result={result}>
+                <BonusFix result={result} />
+                <div className="mt-auto">
                     <EndGameOrShow />
-                </BonusFix>
+                </div>
             </div>
         </Screen>
     );

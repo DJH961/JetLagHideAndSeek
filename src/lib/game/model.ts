@@ -90,6 +90,12 @@ export interface Ask {
     /** For people: "Radar 500 m". */
     label: string;
     at: number;
+    /**
+     * When the time to answer starts, if that is later: once it was sent, see
+     * `handshake.ts`. Infinity while this phone could not send it. Worked out,
+     * never part of a record.
+     */
+    start?: number;
     minutes: number;
     /** 1 for the first time, 2 when asked again, and so on. */
     cost: number;
@@ -524,6 +530,12 @@ export interface HouseRules {
      * division: "matching:sea", "weather:wind". See `isAsked` in `rules.ts`.
      */
     picks?: Record<string, boolean>;
+    /**
+     * The regional game by area pack, and what is switched on or off in it. It
+     * counts only while the game is played there, so nothing of it follows into
+     * another area.
+     */
+    regional?: Record<string, { on: boolean; picks?: Record<string, boolean> }>;
     /** Only `false` leaves out all measuring questions. */
     measuring?: boolean;
     /** Only the first four levels of divisions. */
@@ -556,6 +568,12 @@ export interface HouseRules {
     /** Late answers; both count unless switched off. */
     clockStops?: boolean;
     noCards?: boolean;
+    /** Either side may let the clock run on without the answer; on at first. */
+    lateResume?: boolean;
+    /** A minute for a curse between two waiting questions; on at first. */
+    queueGap?: boolean;
+    /** A question copied elsewhere can be pasted into the menu; off at first. */
+    paste?: boolean;
     /** Randomize may draw the same question again; only `false` forbids it. */
     randomizeSame?: boolean;
     /** Time for the drawn question; absent: "new", the full time. */
@@ -706,7 +724,17 @@ export const isBeforeRound = (ask: Ask, clock: GameClock | null) =>
 export const deadlineOf = (ask: Ask, clock: GameClock | null) =>
     isBeforeRound(ask, clock)
         ? Infinity
-        : after(ask.at, ask.minutes * MINUTE, clock?.pauses ?? []);
+        : after(ask.start ?? ask.at, ask.minutes * MINUTE, clock?.pauses ?? []);
+
+/** Time left to answer: all of it until the question has been sent. */
+export const answerLeft = (ask: Ask, now: number, clock: GameClock | null) =>
+    timeLeft(
+        deadlineOf(ask, clock),
+        ask.start === undefined || ask.start === Infinity
+            ? now
+            : Math.max(now, ask.start),
+        clock,
+    );
 
 /** Record `q:drawdone-<key>`: the question drawn for it has been made. */
 export interface DrawMark {
@@ -921,7 +949,7 @@ export const isVetoed = (
     replies: Reply[],
     rules: Pick<HouseRules, "veto" | "xOnce">,
 ) =>
-    // There a vetoed question does not count as asked
+    // There it is like any question which was asked, see `usedUp`
     !rules.xOnce &&
     rules.veto === "block" &&
     asks.some(

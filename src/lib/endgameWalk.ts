@@ -14,8 +14,11 @@ import { roundCount } from "@/lib/share/gameEvents";
 import { shareLocation } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 
-/** Latitude, longitude, and 1 where the way before it is not known. */
-export type Step = [lat: number, lng: number, start?: 1];
+/**
+ * Latitude, longitude, 1 where the way before it is not known, and when it was
+ * in seconds. Walks stored by older versions have no time.
+ */
+export type Step = [lat: number, lng: number, start?: 0 | 1, at?: number];
 
 interface Fix {
     lat: number;
@@ -60,7 +63,7 @@ export const withFix = (
     /** When the last position in the zone came; null after leaving it. */
     seenAt: number | null,
 ): Step[] => {
-    const step: Step = [round(lat), round(lng)];
+    const step: Step = [round(lat), round(lng), 0, Math.round(at / 1000)];
     const last = steps[steps.length - 1];
     if (last) {
         const metres = between(last, step);
@@ -68,45 +71,9 @@ export const withFix = (
         if (metres < Math.max(4, accuracy / 2)) return steps;
         const unknown =
             seenAt === null || at - seenAt > GAP_MS || metres > GAP_M;
-        if (unknown && metres > NEAR_M) step.push(1);
+        if (unknown && metres > NEAR_M) step[2] = 1;
     }
     return [...steps, step].slice(-MOST_STEPS);
-};
-
-/** Coming back this close to an earlier place counts as being there again. */
-const AGAIN_M = 9;
-/** Only after this much of a way, as the last steps are always close. */
-const LOOP_M = 35;
-
-/**
- * Cuts the steps so that no part crosses itself: drawn over each other, only
- * the places visited several times get stronger.
- */
-export const partsOf = (steps: Step[]): Step[][] => {
-    const parts: Step[][] = [];
-    let part: Step[] = [];
-    /** How far each step is along its part. */
-    let along: number[] = [];
-    for (const step of steps) {
-        const last = part[part.length - 1];
-        if (!last || step[2]) {
-            parts.push((part = [step]));
-            along = [0];
-            continue;
-        }
-        const now = along[along.length - 1] + between(last, step);
-        const again = part.some(
-            (x, i) => now - along[i] > LOOP_M && between(x, step) < AGAIN_M,
-        );
-        if (again) {
-            parts.push((part = [last, step]));
-            along = [0, between(last, step)];
-        } else {
-            part.push(step);
-            along.push(now);
-        }
-    }
-    return parts;
 };
 
 /** Whether positions come in. "ask": the browser would ask for permission. */

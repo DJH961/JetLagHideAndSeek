@@ -1,16 +1,14 @@
 import { useStore } from "@nanostores/react";
-import {
-    CloudSun,
-    Droplets,
-    Haze,
-    Thermometer,
-    Umbrella,
-    Wind,
-} from "lucide-react";
 import * as React from "react";
 
 import { ConfirmAgain } from "@/components/cards/CategoryGrid";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
+import {
+    entryIcon,
+    questionIcon,
+    TileButton,
+    TILES,
+} from "@/components/SubjectTile";
 import {
     mapGeoJSON,
     triggerLocalRefresh,
@@ -38,15 +36,8 @@ import { type Metric, METRICS, weatherText } from "@/maps/weather";
 import { answerText } from "./answerLabels";
 import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
-import { BUTTON, BUTTON_SELECTED, useDisplayUnit, useEdition } from "./shared";
-
-export const METRIC_ICONS = {
-    temperature: Thermometer,
-    humidity: Droplets,
-    wind: Wind,
-    rain: Umbrella,
-    air: Haze,
-} satisfies Record<Metric, unknown>;
+import { PinText } from "./PinText";
+import { BUTTON, useDisplayUnit, useEdition } from "./shared";
 
 /** Which weather question to ask. */
 export const MetricGrid = ({
@@ -70,30 +61,27 @@ export const MetricGrid = ({
         state: QuestionState;
     } | null>(null);
     return (
-        <div className="grid grid-cols-2 gap-1">
+        <div className={TILES}>
             {entries.map((entry) => {
                 const metric = entry.value as Metric;
-                const Icon = METRIC_ICONS[metric];
                 const state = stateOf(entry.subject, game);
                 const note = stateText(state);
                 const selected = metric === value;
                 return (
-                    <button
+                    <TileButton
                         key={metric}
-                        type="button"
-                        aria-pressed={selected}
+                        kind="weather"
+                        icon={entryIcon(entry)}
+                        name={entry.name}
+                        note={note}
+                        selected={selected}
                         disabled={state.blocked && !selected}
-                        className={`${BUTTON} min-h-14 flex-col py-1 ${selected ? BUTTON_SELECTED : note ? "border-dashed bg-muted text-muted-foreground" : ""}`}
                         onClick={() =>
                             note && !selected
                                 ? setAgain({ entry, state })
                                 : onPick(entry)
                         }
-                    >
-                        <Icon aria-hidden className="size-5" />
-                        {entry.name}
-                        {note && <span className="font-semibold">{note}</span>}
-                    </button>
+                    />
                 );
             })}
             <ConfirmAgain
@@ -131,6 +119,7 @@ const Here = ({ data, draft }: { data: WeatherQuestion; draft: boolean }) => {
                         Try again
                     </button>
                 )}
+                <PinText at={data} />
             </div>
         );
     }
@@ -152,7 +141,8 @@ const Here = ({ data, draft }: { data: WeatherQuestion; draft: boolean }) => {
                     className="underline"
                 >
                     Weather data by Open-Meteo.com
-                </a>
+                </a>{" "}
+                <PinText at={data} />
             </p>
         </div>
     );
@@ -173,6 +163,7 @@ export const WeatherQuestionComponent = ({
     const update = (patch: Record<string, unknown>) =>
         updateQuestionData(questionKey, patch);
     const question = { id: "weather", key: questionKey, data } as const;
+    const Icon = questionIcon(question);
     const draft = data.answered === false && !data.submittedAt && data.drag;
     const loaded = useStore(weatherForecast)?.loadedAt;
     const area = useStore(mapGeoJSON);
@@ -190,11 +181,10 @@ export const WeatherQuestionComponent = ({
         <QuestionCard
             questionKey={questionKey}
             type="weather"
-            color={data.color}
             pickers={[
                 {
                     control: "metric",
-                    icon: <CloudSun aria-hidden className="size-5 shrink-0" />,
+                    icon: <Icon aria-hidden className="size-5 shrink-0" />,
                     label: METRICS[data.metric].name,
                     content: (close) => (
                         <MetricGrid
@@ -212,7 +202,6 @@ export const WeatherQuestionComponent = ({
                     ),
                 },
             ]}
-            pin={data}
             answer={answerText(question)}
             sub={sub}
             className={className}

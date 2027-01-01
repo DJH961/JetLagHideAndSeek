@@ -1,9 +1,15 @@
 /** Everything about where this phone is, for both roles; within `Rows`. */
 import { useStore } from "@nanostores/react";
-import { Crosshair, LocateFixed, LocateOff, MapPin, Radio } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { HELD } from "@/components/hider/spotRow";
+import {
+    Crosshair,
+    LocateFixed,
+    LocateOff,
+    MapPin,
+    Radio,
+} from "@/components/icons";
 import { setNoGps } from "@/components/map/NoGps";
 import { Row, SwitchRow } from "@/components/tabs/parts";
 import { followMe } from "@/lib/context";
@@ -55,7 +61,7 @@ const PlaceRow = () => (
     />
 );
 
-/** The one switch, for a page of its own. */
+/** The one switch, outside of the location rows. */
 export const NoGpsRow = () => (
     <SwitchRow
         icon={LocateOff}

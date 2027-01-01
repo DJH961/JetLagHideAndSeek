@@ -1,5 +1,4 @@
 import { useStore } from "@nanostores/react";
-import { CircleSlash, Dices } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -8,6 +7,7 @@ import { RulesIcon } from "@/components/curses/RulesIcon";
 import { DeckDraw } from "@/components/deck/DeckDraw";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { CircleSlash, Dices } from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";
 import { cardEffect } from "@/lib/game/curseEffects";
@@ -26,6 +26,7 @@ import {
     curses,
     gameClock,
     houseRules,
+    ownReplies,
     replies,
     rollFortuna,
     sentReplies,
@@ -40,6 +41,7 @@ import {
     type Reply,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
+import { sendings } from "@/lib/share/handshake";
 import { room } from "@/lib/share/roomSession";
 
 import { CardCount, PlayingCards } from "./CardCount";
@@ -171,6 +173,9 @@ const useNoCardsNotice = () => {
         for (const reply of sent) {
             const ask = list.find((a) => a.key === reply.key);
             if (before.has(reply.key) || !ask) continue;
+            // Its banner says so
+            if (reply.outcome === "veto") continue;
+            if (ownReplies.has(reply.key)) continue;
             const reason = noCardsReason(ask, reply, clock, rules);
             if (reason) {
                 noticeToast(CircleSlash, "No cards", {
@@ -233,7 +238,11 @@ function DrawSheet() {
     const due = useCardsDue();
     const later = useStore(postponed);
     const limit = useStore(realHandLimit);
-    const next = due.find((d) => !later.includes(d.key));
+    const sending = useStore(sendings);
+    // Not before the bar on the card is done
+    const next = due.find(
+        (d) => !later.includes(d.key) && !(`reply-${d.key}` in sending),
+    );
     useNoCardsNotice();
     const list = useStore(asks);
     const answered = useStore(replies);
@@ -258,7 +267,7 @@ function DrawSheet() {
         <Sheet key={next.key} label="Draw your cards" onDismiss={putOff}>
             <p className="text-[13px] text-muted-foreground">{next.label}</p>
             <div className="flex items-center gap-1">
-                <h2 className="min-w-0 flex-1 text-2xl font-bold">
+                <h2 className="min-w-0 flex-1 font-show text-xl leading-tight">
                     {drawText(next.cards)}
                 </h2>
                 <RulesIcon section="cards" />

@@ -1,8 +1,8 @@
 /** The small button on the map for the station views and the lines. */
 import { useStore } from "@nanostores/react";
-import { Route } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Route } from "@/components/icons";
 import { shownLines } from "@/components/map/lineOverlay";
 import { MapButton } from "@/components/map/MapButton";
 import { panel } from "@/lib/appearance";

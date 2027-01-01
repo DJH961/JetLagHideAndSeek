@@ -2,14 +2,6 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
-import {
-    BusFront,
-    ChevronDown,
-    ChevronRight,
-    ChevronsDownUp,
-    ChevronsUpDown,
-    TrainFront,
-} from "lucide-react";
 import { atom } from "nanostores";
 import { useDeferredValue, useMemo, useState } from "react";
 
@@ -24,6 +16,14 @@ import {
 } from "@/components/hider/stationsController";
 import { actionClass } from "@/components/hider/styles";
 import { kindsOf } from "@/components/hider/useStationList";
+import {
+    BusFront,
+    ChevronDown,
+    ChevronRight,
+    ChevronsDownUp,
+    ChevronsUpDown,
+    TrainFront,
+} from "@/components/icons";
 import { Row, Rows } from "@/components/tabs/parts";
 import { TabPages } from "@/components/tabs/TabPages";
 import { displayHidingZones, trainStations } from "@/lib/context";
@@ -48,7 +48,14 @@ import {
     useStationData,
 } from "./stationData";
 import { StationPage } from "./StationPage";
-import { Folding, LineRow, MODE_NAMES, Paged, StationRow } from "./StationRows";
+import {
+    Folding,
+    LineRow,
+    lineTitle,
+    MODE_NAMES,
+    Paged,
+    StationRow,
+} from "./StationRows";
 import { LinesButton, ViewChoice } from "./StationViews";
 import { Notices, Status } from "./Status";
 
@@ -451,7 +458,7 @@ export function StationsPanel() {
                         content: <OutPage />,
                     },
                     line: !!line && {
-                        title: `${MODE_NAMES[line.mode][0]} ${line.ref}`,
+                        title: lineTitle(line),
                         rules: "hiding",
                         content: <LinePage line={line} />,
                     },

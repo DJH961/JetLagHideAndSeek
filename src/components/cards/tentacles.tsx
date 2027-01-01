@@ -1,22 +1,24 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Check } from "@/components/icons";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
-import { PlaceIcon } from "@/components/PlaceIcon";
+import { PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
 import { answerPreviews, pickAnswer } from "@/lib/answerPreviews";
 import {
     mapGeoJSON,
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
-import { formatDistance } from "@/lib/edition";
+import { type Distance, formatDistance } from "@/lib/edition";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import {
-    offeredTentacles,
-    sortedDistances,
+    distancesOfTentacle,
+    kindFields,
+    measure,
     tentacleDistance,
+    valueOf,
 } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 import {
@@ -26,6 +28,7 @@ import {
 } from "@/maps/answers";
 import { findTentacleLocations, type TentacleLocationQuery } from "@/maps/api";
 import { incompleteIn, metroAround } from "@/maps/metro";
+import { tentaclePartition } from "@/maps/questions/tentacles";
 import type {
     TentacleKind,
     TentacleQuestion,
@@ -36,12 +39,13 @@ import { answerText } from "./answerLabels";
 import { answerLetter, leftText, Swatch } from "./Answers";
 import { QuestionCard } from "./base";
 import { ByHandHint, RoomAnswerNote, useAppAnswer } from "./ByHand";
-import { findCategory, rememberCategory } from "./categories";
+import { findCategory, inSentence, rememberCategory } from "./categories";
 import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls } from "./CustomControls";
 import { DistancePicker } from "./DistancePicker";
 import { EdgeWarning } from "./EdgeWarning";
 import { Held } from "./Held";
+import { PinLine } from "./PinText";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import {
     ANSWER_INFO,
@@ -74,23 +78,27 @@ export const TentacleQuestionComponent = ({
         updateQuestionData(questionKey, patch);
     const question = { id: "tentacles", key: questionKey, data } as const;
     const distance = { value: data.radius, unit: data.unit };
-    const category = findCategory("tentacles", data.locationType);
+    const kind = valueOf(data);
+    const category = findCategory("tentacles", kind);
 
-    const setCategory = (value: string) => {
+    const setCategory = (value: string, next?: Distance) => {
         rememberCategory("tentacles", value);
-        if (value === data.locationType) return;
+        if (value === kind) {
+            if (next && measure(next) !== measure(distance)) {
+                update({ radius: next.value, unit: next.unit });
+            }
+            return;
+        }
         if (value !== "custom") {
             cancelPrefill(questionKey);
-            const reach = tentacleDistance(
-                chosen,
-                value as TentacleKind,
-                size,
-                rules,
-            );
+            const reach =
+                next ??
+                tentacleDistance(chosen, value as TentacleKind, size, rules);
             update({
                 location: false,
                 answered: false,
-                locationType: value,
+                local: undefined,
+                ...kindFields("tentacles", value),
                 radius: reach.value,
                 unit: reach.unit,
             });
@@ -110,9 +118,13 @@ export const TentacleQuestionComponent = ({
         const source = data as TraditionalTentacleQuestion &
             TentacleLocationQuery;
         runPrefill(questionKey, async () => {
-            const prior = await findTentacleLocations(source);
+            const prior: Awaited<ReturnType<typeof findTentacleLocations>> =
+                data.locationType === "local"
+                    ? (await tentaclePartition(data)).points
+                    : await findTentacleLocations(source);
             return {
                 locationType: "custom",
+                local: undefined,
                 places: prior.features.map((x) => ({
                     ...x,
                     properties: {
@@ -132,20 +144,20 @@ export const TentacleQuestionComponent = ({
         <QuestionCard
             questionKey={questionKey}
             type="tentacles"
-            color={data.color}
             pickers={[
                 {
                     control: "category",
-                    icon: <PlaceIcon value={data.locationType} />,
+                    icon: <PlaceIcon value={kind as PlaceValue} />,
                     label: category.line,
                     content: (close) => (
                         <CategoryGrid
                             kind="tentacles"
                             at={data}
-                            value={data.locationType}
-                            onPick={(value) => {
+                            value={kind}
+                            distance={distance}
+                            onPick={(value, _level, next) => {
                                 close();
-                                setCategory(value);
+                                setCategory(value, next);
                             }}
                         />
                     ),
@@ -156,8 +168,13 @@ export const TentacleQuestionComponent = ({
                     content: (close) => (
                         <DistancePicker
                             label="Reach"
-                            presets={sortedDistances(
-                                offeredTentacles(chosen, size, rules),
+                            // Only what the house rules allow
+                            free={false}
+                            presets={distancesOfTentacle(
+                                chosen,
+                                kind as TentacleKind | "custom",
+                                size,
+                                rules,
                             )}
                             current={distance}
                             onPick={({ value, unit }) =>
@@ -168,7 +185,6 @@ export const TentacleQuestionComponent = ({
                     ),
                 },
             ]}
-            pin={data}
             answer={answerText(question)}
             sub={sub}
             className={className}
@@ -203,6 +219,7 @@ export const TentacleQuestionComponent = ({
             {data.locationType === "metro" && <MetroNote data={data} />}
             <EdgeWarning question={question} />
             <PlaceList question={question} disabled={!data.drag} />
+            <PinLine at={data} />
         </QuestionCard>
     );
 };
@@ -267,7 +284,7 @@ const PlaceList = ({
     const [all, setAll] = useState(false);
     const [search, setSearch] = useState("");
     const request = JSON.stringify([
-        data.locationType,
+        valueOf(data),
         data.lat,
         data.lng,
         data.radius,
@@ -303,8 +320,11 @@ const PlaceList = ({
     const selected = currentAnswerId(question);
     const worked = useAppAnswer(question);
     const onMap = useOnMap(key);
-    const category = findCategory("tentacles", data.locationType);
-    const noun = category.name.toLowerCase();
+    const category = findCategory("tentacles", valueOf(data));
+    const noun =
+        data.locationType === "local"
+            ? inSentence(category.name)
+            : category.name.toLowerCase();
 
     // Letters follow the order of the answers, not the order listed here
     const rows = (current?.places ?? [])

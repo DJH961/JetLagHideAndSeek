@@ -11,7 +11,7 @@ import { circlesOf, stopsFitting } from "@/components/hider/zones";
 import { mapGeoJSON, trainStations } from "@/lib/context";
 import type { Entry } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
-import { degreeStep, lengthStart } from "@/lib/game/rules";
+import { degreeStep, kindFields, lengthStart } from "@/lib/game/rules";
 import { INITIAL_HIDER } from "@/lib/hider";
 import type { Overlay } from "@/lib/mapOverlays";
 import { nextTask } from "@/lib/nextTask";
@@ -93,14 +93,14 @@ export const triedData = (
     }
     if (type === "tentacles") {
         return {
-            locationType: value,
+            ...kindFields(type, value),
             radius: distance!.value,
             unit: distance!.unit,
         };
     }
     if (type === "weather") return { metric: value };
     return {
-        type: value,
+        ...kindFields(type, value),
         ...degreeStep(value, sizeNow.get()),
         ...(level !== undefined && { cat: { adminLevel: level } }),
         ...lengthStart(value!, houseRules.get()),
@@ -291,9 +291,7 @@ export const tryOverlays = ({ at, list }: TryState): Overlay[] => {
         lat: at.lat,
         lng: at.lng,
         label: "Assumed seekers",
-        // A marker without it breaks the map, and all stores with it
-        initials: "?",
-        stale: false,
+        player: { names: [] },
         color: COLOR,
         permanent: true,
     };

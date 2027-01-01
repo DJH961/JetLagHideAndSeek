@@ -1,18 +1,5 @@
 import { useStore } from "@nanostores/react";
-import {
-    Blend,
-    Camera,
-    CloudSun,
-    type LucideIcon,
-    Pencil,
-    Plus,
-    Radar as RadarIcon,
-    Ruler,
-    Thermometer as ThermometerIcon,
-    Trash2,
-    Waypoints,
-} from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useState } from "react";
 
 import { CurseChoice } from "@/components/curses/CurseChoice";
 import { CurseDeckSetup } from "@/components/curses/CurseDeck";
@@ -24,10 +11,28 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import {
+    Blend,
+    Camera,
+    ClipboardPaste,
+    CloudSun,
+    type LucideIcon,
+    MapPin,
+    Pencil,
+    Plus,
+    Radar as RadarIcon,
+    Ruler,
+    Thermometer as ThermometerIcon,
+    Trash2,
+    Waypoints,
+} from "@/components/icons";
 import { ChoiceRow } from "@/components/tabs/ChoiceRow";
-import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
+import { Fold, Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { Segmented } from "@/components/ui/segmented";
+import { zoneNoun } from "@/lib/areas";
+import { mapGeoLocation, polyGeoJSON } from "@/lib/context";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
+import { gameMiddle, levelsToSwitch } from "@/lib/game/catalog";
 import { curseGroups, cursesText } from "@/lib/game/curseGroups";
 import {
     type DistanceKind,
@@ -48,26 +53,37 @@ import {
     type PhotoRule,
 } from "@/lib/game/photoRules";
 import { proposals, proposePhotos } from "@/lib/game/proposals";
+import { regionHere, regionOf, switchRegion } from "@/lib/game/regionalGame";
 import { requestRules, requestSetup } from "@/lib/game/requests";
 import {
     changedChoices,
     choicesOf,
+    CUSTOM_CHOICES,
     LENGTH_COMPARE,
+    LEVEL_CHOICES,
     type ListId,
+    localChoices,
+    otherLocalChoices,
+    othersOf,
     pickQuestions,
     type QuestionKind,
+    regionalChoices,
     standardQuestions,
     SWITCHES,
     type SwitchId,
+    switchQuestion,
+    tentaclesOf,
 } from "@/lib/game/ruleChoices";
 import {
     answerMinutes,
     freeDistance,
     hasShortList,
     isAsked,
+    regionOn,
     tentacleDistances,
     type TentacleLevel,
     tentacleLevel,
+    tentacleSetting,
     tentacleText,
 } from "@/lib/game/rules";
 import { RULE_GROUPS, ruleGroups } from "@/lib/game/ruleSummary";
@@ -108,6 +124,7 @@ const PhotoChoice = () => {
     const [editing, setEditing] = useState<string | null>(null);
     const own = ownPhotos(photos);
     const full = editing === null && own.length >= MAX_CUSTOM_PHOTOS;
+    const local = useLocalChoices("photo");
 
     const save = (change: Partial<NonNullable<Rules["photos"]>>) =>
         proposePhotos({ ...photos, ...change });
@@ -183,7 +200,7 @@ const PhotoChoice = () => {
                 </button>
             </div>
             <div>
-                <h4 className="text-[13px] font-semibold text-muted-foreground">
+                <h4 className="font-show text-[12px] text-muted-foreground">
                     Your own
                 </h4>
                 {own.map((rule) => (
@@ -260,10 +277,33 @@ const PhotoChoice = () => {
                     {bookPhotos(rules.xPhotos)
                         .filter((r) => groupOf(r) === group)
                         .map(box)}
+                    {group === "small" &&
+                        local.map(({ subject, name }) => (
+                            <label key={subject} className={checkClass}>
+                                <input
+                                    type="checkbox"
+                                    className={boxClass}
+                                    checked={isAsked(subject, rules)}
+                                    onChange={(e) =>
+                                        requestRules(
+                                            switchQuestion(
+                                                subject,
+                                                e.target.checked,
+                                                rules,
+                                            ),
+                                            `${name} (photo): ${onOff(e.target.checked)}`,
+                                        )
+                                    }
+                                />
+                                <span className="min-w-0 break-words py-1">
+                                    {name}
+                                </span>
+                            </label>
+                        ))}
                 </div>
             ))}
             <div>
-                <h4 className="text-[13px] font-semibold text-muted-foreground">
+                <h4 className="font-show text-[12px] text-muted-foreground">
                     {rules.xPhotos
                         ? "More, from the usual list"
                         : "More, from the other list"}
@@ -585,30 +625,70 @@ const RuleSwitch = ({ id }: { id: SwitchId }) => {
     );
 };
 
-const Checks = ({ list }: { list: ReturnType<typeof choicesOf> }) => {
+/** A usual question which the regional game switches says so. */
+const regionHint = (subject: string, rules: Rules) => {
+    const pack = regionOf(subject, rules);
+    return pack &&
+        ![...localChoices(pack), ...otherLocalChoices(pack)].some(
+            (x) => x.subject === subject,
+        )
+        ? `${isAsked(subject, rules) ? "On" : "Off"} for ${pack.name}`
+        : undefined;
+};
+
+interface Choice {
+    subject: string;
+    name: string;
+    /** Shown in place of the name, which says more. */
+    short?: string;
+    kind: string;
+    hint?: string;
+}
+
+/** The questions of one kind made for this place; none without its game. */
+const useLocalChoices = (kind: string) => {
     const rules = useStore(houseRules);
-    return list.map(({ subject, name }) => (
-        <label key={subject} className={cn(checkClass, "px-4")}>
-            <input
-                type="checkbox"
-                className={boxClass}
-                checked={isAsked(subject, rules)}
-                onChange={(e) =>
-                    requestRules(
-                        pickQuestions([subject], e.target.checked, rules),
-                        `${name}: ${onOff(e.target.checked)}`,
-                    )
-                }
-            />
-            <span className="min-w-0 break-words py-1">{name}</span>
-        </label>
-    ));
+    useStore(regionHere);
+    const pack = regionOn(rules);
+    return pack ? localChoices(pack).filter((x) => x.kind === kind) : [];
+};
+
+const Checks = ({ list }: { list: Choice[] }) => {
+    const rules = useStore(houseRules);
+    useStore(regionHere);
+    return list.map(
+        ({ subject, name, short, kind, hint = regionHint(subject, rules) }) => (
+            <label key={subject} className={cn(checkClass, "px-4")}>
+                <input
+                    type="checkbox"
+                    className={boxClass}
+                    checked={isAsked(subject, rules)}
+                    onChange={(e) =>
+                        requestRules(
+                            switchQuestion(subject, e.target.checked, rules),
+                            // "Museum" is in more than one kind
+                            `${name}${kind === "tentacles" ? " (tentacles)" : ""}: ${onOff(e.target.checked)}`,
+                        )
+                    }
+                />
+                <span className="min-w-0 break-words py-1">
+                    {short ?? name}
+                    {hint && (
+                        <span className="block text-[13px] text-muted-foreground">
+                            {hint}
+                        </span>
+                    )}
+                </span>
+            </label>
+        ),
+    );
 };
 
 /** The questions of one kind, those of the rulebook first. */
 const QuestionList = ({ kind }: { kind: QuestionKind }) => {
     const rules = useStore(houseRules);
     const list = choicesOf(kind);
+    const local = useLocalChoices(kind);
     const changed = changedChoices(rules).some((x) => x.kind === kind);
     return (
         <>
@@ -622,7 +702,7 @@ const QuestionList = ({ kind }: { kind: QuestionKind }) => {
                 </>
             )}
             <Rows label="More questions">
-                <Checks list={list.filter((x) => x.added)} />
+                <Checks list={[...list.filter((x) => x.added), ...local]} />
             </Rows>
             {changed && kind !== "weather" && (
                 <button
@@ -642,10 +722,89 @@ const QuestionList = ({ kind }: { kind: QuestionKind }) => {
     );
 };
 
+/** One for each level of division there is at the game area. */
+const LevelSwitches = ({ kind }: { kind: "matching" | "measuring" }) => {
+    const rules = useStore(houseRules);
+    useStore(mapGeoLocation);
+    useStore(polyGeoJSON);
+    const { lat, lng } = gameMiddle();
+    const [open, setOpen] = useState<string | null>(null);
+    const levels = levelsToSwitch({ lat, lng }, rules);
+    return choicesOf(kind)
+        .filter(
+            (x) =>
+                isAsked(x.subject, rules) &&
+                LEVEL_CHOICES.some((y) => y.question === x.subject),
+        )
+        .map(({ subject, name }) => {
+            const list = LEVEL_CHOICES.filter(
+                (x) => x.question === subject && levels.includes(x.level),
+            ).map((x) => {
+                const noun = zoneNoun(lat, lng, x.level);
+                return {
+                    subject: x.subject,
+                    kind,
+                    name: `${name}, ${noun}`,
+                    short: noun[0].toUpperCase() + noun.slice(1),
+                };
+            });
+            const on = list.filter((x) => isAsked(x.subject, rules)).length;
+            return (
+                <Fold
+                    key={subject}
+                    title={`${name}: which levels`}
+                    hint={`${on || "None"} of ${list.length} on`}
+                    open={open === subject}
+                    onToggle={() => setOpen(open === subject ? null : subject)}
+                >
+                    <Rows label={`${name}: which levels`}>
+                        <Checks list={list} />
+                    </Rows>
+                </Fold>
+            );
+        });
+};
+
+/** Radar or thermometer as a whole; the rest of the page only while it is on. */
+const WholeSwitch = ({
+    subject,
+    title,
+    hint,
+    children,
+}: {
+    subject: "radius" | "thermometer";
+    title: string;
+    hint: string;
+    children: ReactNode;
+}) => {
+    const rules = useStore(houseRules);
+    const on = isAsked(subject, rules);
+    return (
+        <>
+            <Rows>
+                <SwitchRow
+                    strong
+                    title={title}
+                    hint={hint}
+                    checked={on}
+                    onChange={(next) =>
+                        requestRules(
+                            pickQuestions([subject], next, rules),
+                            `${title}: ${onOff(next)}`,
+                        )
+                    }
+                />
+            </Rows>
+            {on && children}
+        </>
+    );
+};
+
 const KINDS = {
     matching: "Matching",
     measuring: "Measuring",
     weather: "Weather",
+    tentacles: "Tentacle",
 };
 
 const Matching = () => {
@@ -669,6 +828,7 @@ const Matching = () => {
                     }
                 />
             </Rows>
+            <LevelSwitches kind="matching" />
         </>
     );
 };
@@ -691,7 +851,12 @@ const Measuring = () => {
                     }
                 />
             </Rows>
-            {on && <QuestionList kind="measuring" />}
+            {on && (
+                <>
+                    <QuestionList kind="measuring" />
+                    <LevelSwitches kind="measuring" />
+                </>
+            )}
         </>
     );
 };
@@ -765,7 +930,7 @@ const Tentacles = () => {
         ({ reach }) => level === "both" || level === reach,
     );
     const textOf = (tentacles: TentacleLevel) =>
-        tentacleText(chosen, size, { ...rules, tentacles });
+        tentacleText(chosen, size, { ...tentacleSetting(rules), tentacles });
     return (
         <div className="flex flex-col gap-2 px-4 py-3">
             <Segmented
@@ -836,6 +1001,100 @@ const Tentacles = () => {
     );
 };
 
+/** The kinds of the other level, which the rulebook does not ask this far. */
+const OtherDistance = ({
+    reach,
+    text,
+}: {
+    reach: "near" | "far";
+    text: string;
+}) => {
+    const rules = useStore(houseRules);
+    const [open, setOpen] = useState(false);
+    useStore(regionHere);
+    const pack = regionOn(rules);
+    const list = [
+        ...othersOf(reach),
+        ...(pack ? otherLocalChoices(pack) : []).filter(
+            (x) => x.other === reach,
+        ),
+    ];
+    const on = list.filter((x) => isAsked(x.subject, rules)).length;
+    return (
+        <Fold
+            title={`Others within ${text}`}
+            hint={`Not in the rulebook. ${on || "None"} of ${list.length} on`}
+            open={open}
+            onToggle={() => setOpen(!open)}
+        >
+            <Rows label={`Others within ${text}`}>
+                <Checks list={list} />
+            </Rows>
+        </Fold>
+    );
+};
+
+/** One for each kind of those levels which are in play, by their reach. */
+const TentacleSwitches = () => {
+    const rules = useStore(houseRules);
+    const level = tentacleLevel(useStore(sizeNow), rules);
+    const now = tentacleDistances(useStore(edition) ?? "metric", rules);
+    const changed = changedChoices(rules).some((x) => x.kind === "tentacles");
+    const local = useLocalChoices("tentacles");
+    return (
+        <>
+            {TENTACLE_FIELDS.filter(
+                ({ reach }) => level === "both" || level === reach,
+            ).map(({ reach, label }) => {
+                const title = `${label}, within ${distanceText(now[reach])}`;
+                return (
+                    <Fragment key={reach}>
+                        <Heading>{title}</Heading>
+                        <Rows label={title}>
+                            <Checks
+                                list={[
+                                    ...tentaclesOf(reach),
+                                    ...local.filter((x) => x.level === reach),
+                                ]}
+                            />
+                        </Rows>
+                        <OtherDistance
+                            reach={reach}
+                            text={distanceText(now[reach])}
+                        />
+                    </Fragment>
+                );
+            })}
+            {level !== "none" && (
+                <>
+                    <Heading>Places of your own</Heading>
+                    <Rows label="Places of your own">
+                        <Checks
+                            list={CUSTOM_CHOICES.filter(
+                                (x) => x.kind === "tentacles",
+                            )}
+                        />
+                    </Rows>
+                </>
+            )}
+            {changed && level !== "none" && (
+                <button
+                    type="button"
+                    className={cn(actionClass, "mx-2")}
+                    onClick={() =>
+                        requestRules(
+                            standardQuestions("tentacles", rules),
+                            `${KINDS.tentacles} questions: the usual ones`,
+                        )
+                    }
+                >
+                    Back to the usual ones
+                </button>
+            )}
+        </>
+    );
+};
+
 const Answers = () => {
     const rules = useStore(houseRules);
     return (
@@ -843,7 +1102,7 @@ const Answers = () => {
             <AnswerTimeRow />
             <SwitchRow
                 title="Late: clock stops"
-                hint="Until they answer or somebody resumes"
+                hint="Until they answer"
                 checked={rules.clockStops !== false}
                 onChange={(clockStops) =>
                     requestRules(
@@ -852,6 +1111,19 @@ const Answers = () => {
                     )
                 }
             />
+            {rules.clockStops !== false && (
+                <SwitchRow
+                    title="Late: may be resumed"
+                    hint="Either side can let the clock run on. Not in the rulebook"
+                    checked={rules.lateResume !== false}
+                    onChange={(lateResume) =>
+                        requestRules(
+                            { lateResume },
+                            `Late answers may be resumed: ${onOff(lateResume)}`,
+                        )
+                    }
+                />
+            )}
             <SwitchRow
                 title="Late: no cards"
                 checked={rules.noCards !== false}
@@ -859,6 +1131,17 @@ const Answers = () => {
                     requestRules(
                         { noCards },
                         `No cards for late answers: ${onOff(noCards)}`,
+                    )
+                }
+            />
+            <SwitchRow
+                title="A minute between waiting questions"
+                hint="Time to play a curse. Not in the rulebook"
+                checked={rules.queueGap !== false}
+                onChange={(queueGap) =>
+                    requestRules(
+                        { queueGap },
+                        `A minute between waiting questions: ${onOff(queueGap)}`,
                     )
                 }
             />
@@ -871,26 +1154,30 @@ const Veto = () => {
     return (
         <Rows label="Asking again">
             <RuleSwitch id="xOnce" />
-            {!rules.xOnce && (
-                <ChoiceRow
-                    title="After a veto"
-                    hint={VETO_HINT[rules.veto]}
-                    value={rules.veto}
-                    options={[
-                        { value: "block", label: "Blocked" },
-                        { value: "again", label: "2x cost" },
-                    ]}
-                    onChange={(veto) =>
-                        requestRules(
-                            { veto },
-                            `After a veto: ${veto === "block" ? "blocked" : "2x cost"}`,
-                        )
-                    }
-                />
-            )}
+            <ChoiceRow
+                title="After a veto"
+                hint={
+                    !rules.xOnce
+                        ? VETO_HINT[rules.veto]
+                        : rules.veto === "block"
+                          ? "It counts as asked, so the others come first"
+                          : "It does not count as asked"
+                }
+                value={rules.veto}
+                options={[
+                    { value: "block", label: "Blocked" },
+                    { value: "again", label: rules.xOnce ? "Open" : "2x cost" },
+                ]}
+                onChange={(veto) =>
+                    requestRules(
+                        { veto },
+                        `After a veto: ${veto === "block" ? "blocked" : rules.xOnce ? "may be asked again" : "2x cost"}`,
+                    )
+                }
+            />
             <SwitchRow
                 title="Randomize can repeat"
-                hint="It may draw the same question again"
+                hint="It may draw the same question again. Off in the rulebook"
                 checked={rules.randomizeSame !== false}
                 onChange={(randomizeSame) =>
                     requestRules(
@@ -940,6 +1227,7 @@ const Radar = () => {
             />
             <SwitchRow
                 title="Radars wider than the map"
+                hint="On in the rulebook"
                 checked={rules.longRadars === true}
                 onChange={(longRadars) =>
                     requestRules(
@@ -1033,20 +1321,92 @@ const ICONS: Partial<Record<SetupPage, LucideIcon>> = {
 };
 
 /** The four groups of rules as they are now. */
-export const useRuleGroups = () =>
-    ruleGroups(
+export const useRuleGroups = () => {
+    useStore(regionHere);
+    return ruleGroups(
         useStore(houseRules),
         useStore(sizeNow),
         useStore(edition) ?? "metric",
         useStore(curseGroups),
         useStore(curseDeck)?.cards.length ?? 0,
     );
+};
+
+/** Only in a place which has questions of its own. */
+const RegionalSwitch = () => {
+    const rules = useStore(houseRules);
+    const pack = useStore(regionHere);
+    if (!pack) return null;
+    const on = regionOn(rules) === pack;
+    const { left } = regionalChoices(pack);
+    const added = localChoices(pack);
+    const text = on
+        ? `${added.filter((x) => isAsked(x.subject, rules)).length} questions made for it, ${left.filter((x) => !isAsked(x.subject, rules)).length} usual ones off`
+        : `${added.length} questions made for it, in place of ${left.length} usual ones`;
+    return (
+        <SwitchRow
+            icon={MapPin}
+            title={pack.name}
+            hint={text}
+            checked={on}
+            onChange={(next) =>
+                requestRules(
+                    switchRegion(rules, pack, next),
+                    `Regional questions of ${pack.name}: ${onOff(next)}`,
+                )
+            }
+        />
+    );
+};
+
+/** All zones, points and places of your own at once. */
+const CustomSwitch = () => {
+    const rules = useStore(houseRules);
+    const all = CUSTOM_CHOICES.map((x) => x.subject);
+    const chosen = CUSTOM_CHOICES.filter((x) => isAsked(x.subject, rules));
+    const on = chosen.length;
+    return (
+        <SwitchRow
+            icon={Pencil}
+            title="Custom questions"
+            hint={
+                on > 0 && on < all.length
+                    ? `On: ${chosen.map((x) => x.name.toLowerCase()).join(", ")}`
+                    : "Zones, points and places you draw yourself"
+            }
+            checked={on > 0}
+            onChange={(next) =>
+                requestRules(
+                    pickQuestions(all, next, rules),
+                    `Custom questions: ${onOff(next)}`,
+                )
+            }
+        />
+    );
+};
+
+const PasteSwitch = () => {
+    const on = !!useStore(houseRules).paste;
+    return (
+        <SwitchRow
+            icon={ClipboardPaste}
+            title="Paste question"
+            hint="Add one you copied, such as from a chat"
+            checked={on}
+            onChange={(paste) =>
+                requestRules({ paste }, `Paste question: ${onOff(paste)}`)
+            }
+        />
+    );
+};
 
 const Questions = () => (
     <Rows>
         {useRuleGroups()
             .find((x) => x.id === "questions")!
-            .lines.map(({ title, text, page }) => (
+            // The regional ones have their switch here
+            .lines.filter((x) => x.page !== "questions")
+            .map(({ title, text, page }) => (
                 <Row
                     key={page}
                     icon={ICONS[page]}
@@ -1055,6 +1415,9 @@ const Questions = () => (
                     onClick={() => openPage("share", `setup-${page}`)}
                 />
             ))}
+        <CustomSwitch />
+        <PasteSwitch />
+        <RegionalSwitch />
     </Rows>
 );
 
@@ -1110,19 +1473,42 @@ export const RULE_PAGES: Partial<
         rules: "measuring",
         content: <Measuring />,
     },
-    radar: { title: "Radar", rules: "radius", content: <Radar /> },
+    radar: {
+        title: "Radar",
+        rules: "radius",
+        content: (
+            <WholeSwitch
+                subject="radius"
+                title="Radar questions"
+                hint="Are you within this distance of us?"
+            >
+                <Radar />
+            </WholeSwitch>
+        ),
+    },
     thermometer: {
         title: "Thermometer",
         rules: "thermometer",
-        content: <Thermometer />,
+        content: (
+            <WholeSwitch
+                subject="thermometer"
+                title="Thermometer questions"
+                hint="Did we get closer to you?"
+            >
+                <Thermometer />
+            </WholeSwitch>
+        ),
     },
     tentacles: {
         title: "Tentacles",
         rules: "tentacles",
         content: (
-            <Rows>
-                <Tentacles />
-            </Rows>
+            <>
+                <Rows>
+                    <Tentacles />
+                </Rows>
+                <TentacleSwitches />
+            </>
         ),
     },
     photos: {

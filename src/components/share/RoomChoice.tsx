@@ -1,8 +1,8 @@
 /** The fields for starting and joining a room. */
 import { useStore } from "@nanostores/react";
-import { EyeOff, Search } from "lucide-react";
 import { useId } from "react";
 
+import { HiderIcon, SeekerIcon } from "@/components/icons";
 import { Checkbox } from "@/components/ui/checkbox";
 import { followMe } from "@/lib/context";
 import { hider } from "@/lib/hider";
@@ -45,8 +45,8 @@ export const useRoomChoice = () => {
 };
 
 const ROLES = [
-    { role: "seeker", name: "Seeker", task: "I search", icon: Search },
-    { role: "hider", name: "Hider", task: "I hide", icon: EyeOff },
+    { role: "seeker", name: "Seeker", task: "I search", icon: SeekerIcon },
+    { role: "hider", name: "Hider", task: "I hide", icon: HiderIcon },
 ] as const;
 
 export const RoleButtons = ({

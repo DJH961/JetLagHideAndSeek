@@ -3,7 +3,6 @@
  * said in `curseSpecs.ts`. They stand the same on every phone.
  */
 import { useStore } from "@nanostores/react";
-import { Dices, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import {
@@ -13,6 +12,7 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { Dices, Minus, Pause, Play, Plus, RotateCcw } from "@/components/icons";
 import { clockTime } from "@/components/photo/util";
 import { Note } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";
@@ -43,7 +43,7 @@ import { Die, DieInput } from "./Die";
 
 export const rollDie = () => 1 + Math.floor(Math.random() * 6);
 
-const big = "text-2xl font-bold tabular-nums";
+const big = "font-clock text-[28px] leading-8";
 const pausesNow = () => gameClock.get()?.pauses ?? [];
 const paused = (from: number) =>
     overlap(pausesNow(), from, Math.max(from, gameNow()));

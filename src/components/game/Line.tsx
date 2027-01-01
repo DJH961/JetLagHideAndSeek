@@ -3,10 +3,10 @@
  * what it is, one line of detail, and what can be done about it.
  */
 import { useStore } from "@nanostores/react";
-import { ChevronRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { ChevronRight, type LucideIcon } from "@/components/icons";
 import { topFresh, type TopTone } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 

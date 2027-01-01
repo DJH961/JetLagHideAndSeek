@@ -10,11 +10,14 @@ import { changeHouseRules, mySide, setAnswerTimes } from "./clock";
 import { liftBlocking } from "./curses";
 import {
     askOf,
+    dropPhotoDraft,
     gameClock,
     gameNow,
     hold,
     isLocked,
     isPhotoKey,
+    photoAsDraft,
+    photoDrafts,
     queue,
     records,
     replyOf,
@@ -123,6 +126,7 @@ export const clearQuestions = () => {
             soon,
         );
     }
+    photoDrafts.get().forEach((d) => dropPhotoDraft(d.key));
     questions.set(questions.get().filter((q) => !canDeleteAlone(q.key)));
 };
 
@@ -421,7 +425,13 @@ export const agreeRequest = (id: string) => {
     if (request.type !== "delete")
         return write({ ...request, state: "agreed" });
     // A question on the map is the seekers' to remove, see `ledger.ts`
-    write({ ...request, state: "agreed" }, photoRecords(request.key));
+    write(
+        { ...request, state: "agreed" },
+        {
+            ...(request.back && photoAsDraft(request.key)),
+            ...photoRecords(request.key),
+        },
+    );
 };
 
 export const declineRequest = (id: string) => {

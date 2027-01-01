@@ -3,10 +3,10 @@
  * it starts and stops. Silent, as sound gives away.
  */
 import { useStore } from "@nanostores/react";
-import { Flag, TriangleAlert } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect } from "react";
 
+import { Flag, TriangleAlert } from "@/components/icons";
 import { formatDistance } from "@/lib/edition";
 import { second } from "@/lib/game/ledger";
 import { formatClock } from "@/lib/game/model";

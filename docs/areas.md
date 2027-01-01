@@ -92,7 +92,31 @@ local curse cards, its own time zone and a ready-made game area.
 | `timetable`             | `{ "credit": "Timetable: ..., CC BY" }`: `public/areas/<id>/service.json` exists.                                                                                                                                                                                                                                                      |
 | `cards`                 | `true`: `cards.json` is in the folder, the regional curses. A game has them when more than half of its area is inside; only then are they loaded. Each has `id` (never change or reuse it), `name`, `cost`, `blocks`, `task` (at most 300 characters; `{a/b/c}` for small, medium, large), and optionally `minutes`, `region`, `spec`. |
 | `cardRegions`           | `{ "city": { "label": "...", "bbox": [w, s, e, n], "maxKm": 20 } }`: cards with `"region": "city"` show only for a game within it.                                                                                                                                                                                                     |
-| `ready`                 | A game area to pick: `outline`, `stations` (`id`, `name`, `lat`, `lng`, `types`, `seasonal`), `aliases`, `detail`. Types: Train, Train halt, Light rail, Funicular, Ferry.                                                                                                                                                             |
+| `ready`                 | A game area to pick: `outline`, `stations` (`id`, `name`, `lat`, `lng`, `types`, `seasonal`), `aliases`, `detail`, `start` (`size`, and `minutes` of hiding, in place of what the app suggests by size and stations). Types: Train, Train halt, Light rail, Funicular, Ferry.                                                          |
+
+### Regional game and ships
+
+Both are offered only while the game is played in the area; elsewhere nothing
+shows of them.
+
+- `placeData`: `{ "version": "2026-12-31" }` says that
+  `public/areas/<id>/places.json` exists: `points` by set (`[id, name, lat, lng]`)
+  and `lines` by set (lists of `[lng, lat]`).
+- `questions`: questions about the place. `id` (never change or reuse it), `name`,
+  `plural`, `group` (`Transit`, `Places of interest` or `Natural`, its place in the
+  menu), `about` (`points`, `lines` such as a shore, or `ending` of station
+  names), `set` or `endings`, and `kinds`: `{ "kind": "tentacles", "reach": 25 }`,
+  `matching` or `measuring`, each with a switch; `"off": true` starts it off.
+  `reach` (km) only says whether it is a small tentacle (up to 5) or a large one;
+  how far it reaches is the distance of the house rules for that size.
+- `swapsOut`: questions with no use here, such as `"measuring:coastline"`. They
+  start off with the regional game, and each can be switched on again.
+- `swapsIn`: the opposite, such as `"matching:foreign-country"`.
+- `photos`: photo questions: `id`, `name`, `must`, `note`.
+- `ships`: lines of ships which can be added one by one: `id`, `name`, `ticket`
+  (`included` or `extra`), `season`, `trips`, `price`, `link`, `lines` (their names
+  in `lines.json`) and `stops`. A stop with `at` belongs to that listed station;
+  one with `"off": true` stays off when its line is switched on.
 
 `spec` holds what the app adds to a card: `details` (finer rules), `tools`,
 `shots`, `noTransit` and so on, as in `src/lib/game/curseSpecs.ts`.

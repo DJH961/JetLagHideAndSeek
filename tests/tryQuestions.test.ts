@@ -143,7 +143,9 @@ describe("trying questions", () => {
             "area",
         ]);
         // The map cannot draw a seeker without
-        expect(tryOverlays(tryState.get())[0]).toMatchObject({ initials: "?" });
+        expect(tryOverlays(tryState.get())[0]).toMatchObject({
+            player: { names: [] },
+        });
         expect(tryOverlays(NOTHING_TRIED)).toEqual([]);
     });
 });

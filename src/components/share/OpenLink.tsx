@@ -1,6 +1,6 @@
-import { FileUp, Link } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { FileUp, Link } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { openFileText, openText } from "@/lib/share/incoming";
 

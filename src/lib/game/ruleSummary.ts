@@ -1,4 +1,5 @@
 /** The house rules in words, in the four groups of the set-up. */
+import { regionalCategories } from "@/components/cards/categories";
 import type { Edition, GameSize } from "@/lib/edition";
 import type { SetupPage } from "@/lib/gameTab";
 
@@ -14,17 +15,28 @@ import { photosInPlay } from "./photoRules";
 import { restText } from "./rests";
 import {
     choicesOf,
+    CUSTOM_CHOICES,
     LENGTH_COMPARE,
+    LEVEL_CHOICES,
+    type Preset,
     PRESET_NAMES,
+    type QuestionChoice,
     type QuestionKind,
+    regionalChoices,
 } from "./ruleChoices";
 import {
     answerMinutes,
     freeDistance,
     hasShortList,
     isAsked,
+    levelTentacles,
     offeredDistances,
+    regionOn,
+    tentacleDistances,
+    tentacleOffers,
+    tentacleSetting,
     tentacleText,
+    withoutRegion,
 } from "./rules";
 
 export type RuleGroupId = "questions" | "asking" | "cards" | "map";
@@ -56,27 +68,43 @@ export const RULE_GROUPS: Record<RuleGroupId, string> = {
     map: "Rests and map edge",
 };
 
+/** "with A, with B", or "3 more" when that would be long. */
+const some = (list: QuestionChoice[], word: "with" | "without") =>
+    !list.length
+        ? ""
+        : list.length <= 2
+          ? list.map((x) => `${word} ${x.name}`).join(", ")
+          : `${list.length} ${word === "with" ? "more" : "fewer"}`;
+
 const questionLine = (
     kind: QuestionKind,
     title: string,
-    rules: HouseRules,
+    allRules: HouseRules,
 ): RuleLine => {
     const all = choicesOf(kind);
+    // The regional game is said in a line of its own
+    const rules = withoutRegion(allRules);
+    const count =
+        all.filter((x) => x.group !== "Custom" && isAsked(x.subject, allRules))
+            .length +
+        (kind === "weather" ? 0 : regionalCategories(kind, allRules).length);
     const on = all.filter((x) => isAsked(x.subject, rules));
     const more = on.filter((x) => !isAsked(x.subject, {}));
     const fewer = all.filter(
         (x) => isAsked(x.subject, {}) && !isAsked(x.subject, rules),
     );
-    const some = (list: typeof all, word: string) =>
-        !list.length
-            ? ""
-            : list.length <= 2
-              ? list.map((x) => `${word} ${x.name}`).join(", ")
-              : `${list.length} ${word === "with" ? "more" : "fewer"}`;
+    const levelsOff = LEVEL_CHOICES.filter(
+        (x) =>
+            x.kind === kind &&
+            isAsked(x.question, rules) &&
+            !isAsked(x.subject, rules),
+    ).length;
     const differs = [
         some(more, "with"),
         some(fewer, "without"),
         kind === "matching" && rules.xLevels && "large divisions only",
+        levelsOff > 0 &&
+            `without ${levelsOff} ${levelsOff === 1 ? "level" : "levels"} of divisions`,
         kind === "matching" &&
             isAsked("matching:same-length-station", rules) &&
             !isAsked(LENGTH_COMPARE, rules) &&
@@ -104,9 +132,64 @@ const questionLine = (
     }
     return {
         title,
-        text: [`${on.length} questions`, ...differs].join(", "),
+        text: [`${count} questions`, ...differs].join(", "),
         page: kind,
         own: differs.length ? `${kind} ${differs.join(", ")}` : undefined,
+    };
+};
+
+const tentacleLine = (
+    all: HouseRules,
+    size: GameSize,
+    chosen: Edition,
+): RuleLine => {
+    const text = (rules: HouseRules | object) =>
+        tentacleText(chosen, size, rules);
+    const rules = withoutRegion(all);
+    const level = text(tentacleSetting(rules));
+    // Those the level leaves out are not missed one by one
+    const fewer = choicesOf("tentacles").filter(
+        ({ subject }) =>
+            levelTentacles(size, rules).some(
+                (x) => subject === `tentacles:${x}`,
+            ) && !isAsked(subject, rules),
+    );
+    const custom = CUSTOM_CHOICES.filter(
+        (x) =>
+            x.kind === "tentacles" &&
+            level !== "none" &&
+            isAsked(x.subject, rules) !== isAsked(x.subject, {}),
+    );
+    const added = custom.filter((x) => isAsked(x.subject, rules));
+    const gone = custom.filter((x) => !added.includes(x));
+    const offers = tentacleOffers(size, rules).map((x) => x.subject);
+    const reaches = tentacleDistances(chosen, rules);
+    const more = choicesOf("tentacles").flatMap((x) =>
+        x.other && offers.includes(x.subject)
+            ? {
+                  ...x,
+                  name: `${x.short} within ${distanceText(reaches[x.other])}`,
+              }
+            : [],
+    );
+    const without = [
+        some([...fewer, ...gone], "without"),
+        some([...more, ...added], "with"),
+    ]
+        .filter(Boolean)
+        .join(", ");
+    const own = [
+        level !== text({}) &&
+            (level === "none" ? "no tentacles" : `tentacles ${level}`),
+        without && (level === text({}) ? `tentacles ${without}` : without),
+    ].filter(Boolean);
+    return {
+        title: "Tentacles",
+        text: [upper(text(all)), text(all) !== "none" && without]
+            .filter(Boolean)
+            .join(", "),
+        page: "tentacles",
+        own: own.join(", ") || undefined,
     };
 };
 
@@ -118,6 +201,15 @@ const distanceLine = (
     chosen: Edition,
 ): RuleLine => {
     const radar = type === "radius";
+    const page = radar ? "radar" : "thermometer";
+    if (!isAsked(type, rules)) {
+        return {
+            title,
+            text: "Left out",
+            page,
+            own: `no ${title.toLowerCase()}`,
+        };
+    }
     const free = freeDistance(type, rules);
     const name = title.toLowerCase();
     const own = [
@@ -140,12 +232,29 @@ const distanceLine = (
         ]
             .filter(Boolean)
             .join(", "),
-        page: radar ? "radar" : "thermometer",
+        page,
         own: own.join(", ") || undefined,
     };
 };
 
 const upper = (text: string) => text && text[0].toUpperCase() + text.slice(1);
+
+const regionalLine = (rules: HouseRules): RuleLine[] => {
+    const pack = regionOn(rules);
+    if (!pack) return [];
+    const { added } = regionalChoices(pack);
+    const on = added.filter((x) => isAsked(x.subject, rules)).length;
+    return [
+        {
+            title: "Regional questions",
+            // Stays with the place, whichever set is chosen
+            stays: true,
+            text: `${pack.name}, ${on} of ${added.length} in play`,
+            page: "questions",
+            own: `regional questions of ${pack.name}`,
+        },
+    ];
+};
 
 export const ruleGroups = (
     rules: HouseRules,
@@ -156,17 +265,20 @@ export const ruleGroups = (
     /** How many numbered curse cards were entered. */
     numbered = 0,
 ): RuleGroup[] => {
-    const tentacles = tentacleText(chosen, size, rules);
-    const usualTentacles = tentacleText(chosen, size, {});
-    const photos = photosInPlay(size, rules.photos, rules.xPhotos);
-    const usualPhotos = photosInPlay(size);
+    const photos = photosInPlay(size, rules.photos, rules.xPhotos, rules);
+    const ownPhotos = photosInPlay(size, rules.photos, rules.xPhotos, {});
+    const usualPhotos = photosInPlay(size, undefined, false, {});
     const samePhotos =
-        photos.map((x) => x.id).join() === usualPhotos.map((x) => x.id).join();
+        ownPhotos.map((x) => x.id).join() ===
+        usualPhotos.map((x) => x.id).join();
     const minutes = answerMinutes("radius", size, rules);
     const photoMinutes = answerMinutes("photo", size, rules);
     const late = [
         rules.clockStops === false && "clock runs on",
         rules.noCards === false && "cards all the same",
+        rules.clockStops !== false &&
+            rules.lateResume === false &&
+            "no resuming",
     ].filter(Boolean);
     const undo = rules.undoSeconds ?? UNDO_SECONDS;
     const randomize = [
@@ -190,17 +302,7 @@ export const ruleGroups = (
                 questionLine("measuring", "Measuring", rules),
                 distanceLine("radius", "Radar", rules, size, chosen),
                 distanceLine("thermometer", "Thermometer", rules, size, chosen),
-                {
-                    title: "Tentacles",
-                    text: upper(tentacles),
-                    page: "tentacles",
-                    own:
-                        tentacles === usualTentacles
-                            ? undefined
-                            : tentacles === "none"
-                              ? "no tentacles"
-                              : `tentacles ${tentacles}`,
-                },
+                tentacleLine(rules, size, chosen),
                 {
                     title: "Photos",
                     text: `${photos.length} questions${rules.xPhotos ? ", the other list" : ""}`,
@@ -209,9 +311,20 @@ export const ruleGroups = (
                         ? "the other photos"
                         : samePhotos
                           ? undefined
-                          : `${photos.length} photos`,
+                          : `${ownPhotos.length} photos`,
                 },
                 questionLine("weather", "Weather", rules),
+                ...(rules.paste
+                    ? [
+                          {
+                              title: "Paste question",
+                              text: "On",
+                              page: "questions",
+                              own: "pasting questions",
+                          } satisfies RuleLine,
+                      ]
+                    : []),
+                ...regionalLine(rules),
             ],
         },
         {
@@ -234,6 +347,9 @@ export const ruleGroups = (
                         [
                             rules.clockStops !== false && "Clock stops",
                             rules.noCards !== false && "No cards",
+                            rules.clockStops !== false &&
+                                rules.lateResume === false &&
+                                "No resuming",
                         ]
                             .filter(Boolean)
                             .join(", ") || "No consequence",
@@ -241,16 +357,26 @@ export const ruleGroups = (
                     own: late.length ? `late: ${late.join(", ")}` : undefined,
                 },
                 {
-                    title: "After a veto",
-                    text: rules.xOnce
-                        ? "May be asked again"
-                        : rules.veto === "block"
-                          ? "Blocked"
-                          : "Again, 2x cost",
+                    title: "Between waiting questions",
+                    text: rules.queueGap === false ? "No break" : "1 min",
                     page: "asking",
                     own:
-                        rules.veto === "again" && !rules.xOnce
-                            ? "vetoed questions again at 2x cost"
+                        rules.queueGap === false
+                            ? "no minute between waiting questions"
+                            : undefined,
+                },
+                {
+                    title: "After a veto",
+                    text:
+                        rules.veto === "block"
+                            ? "Blocked"
+                            : rules.xOnce
+                              ? "May be asked again"
+                              : "Again, 2x cost",
+                    page: "asking",
+                    own:
+                        rules.veto === "again"
+                            ? `vetoed questions again${rules.xOnce ? "" : " at 2x cost"}`
                             : undefined,
                 },
                 {
@@ -362,14 +488,19 @@ export const ruleGroups = (
     ];
 };
 
-/** What goes when Standard or Expert is chosen, as lines of a list. */
+/** What goes when one of the three sets is chosen, as lines of a list. */
 export const ownChoices = (groups: RuleGroup[]) =>
     groups.flatMap(({ title, lines }) => {
         const own = lines.flatMap((x) => x.goes ?? ((!x.stays && x.own) || []));
         return own.length ? [`${title}: ${own.join("; ")}`] : [];
     });
 
-/** One line for a group: what differs, else "Standard". */
-export const groupSummary = ({ lines }: RuleGroup) =>
-    upper(lines.flatMap((x) => x.own ?? []).join("; ")) ||
-    PRESET_NAMES.standard;
+/** One line for a group: what differs, else the name of the set. */
+export const groupSummary = (
+    { lines }: RuleGroup,
+    preset: Preset | null = null,
+) => {
+    const book = preset === "standard";
+    const own = lines.flatMap((x) => (book && !x.stays ? [] : (x.own ?? [])));
+    return upper(own.join("; ")) || PRESET_NAMES[book ? "standard" : "common"];
+};

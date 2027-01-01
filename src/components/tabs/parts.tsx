@@ -1,12 +1,12 @@
 /** What the tabs are built of, so that they all look the same. */
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
+
 import {
     ChevronDown,
     ChevronRight,
     ChevronUp,
     type LucideIcon,
-} from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
-
+} from "@/components/icons";
 import { SwitchMark } from "@/components/settingsParts";
 import { cn } from "@/lib/utils";
 
@@ -558,9 +558,12 @@ export const Heading = ({
     big,
     right,
     id,
+    plain,
 }: {
     children: ReactNode;
     big?: boolean;
+    /** A sentence, a question or a name: no capitals. */
+    plain?: boolean;
     /** At the end of the line. */
     right?: ReactNode;
     id?: string;
@@ -569,12 +572,45 @@ export const Heading = ({
         <h3
             id={id}
             className={cn(
-                "min-w-0 flex-1 font-semibold tabular-nums",
-                big ? "text-[17px]" : "text-[13px]",
+                "min-w-0 flex-1 tabular-nums",
+                plain ? "font-semibold" : "font-show leading-tight",
+                big
+                    ? plain
+                        ? "text-[17px]"
+                        : "text-[15px]"
+                    : plain
+                      ? "text-[13px]"
+                      : "text-[12px]",
             )}
         >
             {children}
         </h3>
         {right}
     </div>
+);
+
+/** Closed, but there: what is typed or loaded in it stays. */
+export const Fold = ({
+    open,
+    onToggle,
+    children,
+    ...row
+}: {
+    open: boolean;
+    onToggle: () => void;
+    children: ReactNode;
+} & Pick<ComponentProps<typeof Row>, "icon" | "title" | "hint">) => (
+    <>
+        <Rows>
+            <Row
+                {...row}
+                strong
+                arrow={open ? "up" : "down"}
+                onClick={onToggle}
+            />
+        </Rows>
+        <div className={cn("flex flex-col gap-2 pb-2", !open && "hidden")}>
+            {children}
+        </div>
+    </>
 );

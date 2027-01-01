@@ -4,22 +4,21 @@
  */
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
+import { computed } from "nanostores";
+import { useEffect, useRef, useState } from "react";
+
+import { useEdition } from "@/components/cards/shared";
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
-    Camera,
     Check,
     CircleSlash,
     Dices,
     ListChecks,
     Pencil,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-
-import { useEdition } from "@/components/cards/shared";
-import { actionClass, primaryClass } from "@/components/hider/styles";
-import { PlaceIcon } from "@/components/PlaceIcon";
+} from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
+import { entryIcon, SubjectTile } from "@/components/SubjectTile";
 import { Pair } from "@/components/tabs/parts";
-import { TypeIcon } from "@/components/TypeIcon";
 import { showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import {
@@ -40,7 +39,7 @@ import {
     second,
 } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
-import { QUESTION_LABELS } from "@/lib/questionStyle";
+import { QUESTION_NAMES } from "@/lib/questionStyle";
 import { cn } from "@/lib/utils";
 import type { Question } from "@/maps/schema";
 
@@ -52,6 +51,11 @@ const seen = persistentAtom<string[]>("drawsSeen", [], {
     decode: JSON.parse,
 });
 const idOf = (draw: Draw) => `${draw.from}@${draw.reply}@${draw.key}`;
+/** Whether the reel has told what was drawn, for the banner after it. */
+export const drawSeen = computed(
+    seen,
+    (list) => (draw: Draw) => list.includes(idOf(draw)),
+);
 
 /** How long the result stays after the reel has stopped. */
 const STAY_MS = 2000;
@@ -250,14 +254,13 @@ const useNothingLeft = (askKey: number) => {
 
 const ROW = 48;
 
-const OptionIcon = ({ option }: { option: DrawOption }) =>
-    option.type === "photo" ? (
-        <Camera aria-hidden className="size-6 shrink-0" />
-    ) : option.value ? (
-        <PlaceIcon value={option.value as any} className="size-6" />
-    ) : (
-        <TypeIcon type={option.type as Question["id"]} className="size-6" />
-    );
+const OptionIcon = ({ option }: { option: DrawOption }) => (
+    <SubjectTile
+        kind={option.type}
+        icon={entryIcon(option)}
+        className="size-8"
+    />
+);
 
 const still = () =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -313,7 +316,7 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
         if (done) setTold(`Drawn: ${drawn.label}`);
     }, [done]);
 
-    const title = `Random ${photo ? "photo" : QUESTION_LABELS[drawn.type as Question["id"]].toLowerCase()} question`;
+    const title = `Random ${photo ? "photo" : QUESTION_NAMES[drawn.type as Question["id"]].toLowerCase()} question`;
 
     return (
         <Sheet label={title} onDismiss={close}>

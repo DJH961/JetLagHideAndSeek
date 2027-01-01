@@ -7,14 +7,34 @@
 import { computed } from "nanostores";
 
 import { questions } from "@/lib/context";
-import { asks, records, sentReplies } from "@/lib/game/ledger";
+import {
+    asks,
+    type PhotoDraft,
+    photoDrafts,
+    records,
+    sentReplies,
+} from "@/lib/game/ledger";
 import type { Ask } from "@/lib/game/model";
 import { curseTitle, numberWith } from "@/lib/questionStyle";
 import { room } from "@/lib/share/roomSession";
 import type { Questions } from "@/maps/schema";
 
+/** With the photo drafts where they were added. */
+export const withPhotoDrafts = (
+    list: readonly { key: number }[],
+    drafts: readonly Pick<PhotoDraft, "key" | "place">[],
+) => {
+    const found = [...list];
+    [...drafts]
+        .sort((a, b) => (a.place ?? Infinity) - (b.place ?? Infinity) || 0)
+        .forEach(({ key, place = Infinity }, i) =>
+            found.splice(place + i, 0, { key }),
+        );
+    return found;
+};
+
 export const numberQuestions = (
-    list: Questions,
+    list: readonly { key: number }[],
     /** Oldest first, as in `asks`. */
     asked: Pick<Ask, "key" | "type" | "at">[],
     /** Drawn after a randomize: the key of the new one to that of the old. */
@@ -74,6 +94,7 @@ let memo:
     | {
           list: Questions;
           asked: Ask[];
+          drafts: PhotoDraft[];
           drawn: Map<number, number>;
           inRoom: boolean;
           found: Map<number, number>;
@@ -83,11 +104,13 @@ let memo:
 /** Worked out once per change; the same map while no number changes. */
 export const numbersOf = (list: Questions) => {
     const asked = asks.get();
+    const drafts = photoDrafts.get();
     const drawn = drawnFrom.get();
     const inRoom = !!room.get();
     if (
         memo?.list !== list ||
         memo.asked !== asked ||
+        memo.drafts !== drafts ||
         memo.drawn !== drawn ||
         memo.inRoom !== inRoom
     ) {
@@ -98,7 +121,10 @@ export const numbersOf = (list: Questions) => {
             : asked;
         const next = numberQuestions(
             // What a curse put there was never asked, so it has no number
-            list.filter((q) => !curseTitle(q)),
+            withPhotoDrafts(
+                list.filter((q) => !curseTitle(q)),
+                drafts,
+            ),
             real,
             drawn,
         );
@@ -106,7 +132,14 @@ export const numbersOf = (list: Questions) => {
         const same =
             old?.size === next.size &&
             [...next].every(([key, number]) => old.get(key) === number);
-        memo = { list, asked, drawn, inRoom, found: same ? old! : next };
+        memo = {
+            list,
+            asked,
+            drafts,
+            drawn,
+            inRoom,
+            found: same ? old! : next,
+        };
     }
     return memo.found;
 };
@@ -139,6 +172,7 @@ export const questionNumber = (list: Questions, key: number) =>
 numberWith(questionNumber);
 
 /** For components: changes only when a number does. */
-export const numbers = computed([questions, asks, drawnFrom], (list) =>
-    numbersOf(list),
+export const numbers = computed(
+    [questions, asks, photoDrafts, drawnFrom],
+    (list) => numbersOf(list),
 );

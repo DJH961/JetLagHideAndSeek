@@ -1,6 +1,6 @@
-import { Send } from "lucide-react";
 import { useState } from "react";
 
+import { Send } from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import { ShareMyMap } from "@/components/share/ShareMyMap";
 import { Button } from "@/components/ui/button";

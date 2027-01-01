@@ -1,10 +1,10 @@
 /** One tap for a game by train: all train stations of the game area. */
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
-import { Check, TrainFront } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass } from "@/components/hider/styles";
+import { Check, TrainFront } from "@/components/icons";
 import { type AreaPack, packAt } from "@/lib/areas";
 import {
     disabledStations,

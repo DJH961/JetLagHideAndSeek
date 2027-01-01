@@ -1,7 +1,13 @@
-import { ChevronLeft, ChevronRight, Download, X, ZoomIn } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { actionClass } from "@/components/hider/styles";
+import {
+    ChevronLeft,
+    ChevronRight,
+    Download,
+    X,
+    ZoomIn,
+} from "@/components/icons";
 import { photoFile } from "@/lib/game/photos";
 
 import { savePicture } from "./send";

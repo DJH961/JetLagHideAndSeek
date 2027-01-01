@@ -34,6 +34,7 @@ import {
 } from "@/lib/context";
 import { gameClock, houseRules, sizeNow } from "@/lib/game/ledger";
 import { startPhotoSpots } from "@/lib/game/photoSpotMap";
+import { regionHere } from "@/lib/game/regionalGame";
 import { gps, noGps } from "@/lib/gps";
 import { hider, hidesLocation } from "@/lib/hider";
 import { tokenColor } from "@/lib/hiderController";
@@ -77,7 +78,7 @@ import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
 import { MapButtons } from "./map/MapButton";
 import { attachMeasure } from "./map/measure";
-import { NoGpsButton } from "./map/NoGps";
+import { MyPlaceMarker } from "./map/NoGps";
 import { attachOverlays } from "./map/overlayLayers";
 import { attachRoundOver } from "./map/roundOver";
 import { RoundOver } from "./map/RoundOverFrame";
@@ -86,6 +87,7 @@ import { SatelliteLayer } from "./map/SatelliteLayer";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { attachWalk } from "./map/walkLayer";
+import { WalkLegend } from "./map/WalkLegend";
 import { ZoomButtons } from "./map/ZoomButtons";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
@@ -264,19 +266,20 @@ export const Map = ({ className }: { className?: string }) => {
                     });
                 })}
                 <DraggableMarkers />
+                <MyPlaceMarker />
                 <CornerButtons>
                     <ZoomButtons />
                     <MapButtons>
                         <SatelliteButton />
                         <MapViews />
                         <ShowMeButton />
-                        <NoGpsButton />
                         <SyncButton />
                     </MapButtons>
                     <LeaveFullscreen />
                 </CornerButtons>
                 <PolygonDraw />
                 <MapBar />
+                <WalkLegend />
                 <SearchBar />
                 <RoundOver />
                 <ScaleControl position="bottomleft" />
@@ -671,10 +674,11 @@ export const Map = ({ className }: { className?: string }) => {
         const stopRoom = room.listen((next, previous) => {
             if (!next !== !previous) fillContextMenu(map);
         });
-        const stopRules = [gameClock, houseRules, sizeNow].map((store) =>
-            (store as { listen: (run: () => void) => () => void }).listen(() =>
-                fillContextMenu(map),
-            ),
+        const stopRules = [gameClock, houseRules, sizeNow, regionHere].map(
+            (store) =>
+                (store as { listen: (run: () => void) => () => void }).listen(
+                    () => fillContextMenu(map),
+                ),
         );
         return () => {
             stopRules.forEach((stop) => stop());

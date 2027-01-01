@@ -1,6 +1,5 @@
 /** Curse of the Long Shot: the circle, the guess, the verdict and the freeze. */
 import { useStore } from "@nanostores/react";
-import { MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
@@ -14,6 +13,7 @@ import {
     stationOf,
     useStationList,
 } from "@/components/hider/useStationList";
+import { MapPin } from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import { trainStations } from "@/lib/context";
 import { metres } from "@/lib/game/cursePlace";

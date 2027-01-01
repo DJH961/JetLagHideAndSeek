@@ -29,7 +29,7 @@ export const stoppingNow = (now = gameNow()) =>
 /** From now on the clock runs, whatever becomes of these questions. */
 export const resumeLate = () => {
     const late = stoppingNow();
-    if (!late.length) return false;
+    if (!late.length || houseRules.get().lateResume === false) return false;
     const { clientId, name = "" } = room.get() ?? {};
     const at = Math.round(gameNow());
     writeRecords(

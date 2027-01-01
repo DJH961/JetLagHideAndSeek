@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react";
-import { Copy, Download, Send, Share2 } from "lucide-react";
 import { useState } from "react";
 
+import { Copy, Download, Send, Share2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { hider } from "@/lib/hider";
 import { mapForSharing } from "@/lib/share/compare";

@@ -1,9 +1,9 @@
 /** At the top of the map: the area which is on its way, or was just chosen. */
 import { useStore } from "@nanostores/react";
-import { LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { useEffect } from "react";
 
 import { actionClass } from "@/components/hider/styles";
+import { LoaderCircle, TriangleAlert, X } from "@/components/icons";
 import { panel } from "@/lib/appearance";
 import {
     areaChange,

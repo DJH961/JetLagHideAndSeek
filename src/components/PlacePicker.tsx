@@ -1,4 +1,6 @@
 import { useStore } from "@nanostores/react";
+import { useEffect, useState } from "react";
+
 import {
     Check,
     ChevronsUpDown,
@@ -8,9 +10,7 @@ import {
     TriangleAlert,
     Undo2,
     X,
-} from "lucide-react";
-import { useEffect, useState } from "react";
-
+} from "@/components/icons";
 import {
     AlertDialog,
     AlertDialogAction,

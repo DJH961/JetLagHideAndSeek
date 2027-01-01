@@ -42,6 +42,14 @@ export const rulesSchema = z.object({
     xVeto: flag,
     xCurses: flag,
     picks: z.record(z.boolean()).optional(),
+    regional: z
+        .record(
+            z.object({
+                on: z.boolean(),
+                picks: z.record(z.boolean()).optional(),
+            }),
+        )
+        .optional(),
     photos: z
         .object({
             picked: z.record(z.boolean()).optional(),
@@ -62,6 +70,9 @@ export const rulesSchema = z.object({
     photoMinutes: minutes,
     clockStops: flag,
     noCards: flag,
+    lateResume: flag,
+    queueGap: flag,
+    paste: flag,
     randomizeSame: flag,
     randomizeTime: z.enum(["new", "rest"]).optional(),
     edge: z.enum(["inside", "zone"]).optional(),
@@ -302,11 +313,15 @@ const USUAL = {
     xVeto: undefined,
     xCurses: undefined,
     picks: undefined,
+    regional: undefined,
     undoSeconds: UNDO_SECONDS,
     minutes: undefined,
     photoMinutes: undefined,
     clockStops: true,
     noCards: true,
+    lateResume: true,
+    queueGap: true,
+    paste: false,
     randomizeSame: true,
     randomizeTime: "new",
     edge: "inside",
@@ -355,7 +370,7 @@ const changeTo = (
     return { records };
 };
 
-/** Standard or Expert at once, or asks the other side during a game. */
+/** One of the three sets at once, or asks the other side during a game. */
 export const applyPreset = (preset: Preset) =>
     requestSetup(
         changeTo({

@@ -1,8 +1,8 @@
 /** The photo of the card which goes along with a curse. */
-import { Camera, Images, RotateCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { actionClass } from "@/components/hider/styles";
+import { Camera, Images, RotateCw, X } from "@/components/icons";
 import { useObjectUrl } from "@/components/photo/Pictures";
 import type { PhotoRef } from "@/lib/game/model";
 import { type Picture, preparePhoto, uploadPhoto } from "@/lib/game/photos";

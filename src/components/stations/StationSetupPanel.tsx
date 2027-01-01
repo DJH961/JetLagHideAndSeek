@@ -1,13 +1,7 @@
 /** Which stations count, for the set-up of the game. */
 import { useStore } from "@nanostores/react";
-import {
-    Check,
-    ListChecks,
-    MapPin,
-    SlidersHorizontal,
-    TriangleAlert,
-} from "lucide-react";
-import { type ComponentProps, Fragment, type ReactNode, useState } from "react";
+import _ from "lodash";
+import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "react-toastify";
 
 import {
@@ -17,12 +11,21 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { useAllStations } from "@/components/hider/useStationList";
-import { Row, Rows, SwitchRow } from "@/components/tabs/parts";
+import {
+    Check,
+    ListChecks,
+    MapPin,
+    SlidersHorizontal,
+    TriangleAlert,
+} from "@/components/icons";
+import { REGIONAL_ICONS } from "@/components/regionalIcons";
+import { Fold, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import {
     type AreaPack,
     isTypeOn,
     readyPackOf,
     readyTypes,
+    type Ship,
     switchType,
     typeCount,
 } from "@/lib/areas";
@@ -42,6 +45,7 @@ import { isLocked } from "@/lib/game/ledger";
 import { proposals, proposeStations } from "@/lib/game/proposals";
 import type { StationDelta } from "@/lib/game/setupChange";
 import { setupOnMap } from "@/lib/game/setupPage";
+import { hasSwitch, isShipOn, shipChange } from "@/lib/ships";
 import { cn } from "@/lib/utils";
 import { parseCustomStationsFromText, type StationPlace } from "@/maps/api";
 import { allStops } from "@/maps/geo-utils";
@@ -112,7 +116,7 @@ const Kind = ({
     onChange,
 }: {
     name: string;
-    count?: string;
+    count?: ReactNode;
     checked: boolean;
     onChange: (on: boolean) => void;
 }) => (
@@ -137,19 +141,20 @@ const Kind = ({
 /** A ready-made area brings its own list: a kind switches its stations. */
 function ReadyKinds({ pack }: { pack: AreaPack }) {
     const off = useStore(disabledStations);
+    const listed = useStore(customStations).map((x) => String(x.id));
     return (
         <Checks>
             {readyTypes(pack).map((type) => {
-                const { on, all } = typeCount(pack, type, off);
+                const { on, all } = typeCount(pack, type, off, listed);
                 return (
                     <Kind
                         key={type}
                         name={type === "Train halt" ? "Small train stop" : type}
                         count={`${on} of ${all}`}
-                        checked={isTypeOn(pack, type, off)}
+                        checked={isTypeOn(pack, type, off, listed)}
                         onChange={(next) =>
                             askStationsAndFilter(
-                                switchType(pack, type, next, off),
+                                switchType(pack, type, next, off, listed),
                                 `${next ? "Use" : "Leave out"} type ${type}`,
                                 { kind: "hand" },
                             )
@@ -158,6 +163,97 @@ function ReadyKinds({ pack }: { pack: AreaPack }) {
                 );
             })}
         </Checks>
+    );
+}
+
+/** Ships to add line by line, each with what the players must know. */
+function Ships({ pack }: { pack: AreaPack }) {
+    const { stations } = useStationSettings();
+    const [open, setOpen] = useState(false);
+    const ids = stations.map((x) => String(x.id));
+    const [own, fixed] = _.partition(pack.ships ?? [], (x) =>
+        hasSwitch(pack, x),
+    );
+    if (!own.length) return null;
+    const used = own.filter((x) => isShipOn(pack, x, ids)).length;
+    const change = (ship: Ship, on: boolean) => {
+        const { add, addOff, remove } = shipChange(pack, ship, on, ids);
+        if (!on) {
+            proposeStations({ remove });
+            return;
+        }
+        // Piers are merged with the station beside them
+        mergeDuplicates.set(true);
+        // Leaving one out is a request of its own, so not during a game
+        const start = isLocked.get() ? [] : addOff;
+        proposeStations({ add: [...add, ...start] });
+        if (start.length) {
+            askStationsAndFilter(
+                { off: start.map((x) => x.id) },
+                `Leave out ${start.map((x) => x.name).join(", ")}`,
+                { kind: "hand" },
+            );
+        }
+    };
+    return (
+        <Fold
+            icon={REGIONAL_ICONS.pier}
+            title="Which ships can you use?"
+            hint={`${used || "None"} of ${own.length} on`}
+            open={open}
+            onToggle={() => setOpen(!open)}
+        >
+            {fixed.length > 0 && (
+                <p className="px-4 text-[13px] text-muted-foreground">
+                    Always there: {fixed.map((x) => x.name).join(", ")}.
+                </p>
+            )}
+            <div className="border-y bg-card px-4 py-1">
+                {own.map((ship) => (
+                    <div key={ship.id} className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1 py-1">
+                            <Kind
+                                name={ship.name}
+                                count={[
+                                    [
+                                        ship.ticket === "extra"
+                                            ? "Extra ticket"
+                                            : "In the ticket",
+                                        ship.price,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(": "),
+                                    ship.season,
+                                    ship.trips,
+                                ]
+                                    .filter(Boolean)
+                                    .map((line) => (
+                                        <span key={line} className="block">
+                                            {line}
+                                        </span>
+                                    ))}
+                                checked={isShipOn(pack, ship, ids)}
+                                onChange={(next) => change(ship, next)}
+                            />
+                        </div>
+                        {ship.link && (
+                            <a
+                                href={ship.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Timetable: ${ship.name}`}
+                                className={cn(
+                                    actionClass,
+                                    "-mr-2 shrink-0 text-[13px]",
+                                )}
+                            >
+                                Timetable
+                            </a>
+                        )}
+                    </div>
+                ))}
+            </div>
+        </Fold>
     );
 }
 
@@ -403,32 +499,6 @@ function CustomList() {
     );
 }
 
-/** Closed, but there: what is typed or loaded in it stays. */
-const Fold = ({
-    open,
-    onToggle,
-    children,
-    ...row
-}: {
-    open: boolean;
-    onToggle: () => void;
-    children: ReactNode;
-} & Pick<ComponentProps<typeof Row>, "icon" | "title" | "hint">) => (
-    <>
-        <Rows>
-            <Row
-                {...row}
-                strong
-                arrow={open ? "up" : "down"}
-                onClick={onToggle}
-            />
-        </Rows>
-        <div className={cn("flex flex-col gap-2 pb-2", !open && "hidden")}>
-            {children}
-        </div>
-    </>
-);
-
 /** What few games need. */
 function Details({ pack }: { pack?: AreaPack }) {
     const { chosen, custom } = useStationSettings();
@@ -492,7 +562,12 @@ export function StationSetupPanel() {
             {!listOnly ? (
                 <MapKinds stations={found.stations} />
             ) : (
-                pack && <ReadyKinds pack={pack} />
+                pack && (
+                    <>
+                        <ReadyKinds pack={pack} />
+                        <Ships pack={pack} />
+                    </>
+                )
             )}
             <Total {...found} />
             <Fold

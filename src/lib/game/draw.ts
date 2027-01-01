@@ -12,7 +12,7 @@ import { computed } from "nanostores";
 import { addQuestion, questions, updateQuestionData } from "@/lib/context";
 import { type Edition, formatDistance } from "@/lib/edition";
 import { stageOf } from "@/lib/share/gameRoom";
-import { room } from "@/lib/share/roomSession";
+import { markSending, room } from "@/lib/share/roomSession";
 import { weatherField } from "@/lib/weather";
 import { isLineQuestion } from "@/maps/lines";
 import type { Metric } from "@/maps/weather";
@@ -44,7 +44,13 @@ import {
     writeRecords,
 } from "./ledger";
 import { type Ask, type DrawMark, overlap, undoMs } from "./model";
-import { degreeStep, lengthStart, MINUTE, subjectOf } from "./rules";
+import {
+    degreeStep,
+    kindFields,
+    lengthStart,
+    MINUTE,
+    subjectOf,
+} from "./rules";
 
 export type DrawOption = Pick<
     Entry,
@@ -154,8 +160,9 @@ export const poolFor = (from: number, edition: Edition) => {
 
 /** What was left to answer when Randomize was played, at least a minute. */
 const restOf = (ask: Ask, playedAt: number) => {
-    const paused = overlap(gameClock.get()?.pauses ?? [], ask.at, playedAt);
-    const used = playedAt - ask.at - paused;
+    const from = Math.min(ask.start ?? ask.at, playedAt);
+    const paused = overlap(gameClock.get()?.pauses ?? [], from, playedAt);
+    const used = playedAt - from - paused;
     return Math.max(MINUTE, Math.round(ask.minutes * MINUTE - used));
 };
 
@@ -167,10 +174,10 @@ const todoFor = (from: number, entry: Entry) => {
         return `Send the start, then travel ${formatDistance(entry.distance!)}`;
     }
     if (entry.type === "weather" && !weatherField(entry.value as Metric)) {
-        return "Load the weather, then submit";
+        return "Load the weather, then send it";
     }
     const line = { id: entry.type, data: { type: entry.value } };
-    return isLineQuestion(line) ? "Choose your line, then submit" : undefined;
+    return isLineQuestion(line) ? "Choose your line, then send it" : undefined;
 };
 
 /** How long a draw can still be corrected, in ms. */
@@ -308,7 +315,7 @@ const addDrawn = (draw: Draw) => {
             data = {
                 lat,
                 lng,
-                locationType: value,
+                ...kindFields(type, value),
                 radius: distance!.value,
                 unit: distance!.unit,
             };
@@ -319,7 +326,7 @@ const addDrawn = (draw: Draw) => {
             data = {
                 lat,
                 lng,
-                type: value,
+                ...kindFields(type, value),
                 ...degreeStep(value, sizeNow.get()),
                 ...(level !== undefined && { cat: { adminLevel: level } }),
                 ...lengthStart(value!, houseRules.get()),
@@ -350,6 +357,7 @@ const askDrawn = (draw: Draw, now: number) => {
         // Drawn on a phone which had the weather, unlike this one
         todo ||= question.id === "weather" && !question.data.field;
         if (!todo && asks && stageOf(question) === "draft") {
+            markSending("ask", draw.key, at);
             updateQuestionData(draw.key, {
                 submittedAt: at,
                 // Alone nothing is locked, as the hider set the pin

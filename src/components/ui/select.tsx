@@ -1,7 +1,7 @@
 import * as PopoverPrimitive from "@radix-ui/react-popover";
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import * as React from "react";
 
+import { Check, ChevronDown, ChevronUp } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 type Options<T extends string> = Partial<Record<T, string>>;

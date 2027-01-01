@@ -266,7 +266,7 @@ export const SPECS: Record<string, CurseSpec> = {
     },
     "hidden-hangman": {
         details: [
-            "A real word of 5 letters in the language you play in. Seven wrong letters lose.",
+            "A real word of 5 letters in the language you play in. Seven wrong letters lose, a wrong word costs nothing.",
             "After a loss the seekers wait 10 min. After {1/2/3|1/2/3} losses they wait once more, then it is over.",
             "No new transit until then. If the hiders take longer than 30 seconds to reply, it is over too.",
         ],
@@ -386,7 +386,7 @@ export const SPECS: Record<string, CurseSpec> = {
     "express-route": {
         details: [
             WHOLE,
-            "If you are not on transit, it holds from the next time you board.",
+            "The time runs at once. If you are not on transit, it holds for what you board until then.",
         ],
     },
     "featherless-flight": {
@@ -465,7 +465,7 @@ export const SPECS: Record<string, CurseSpec> = {
     },
     "okaihau-express": {
         details: [
-            "All verses, without reading along. Take as many tries as you need.",
+            "All verses, without reading along. Take as many tries as you need. It is for the hiders to show a mistake.",
         ],
         tools: [{ type: "count", label: "Tries" }],
         link: { label: "Words of the song", url: EXPANSION_RULES },
@@ -530,7 +530,7 @@ export const SPECS: Record<string, CurseSpec> = {
     },
     queue: {
         details: [
-            "Once nobody is in front of you, you are no longer in a queue. Several queues add up, but not the same one twice. At least two people are in it when you join.",
+            "Once nobody is in front of you, you are no longer in a queue. Several queues add up, but not the same one twice. At least two people are in it when you join, and you let nobody in front of you.",
         ],
         tools: [{ type: "watch", minutes: [5, 5, 5], label: "In a queue" }],
         shots: 1,

@@ -106,8 +106,8 @@ describe("a game without expert rules", () => {
         const expert = withPreset(usual, "expert");
         setHouseRules(expert);
         expect(deckCards.get()).not.toEqual(before);
-        expect(withPreset(expert, "standard")).toEqual(usual);
-        setHouseRules(withPreset(expert, "standard"));
+        expect(withPreset(expert, "common")).toEqual(usual);
+        setHouseRules(withPreset(expert, "common"));
         expect(deckCards.get()).toEqual(before);
     });
 });

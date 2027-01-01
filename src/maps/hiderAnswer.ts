@@ -4,6 +4,7 @@ import type { Feature, FeatureCollection } from "geojson";
 import { noZoneReason, zoneNoun } from "@/lib/areas";
 import { defaultUnit } from "@/lib/context";
 import { edition, EDITIONS, formatDistance } from "@/lib/edition";
+import { isEnding, regionalById } from "@/lib/game/rules";
 import type { HiderBasis, HiderState } from "@/lib/hider";
 
 import { answerChoices, currentAnswerId } from "./answers";
@@ -19,7 +20,7 @@ import { QuestionSpecificLocation } from "./api/types";
 import { allStops, arcDistance, extractStationName } from "./geo-utils";
 import { areMany } from "./geo-utils/areMany";
 import { valueAt } from "./grid";
-import { metresInBackground } from "./heavy";
+import { metresInBackground, metresToForeignInBackground } from "./heavy";
 import { heightAt } from "./heights";
 import { askedAbout, isLineQuestion, linesAt, lineText } from "./lines";
 import { incompleteIn, metroAround, nearestLines } from "./metro";
@@ -29,9 +30,10 @@ import {
     determineMatchingBoundary,
     findMatchingPlaces,
 } from "./questions/matching";
-import { determineMeasuringBoundary } from "./questions/measuring";
+import { determineMeasuringBoundary, landsAround } from "./questions/measuring";
 import { hasNone } from "./questions/none";
 import { tentaclePartition } from "./questions/tentacles";
+import { endingOf, regionalPoints } from "./regional";
 import type { Question, Units } from "./schema";
 import { loadStations } from "./stations";
 import { compareWeather, isWhole, METRICS, weatherText } from "./weather";
@@ -91,7 +93,9 @@ const STATION_NAME_TYPES = new Set([
 ]);
 
 const isStationQuestion = (question: Question) =>
-    question.id === "matching" && STATION_NAME_TYPES.has(question.data.type);
+    (question.id === "matching" &&
+        STATION_NAME_TYPES.has(question.data.type)) ||
+    isEnding(question);
 
 /**
  * The rule without any choice made: a question asked from inside the hiding
@@ -425,7 +429,8 @@ const determineLine = async (
     const data = question.data as { type: string; line?: string };
     if (!data.line) throw new Unanswerable("The seekers chose no line.");
 
-    const places = await stationList(signal);
+    // With all stops of a station together, as on the seekers' map
+    const places = await loadStations(signal);
     const place = places.find((x) =>
         allStops([x]).some((stop) => stop.properties.id === own.id),
     );
@@ -495,6 +500,22 @@ const determineStationName = async (
             ...sure,
             answerId: same ? "same" : "different",
             reason: `${station.name} starts with ${station.name[0].toUpperCase()}, ${theirs} with ${theirs[0].toUpperCase()}.`,
+        };
+    }
+
+    if (type === "local") {
+        const endings =
+            regionalById(question.data.local)?.question.endings ?? [];
+        const [ownEnd, theirEnd] = [station.name, theirs].map((x) =>
+            endingOf(x, endings),
+        );
+        const text = (name: string, end: string | null) =>
+            end ? `${name} ends in -${end}` : `${name} has no ending listed`;
+        const same = ownEnd === theirEnd;
+        return {
+            ...sure,
+            answerId: same ? "same" : "different",
+            reason: `${text(station.name, ownEnd)}, ${text(theirs, theirEnd)}.`,
         };
     }
 
@@ -602,12 +623,14 @@ const determineMatching = async (
     if (question.id === "matching" && isLineQuestion(question)) {
         return determineLine(question, context);
     }
-    if (STATION_NAME_TYPES.has(data.type)) {
+    if (STATION_NAME_TYPES.has(data.type) || isEnding(question)) {
         return determineStationName(question, context);
     }
     if (NEAREST_TYPES.has(data.type)) {
         return determineNearestPlace(question, context);
     }
+    // A pack without this question cannot tell
+    if (data.type === "local") await regionalPoints(data.local);
 
     const { point, basis, signal } = context;
     const unit = displayUnit();
@@ -705,6 +728,23 @@ const determineMatching = async (
     const shared = theirs.indexOf(Math.min(...theirs));
     const others = distances.filter((_, i) => i !== shared);
     const name = data.type === "custom-points" ? "point" : typeName(data.type);
+    if (data.type === "local") {
+        const nearest = distances.indexOf(Math.min(...distances));
+        const [own, seekers] = [nearest, shared].map(
+            (i) => (places[i] as Feature).properties!.name,
+        );
+        return {
+            answerId,
+            reason: `${own} is closest at ${show(distances[nearest], unit)}, ${same ? "the same as the seekers'" : `the seekers' is ${seekers}`}.`,
+            closeCall:
+                others.length > 0 &&
+                isClose(
+                    Math.min(...others) - distances[shared],
+                    distances[shared],
+                    unit,
+                ),
+        };
+    }
 
     return {
         answerId,
@@ -831,12 +871,36 @@ const determineMeasuring = async (
         if (data.type === "admin-measure") {
             const level = (data as any).cat?.adminLevel ?? 4;
             name = `${zoneNoun(data.lat, data.lng, level)} border`;
+            const lands = await landsAround(seekers, level);
+            if (lands && features.length) {
+                const [own, theirs] = (
+                    await metresToForeignInBackground(
+                        lands,
+                        [point, seekers],
+                        signal,
+                    )
+                ).map((x) => turf.convertLength(x, "meters", unit));
+                return measuringResult(own, theirs, name, basis, unit);
+            }
         }
         if (data.type === "highspeed-measure-shinkansen") {
             name = "high-speed line";
         }
         if (data.type === "water") name = "body of water";
         if (data.type === "custom-measure") name = "drawn item";
+        if (data.type === "local") {
+            throwIfAborted(signal);
+            // As the map does, also for a few
+            const [own, theirs] = (
+                await metresInBackground(features, [point, seekers], signal)
+            ).map((x) => turf.convertLength(x, "meters", unit));
+            const { name } = regionalById(data.local)!.question;
+            return {
+                answerId: own < theirs ? "closer" : "further",
+                reason: `${name}: ${show(own, unit)} from ${basis === "station" ? "your station" : "you"}, ${show(theirs, unit)} from the seekers.`,
+                closeCall: isClose(own - theirs, theirs, unit),
+            };
+        }
     }
     throwIfAborted(signal);
     if (features.length === 0 && canBeNone(question)) return noneOf(name);

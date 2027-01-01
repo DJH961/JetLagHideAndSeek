@@ -1,6 +1,5 @@
 /** For hiders: the cards which are neither a curse nor a time bonus. */
 import { useStore } from "@nanostores/react";
-import { Minus, Plus, X } from "lucide-react";
 import { useState } from "react";
 
 import { cardGrid, Tray } from "@/components/deck/CardTile";
@@ -10,6 +9,7 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { Minus, Plus, X } from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { panel, panelSize } from "@/lib/appearance";
 import { extraCards, realHandLimit, setExtraCards } from "@/lib/game/hand";

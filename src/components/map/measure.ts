@@ -62,8 +62,9 @@ export const attachMeasure = (map: L.Map) => {
             dashArray: "2 8",
             interactive: false,
         });
-        const label = L.marker(found.a, { zIndexOffset: 2500 }).on("click", () =>
-            measure.set(null),
+        const label = L.marker(found.a, { zIndexOffset: 2500 }).on(
+            "click",
+            () => measure.set(null),
         );
         const update = () => {
             casing.setLatLngs(ends);

@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react";
-import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { TriangleAlert } from "@/components/icons";
 import { trainStations } from "@/lib/context";
 import { edgeWarning, findPinZone, type PinZone } from "@/maps/reference";
 import type { Question } from "@/maps/schema";

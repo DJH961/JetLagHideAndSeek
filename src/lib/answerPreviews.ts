@@ -1,10 +1,10 @@
 import * as turf from "@turf/turf";
-import { UserX } from "lucide-react";
 import { map } from "nanostores";
 import { toast } from "react-toastify";
 
 import { awayDrafts, makers } from "@/components/cards/holding";
 import { noticeToast } from "@/components/game/NoticeToast";
+import { UserX } from "@/components/icons";
 import { isParked } from "@/lib/aim";
 import { colorblindMode, focusedQuestion } from "@/lib/appearance";
 import {
@@ -27,7 +27,7 @@ import {
 import { questionNumber } from "@/lib/numbering";
 import { isPinMoving, movingPin } from "@/lib/pinMove";
 import { questionCommand } from "@/lib/questionStatus";
-import { type Pattern, pinStyle } from "@/lib/questionStyle";
+import { kindStyle, type Pattern } from "@/lib/questionStyle";
 import {
     areaText,
     offZoneMap,
@@ -265,6 +265,9 @@ const hereMark = (
             lat: at.lat,
             lng: at.lng,
             label: `${where}: ${truth.label}`,
+            ...(truth.basis === "spot" && {
+                player: { names: [], you: true, hider: true },
+            }),
             permanent: true,
         },
     ];
@@ -546,7 +549,6 @@ export const startAnswerPreviews = (): (() => void) => {
             const data = question.data as {
                 lat: number;
                 lng: number;
-                color: Parameters<typeof pinStyle>[0];
             };
             overlays.push({
                 type: "point",
@@ -555,7 +557,7 @@ export const startAnswerPreviews = (): (() => void) => {
                 ...found.point,
                 label: found.name,
                 number: questionNumber(questions.get(), question.key),
-                color: pinStyle(data.color, colorblindMode.get()).fill,
+                color: kindStyle(question.id, colorblindMode.get()).fill,
                 permanent: true,
                 // The distance matters only for measuring
                 ...(question.id === "measuring" && {

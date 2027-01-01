@@ -8,6 +8,7 @@ import type { Question } from "@/maps/schema";
 export const NONE_LABEL = "There is none";
 
 const MAYBE_NONE = new Set([
+    "admin-measure",
     "airport",
     "major-city",
     "city",
