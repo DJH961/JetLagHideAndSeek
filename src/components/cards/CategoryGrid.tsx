@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { defaultZoneLevel } from "@/lib/areas";
 import { defaultCustomQuestions } from "@/lib/context";
-import { formatDistance } from "@/lib/edition";
+import { type Distance, formatDistance } from "@/lib/edition";
 import {
     bestOf,
     catalog,
@@ -28,6 +28,7 @@ import {
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import {
     localOf,
+    measure,
     subjectOfPlace,
     tentacleKinds,
     tentaclesByReach,
@@ -46,6 +47,12 @@ import {
     regionalCategories,
 } from "./categories";
 import { useEdition } from "./shared";
+
+/** A tile: a category, for tentacles with how far it reaches. */
+interface Item extends Category {
+    key: string;
+    reach?: Distance;
+}
 
 const GROUPS: CategoryGroup[] = [
     "Transit",
@@ -94,15 +101,18 @@ export const ConfirmAgain = ({
 export const CategoryGrid = ({
     kind,
     value,
+    distance,
     at,
     onPick,
 }: {
     kind: CategoryKind;
     value?: string;
+    /** How far the tentacle now reaches. */
+    distance?: Distance;
     /** Where it is asked, which decides the admin divisions. */
     at?: { lat: number; lng: number };
-    /** With a level for divisions: one which is still open. */
-    onPick: (value: string, level?: number) => void;
+    /** With a level for divisions, one which is still open, or a reach. */
+    onPick: (value: string, level?: number, reach?: Distance) => void;
 }) => {
     const game = useAsked();
     const size = useStore(sizeNow);
@@ -112,7 +122,7 @@ export const CategoryGrid = ({
         (x) => x.type === kind,
     );
     const [again, setAgain] = useState<{
-        value: string;
+        item: Item;
         level?: number;
         state: QuestionState;
     } | null>(null);
@@ -138,23 +148,42 @@ export const CategoryGrid = ({
     );
     const reaches =
         kind === "tentacles" ? tentaclesByReach(chosen, size, rules) : [];
-    /** "Within 2 km", while small and large ones can be asked. */
-    const reachOf = (item: Category) => {
-        const own = reaches.find((x) =>
-            x.kinds.includes(item.value as TentacleKind),
+    const items = all.flatMap((category): Item[] => {
+        const own = reaches.filter((x) =>
+            x.kinds.includes(category.value as TentacleKind),
         );
-        return own && reaches.length > 1
-            ? `Within ${formatDistance(own.distance)}`
+        return own.length === 0
+            ? [{ ...category, key: category.value }]
+            : own.map((x) => ({
+                  ...category,
+                  key: `${category.value} ${measure(x.distance)}`,
+                  reach: x.distance,
+              }));
+    });
+    const isSelected = (item: Item) =>
+        item.value === value &&
+        (!item.reach ||
+            !distance ||
+            measure(item.reach) === measure(distance) ||
+            items.filter((x) => x.value === value).length === 1);
+    /** "Within 2 km", while small and large ones can be asked. */
+    const reachOf = ({ reach }: Item) =>
+        reach && reaches.length > 1
+            ? `Within ${formatDistance(reach)}`
             : undefined;
-    };
     const groups = custom
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
         : GROUPS;
 
     /** A tile's state, and the level it stands for. */
-    const tile = (item: Category) => {
+    const tile = (item: Item) => {
         const own = entries
-            .filter((x) => x.value === item.value)
+            .filter(
+                (x) =>
+                    x.value === item.value &&
+                    (!item.reach ||
+                        measure(x.distance!) === measure(item.reach)),
+            )
             .map((x) => ({
                 level: x.level,
                 state: stateOf(x.subject, game),
@@ -173,14 +202,14 @@ export const CategoryGrid = ({
             ) ?? own.find((x) => x.state === state)!;
         return { level: best.level, state };
     };
-    const tiles = new Map(all.map((item) => [item.value, tile(item)]));
-    const stateFor = (item: Category) => tiles.get(item.value)!.state;
+    const tiles = new Map(items.map((item) => [item.key, tile(item)]));
+    const stateFor = (item: Item) => tiles.get(item.key)!.state;
 
-    const sections: [string, Category[]][] = [
+    const sections: [string, Item[]][] = [
         [
             "Recently used",
             recent
-                .flatMap((x) => all.filter((c) => c.value === x))
+                .flatMap((x) => items.filter((c) => c.value === x))
                 .filter((c) => stateFor(c).status === "open")
                 .slice(0, 4),
         ],
@@ -198,10 +227,10 @@ export const CategoryGrid = ({
                 [
                     group,
                     openFirst(
-                        all.filter((c) => (reachOf(c) ?? c.group) === group),
+                        items.filter((c) => (reachOf(c) ?? c.group) === group),
                         stateFor,
                     ),
-                ] as [string, Category[]],
+                ] as [string, Item[]],
         ),
     ];
 
@@ -216,23 +245,27 @@ export const CategoryGrid = ({
                         </h3>
                         <div className="grid grid-cols-3 gap-1">
                             {items.map((item) => {
-                                const { level, state } = tiles.get(item.value)!;
-                                const selected = item.value === value;
+                                const { level, state } = tiles.get(item.key)!;
+                                const selected = isSelected(item);
                                 const note = stateText(state);
                                 return (
                                     <button
-                                        key={item.value}
+                                        key={item.key}
                                         type="button"
                                         aria-pressed={selected}
                                         disabled={state.blocked}
                                         onClick={() =>
                                             note && !selected
                                                 ? setAgain({
-                                                      value: item.value,
+                                                      item,
                                                       level,
                                                       state,
                                                   })
-                                                : onPick(item.value, level)
+                                                : onPick(
+                                                      item.value,
+                                                      level,
+                                                      item.reach,
+                                                  )
                                         }
                                         className={cn(
                                             "flex min-h-14 flex-col items-center justify-center gap-1 rounded-md border border-input p-1 text-center text-xs leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed",
@@ -266,7 +299,9 @@ export const CategoryGrid = ({
             <ConfirmAgain
                 state={again?.state ?? null}
                 onClose={() => setAgain(null)}
-                onConfirm={() => onPick(again!.value, again!.level)}
+                onConfirm={() =>
+                    onPick(again!.item.value, again!.level, again!.item.reach)
+                }
             />
         </div>
     );

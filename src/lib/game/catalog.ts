@@ -1,11 +1,13 @@
 /** Every question of the book, and how far each one is used up this round. */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
+import _ from "lodash";
 
 import {
     askedLine,
     categoriesOf,
     type CategoryKind,
+    findCategory,
 } from "@/components/cards/categories";
 import { levelsAt as packLevelsAt } from "@/lib/areas";
 import { mapGeoJSON, mapGeoLocation, polyGeoJSON } from "@/lib/context";
@@ -17,7 +19,6 @@ import {
     type GameSize,
 } from "@/lib/edition";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
-import type { TentacleKind } from "@/maps/schema";
 import { METRIC_IDS, METRICS } from "@/maps/weather";
 
 import { bannedBy, freeRadars } from "./curseEffects";
@@ -56,8 +57,8 @@ import {
     offeredDistances,
     sortedDistances,
     subjectOfPlace,
-    tentacleDistance,
-    tentacleKinds,
+    tentacleDistances,
+    tentacleOffers,
 } from "./rules";
 
 export interface Entry {
@@ -118,26 +119,29 @@ const tentacles = (
     size: GameSize,
     rules: HouseRules,
 ): Entry[] => {
-    const kinds = tentacleKinds(size, rules);
-    return categoriesOf("tentacles", rules)
-        .filter((c) => kinds.includes(c.value as TentacleKind))
-        .map((c) => {
-            const reach = tentacleDistance(
-                edition,
-                c.value as TentacleKind,
-                size,
-                rules,
-            );
-            const name = `${c.name} within ${formatDistance(reach)}`;
-            return {
-                type: "tentacles",
-                value: c.value,
-                distance: reach,
-                subject: subjectOfPlace("tentacles", c.value),
-                label: name,
-                name,
-            };
-        });
+    const all = tentacleDistances(edition, rules);
+    const categories = categoriesOf("tentacles", rules);
+    const ordered = _.sortBy(
+        // Both distances can be set to the same
+        _.uniqBy(
+            tentacleOffers(size, rules),
+            ({ kind, reach }) => `${kind} ${measure(all[reach])}`,
+        ),
+        ({ kind }) => categories.findIndex((c) => c.value === kind),
+    );
+    return ordered.map(({ kind, reach: level, subject }) => {
+        const c = findCategory("tentacles", kind);
+        const reach = all[level];
+        const name = `${c.name} within ${formatDistance(reach)}`;
+        return {
+            type: "tentacles",
+            value: c.value,
+            distance: reach,
+            subject,
+            label: name,
+            name,
+        };
+    });
 };
 
 const places = (

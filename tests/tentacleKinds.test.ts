@@ -9,6 +9,7 @@ vi.mock("@nanostores/persistent", async () => {
 // Leaflet itself needs a browser
 vi.mock("leaflet", () => ({ latLngBounds: (points: unknown) => points }));
 
+import { categoriesOf } from "@/components/cards/categories";
 import { RULE_PAGES } from "@/components/game/HouseRules";
 import { fillContextMenu } from "@/components/map/contextMenu";
 import { packById, readyArea } from "@/lib/areas";
@@ -25,6 +26,7 @@ import { ruleChangeText, setupNow, setupSentences } from "@/lib/game/flow";
 import { houseRules } from "@/lib/game/ledger";
 import { DEFAULT_RULES, type HouseRules } from "@/lib/game/model";
 import {
+    CUSTOM_CHOICES,
     pickCodes,
     pickQuestions,
     presetOf,
@@ -34,8 +36,12 @@ import {
 } from "@/lib/game/ruleChoices";
 import {
     askTypes,
+    distancesOfTentacle,
+    isAsked,
+    subjectOf,
     tentacleDistance,
     tentacleKinds,
+    tentaclesByReach,
     tentacleText,
 } from "@/lib/game/rules";
 import {
@@ -162,7 +168,7 @@ describe("kinds of tentacles", () => {
         expect(askTypes("large", noNear)).toContain("tentacles");
         expect(line(without(...NEAR, ...FAR)).text).toBe("None");
         expect(setupSentences(text(DEFAULT_RULES), text(noNear))).toEqual([
-            "Kinds of tentacles is now 4 of 8",
+            "Kinds of tentacles is now 5 of 9",
         ]);
     });
 
@@ -260,7 +266,11 @@ describe("kinds of tentacles", () => {
     it("have their rows by reach, those of the level only", () => {
         expect(page()).toContain("Small, within 2 km");
         expect(page()).toContain("Large, within 25 km");
-        expect(page().match(/type="checkbox"/g)).toHaveLength(8);
+        // Each once per distance, and places of your own
+        expect(page().match(/type="checkbox"/g)).toHaveLength(16 + 1);
+        expect(page().match(/checked=""/g)).toHaveLength(8 + 1);
+        expect(page()).toContain("Others within 2 km");
+        expect(page()).toContain("Not in the rulebook. None of 4 on");
         expect(page()).not.toContain("Back to the usual ones");
         setHouseRules(without("cinema"));
         expect(page()).toContain("Back to the usual ones");
@@ -291,7 +301,7 @@ describe("kinds of tentacles", () => {
         expect(asked(back)).not.toContain("museum");
         setHouseRules(back);
         // One row each, with the five of the place in between
-        expect(page().match(/type="checkbox"/g)).toHaveLength(8 + 5);
+        expect(page().match(/type="checkbox"/g)).toHaveLength(2 * (8 + 5) + 1);
         expect(page().match(/Off for Lake Constance/g)).toHaveLength(3);
         expect(page().match(/On for Lake Constance/g)).toHaveLength(1);
         // A medium game has no large ones, whatever was switched
@@ -301,5 +311,187 @@ describe("kinds of tentacles", () => {
         };
         expect(asked(metro)).toContain("metro");
         expect(asked(metro, "medium")).not.toContain("metro");
+    });
+});
+
+const withAlso = (...subjects: string[]): HouseRules => ({
+    ...DEFAULT_RULES,
+    ...pickQuestions(subjects, true, DEFAULT_RULES),
+});
+const km = (value: number) => ({ value, unit: "kilometers" }) as const;
+
+describe("tentacles at their other distance", () => {
+    it("are off at first, and are asked beside the usual ones", () => {
+        expect(isAsked("tentacles:museum:far", DEFAULT_RULES)).toBe(false);
+        const rules = withAlso("tentacles:museum:far", "tentacles:zoo:near");
+        const byReach = tentaclesByReach("metric", "large", rules);
+        expect(byReach.map((x) => x.distance)).toEqual([km(2), km(25)]);
+        for (const { kinds } of byReach) {
+            expect(kinds).toContain("museum");
+            expect(kinds).toContain("zoo");
+        }
+        expect(distancesOfTentacle("metric", "museum", "large", rules)).toEqual(
+            [km(2), km(25)],
+        );
+        expect(
+            distancesOfTentacle("metric", "museum", "large", DEFAULT_RULES),
+        ).toEqual([km(2)]);
+        const museums = catalog("metric", "large", undefined, undefined, rules)
+            .filter((x) => x.value === "museum" && x.type === "tentacles")
+            .map((x) => [x.subject, x.name]);
+        expect(museums).toEqual([
+            ["tentacles:museum", "Museums within 2 km"],
+            ["tentacles:museum:far", "Museums within 25 km"],
+        ]);
+        expect(asked(rules)).toHaveLength(10);
+    });
+
+    it("only count within the level", () => {
+        const rules = withAlso("tentacles:museum:far", "tentacles:zoo:near");
+        // A medium game: small ones only, now with zoos
+        expect(asked(rules, "medium").sort()).toEqual([...NEAR, "zoo"].sort());
+        expect(line(rules, "medium").own).toBe(
+            "tentacles with Zoos within the small distance",
+        );
+        expect(presetOf(withAlso("tentacles:museum:far"), "medium")).toBe(
+            "standard",
+        );
+        expect(presetOf(rules, "large")).toBeNull();
+        expect(presetOf(withPreset(rules, "standard"), "large")).toBe(
+            "standard",
+        );
+    });
+
+    it("are questions of their own, whatever the distances are", () => {
+        const subject = (radius: number) =>
+            subjectOf({
+                id: "tentacles",
+                data: {
+                    locationType: "museum",
+                    radius,
+                    unit: "kilometers",
+                },
+            } as any);
+        setHouseRules(withAlso("tentacles:museum:far"));
+        expect(subject(2)).toBe("tentacles:museum");
+        expect(subject(25)).toBe("tentacles:museum:far");
+        setHouseRules({
+            ...withAlso("tentacles:museum:far"),
+            tentacleFar: km(20),
+        });
+        expect(subject(20)).toBe("tentacles:museum:far");
+        // Both distances the same: one question
+        const same = {
+            ...withAlso("tentacles:museum:far"),
+            tentacleNear: km(5),
+            tentacleFar: km(5),
+        };
+        setHouseRules(same);
+        expect(subject(5)).toBe("tentacles:museum");
+        expect(asked(same).filter((x) => x === "museum")).toHaveLength(1);
+    });
+
+    it("can be on without the usual distance", () => {
+        const rules: HouseRules = {
+            ...DEFAULT_RULES,
+            picks: {
+                "tentacles:museum": false,
+                "tentacles:museum:far": true,
+            },
+        };
+        expect(tentacleDistance("metric", "museum", "large", rules)).toEqual(
+            km(25),
+        );
+        expect(asked(rules, "medium")).not.toContain("museum");
+    });
+
+    it("are there for the questions of a place as well", () => {
+        const lake = packById("lake-constance")!;
+        polyGeoJSON.set(readyArea(lake) as any);
+        const on: HouseRules = {
+            ...DEFAULT_RULES,
+            regional: { [lake.id]: { on: true } },
+        };
+        expect(isAsked("tentacles:lc-doner:far", on)).toBe(false);
+        const far = {
+            ...on,
+            ...switchQuestion("tentacles:lc-doner:far", true, on),
+        };
+        expect(far.regional?.[lake.id]).toEqual({
+            on: true,
+            picks: { "tentacles:lc-doner:far": true },
+        });
+        expect(
+            distancesOfTentacle("metric", "local:lc-doner", "large", far),
+        ).toEqual([km(2), km(25)]);
+        // Only at the other distance
+        const only = {
+            ...far,
+            ...switchQuestion("tentacles:lc-doner", false, far),
+        };
+        expect(
+            distancesOfTentacle("metric", "local:lc-doner", "large", only),
+        ).toEqual([km(25)]);
+        expect(categoriesOf("tentacles", only).map((x) => x.value)).toContain(
+            "local:lc-doner",
+        );
+        expect(setupSentences(text(on), text(far))).toHaveLength(1);
+    });
+});
+
+describe("custom questions", () => {
+    const has = (kind: "matching" | "measuring" | "tentacles", r: HouseRules) =>
+        categoriesOf(kind, r).filter((x) => x.group === "Custom").length;
+
+    it("are on at first, and switched all at once or one by one", () => {
+        expect(CUSTOM_CHOICES.map((x) => x.subject).sort()).toEqual([
+            "matching:custom-points",
+            "matching:custom-zone",
+            "measuring:custom-measure",
+            "tentacles:custom",
+        ]);
+        expect(has("matching", DEFAULT_RULES)).toBe(2);
+        expect(has("measuring", DEFAULT_RULES)).toBe(1);
+        expect(has("tentacles", DEFAULT_RULES)).toBe(1);
+        const off: HouseRules = {
+            ...DEFAULT_RULES,
+            ...pickQuestions(
+                CUSTOM_CHOICES.map((x) => x.subject),
+                false,
+                DEFAULT_RULES,
+            ),
+        };
+        for (const kind of ["matching", "measuring", "tentacles"] as const) {
+            expect(has(kind, off)).toBe(0);
+        }
+        // The questions of the book stay, and older apps are told
+        expect(asked(off)).toHaveLength(8);
+        expect(levelNeeded(off)).toBe(2);
+        expect(line(off).text).toBe("2 + 25 km, without Custom places");
+        const points: HouseRules = {
+            ...DEFAULT_RULES,
+            ...pickQuestions(["matching:custom-points"], false, DEFAULT_RULES),
+        };
+        expect(has("matching", points)).toBe(1);
+        expect(has("tentacles", points)).toBe(1);
+    });
+
+    it("leave Standard and Expert as they were", () => {
+        for (const preset of ["standard", "expert"] as const) {
+            const rules = withPreset(DEFAULT_RULES, preset);
+            expect(JSON.stringify(rules.picks ?? {})).not.toContain("custom");
+            expect(presetOf(rules, "large")).toBe(preset);
+        }
+    });
+
+    it("have a switch for all on the page of questions", () => {
+        const questionsPage = () =>
+            renderToStaticMarkup(RULE_PAGES.questions!.content as any);
+        expect(questionsPage()).toContain("Custom questions");
+        setHouseRules({
+            ...DEFAULT_RULES,
+            ...pickQuestions(["tentacles:custom"], false, DEFAULT_RULES),
+        });
+        expect(questionsPage()).toContain("3 of 4 on");
     });
 });

@@ -15,6 +15,7 @@ import { photosInPlay } from "./photoRules";
 import { restText } from "./rests";
 import {
     choicesOf,
+    CUSTOM_CHOICES,
     LENGTH_COMPARE,
     PRESET_NAMES,
     type QuestionChoice,
@@ -29,6 +30,7 @@ import {
     levelTentacles,
     offeredDistances,
     regionOn,
+    tentacleOffers,
     tentacleSetting,
     tentacleText,
     withoutRegion,
@@ -80,7 +82,8 @@ const questionLine = (
     // The regional game is said in a line of its own
     const rules = withoutRegion(allRules);
     const count =
-        all.filter((x) => isAsked(x.subject, allRules)).length +
+        all.filter((x) => x.group !== "Custom" && isAsked(x.subject, allRules))
+            .length +
         (kind === "weather" ? 0 : regionalCategories(kind, allRules).length);
     const on = all.filter((x) => isAsked(x.subject, rules));
     const more = on.filter((x) => !isAsked(x.subject, {}));
@@ -140,7 +143,19 @@ const tentacleLine = (
                 (x) => subject === `tentacles:${x}`,
             ) && !isAsked(subject, rules),
     );
-    const without = some(fewer, "without");
+    const custom = CUSTOM_CHOICES.filter(
+        (x) =>
+            x.kind === "tentacles" &&
+            level !== "none" &&
+            !isAsked(x.subject, rules),
+    );
+    const offers = tentacleOffers(size, rules).map((x) => x.subject);
+    const more = choicesOf("tentacles").filter(
+        (x) => x.other && offers.includes(x.subject),
+    );
+    const without = [some([...fewer, ...custom], "without"), some(more, "with")]
+        .filter(Boolean)
+        .join(", ");
     const own = [
         level !== text({}) &&
             (level === "none" ? "no tentacles" : `tentacles ${level}`),

@@ -22,10 +22,11 @@ import {
     isNewQuestion,
     kilometers,
     levelOfTentacle,
+    otherSubject,
     subjectOfPlace,
     TENTACLE_KINDS,
-    tentacleKinds,
     tentacleLevel,
+    tentacleOffers,
     withoutRegion,
 } from "./rules";
 
@@ -38,14 +39,21 @@ export interface QuestionChoice {
     group: string;
     /** Not in the rulebook of the base game. */
     added: boolean;
+    /** Of a tentacle: the distance at which the rulebook does not have it. */
+    other?: "near" | "far";
+    /** Its name where the distance is said already. */
+    short?: string;
 }
+
+/** Zones, points and places which the players draw themselves. */
+const CUSTOM = "Custom";
 
 /** About how a question is asked, not one of its own. */
 export const LENGTH_COMPARE = "matching:length-compare";
 
 const placeChoices = (kind: "matching" | "measuring"): QuestionChoice[] =>
     CATEGORIES[kind]
-        .filter(({ group }) => group !== "Old" && group !== "Custom")
+        .filter(({ group }) => group !== "Old")
         .map(({ group, name, value }) => {
             const subject = subjectOfPlace(kind, value);
             return {
@@ -53,9 +61,24 @@ const placeChoices = (kind: "matching" | "measuring"): QuestionChoice[] =>
                 name,
                 kind,
                 group,
-                added: isNewQuestion(subject) || isExtra(kind, value),
+                added:
+                    group === CUSTOM ||
+                    isNewQuestion(subject) ||
+                    isExtra(kind, value),
             };
         });
+
+/** A kind of tentacle at its other distance. */
+const otherOf = (kind: string, name: string) => {
+    const other =
+        levelOfTentacle(kind) === "near" ? ("far" as const) : ("near" as const);
+    return {
+        subject: otherSubject(kind),
+        short: name,
+        name: `${name} within the ${other === "far" ? "large" : "small"} distance`,
+        other,
+    };
+};
 
 /** Everything which can be switched on or off by itself. */
 export const QUESTION_CHOICES: QuestionChoice[] = [
@@ -68,16 +91,27 @@ export const QUESTION_CHOICES: QuestionChoice[] = [
         group: "Weather",
         added: true,
     })),
+    ...CATEGORIES.tentacles.map(({ group, name, value }) => ({
+        subject: subjectOfPlace("tentacles", value),
+        name,
+        kind: "tentacles" as const,
+        group,
+        added: group === CUSTOM,
+    })),
     ...CATEGORIES.tentacles
-        .filter(({ group }) => group !== "Custom")
+        .filter(({ group }) => group !== CUSTOM)
         .map(({ group, name, value }) => ({
-            subject: subjectOfPlace("tentacles", value),
-            name,
+            ...otherOf(value, name),
             kind: "tentacles" as const,
             group,
-            added: false,
+            added: true,
         })),
 ];
+
+/** Every custom question, which also have one switch for all. */
+export const CUSTOM_CHOICES = QUESTION_CHOICES.filter(
+    (x) => x.group === CUSTOM,
+);
 
 export const choicesOf = (kind: QuestionKind) =>
     QUESTION_CHOICES.filter((x) => x.kind === kind);
@@ -141,6 +175,15 @@ export const localChoices = (pack: AreaPack) => [
     })),
 ];
 
+/** The tentacles made for the place, at their other distance. */
+export const otherLocalChoices = (pack: AreaPack) =>
+    (pack.questions ?? [])
+        .filter((x) => x.kinds.some((y) => y.kind === "tentacles"))
+        .map(({ id, plural }) => ({
+            ...otherOf(`local:${id}`, plural),
+            kind: "tentacles" as const,
+        }));
+
 /* What is chosen. The regional game is no part of it: its switches are apart */
 
 type QuestionRules = Pick<
@@ -153,6 +196,10 @@ export const tentaclesOf = (reach: "near" | "far") =>
     choicesOf("tentacles").filter(({ subject }) =>
         TENTACLE_KINDS[reach].some((x) => subject === `tentacles:${x}`),
     );
+
+/** Those which can also be asked at this distance, which they have not at first. */
+export const othersOf = (reach: "near" | "far") =>
+    choicesOf("tentacles").filter((x) => x.other === reach);
 
 /** Those whose answer is not as in a standard game. */
 export const changedChoices = (rules: QuestionRules) =>
@@ -288,7 +335,9 @@ const EXPERT_MATCHING = [
 ].map((x) => `matching:${x}`);
 
 const expertPicks = () => {
-    const matching = choicesOf("matching").map((x) => x.subject);
+    const matching = choicesOf("matching")
+        .filter((x) => x.group !== CUSTOM)
+        .map((x) => x.subject);
     const off = matching.filter((x) => !EXPERT_MATCHING.includes(x));
     const on = [
         ...EXPERT_MATCHING,
@@ -364,9 +413,7 @@ export const withPreset = (rules: HouseRules, preset: Preset): HouseRules => {
 const decided = (all: HouseRules, size: GameSize) => {
     const rules = withoutRegion(all);
     const level = tentacleLevel(size, rules);
-    const tentacles = tentacleKinds(size, rules).map((x) =>
-        subjectOfPlace("tentacles", x),
-    );
+    const tentacles = tentacleOffers(size, rules).map((x) => x.subject);
     const list = (kind: "radius" | "thermometer") =>
         rules.distances?.[kind]?.map(kilometers) ?? null;
     return JSON.stringify([
@@ -374,7 +421,9 @@ const decided = (all: HouseRules, size: GameSize) => {
             (x) =>
                 (x.kind !== "measuring" || rules.measuring !== false) &&
                 // Only within the level
-                (x.kind !== "tentacles" || tentacles.includes(x.subject)) &&
+                (x.kind !== "tentacles" ||
+                    tentacles.includes(x.subject) ||
+                    (x.group === CUSTOM && level !== "none")) &&
                 isAsked(x.subject, rules),
         ),
         // Only counts for a question which can be asked

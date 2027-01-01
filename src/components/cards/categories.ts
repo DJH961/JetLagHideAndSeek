@@ -6,6 +6,7 @@ import type { HouseRules } from "@/lib/game/model";
 import {
     isAsked,
     localOf,
+    otherSubject,
     regionalById,
     regionOn,
     subjectOfPlace,
@@ -294,7 +295,9 @@ export const regionalCategories = (
               (x) =>
                   x.kind === kind &&
                   x.pack === pack &&
-                  isAsked(subjectOfPlace(kind, x.category.value), rules),
+                  (isAsked(subjectOfPlace(kind, x.category.value), rules) ||
+                      (kind === "tentacles" &&
+                          isAsked(otherSubject(x.category.value), rules))),
           ).map((x) => x.category)
         : [];
 };
@@ -304,8 +307,7 @@ export const categoriesOf = (kind: CategoryKind, rules: CategoryRules = {}) => [
     ...CATEGORIES[kind].filter(
         ({ group, value }) =>
             group !== "Old" &&
-            (group === "Custom" ||
-                kind === "tentacles" ||
+            ((kind === "tentacles" && group !== "Custom") ||
                 isAsked(subjectOfPlace(kind, value), rules)),
     ),
     ...regionalCategories(kind, rules),

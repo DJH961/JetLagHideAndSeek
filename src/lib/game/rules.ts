@@ -274,7 +274,7 @@ export const isRegional = (pack: AreaPack, subject: string) =>
 /** How a question of the regional game starts; undefined: as elsewhere. */
 export const regionalStart = (pack: AreaPack, subject: string) => {
     const own = kindOfSubject(pack, subject);
-    if (own) return !own.off;
+    if (own) return !own.off && !isOtherReach(subject);
     if (pack.swapsOut?.includes(subject)) return false;
     if (
         pack.swapsIn?.includes(subject) ||
@@ -369,27 +369,64 @@ export const levelOfTentacle = (kind: string): "near" | "far" => {
     return near ? "near" : "far";
 };
 
+/** A tentacle of one kind of place at one distance. */
+export interface TentacleOffer {
+    kind: TentacleKind;
+    reach: "near" | "far";
+    /** "tentacles:museum"; at its other distance "tentacles:museum:far". */
+    subject: string;
+}
+
+const otherReach = (kind: string) =>
+    levelOfTentacle(kind) === "near" ? "far" : "near";
+
+/** About the distance at which the rulebook does not have it. */
+export const isOtherReach = (subject: string) =>
+    /^tentacles:.+:(near|far)$/.test(subject);
+
+/** The switch for the distance at which the rulebook does not have it. */
+export const otherSubject = (kind: string) =>
+    `${subjectOfPlace("tentacles", kind)}:${otherReach(kind)}`;
+
 /**
- * The kinds of place which can be asked, the usual first one first. Each has a
- * switch of its own within the level.
+ * All tentacles which can be asked, the usual first one first, those at their
+ * other distance last. Each has a switch of its own within the level.
  */
+export const tentacleOffers = (
+    size: GameSize | undefined,
+    rules: TentacleRules,
+): TentacleOffer[] => {
+    const level = tentacleLevel(size, rules);
+    if (level === "none") return [];
+    const kinds = [
+        ...ALL_TENTACLES,
+        ...(regionOn(rules)?.questions ?? [])
+            .filter((x) => x.kinds.some((y) => y.kind === "tentacles"))
+            .map((x): LocalValue => `${LOCAL}${x.id}`),
+    ];
+    return [
+        ...kinds.map((kind) => ({
+            kind,
+            reach: levelOfTentacle(kind),
+            subject: subjectOfPlace("tentacles", kind),
+        })),
+        ...kinds.map((kind) => ({
+            kind,
+            reach: otherReach(kind),
+            subject: otherSubject(kind),
+        })),
+    ].filter(
+        (x) =>
+            (level === "both" || x.reach === "near") &&
+            isAsked(x.subject, rules),
+    ) as TentacleOffer[];
+};
+
+/** The kinds of place which can be asked, at whatever distance. */
 export const tentacleKinds = (
     size: GameSize | undefined,
     rules: TentacleRules,
-): TentacleKind[] => {
-    const usual = levelTentacles(size, rules);
-    if (!usual.length) return [];
-    const own = (regionOn(rules)?.questions ?? [])
-        .map((x): LocalValue => `${LOCAL}${x.id}`)
-        .filter(
-            (kind) =>
-                levelOfTentacle(kind) === "near" ||
-                tentacleLevel(size, rules) === "both",
-        );
-    return [...usual, ...own].filter((kind) =>
-        isAsked(subjectOfPlace("tentacles", kind), rules),
-    );
-};
+): TentacleKind[] => _.uniq(tentacleOffers(size, rules).map((x) => x.kind));
 
 /** Both distances, whether they can be asked or not. */
 export const tentacleDistances = (
@@ -402,24 +439,44 @@ export const tentacleDistances = (
 
 /** The levels of which at least one kind can be asked. */
 const tentacleReach = (size: GameSize | undefined, rules: TentacleRules) => {
-    const kinds = tentacleKinds(size, rules);
+    const offers = tentacleOffers(size, rules);
     return (["near", "far"] as const).filter((level) =>
-        kinds.some((x) => levelOfTentacle(x) === level),
+        offers.some((x) => x.reach === level),
     );
 };
 
-/** How far a question about this kind of place reaches. */
+/** How far a question about this kind of place reaches at first. */
 export const tentacleDistance = (
     chosen: Edition,
     kind: TentacleKind | "custom",
     size: GameSize | undefined,
     rules: TentacleRules,
 ): Distance => {
-    const near =
+    const reach =
         kind === "custom"
             ? tentacleReach(size, rules).join() === "near"
-            : levelOfTentacle(kind) === "near";
-    return tentacleDistances(chosen, rules)[near ? "near" : "far"];
+                ? "near"
+                : "far"
+            : (tentacleOffers(size, rules).find((x) => x.kind === kind)
+                  ?.reach ?? levelOfTentacle(kind));
+    return tentacleDistances(chosen, rules)[reach];
+};
+
+/** All distances at which this kind of place can be asked, the nearest first. */
+export const distancesOfTentacle = (
+    chosen: Edition,
+    kind: TentacleKind | "custom",
+    size: GameSize | undefined,
+    rules: TentacleRules,
+): Distance[] => {
+    const all = tentacleDistances(chosen, rules);
+    return sortedDistances(
+        kind === "custom"
+            ? offeredTentacles(chosen, size, rules)
+            : tentacleOffers(size, rules)
+                  .filter((x) => x.kind === kind)
+                  .map((x) => all[x.reach]),
+    );
 };
 
 /** The kinds which can be asked by how far they reach, the nearest first. */
@@ -427,21 +484,18 @@ export const tentaclesByReach = (
     chosen: Edition,
     size: GameSize | undefined,
     rules: TentacleRules,
-): { distance: Distance; kinds: TentacleKind[] }[] =>
-    _.chain(tentacleKinds(size, rules))
-        .map((kind) => ({
-            kind,
-            distance: tentacleDistance(chosen, kind, size, rules),
-        }))
-        .groupBy(({ distance }) => measure(distance))
-        .map((list) => ({
-            distance: list[0].distance,
-            kinds: list.map((x) => x.kind),
-        }))
-        .sortBy(({ distance: { value, unit } }) =>
-            turf.convertLength(value, unit, "meters"),
-        )
-        .value();
+): { distance: Distance; kinds: TentacleKind[] }[] => {
+    const offers = tentacleOffers(size, rules);
+    const all = tentacleDistances(chosen, rules);
+    return sortedDistances(offers.map((x) => all[x.reach])).map((distance) => ({
+        distance,
+        kinds: _.uniq(
+            offers
+                .filter((x) => measure(all[x.reach]) === measure(distance))
+                .map((x) => x.kind),
+        ),
+    }));
+};
 
 /** The distances which can be asked. */
 export const offeredTentacles = (
@@ -490,6 +544,19 @@ export const tentacleDistanceNow = (
     return tentacleDistance(chosen, kind, size, rules);
 };
 
+/** At the distance which only the house rules give it, a question of its own. */
+const subjectOfTentacle = (data: any) => {
+    const kind = valueOf(data);
+    const subject = subjectOfPlace("tentacles", kind);
+    if (kind === "custom") return subject;
+    const all = tentacleDistances(edition.get() ?? "metric", rulesInForce());
+    const asked = measure({ value: data.radius, unit: data.unit });
+    return asked === measure(all[otherReach(kind)]) &&
+        asked !== measure(all[levelOfTentacle(kind)])
+        ? otherSubject(kind)
+        : subject;
+};
+
 /**
  * Which question of the investigation book this is. Asking the same one again
  * costs more, wherever the seekers are and whatever line they ride.
@@ -519,7 +586,7 @@ export const subjectOf = (question: Question): string => {
         case "weather":
             return `weather:${data.metric}`;
         case "tentacles":
-            return subjectOfPlace("tentacles", valueOf(data));
+            return subjectOfTentacle(data);
         case "matching":
         case "measuring": {
             const subject = subjectOfPlace(question.id, valueOf(data));
@@ -593,7 +660,9 @@ export const isAsked = (subject: string, rules: AskedRules): boolean => {
     if (REGIONAL.has(value)) return false;
     return (
         rules.picks?.[subject] ??
-        (!isNewQuestion(subject) && (hasExtras(rules) || !isExtra(kind, value)))
+        (!isNewQuestion(subject) &&
+            !isOtherReach(subject) &&
+            (hasExtras(rules) || !isExtra(kind, value)))
     );
 };
 

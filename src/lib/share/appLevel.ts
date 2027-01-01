@@ -11,7 +11,9 @@ export const AWAY_MS = 60 * 60_000;
 export const levelNeeded = (rules: HouseRules) => {
     if (
         regionOn(rules) ||
-        Object.keys(rules.picks ?? {}).some((x) => x.startsWith("tentacles:"))
+        Object.keys(rules.picks ?? {}).some((x) =>
+            /^tentacles:|:custom/.test(x),
+        )
     ) {
         return 2;
     }

@@ -5,7 +5,7 @@ import {
     ChevronUp,
     type LucideIcon,
 } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 
 import { SwitchMark } from "@/components/settingsParts";
 import { cn } from "@/lib/utils";
@@ -577,4 +577,30 @@ export const Heading = ({
         </h3>
         {right}
     </div>
+);
+
+/** Closed, but there: what is typed or loaded in it stays. */
+export const Fold = ({
+    open,
+    onToggle,
+    children,
+    ...row
+}: {
+    open: boolean;
+    onToggle: () => void;
+    children: ReactNode;
+} & Pick<ComponentProps<typeof Row>, "icon" | "title" | "hint">) => (
+    <>
+        <Rows>
+            <Row
+                {...row}
+                strong
+                arrow={open ? "up" : "down"}
+                onClick={onToggle}
+            />
+        </Rows>
+        <div className={cn("flex flex-col gap-2 pb-2", !open && "hidden")}>
+            {children}
+        </div>
+    </>
 );

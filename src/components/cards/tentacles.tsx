@@ -11,12 +11,12 @@ import {
     triggerLocalRefresh,
     updateQuestionData,
 } from "@/lib/context";
-import { formatDistance } from "@/lib/edition";
+import { type Distance, formatDistance } from "@/lib/edition";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import {
+    distancesOfTentacle,
     kindFields,
-    offeredTentacles,
-    sortedDistances,
+    measure,
     tentacleDistance,
     valueOf,
 } from "@/lib/game/rules";
@@ -80,17 +80,19 @@ export const TentacleQuestionComponent = ({
     const kind = valueOf(data);
     const category = findCategory("tentacles", kind);
 
-    const setCategory = (value: string) => {
+    const setCategory = (value: string, next?: Distance) => {
         rememberCategory("tentacles", value);
-        if (value === kind) return;
+        if (value === kind) {
+            if (next && measure(next) !== measure(distance)) {
+                update({ radius: next.value, unit: next.unit });
+            }
+            return;
+        }
         if (value !== "custom") {
             cancelPrefill(questionKey);
-            const reach = tentacleDistance(
-                chosen,
-                value as TentacleKind,
-                size,
-                rules,
-            );
+            const reach =
+                next ??
+                tentacleDistance(chosen, value as TentacleKind, size, rules);
             update({
                 location: false,
                 answered: false,
@@ -152,9 +154,10 @@ export const TentacleQuestionComponent = ({
                             kind="tentacles"
                             at={data}
                             value={kind}
-                            onPick={(value) => {
+                            distance={distance}
+                            onPick={(value, _level, next) => {
                                 close();
-                                setCategory(value);
+                                setCategory(value, next);
                             }}
                         />
                     ),
@@ -165,21 +168,14 @@ export const TentacleQuestionComponent = ({
                     content: (close) => (
                         <DistancePicker
                             label="Reach"
-                            presets={
-                                // Of places of your own either distance
-                                kind !== "custom"
-                                    ? [
-                                          tentacleDistance(
-                                              chosen,
-                                              kind as TentacleKind,
-                                              size,
-                                              rules,
-                                          ),
-                                      ]
-                                    : sortedDistances(
-                                          offeredTentacles(chosen, size, rules),
-                                      )
-                            }
+                            // Only what the house rules allow
+                            free={false}
+                            presets={distancesOfTentacle(
+                                chosen,
+                                kind as TentacleKind | "custom",
+                                size,
+                                rules,
+                            )}
                             current={distance}
                             onPick={({ value, unit }) =>
                                 update({ radius: value, unit })

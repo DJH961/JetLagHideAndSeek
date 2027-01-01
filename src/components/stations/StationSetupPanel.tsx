@@ -8,7 +8,7 @@ import {
     SlidersHorizontal,
     TriangleAlert,
 } from "lucide-react";
-import { type ComponentProps, Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "react-toastify";
 
 import {
@@ -19,7 +19,7 @@ import {
 } from "@/components/hider/styles";
 import { useAllStations } from "@/components/hider/useStationList";
 import { REGIONAL_ICONS } from "@/components/regionalIcons";
-import { Row, Rows, SwitchRow } from "@/components/tabs/parts";
+import { Fold, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import {
     type AreaPack,
     isTypeOn,
@@ -498,32 +498,6 @@ function CustomList() {
         </>
     );
 }
-
-/** Closed, but there: what is typed or loaded in it stays. */
-const Fold = ({
-    open,
-    onToggle,
-    children,
-    ...row
-}: {
-    open: boolean;
-    onToggle: () => void;
-    children: ReactNode;
-} & Pick<ComponentProps<typeof Row>, "icon" | "title" | "hint">) => (
-    <>
-        <Rows>
-            <Row
-                {...row}
-                strong
-                arrow={open ? "up" : "down"}
-                onClick={onToggle}
-            />
-        </Rows>
-        <div className={cn("flex flex-col gap-2 pb-2", !open && "hidden")}>
-            {children}
-        </div>
-    </>
-);
 
 /** What few games need. */
 function Details({ pack }: { pack?: AreaPack }) {

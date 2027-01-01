@@ -200,12 +200,14 @@ export const startEntry = (entry: Entry, key?: number) => {
         add({ ...centre, metric: value });
     } else {
         rememberCategory(type, value!);
-        const reach = tentacleDistance(
-            edition.get() ?? "metric",
-            value as TentacleKind | "custom",
-            sizeNow.get(),
-            houseRules.get(),
-        );
+        const reach =
+            distance ??
+            tentacleDistance(
+                edition.get() ?? "metric",
+                value as TentacleKind | "custom",
+                sizeNow.get(),
+                houseRules.get(),
+            );
         add(categoryData(type, value!, reach, centre, level));
     }
     return true;
@@ -525,16 +527,18 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
                 <CategoryGrid
                     kind={view}
                     at={seekersPoint()}
-                    onPick={(value, level) => {
+                    onPick={(value, level, distance) => {
                         const centre = startingPoint();
                         if (!centre) return;
                         rememberCategory(view, value);
-                        const reach = tentacleDistance(
-                            chosen,
-                            value as TentacleKind | "custom",
-                            size,
-                            rules,
-                        );
+                        const reach =
+                            distance ??
+                            tentacleDistance(
+                                chosen,
+                                value as TentacleKind | "custom",
+                                size,
+                                rules,
+                            );
                         added(
                             addQuestion({
                                 id: view,

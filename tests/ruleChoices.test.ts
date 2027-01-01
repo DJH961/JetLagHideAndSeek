@@ -189,7 +189,9 @@ describe("settings which stand on their own", () => {
     });
     it("switches any question of the lists off and on", () => {
         for (const kind of ["matching", "measuring", "weather"] as const) {
-            for (const { subject } of choicesOf(kind)) {
+            for (const { subject, group } of choicesOf(kind)) {
+                // In no list of all questions, as there is no one zone
+                if (group === "Custom") continue;
                 const was = isAsked(subject, {});
                 const own = rules(pickQuestions([subject], !was, {}));
                 const has = (x: HouseRules) =>
@@ -296,7 +298,9 @@ describe("in words", () => {
         const ids = [
             ...choicesOf("matching"),
             ...choicesOf("measuring"),
-        ].filter((x) => x.added && isAsked(x.subject, {}));
+        ].filter(
+            (x) => x.added && x.group !== "Custom" && isAsked(x.subject, {}),
+        );
         const singly = text(
             rules(
                 pickQuestions(

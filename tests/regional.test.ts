@@ -778,7 +778,9 @@ describe("what is shown", () => {
         // Each in the group of its reach
         const all = page("tentacles");
         const large = all.indexOf("Large, within 25 km");
-        const [near, far] = [all.slice(0, large), all.slice(large)];
+        // Without those folded away, which are not asked this far at first
+        const usual = (part: string) => part.split("Others within")[0];
+        const [near, far] = [usual(all), usual(all.slice(large))];
         expect(near).toContain("Döner places");
         expect(near).not.toContain("Breweries");
         expect(far).toContain("Breweries");

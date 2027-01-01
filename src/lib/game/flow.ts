@@ -71,6 +71,7 @@ import {
     LENGTH_COMPARE,
     type ListId,
     LISTS,
+    otherLocalChoices,
     pickCodes,
     regionalChoices,
     SWITCHES,
@@ -506,12 +507,13 @@ const askedDifferences = (a: Parts, b: Parts): Difference[] => {
                 );
                 if (each.length <= MOST_LISTED) return each;
                 const count = (asked: typeof now) => {
-                    const on = all.filter((x) => asked(x.subject)).length;
+                    const usual = all.filter((x) => !x.other);
+                    const on = usual.filter((x) => asked(x.subject)).length;
                     return on === 0
                         ? "off"
-                        : on === all.length
+                        : on === usual.length
                           ? "on"
-                          : `${on} of ${all.length}`;
+                          : `${on} of ${usual.length}`;
                 };
                 const [old, next] = [count(was), count(now)];
                 // As many as before, but others
@@ -542,7 +544,7 @@ const regionalDifferences = (a: unknown, b: unknown): Difference[] => {
         }
         if (!old) return [];
         const { added, left } = regionalChoices(pack);
-        const known = [...added, ...left];
+        const known = [...added, ...left, ...otherLocalChoices(pack)];
         const codes = _.xor(old, next);
         const subjects = _.uniq(codes.map((x) => x.slice(1)));
         if (subjects.length > MOST_LISTED) {

@@ -26,7 +26,7 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { ChoiceRow } from "@/components/tabs/ChoiceRow";
-import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
+import { Fold, Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { Segmented } from "@/components/ui/segmented";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
 import { curseGroups, cursesText } from "@/lib/game/curseGroups";
@@ -54,9 +54,12 @@ import { requestRules, requestSetup } from "@/lib/game/requests";
 import {
     changedChoices,
     choicesOf,
+    CUSTOM_CHOICES,
     LENGTH_COMPARE,
     type ListId,
     localChoices,
+    otherLocalChoices,
+    othersOf,
     pickQuestions,
     type QuestionKind,
     regionalChoices,
@@ -620,7 +623,10 @@ const RuleSwitch = ({ id }: { id: SwitchId }) => {
 /** A usual question which the regional game switches says so. */
 const regionHint = (subject: string, rules: Rules) => {
     const pack = regionOf(subject, rules);
-    return pack && !localChoices(pack).some((x) => x.subject === subject)
+    return pack &&
+        ![...localChoices(pack), ...otherLocalChoices(pack)].some(
+            (x) => x.subject === subject,
+        )
         ? `${isAsked(subject, rules) ? "On" : "Off"} for ${pack.name}`
         : undefined;
 };
@@ -628,6 +634,8 @@ const regionHint = (subject: string, rules: Rules) => {
 interface Choice {
     subject: string;
     name: string;
+    /** Shown in place of the name, which says more. */
+    short?: string;
     kind: string;
     hint?: string;
 }
@@ -644,7 +652,7 @@ const Checks = ({ list }: { list: Choice[] }) => {
     const rules = useStore(houseRules);
     useStore(regionHere);
     return list.map(
-        ({ subject, name, kind, hint = regionHint(subject, rules) }) => (
+        ({ subject, name, short, kind, hint = regionHint(subject, rules) }) => (
             <label key={subject} className={cn(checkClass, "px-4")}>
                 <input
                     type="checkbox"
@@ -659,7 +667,7 @@ const Checks = ({ list }: { list: Choice[] }) => {
                     }
                 />
                 <span className="min-w-0 break-words py-1">
-                    {name}
+                    {short ?? name}
                     {hint && (
                         <span className="block text-[13px] text-muted-foreground">
                             {hint}
@@ -904,6 +912,39 @@ const Tentacles = () => {
     );
 };
 
+/** The kinds of the other level, which the rulebook does not ask this far. */
+const OtherDistance = ({
+    reach,
+    text,
+}: {
+    reach: "near" | "far";
+    text: string;
+}) => {
+    const rules = useStore(houseRules);
+    const [open, setOpen] = useState(false);
+    useStore(regionHere);
+    const pack = regionOn(rules);
+    const list = [
+        ...othersOf(reach),
+        ...(pack ? otherLocalChoices(pack) : []).filter(
+            (x) => x.other === reach,
+        ),
+    ];
+    const on = list.filter((x) => isAsked(x.subject, rules)).length;
+    return (
+        <Fold
+            title={`Others within ${text}`}
+            hint={`Not in the rulebook. ${on || "None"} of ${list.length} on`}
+            open={open}
+            onToggle={() => setOpen(!open)}
+        >
+            <Rows label={`Others within ${text}`}>
+                <Checks list={list} />
+            </Rows>
+        </Fold>
+    );
+};
+
 /** One for each kind of those levels which are in play, by their reach. */
 const TentacleSwitches = () => {
     const rules = useStore(houseRules);
@@ -928,9 +969,25 @@ const TentacleSwitches = () => {
                                 ]}
                             />
                         </Rows>
+                        <OtherDistance
+                            reach={reach}
+                            text={distanceText(now[reach])}
+                        />
                     </Fragment>
                 );
             })}
+            {level !== "none" && (
+                <>
+                    <Heading>Places of your own</Heading>
+                    <Rows label="Places of your own">
+                        <Checks
+                            list={CUSTOM_CHOICES.filter(
+                                (x) => x.kind === "tentacles",
+                            )}
+                        />
+                    </Rows>
+                </>
+            )}
             {changed && level !== "none" && (
                 <button
                     type="button"
@@ -1184,6 +1241,29 @@ const RegionalSwitch = () => {
     );
 };
 
+/** All zones, points and places of your own at once. */
+const CustomSwitch = () => {
+    const rules = useStore(houseRules);
+    const all = CUSTOM_CHOICES.map((x) => x.subject);
+    const on = all.filter((x) => isAsked(x, rules)).length;
+    return (
+        <SwitchRow
+            icon={Pencil}
+            title="Custom questions"
+            hint={`Zones, points and places you draw yourself${
+                on > 0 && on < all.length ? `. ${on} of ${all.length} on` : ""
+            }`}
+            checked={on > 0}
+            onChange={(next) =>
+                requestRules(
+                    pickQuestions(all, next, rules),
+                    `Custom questions: ${onOff(next)}`,
+                )
+            }
+        />
+    );
+};
+
 const Questions = () => (
     <Rows>
         {useRuleGroups()
@@ -1199,6 +1279,7 @@ const Questions = () => (
                     onClick={() => openPage("share", `setup-${page}`)}
                 />
             ))}
+        <CustomSwitch />
         <RegionalSwitch />
     </Rows>
 );
