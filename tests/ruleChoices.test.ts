@@ -336,3 +336,29 @@ describe("the way back from a page of the rules", () => {
         expect(panelPages.get().share).toEqual(["setup", "setup-asking"]);
     });
 });
+
+describe("the rulebook", () => {
+    const section = (id: string, own: HouseRules, size = "large" as const) =>
+        JSON.stringify(
+            ruleSections("metric", own, size).find((x) => x.id === id) ?? "",
+        );
+    it("lists what can be asked in this game", () => {
+        expect(section("matching", DEFAULT_RULES)).toContain("Mountain");
+        const list = ruleSections("metric", EXPERT, "large")
+            .find((x) => x.id === "matching")!
+            .parts.find((x) => x.heading === "In this game")!.text![0];
+        expect(list).not.toMatch(/Mountain|Street|consulate/);
+        expect(list).toContain("Ecoregion");
+        expect(section("radius", DEFAULT_RULES)).toContain('"160 km"');
+        expect(section("radius", EXPERT)).not.toContain('"160 km"');
+        expect(section("thermometer", DEFAULT_RULES)).toContain(
+            "Large: 1 km, 5 km, 15 km, 75 km",
+        );
+        const none = rules(pickQuestions(["radius"], false, {}));
+        expect(section("radius", none)).toBe('""');
+    });
+    it("has the game sizes and the expansion pack", () => {
+        expect(section("round", DEFAULT_RULES)).toContain("Winston-Salem");
+        expect(section("cards", DEFAULT_RULES)).toContain("expansion pack");
+    });
+});

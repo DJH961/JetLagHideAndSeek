@@ -2,6 +2,7 @@
  * The rules in our own words. Numbers come from the same places as the app's
  * behaviour, so that text and app never differ.
  */
+import { categoriesOf } from "@/components/cards/categories";
 import {
     type Edition,
     EDITIONS,
@@ -23,6 +24,8 @@ import {
     cardsOf,
     hasWeather,
     HIDING_MINUTES,
+    isAsked,
+    offeredDistances,
     PLANNING_MINUTES,
 } from "@/lib/game/rules";
 
@@ -46,13 +49,6 @@ const SIZE_NAMES: Record<GameSize, string> = {
     medium: "Medium",
     large: "Large",
 };
-/** How many of the thermometer distances each size has. */
-const THERMOMETERS: Record<GameSize, number> = {
-    small: 2,
-    medium: 3,
-    large: 4,
-};
-
 const cards = (type: AskType) =>
     `For an answer the hiders draw ${CARDS[type].draw} cards and keep ${CARDS[type].keep}.`;
 
@@ -61,6 +57,16 @@ const within = (type: AskType) =>
 
 const PLACES =
     "amusement park, zoo, aquarium, golf course, museum, cinema, hospital, library, foreign consulate";
+
+/** What can be asked in this game, by name. */
+const inPlay = (kind: "matching" | "measuring", rules: HouseRules): Part => ({
+    heading: "In this game",
+    text: [
+        `${categoriesOf(kind, rules)
+            .map((x) => x.name)
+            .join(", ")}.`,
+    ],
+});
 
 const photoTime = () =>
     SIZES.map(
@@ -110,7 +116,7 @@ const houseSection = (
             {
                 heading: "What Expert sets",
                 list: [
-                    "Questions: other matching questions, no measuring, no tentacles, short lists for radar and thermometer, 20 other photos, and weather.",
+                    "Questions: other matching questions, no measuring, no tentacles, short lists for radar and thermometer, 20 other photos, and weather. Gone from matching are, among others, station name, street, mountain, amusement park and consulate; the section Matching lists what is left.",
                     "Asking and answering: no question twice until all others of its category were asked. Then the category starts afresh. A vetoed or randomized question does not count as asked.",
                     `Cards and curses: the curses of the expert expansion, a veto to start with, and more cards for a "no".`,
                     "The rules of Expert come from what players and viewers of the expert pack wrote down; check them against the real rule book.",
@@ -202,6 +208,27 @@ export const ruleSections = (
                     ],
                 },
                 {
+                    heading: "Choosing the game size",
+                    list: [
+                        "Small: one town, a small city or part of a large one. 4 to 8 hours. Such as Lower Manhattan or Winston-Salem.",
+                        "Medium: a large city, its surroundings or a region. About 1 day. Such as Hong Kong, New York or Greater London.",
+                        "Large: a large region, a country or several small ones. 2 to 4 days. Such as Switzerland, Japan or New England.",
+                    ],
+                    text: [
+                        `When you choose an area, the app sets a size by how large it is and, in between, by its stations. Hiding time and radius follow the rulebook. In a small area full of stations the radius starts at ${metric ? "250 m" : "0.15 mi"} (our rule). You can change all of it.`,
+                    ],
+                },
+                {
+                    heading: "Before the first round",
+                    list: [
+                        "Agree on one exact border, and leave out places which are not safe.",
+                        "Agree which transit and which stations count. Everybody uses only those, hiders too.",
+                        "Draw at random who hides first. Each side is best at most 4 players.",
+                        "For several days, agree on the rests ahead, 10 hours or more. Everybody carries on from exactly the same place.",
+                        "You may also agree when the whole game ends.",
+                    ],
+                },
+                {
                     heading: "Set-up and agreement",
                     list: [
                         "In a room, set the area, stations, zone radius, game size, hiding time, house rules and curse cards, and choose who hides.",
@@ -212,8 +239,7 @@ export const ruleSections = (
                 {
                     heading: "Locked during a game",
                     list: [
-                        "House rules and stations only change when the other side agrees.",
-                        "The area, game size, edition and zone radius cannot be changed.",
+                        "Area, stations, game size, edition, zone radius and house rules only change when the other side agrees.",
                     ],
                 },
                 {
@@ -231,7 +257,11 @@ export const ruleSections = (
                 {
                     heading: "Hiding time",
                     list: bySize((s) => `${HIDING_MINUTES[s]} minutes`),
-                    text: ["Seekers cannot ask during the hiding time."],
+                    text: [
+                        "The hiders go on foot and with the transit you agreed on. Seekers cannot ask during the hiding time.",
+                        "If the time is over on the way, the zone is where the hiders are then.",
+                        "The next hiding time starts at the last hiding spot.",
+                    ],
                 },
                 {
                     heading: "Hiding zone radius",
@@ -240,7 +270,7 @@ export const ruleSections = (
                 {
                     text: [
                         "The zone is a circle around a station in play. The hiders stay inside it until found, and move freely in it until the endgame.",
-                        "Where several stations lie in the zone, one is fixed as yours. Questions about the station mean that one.",
+                        "The middle is always a station. Where several stations lie in the zone, one is fixed as yours. Questions about the station mean that one.",
                     ],
                 },
             ],
@@ -293,7 +323,9 @@ export const ruleSections = (
                 },
                 {
                     heading: "Distances",
-                    list: [...chosen.radar.map(formatDistance)],
+                    list: offeredDistances("radius", edition, size, rules).map(
+                        formatDistance,
+                    ),
                     text: [
                         "You may also type your own distance. House rules can list the sizes instead, standard ones on or off and own ones added. Then only those count.",
                         "A radar longer than the game area is wide is blocked, unless the house rules allow it.",
@@ -319,8 +351,7 @@ export const ruleSections = (
                 {
                     heading: "Distances",
                     list: bySize((s) =>
-                        chosen.thermometer
-                            .slice(0, THERMOMETERS[s])
+                        offeredDistances("thermometer", edition, s, rules)
                             .map(formatDistance)
                             .join(", "),
                     ),
@@ -376,13 +407,14 @@ export const ruleSections = (
                         "If there is none in the game area, that is the answer, and it still gives cards.",
                     ],
                 },
+                inPlay("matching", rules),
                 {
-                    heading: "About",
+                    heading: "What they mean",
                     list: [
                         "Commercial airport (one with flights on Google Flights)",
                         "Transit line: ask while riding a moving vehicle. Yes if it stops at the hider's station; passing through is no.",
-                        "Length of the station name, counting spaces and hyphens",
-                        "Street or path (it ends where its name changes)",
+                        "Length of the station name as the map shows it, counting spaces, hyphens and the word “station” if it is there",
+                        "Street or path (it ends where its name changes, one without a name at each junction)",
                         "Administrative divisions, 1st to 4th level",
                         "Mountain, landmass, park",
                         `${PLACES}`,
@@ -390,7 +422,7 @@ export const ruleSections = (
                 },
                 {
                     text: [
-                        "Distances to places go to their icon on the map, not to their edge.",
+                        "Distances to places go to their icon on the map, not to their edge. Mini golf is no golf course.",
                         "More questions than in the rulebook, on unless a house rule leaves them out: major city, first letter of a division or station, transit type, and shorter or longer for a station's name. Measuring has major city, McDonald's and 7-Eleven.",
                         "An island in a lake counts to the land around it. Honorary consulates do not count.",
                     ],
@@ -411,13 +443,15 @@ export const ruleSections = (
                         "If there is none in the game area, that is the answer, and it still gives cards.",
                     ],
                 },
+                inPlay("measuring", rules),
                 {
-                    heading: "About",
+                    heading: "What they mean",
                     list: [
-                        "Commercial airport, high speed train line, rail station (metro counts)",
-                        "Border: international, 1st or 2nd level division",
+                        `Commercial airport, rail station (metro counts), high speed train line (about ${metric ? "250 km/h on new lines and 200 km/h" : "155 mph on new lines and 125 mph"} on improved ones)`,
+                        "Border: international, 1st or 2nd level division. The border of an enclave counts too",
                         "Sea level (your altitude; the app compares heights to about 15 m)",
-                        "Body of water (a lake, pond, river, canal or sea with a name; no pools, no streams), coastline, mountain, park",
+                        "Body of water (a lake, pond, river, canal or sea with a name; no pools, no streams), mountain, park",
+                        `Coastline: of the sea, a great lake, or water joined to them which is never narrower than ${metric ? "1.6 km" : "1 mile"}`,
                         `${PLACES}`,
                     ],
                 },
@@ -467,13 +501,14 @@ export const ruleSections = (
                     heading: "Time bonus",
                     text: [
                         "Adds to the hiding time if still in hand when found. The values depend on the game size.",
+                        "A Duplicate still in hand counts as a second one of any time bonus there.",
                     ],
                 },
                 {
                     heading: "Powerups",
                     list: [
                         "Veto and Randomize (see below)",
-                        "Discard 1 to draw 2, or discard 2 to draw 3",
+                        "Discard 1 to draw 2, or discard 2 to draw 3. You need enough other cards for it",
                         "Draw 1 and hold one card more: count it up under Powerup, and the app reminds you of your limit",
                         "Duplicate: a copy of another card in hand",
                         "Move: set up a new zone while the clock stands and the seekers wait without asking. Discard the whole hand and tell them your old station. Not in the endgame. Play it under Powerup: the app tells them, stops the clock and switches the answers so far off.",
@@ -483,6 +518,20 @@ export const ruleSections = (
                     heading: "Curses",
                     text: [
                         "Hinder the seekers, at a cost printed on the card.",
+                    ],
+                },
+                {
+                    heading: "Cards of the expansion pack",
+                    list: [
+                        "Time bonus of 5% or 10%: that share of your hiding time, without the other bonuses. Counted at the end, like any bonus.",
+                        "A larger time bonus in minutes, and Discard 3 to draw 4.",
+                        "Draw 2 and hold two cards more for the rest of the round.",
+                        "Discard me: pays the whole cost of a curse if that cost is to discard cards.",
+                        "Nothing: cannot be played and pays for nothing.",
+                        "Time traps have a section of their own. The new curses are in the list of curses, each with its rules in detail.",
+                    ],
+                    text: [
+                        "It has no new questions. Play with real cards, or choose the pack for the cards in the app.",
                     ],
                 },
                 {
@@ -513,6 +562,7 @@ export const ruleSections = (
                         "Played instead of answering: a random open question of the same category is asked instead. It keeps the number of the original.",
                         "The printed rules draw a different one. House rules: whether the same one may be drawn again (usually yes), and whether the time to answer starts anew (usual) or only the rest runs on.",
                         "Either side draws it: the app picks one at random, or you enter the one you drew yourselves. A mistake can be changed for a short time.",
+                        "If there is no answer to the new one, that is the answer.",
                         "The original question does not count as asked. You draw cards once, for the answer to the new question.",
                     ],
                 },
@@ -570,9 +620,9 @@ export const ruleSections = (
             parts: [
                 {
                     list: [
-                        "Hiders lay it on any station of the game. The seekers are told which one.",
+                        "A card of the expansion pack. Hiders lay it on any station of the game. The seekers are told which one.",
                         "It starts at 0 and grows in full steps: 4 min every 15 min (small), 6 min every 30 min (medium), 10 min every 60 min (large). No limit; pauses do not count.",
-                        "It goes off once, when the seekers visit or pass through the station. Its value then is added to the hiding time.",
+                        "It goes off once, when the seekers visit or pass through the station, that is, ride a line which runs through it. For a bus stop, on its side of the road. Its value then is added to the hiding time.",
                         "Cards and curses do not multiply it.",
                     ],
                 },
@@ -589,8 +639,9 @@ export const ruleSections = (
                         "It can come and go: seekers may only be passing through.",
                         "What counts is the moment a question was asked: during the endgame it is answered from your spot, otherwise from your station.",
                         "In the endgame you stay in one spot. The app fixes it once it is set or confirmed, and GPS warns you when you leave it while the app is open.",
-                        "To move after all, ask the seekers. They see the same question for a zone and for a spot, so it does not tell them of the endgame. The Move card allows either, Untethered Spirit any spot in the zone.",
-                        `The spot is open to the public and within ${metric ? "3 m" : "10 feet"} of a road or path on the map.`,
+                        "By the rulebook the spot is final. Our rule: to move after all, ask the seekers. They see the same question for a zone and for a spot, so it does not tell them of the endgame. Untethered Spirit allows any spot in the zone. The Move card is not for the endgame.",
+                        `The spot is open to the public and within ${metric ? "3 m" : "10 feet"} of a road or path on the map, one the map would send you along on foot.`,
+                        "It has to be open at all hours you play, so better no shop. If you are somewhere closed when the endgame starts, go to the nearest open place at once and stay there.",
                         'A question which has become impossible gets "I cannot answer", with cards.',
                     ],
                 },
@@ -639,6 +690,20 @@ export const ruleSections = (
             ],
         },
         {
+            id: "tips",
+            title: "Before you go",
+            parts: [
+                {
+                    list: [
+                        "Take water, something to eat, a charged battery and your tickets.",
+                        "As hiders, look for a toilet and a dry place in the zone early, and take likely photos ahead.",
+                        "Share your location with somebody who does not play.",
+                        "Traffic rules, private ground and other people come before the game.",
+                    ],
+                },
+            ],
+        },
+        {
             id: "results",
             title: "Results",
             parts: [
@@ -646,7 +711,8 @@ export const ruleSections = (
                     list: [
                         "Hiding time, without pauses and late time, plus bonuses, minus agreed deductions.",
                         "The longest single run wins. Several rounds are not added up.",
-                        "Usually every team hides equally often.",
+                        "Usually every team hides once, or equally often.",
+                        "After Found, all cards go back into the deck and are shuffled.",
                     ],
                 },
                 {
@@ -670,7 +736,8 @@ export const ruleSections = (
     return sections.filter(
         ({ id }) =>
             (id !== "tentacles" || rules.tentacles !== "none") &&
-            (id !== "measuring" || rules.measuring !== false),
+            (id !== "measuring" || rules.measuring !== false) &&
+            ((id !== "radius" && id !== "thermometer") || isAsked(id, rules)),
     );
 };
 
