@@ -56,7 +56,7 @@ export const Kickoff = ({
         <Screen label="The game starts" onDismiss={leave} onTap={leave}>
             <div className="flex min-h-full flex-col items-center justify-center gap-4 text-center">
                 <Icon aria-hidden className="flow-pop size-20" />
-                <h2 className="flow-rise text-balance text-[32px] font-bold leading-tight">
+                <h2 className="flow-rise text-balance break-words font-show text-[28px] leading-tight">
                     {hidesText(hiders)}
                     {results.get().length === 0 && " first"}
                 </h2>

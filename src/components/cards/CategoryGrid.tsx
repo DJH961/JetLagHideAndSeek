@@ -251,7 +251,7 @@ export const CategoryGrid = ({
                 if (items.length === 0) return null;
                 return (
                     <div key={title} role="group" aria-label={title}>
-                        <h3 className="mb-1.5 text-[13px] font-semibold">
+                        <h3 className="mb-1.5 font-show text-[12px] leading-tight">
                             {title}
                         </h3>
                         <div className={TILES}>

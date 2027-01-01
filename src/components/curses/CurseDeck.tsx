@@ -256,7 +256,7 @@ const Numbered = () => {
 
     return (
         <section className="flex flex-col gap-2">
-            <h3 className="text-[15px] font-semibold">Numbered curse cards</h3>
+            <h3 className="font-show text-[13px]">Numbered curse cards</h3>
             <Note>
                 CSV with one card per line. Only number and name are needed, a
                 known name fills the rest.
@@ -450,7 +450,7 @@ const Own = () => {
     const edited = own.find((c) => c.name === editing);
     return (
         <section className="flex flex-col gap-2">
-            <h3 className="text-[15px] font-semibold">
+            <h3 className="font-show text-[13px] leading-tight">
                 Own curses on this phone
             </h3>
             {own.length > 0 && (

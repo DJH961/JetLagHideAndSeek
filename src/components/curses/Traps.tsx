@@ -120,7 +120,7 @@ export const TimeTraps = () => {
     if (list.length === 0) return null;
     return (
         <section aria-label="Time traps">
-            <h3 className="text-[13px] font-semibold text-muted-foreground">
+            <h3 className="font-show text-[12px] text-muted-foreground">
                 Time traps
             </h3>
             <ul className="flex flex-col divide-y divide-border">

@@ -263,7 +263,7 @@ function DrawSheet() {
         <Sheet key={next.key} label="Draw your cards" onDismiss={putOff}>
             <p className="text-[13px] text-muted-foreground">{next.label}</p>
             <div className="flex items-center gap-1">
-                <h2 className="min-w-0 flex-1 text-2xl font-bold">
+                <h2 className="min-w-0 flex-1 font-show text-xl leading-tight">
                     {drawText(next.cards)}
                 </h2>
                 <RulesIcon section="cards" />

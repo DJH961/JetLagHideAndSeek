@@ -108,7 +108,7 @@ const ReportSheet = ({
     const label = useStore(asks).find((a) => a.key === askKey)?.label;
     return (
         <Sheet label="Report a problem" onDismiss={onClose}>
-            <h2 className="text-[17px] font-semibold">Report a problem</h2>
+            <h2 className="font-show text-[15px]">Report a problem</h2>
             {label && <p className="text-[15px]">{label}</p>}
             <fieldset>
                 <legend className="sr-only">What is wrong</legend>

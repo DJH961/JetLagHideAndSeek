@@ -34,7 +34,7 @@ export const CurseHead = ({
             )}
             {typeof title === "string" ? (
                 <h2
-                    className={`break-words font-bold leading-tight ${large ? "text-[19px]" : "text-[17px]"}`}
+                    className={`break-words font-show leading-tight ${large ? "text-[17px]" : "text-[15px]"}`}
                 >
                     {title}
                 </h2>

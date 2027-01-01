@@ -750,7 +750,7 @@ export const Compose = ({
 const TOO_LATE = "Not allowed in the endgame.";
 
 const Group = ({ title }: { title: string }) => (
-    <li className="pt-2 text-[13px] font-semibold text-muted-foreground">
+    <li className="pt-2 font-show text-[12px] text-muted-foreground">
         {title}
     </li>
 );

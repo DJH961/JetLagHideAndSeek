@@ -191,9 +191,7 @@ export const FinalScreen = () => {
                     </ol>
                 )}
                 <div className={cn(!top && "hidden")}>
-                    <h3 className="pb-1 text-[15px] font-semibold">
-                        All rounds
-                    </h3>
+                    <h3 className="pb-1 font-show text-[13px]">All rounds</h3>
                     <ol className="divide-y divide-border">
                         {rounds.map((r, i) => (
                             <li
