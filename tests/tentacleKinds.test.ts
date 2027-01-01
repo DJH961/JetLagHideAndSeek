@@ -27,6 +27,7 @@ import { ruleChangeText, setupNow, setupSentences } from "@/lib/game/flow";
 import { houseRules } from "@/lib/game/ledger";
 import { DEFAULT_RULES, type HouseRules } from "@/lib/game/model";
 import {
+    choicesOf,
     CUSTOM_CHOICES,
     pickCodes,
     pickQuestions,
@@ -482,6 +483,43 @@ describe("switches for levels, radar and thermometer", () => {
             "measuring:admin-measure:8": false,
         });
         expect(levelNeeded(rules)).toBe(2);
+    });
+
+    it("know the levels of the game area, not of the place before it", () => {
+        const html = () =>
+            renderToStaticMarkup(RULE_PAGES.matching!.content as any);
+        expect(html()).toContain("9 of 9 on");
+        polyGeoJSON.set(readyArea(packById("lake-constance")!) as any);
+        expect(html()).toContain("State or canton");
+        expect(html()).toContain("4 of 4 on");
+        // Once all levels were asked and the rest of the book, it starts afresh
+        const rules: HouseRules = {
+            ...DEFAULT_RULES,
+            xOnce: true,
+            picks: Object.fromEntries(
+                choicesOf("matching")
+                    .filter((x) => x.subject !== "matching:zone")
+                    .map((x) => [x.subject, false]),
+            ),
+        };
+        setHouseRules(rules);
+        const blocked = (levels: number[]) =>
+            stateOf("matching:zone:4", {
+                asks: levels.map((x, key) => ({
+                    key,
+                    type: "matching",
+                    subject: `matching:zone:${x}`,
+                    label: "",
+                    at: 1,
+                    minutes: 5,
+                    cost: 1,
+                })),
+                replies: [],
+                rules,
+                now: 10,
+            }).blocked;
+        expect(blocked([2, 4, 6])).toBe(true);
+        expect(blocked([2, 4, 6, 8])).toBe(false);
     });
 
     it.each(["radius", "thermometer"] as const)("leave out %s", (type) => {

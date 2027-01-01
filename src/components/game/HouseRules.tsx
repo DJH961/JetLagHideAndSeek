@@ -29,9 +29,9 @@ import { ChoiceRow } from "@/components/tabs/ChoiceRow";
 import { Fold, Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { Segmented } from "@/components/ui/segmented";
 import { zoneNoun } from "@/lib/areas";
-import { mapGeoLocation } from "@/lib/context";
+import { mapGeoLocation, polyGeoJSON } from "@/lib/context";
 import { type Distance, edition, type GameSize } from "@/lib/edition";
-import { levelsToSwitch } from "@/lib/game/catalog";
+import { gameMiddle, levelsToSwitch } from "@/lib/game/catalog";
 import { curseGroups, cursesText } from "@/lib/game/curseGroups";
 import {
     type DistanceKind,
@@ -724,7 +724,9 @@ const QuestionList = ({ kind }: { kind: QuestionKind }) => {
 /** One for each level of division there is at the game area. */
 const LevelSwitches = ({ kind }: { kind: "matching" | "measuring" }) => {
     const rules = useStore(houseRules);
-    const [lat, lng] = useStore(mapGeoLocation).geometry.coordinates;
+    useStore(mapGeoLocation);
+    useStore(polyGeoJSON);
+    const { lat, lng } = gameMiddle();
     const [open, setOpen] = useState<string | null>(null);
     const levels = levelsToSwitch({ lat, lng }, rules);
     return choicesOf(kind)

@@ -310,6 +310,20 @@ export const entryProblem = (entry: Entry, edition: Edition) =>
         ? problemOf(entry.type, entry.distance!, edition)
         : null;
 
+/**
+ * A point of the game area which is the same on every phone. A drawn or
+ * ready-made area leaves the place chosen before it as it was.
+ */
+export const gameMiddle = () => {
+    const area = polyGeoJSON.get();
+    if (!area?.features.length) {
+        const [lat, lng] = mapGeoLocation.get().geometry.coordinates;
+        return { lat, lng };
+    }
+    const [lng, lat] = turf.pointOnFeature(area as any).geometry.coordinates;
+    return { lat, lng };
+};
+
 /** What the book holds of each category in this game, kept while it is so. */
 let bookOf: { key: unknown[]; subjects: Map<AskType, string[]> } | null = null;
 
@@ -326,13 +340,11 @@ const expertBook = (type: AskType, rules: HouseRules) => {
         rules.regional && regionHere.get(),
     ];
     if (!bookOf || bookOf.key.some((x, i) => x !== key[i])) {
-        // The middle of the game, so that every phone finds the same divisions
-        const [lat, lng] = place.geometry.coordinates;
         const subjects = new Map<AskType, string[]>();
         for (const entry of catalog(
             chosen,
             sizeNow.get(),
-            { lat, lng },
+            gameMiddle(),
             rules.photos,
             rules,
         )) {
