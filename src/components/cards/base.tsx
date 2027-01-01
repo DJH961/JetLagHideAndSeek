@@ -96,6 +96,7 @@ import {
 import { stageOf, visibleTo } from "@/lib/share/gameRoom";
 import { askForSeekers, room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
+import { hasPin } from "@/maps/customZones";
 import { isLineQuestion } from "@/maps/lines";
 import type { Question } from "@/maps/schema";
 
@@ -468,7 +469,7 @@ export const QuestionCard = ({
         !fixed &&
         !locked &&
         !running &&
-        (question.data as { type?: string }).type !== "custom-zone";
+        hasPin(question);
     const pinLocked = canLockPin && !!question.data.pinLocked;
     /** In a room the location goes beside what is asked, to save height. */
     const beside = inRoom && type !== "thermometer";

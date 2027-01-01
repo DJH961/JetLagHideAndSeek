@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { mapsPointUrl } from "@/lib/googleMaps";
+import { hasPin } from "@/maps/customZones";
 import { findReference, type Reference } from "@/maps/reference";
 import type { Question } from "@/maps/schema";
 
@@ -57,8 +58,8 @@ export const ReferenceLine = ({
         return () => controller.abort();
     }, [request, attempt]);
 
-    // A drawn zone has none
-    const pinned = data.type !== "custom-zone";
+    // A single drawn zone has none
+    const pinned = hasPin(question);
     const current = result?.request === request ? result : null;
 
     if (current && "failed" in current) {

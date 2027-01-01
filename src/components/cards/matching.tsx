@@ -16,6 +16,7 @@ import {
 } from "@/lib/context";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import { degreeStep, lengthStart } from "@/lib/game/rules";
+import { hasPin } from "@/maps/customZones";
 import { isLineQuestion, lineFor, lineText } from "@/maps/lines";
 import {
     degreeBand,
@@ -241,7 +242,7 @@ export const MatchingQuestionComponent = ({
             hidden={data.hidden}
             setHidden={(hidden) => update({ hidden })}
             location={
-                data.type !== "custom-zone" && (
+                hasPin(question) && (
                     <LatitudeLongitude
                         latitude={data.lat}
                         longitude={data.lng}
