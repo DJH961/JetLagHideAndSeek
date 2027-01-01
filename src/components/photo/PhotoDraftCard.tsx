@@ -142,15 +142,20 @@ export const PhotoDraftCard = ({ draft }: { draft: PhotoDraft }) => {
                         className="size-[34px]"
                     />
                     <span className="min-w-0 flex-1 break-words">
-                        <span
-                            className={cn(
-                                "block font-semibold",
-                                collapsed ? "text-[13px]" : "text-[15px]",
-                                "leading-tight",
-                            )}
-                        >
-                            Photo: {nameOfAsk(photo)}
-                        </span>
+                        {collapsed ? (
+                            <span className="block text-[13px] font-semibold leading-tight">
+                                Photo: {nameOfAsk(photo)}
+                            </span>
+                        ) : (
+                            <>
+                                <span className="block font-show text-[14px] leading-tight max-[359px]:text-[13px]">
+                                    Photo
+                                </span>
+                                <span className="block text-[15px] font-semibold leading-tight">
+                                    {nameOfAsk(photo)}
+                                </span>
+                            </>
+                        )}
                         <span
                             className={cn(
                                 "block text-xs",
