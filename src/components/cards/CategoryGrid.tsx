@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { defaultZoneLevel, levelsAt, zoneNoun } from "@/lib/areas";
 import { defaultCustomQuestions } from "@/lib/context";
+import { type Distance, formatDistance } from "@/lib/edition";
 import {
     bestOf,
     catalog,
@@ -24,7 +25,12 @@ import {
     useAsked,
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
-import { tentacleKinds } from "@/lib/game/rules";
+import {
+    offeredTentacles,
+    sortedDistances,
+    tentacleDistance,
+    tentacleKinds,
+} from "@/lib/game/rules";
 import type { TentacleKind } from "@/maps/schema";
 
 import {
@@ -90,13 +96,44 @@ interface Item extends Category {
     state: QuestionState;
 }
 
-/** The questions of a kind which can be asked here, in the book's groups. */
+const within = (distance: Distance) => `Within ${formatDistance(distance)}`;
+
+/**
+ * With small and large tentacles: how far each kind of place reaches, by the
+ * house rules. Null while all of them reach equally far.
+ */
+export const useReach = () => {
+    const chosen = useEdition();
+    const size = useStore(sizeNow);
+    const rules = useStore(houseRules);
+    const offered = sortedDistances(offeredTentacles(chosen, size, rules));
+    if (offered.length < 2) return null;
+    return {
+        /** "Within 2 km" and so on, shortest first. */
+        all: offered.map(within),
+        of: (value: string) =>
+            within(
+                tentacleDistance(
+                    chosen,
+                    value as TentacleKind | "custom",
+                    size,
+                    rules,
+                ),
+            ),
+    };
+};
+
+/**
+ * The questions of a kind which can be asked here, in the book's groups, or
+ * tentacles by how far they reach.
+ */
 export const useCategories = (
     kind: CategoryKind,
     at?: { lat: number; lng: number },
     /** Of the card they are chosen for, which has its own list of levels. */
     value?: string,
-): [CategoryGroup, Item[]][] => {
+): [string, Item[]][] => {
+    const reach = useReach();
     const game = useAsked();
     const size = useStore(sizeNow);
     const rules = useStore(houseRules);
@@ -160,6 +197,19 @@ export const useCategories = (
             ) ?? own.find((x) => x.state === state)!;
         return [{ ...item, key: item.value, level: best.level, state }];
     };
+    if (kind === "tentacles" && reach) {
+        const items = all.flatMap(itemsOf);
+        const isOwn = (x: Item) => x.group === "Custom";
+        const own: [string, Item[]] = [
+            `Custom, ${reach.of("custom").toLowerCase()}`,
+            items.filter(isOwn),
+        ];
+        const places = reach.all.map((title): [string, Item[]] => [
+            title,
+            items.filter((x) => !isOwn(x) && reach.of(x.value) === title),
+        ]);
+        return custom ? [own, ...places] : [...places, own];
+    }
     return groups.map((group) => [
         group,
         all.filter((x) => x.group === group).flatMap(itemsOf),

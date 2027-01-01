@@ -22,7 +22,7 @@ import { KIND_COLORS } from "@/lib/kinds";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 
 import type { CategoryKind } from "./categories";
-import { useCategories } from "./CategoryGrid";
+import { useCategories, useReach } from "./CategoryGrid";
 import { useEdition } from "./shared";
 
 /** As the menu of the show has them. */
@@ -54,12 +54,17 @@ const Categories = ({
     kind: CategoryKind;
     at?: At;
     book?: boolean;
-}) => (
-    <span className={ROW}>
-        {useCategories(kind, at)
-            .filter(([group]) => !book || group !== "Custom")
-            .flatMap(([, items]) => items)
-            .map((item) => (
+}) => {
+    const reach = useReach();
+    const groups = useCategories(kind, at)
+        .map(([title, items]): [string, typeof items] => [
+            title,
+            items.filter((x) => !book || x.group !== "Custom"),
+        ])
+        .filter(([, items]) => items.length > 0);
+    const tiles = (items: (typeof groups)[number][1]) => (
+        <span className={ROW}>
+            {items.map((item) => (
                 <SubjectTile
                     key={item.key}
                     kind={kind}
@@ -68,8 +73,21 @@ const Categories = ({
                     className={SMALL}
                 />
             ))}
-    </span>
-);
+        </span>
+    );
+    if (kind !== "tentacles" || !reach) {
+        return tiles(groups.flatMap(([, items]) => items));
+    }
+    // Which place belongs to which distance
+    return groups.map(([title, items]) => (
+        <span key={title} className="flex flex-col gap-1">
+            <span className="text-[13px] font-semibold leading-tight">
+                {title}
+            </span>
+            {tiles(items)}
+        </span>
+    ));
+};
 
 /** Photos, weather and distances, which are written on their tiles. */
 const Entries = ({ kind }: { kind: Exclude<AskType, CategoryKind> }) => {

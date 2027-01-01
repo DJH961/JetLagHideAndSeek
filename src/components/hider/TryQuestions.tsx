@@ -9,6 +9,7 @@ import { atom } from "nanostores";
 import { useEffect, useState } from "react";
 
 import { CATEGORIES } from "@/components/cards/categories";
+import { useReach } from "@/components/cards/CategoryGrid";
 import { KindMenu } from "@/components/cards/KindMenu";
 import { LineChoice } from "@/components/cards/LineChoice";
 import { NumberInput } from "@/components/cards/NumberInput";
@@ -306,6 +307,7 @@ export const TryKind = ({ type }: { type: TryType }) => {
     const { at } = useStore(tryState);
     const rules = useStore(houseRules);
     const entries = useEntries().filter((x) => x.type === type);
+    const reach = useReach();
     const [lineFor, setLineFor] = useState<Entry | null>(null);
     useEffect(() => cancelPick, []);
     useEffect(() => {
@@ -418,27 +420,32 @@ export const TryKind = ({ type }: { type: TryType }) => {
     }
 
     const groupOf = (entry: Entry) =>
-        CATEGORIES[type].find((x) => x.value === entry.value)?.group ??
-        "Places of interest";
+        type === "tentacles" && reach
+            ? reach.of(entry.value!)
+            : (CATEGORIES[type].find((x) => x.value === entry.value)?.group ??
+              "Places of interest");
+    // The shorter tentacles first, as in the menu
+    const sorted =
+        type === "tentacles" && reach
+            ? _.sortBy(entries, (x) => reach.all.indexOf(reach.of(x.value!)))
+            : entries;
     return (
         <>
             <SeekersAt />
-            {Object.entries(_.groupBy(entries, groupOf)).map(
-                ([group, list]) => (
-                    <div key={group} className="flex flex-col gap-1">
-                        <Heading>{group}</Heading>
-                        <div className={LIST}>
-                            {list.map((entry) => (
-                                <Choice
-                                    key={entry.subject}
-                                    entry={entry}
-                                    onPick={pick}
-                                />
-                            ))}
-                        </div>
+            {Object.entries(_.groupBy(sorted, groupOf)).map(([group, list]) => (
+                <div key={group} className="flex flex-col gap-1">
+                    <Heading>{group}</Heading>
+                    <div className={LIST}>
+                        {list.map((entry) => (
+                            <Choice
+                                key={entry.subject}
+                                entry={entry}
+                                onPick={pick}
+                            />
+                        ))}
                     </div>
-                ),
-            )}
+                </div>
+            ))}
         </>
     );
 };
