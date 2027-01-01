@@ -12,6 +12,7 @@ import {
     findPlacesInZone,
     findPlacesSpecificInZone,
     findTentacleLocations,
+    MAJOR_CITY_FILTER,
     nearestToQuestion,
     placeFilter,
     prettifyLocation,
@@ -19,6 +20,7 @@ import {
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
+import { zonesOf } from "@/maps/customZones";
 import type { MapArea } from "@/maps/engine";
 import { allStops, arcDistance, extractStationName } from "@/maps/geo-utils";
 import { metresInBackground, metresToForeignInBackground } from "@/maps/heavy";
@@ -110,7 +112,7 @@ const airports = async (pin: Pin, options: RequestOptions) =>
 
 const cities = async (pin: Pin, options: RequestOptions) => {
     const data = await findPlacesInZone(
-        '[place=city]["population"~"^[1-9]+[0-9]{6}$"]',
+        MAJOR_CITY_FILTER,
         "Finding cities...",
         "nwr",
         "center",
@@ -341,11 +343,9 @@ const referenceFor = async (
         }
         case "custom-zone": {
             const from = turf.point([pin.lng, pin.lat]);
-            const zones = featureList(data.geo);
-            const index = zones.findIndex(
-                (zone: any) =>
-                    /Polygon/.test(zone.geometry?.type) &&
-                    turf.booleanPointInPolygon(from, zone),
+            const zones = zonesOf(data.geo);
+            const index = zones.findIndex((zone) =>
+                turf.booleanPointInPolygon(from, zone),
             );
             if (index === -1) return null;
             return {
@@ -562,9 +562,7 @@ const adminZone = async (
 };
 
 const customZone = (pin: Pin, geo: any): PinZone | null => {
-    const zones = featureList(geo).filter((zone: any) =>
-        /Polygon/.test(zone.geometry?.type),
-    );
+    const zones = zonesOf(geo);
     if (zones.length === 0) return null;
     const from = turf.point([pin.lng, pin.lat]);
     const label = (i: number) =>
@@ -620,7 +618,7 @@ const matchingPlaces = async (
     }
     if (type === "major-city") {
         const found = await zoneSearch(
-            '[place=city]["population"~"^[1-9]+[0-9]{6}$"]',
+            MAJOR_CITY_FILTER,
             "Finding cities...",
             0,
         );

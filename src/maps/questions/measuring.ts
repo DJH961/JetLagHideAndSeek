@@ -21,6 +21,7 @@ import {
     fetchCoastline,
     findAdminBoundary,
     findPlacesInZone,
+    MAJOR_CITY_FILTER,
     placeFilter,
     prettifyLocation,
     type RequestOptions,
@@ -361,7 +362,7 @@ export const determineMeasuringBoundary = async (
             return combinePoints(
                 (
                     await findPlacesInZone(
-                        '[place=city]["population"~"^[1-9]+[0-9]{6}$"]', // The regex is faster than (if:number(t["population"])>1000000)
+                        MAJOR_CITY_FILTER,
                         "Finding cities...",
                         "nwr",
                         "center",

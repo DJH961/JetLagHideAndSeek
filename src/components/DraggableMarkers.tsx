@@ -36,6 +36,7 @@ import {
 } from "@/lib/questionStyle";
 import { offZoneMap } from "@/lib/searchStation";
 import { locationState, stageOf } from "@/lib/share/gameRoom";
+import { hasPin } from "@/maps/customZones";
 import type { Question } from "@/maps/schema";
 
 import { awayDrafts, lookAt, looking, makers, openCard } from "./cards/holding";
@@ -293,11 +294,7 @@ export const DraggableMarkers = () => {
                     off.has(question.key)
                 )
                     return null;
-                if (
-                    question.id === "matching" &&
-                    question.data.type === "custom-zone"
-                )
-                    return null;
+                if (!hasPin(question)) return null;
 
                 if (question.id !== "thermometer") {
                     const at = shown(
