@@ -271,7 +271,7 @@ const REGIONAL = (["matching", "measuring", "tentacles"] as const).flatMap(
                     pack: pack.id,
                     category:
                         kind === "tentacles"
-                            ? category(group, `local:${id}`, plural, plural)
+                            ? category(group, `local:${id}`, plural, name)
                             : category(
                                   group,
                                   `local:${id}`,
