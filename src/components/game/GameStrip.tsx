@@ -137,15 +137,15 @@ const ClockButton = ({
               ? "Left to hide"
               : null;
     const more = over
-        ? `${saved ? "Leaderboard" : text}`
+        ? saved
+            ? "Leaderboard"
+            : `${clock.stoppedBy === undefined ? "Found" : "Stopped"}, see result`
         : late
           ? "Answer late"
           : paused
             ? "Hiding time stopped"
             : phase === "hiding"
-              ? seeking
-                  ? "Then you ask"
-                  : "Hiding time"
+              ? seeking && "Then you ask"
               : null;
     return (
         <button

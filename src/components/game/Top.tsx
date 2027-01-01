@@ -295,9 +295,9 @@ export const TopRow = ({
                             )}
                         >
                             <Lead item={lead} crowded={crowded} />
-                            {isNew(lead) && !news.includes(lead.id) && (
-                                <NewDot />
-                            )}
+                            {isNew(lead) &&
+                                !lead.done &&
+                                !news.includes(lead.id) && <NewDot />}
                         </span>
                     </button>
                 )}

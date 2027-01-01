@@ -120,17 +120,17 @@ const useWaiting = () => {
     const $numbers = useStore(numbers);
     const now = useStore(second);
     if (hiding || !(inRoom || clock) || !now) return [];
-    const ask = list.findLast((x) => x.at && !isBeforeRound(x, clock));
-    if (
-        !ask ||
-        // One held back is not known here yet
-        isRevealed(
-            all.find((r) => r.key === ask.key),
-            now,
-        )
-    ) {
-        return [];
-    }
+    const ask = list.findLast(
+        (x) =>
+            x.at &&
+            !isBeforeRound(x, clock) &&
+            // One held back is not known here yet
+            !isRevealed(
+                all.find((r) => r.key === x.key),
+                now,
+            ),
+    );
+    if (!ask) return [];
     const left = timeLeft(deadlineOf(ask, clock), now, clock);
     const paused = left === Infinity || (left > 0 && isPaused(clock, now));
     const number = $numbers.get(ask.key);

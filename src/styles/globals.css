@@ -197,6 +197,14 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
     );
 }
 
+.jl-done-tile {
+    background-image: repeating-linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--kind) 60%, #14202b) 0 4px,
+        var(--kind) 4px 8px
+    );
+}
+
 /* Torn paper, for curses only */
 .jl-torn {
     clip-path: polygon(

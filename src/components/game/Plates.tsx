@@ -22,7 +22,7 @@ export const KindTile = ({
         aria-hidden
         className={cn(
             "flex size-9 shrink-0 items-center justify-center rounded-[5px] text-white [&>svg]:size-6",
-            done && "stripes",
+            done && "jl-done-tile",
             className,
         )}
         style={
@@ -69,7 +69,7 @@ export const AskPlate = ({
             {name}
             {sub && (
                 <span className="flex items-center gap-1 whitespace-nowrap text-[12px] font-semibold leading-[1.15] tabular-nums">
-                    {done && (
+                    {done && sub === "Answered" && (
                         <Check
                             aria-hidden
                             className="size-3 shrink-0"

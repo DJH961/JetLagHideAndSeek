@@ -164,7 +164,7 @@ export const showGameToast = (
                 title: "Veto",
                 detail: (
                     <>
-                        <s>{label}</s>
+                        <s className="line-clamp-1">{label}</s>
                         <span className="block font-semibold">
                             {hiding
                                 ? "You do not answer"
