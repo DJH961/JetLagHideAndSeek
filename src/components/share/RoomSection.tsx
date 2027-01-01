@@ -28,10 +28,8 @@ import {
     Trophy,
     Users,
 } from "@/components/icons";
-import { setNoGps } from "@/components/map/NoGps";
 import { PicturePage, usePictureTitle } from "@/components/people/PicturePage";
 import { openRulebook } from "@/components/rulebook/Rulebook";
-import { NoGpsRow } from "@/components/settings/LocationRows";
 import {
     Cell,
     CellTable,
@@ -293,10 +291,6 @@ const Main = () => {
             <CurseRow />
             <GamePanel />
             {parts.ask && <HowToPlay />}
-            {/* High up: it is switched during a running game */}
-            <Rows>
-                <NoGpsRow title="No GPS" onChange={setNoGps} />
-            </Rows>
             <Overview parts={parts} />
             {/* With large text the last row is filled as well */}
             <Tiles className="flex flex-wrap [&>*]:grow [&>*]:basis-[5em]">

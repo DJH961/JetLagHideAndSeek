@@ -62,19 +62,13 @@ const PlaceRow = () => (
 );
 
 /** The one switch, outside of the location rows. */
-export const NoGpsRow = ({
-    title = "Play without GPS",
-    onChange = noGps.set,
-}: {
-    title?: string;
-    onChange?: (on: boolean) => void;
-}) => (
+export const NoGpsRow = () => (
     <SwitchRow
         icon={LocateOff}
-        title={title}
+        title="Play without GPS"
         hint="You place yourself on the map"
         checked={useStore(noGps)}
-        onChange={onChange}
+        onChange={noGps.set}
     />
 );
 
