@@ -61,6 +61,13 @@ export const isHonorary = (tags: Record<string, string> | undefined) =>
 export const placeFilter = (type: APILocations) =>
     `[${LOCATION_FIRST_TAG[type]}=${type}]${type === "consulate" ? '["consulate"!~"honorary"]["name"!~"onorar|onorair"]' : ""}`;
 
+/**
+ * Cities of a million and more. A pattern is faster on the map server than
+ * comparing numbers.
+ */
+export const MAJOR_CITY_FILTER =
+    '[place=city]["population"~"^[1-9][0-9]{6,}$"]';
+
 export const BLANK_GEOJSON = {
     type: "FeatureCollection",
     features: [
