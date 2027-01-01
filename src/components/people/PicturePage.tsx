@@ -255,7 +255,7 @@ export const PicturePage = () => {
                         key={id}
                         type="button"
                         aria-pressed={id === colour}
-                        className="flex min-w-0 max-w-14 flex-1 flex-col items-center gap-1.5 rounded-md py-1.5 text-xs capitalize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex min-w-0 max-w-14 flex-1 scroll-mb-16 flex-col items-center gap-1.5 rounded-md py-1.5 text-xs capitalize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => setLook(name, { color: id })}
                     >
                         <span
