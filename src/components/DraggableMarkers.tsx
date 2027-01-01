@@ -28,12 +28,7 @@ import {
     releasePinMove,
     startPinMove,
 } from "@/lib/pinMove";
-import {
-    curseTitle,
-    type PinColor,
-    pinStyle,
-    QUESTION_LABELS,
-} from "@/lib/questionStyle";
+import { curseTitle, kindStyle, QUESTION_LABELS } from "@/lib/questionStyle";
 import { offZoneMap } from "@/lib/searchStation";
 import { locationState, stageOf } from "@/lib/share/gameRoom";
 import type { Question } from "@/maps/schema";
@@ -48,7 +43,6 @@ const QuestionPin = ({
     number,
     latitude,
     longitude,
-    color,
     pin,
     fixed,
 }: {
@@ -56,7 +50,6 @@ const QuestionPin = ({
     number: number;
     latitude: number;
     longitude: number;
-    color: PinColor;
     pin?: "A" | "B";
     /** Such as the start of a thermometer which was already sent. */
     fixed?: boolean;
@@ -78,7 +71,7 @@ const QuestionPin = ({
     const theirs =
         !!useStore(makers)[question.key] && stageOf(question) === "draft";
     const movable = !locked && (!theirs || isOpen);
-    const style = pinStyle(color, $colorblind);
+    const style = kindStyle(question.id, $colorblind);
     const curse = curseTitle(question);
     const label = `${curse ? "C" : number}${pin ?? ""}`;
     // Stable identities, so an unrelated render never interrupts a drag.
@@ -320,7 +313,6 @@ export const DraggableMarkers = () => {
                             <QuestionPin
                                 question={question}
                                 number={$numbers.get(question.key) ?? 0}
-                                color={question.data.color}
                                 latitude={at[0]}
                                 longitude={at[1]}
                             />
@@ -341,7 +333,6 @@ export const DraggableMarkers = () => {
                         <QuestionPin
                             question={question}
                             number={$numbers.get(key) ?? 0}
-                            color={data.colorA}
                             pin="A"
                             fixed={underWay}
                             latitude={from[0]}
@@ -351,7 +342,6 @@ export const DraggableMarkers = () => {
                             <QuestionPin
                                 question={question}
                                 number={$numbers.get(key) ?? 0}
-                                color={data.colorB}
                                 pin="B"
                                 latitude={to[0]}
                                 longitude={to[1]}

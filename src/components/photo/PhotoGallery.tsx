@@ -69,7 +69,7 @@ const Tile = ({
         <li className="relative min-w-0">
             {number !== undefined && (
                 <span className="pointer-events-none absolute left-1 top-1">
-                    <Disc number={number} />
+                    <Disc number={number} kind="photo" />
                 </span>
             )}
             <button

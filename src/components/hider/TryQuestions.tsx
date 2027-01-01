@@ -6,13 +6,13 @@ import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import _ from "lodash";
 import { atom } from "nanostores";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { CATEGORIES } from "@/components/cards/categories";
+import { KindMenu } from "@/components/cards/KindMenu";
 import { LineChoice } from "@/components/cards/LineChoice";
 import { NumberInput } from "@/components/cards/NumberInput";
-import { BUTTON, FIELD, useEdition } from "@/components/cards/shared";
-import { METRIC_ICONS } from "@/components/cards/weather";
+import { FIELD, useEdition } from "@/components/cards/shared";
 import {
     Check,
     EyeOff,
@@ -23,9 +23,16 @@ import {
     TrainFront,
     X,
 } from "@/components/icons";
-import { PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
+import { divisionOf } from "@/components/PlaceIcon";
+import {
+    DistanceText,
+    entryIcon,
+    questionIcon,
+    SubjectTile,
+    TileButton,
+    TILES,
+} from "@/components/SubjectTile";
 import { Heading } from "@/components/tabs/parts";
-import { TypeIcon } from "@/components/TypeIcon";
 import { Segmented } from "@/components/ui/segmented";
 import { hidingRadiusUnits, mapGeoJSON, trainStations } from "@/lib/context";
 import { type Distance, EDITIONS, formatDistance } from "@/lib/edition";
@@ -67,7 +74,6 @@ import { zoneRadius } from "@/lib/zoneRadius";
 import { isInHidingZone } from "@/maps/hiderAnswer";
 import { isLineQuestion, lineText } from "@/maps/lines";
 import type { Question, Units } from "@/maps/schema";
-import type { Metric } from "@/maps/weather";
 
 import { actionClass, primaryClass } from "./styles";
 import {
@@ -186,21 +192,16 @@ const Kinds = () => {
     const entries = useEntries();
     const { at } = useStore(tryState);
     return (
-        <div className="mx-2 grid shrink-0 grid-cols-2 gap-1">
-            {TRY_TYPES.filter(({ id }) =>
-                entries.some((x) => x.type === id),
-            ).map(({ id, label }) => (
-                <button
-                    key={id}
-                    type="button"
-                    disabled={!at}
-                    className={`${BUTTON} min-h-20 flex-col py-1 text-center`}
-                    onClick={() => openPage("hider", `try-${id}`)}
-                >
-                    <TypeIcon type={id} />
-                    <span className="text-[15px] font-semibold">{label}</span>
-                </button>
-            ))}
+        <div className="mx-2 shrink-0">
+            <KindMenu
+                book
+                types={TRY_TYPES.map((x) => x.id).filter((id) =>
+                    entries.some((x) => x.type === id),
+                )}
+                at={at ?? undefined}
+                disabled={!at}
+                onOpen={(id) => openPage("hider", `try-${id}`)}
+            />
         </div>
     );
 };
@@ -220,35 +221,30 @@ export const TryPick = () => (
     </>
 );
 
-/** One question to choose; a dashed one was asked already. */
+/** One question to choose; a striped one was asked already. */
 const Choice = ({
     entry,
     onPick,
-    children,
-    className,
 }: {
     entry: Listed;
     onPick: (entry: Entry) => void;
-    children: ReactNode;
-    className?: string;
 }) => {
-    const said = stateText(entry.state);
+    const { at } = useStore(tryState);
+    const long = entry.type === "radius" || entry.type === "thermometer";
     return (
-        <button
-            type="button"
-            className={cn(
-                BUTTON,
-                "min-w-0 flex-col py-1 text-center leading-tight tabular-nums",
-                said && "border-dashed bg-muted text-muted-foreground",
-                className,
-            )}
+        <TileButton
+            kind={entry.type}
+            icon={entryIcon(entry, divisionOf(at ?? undefined, entry.level))}
+            text={long && <DistanceText>{entry.name}</DistanceText>}
+            label={long ? entry.name : undefined}
+            name={long ? undefined : entry.name}
+            note={stateText(entry.state)}
             onClick={() => onPick(entry)}
-        >
-            {children}
-            {said && <span className="font-semibold">{said}</span>}
-        </button>
+        />
     );
 };
+
+const LIST = cn(TILES, "mx-2 shrink-0");
 
 const OwnRadar = ({ onAdd }: { onAdd: (distance: Distance) => void }) => {
     const edition = useEdition();
@@ -259,16 +255,15 @@ const OwnRadar = ({ onAdd }: { onAdd: (distance: Distance) => void }) => {
     });
     return (
         <>
-            <button
-                type="button"
-                aria-expanded={open}
-                className={`${BUTTON} min-h-14 font-semibold`}
+            <TileButton
+                kind="radius"
+                text="Own"
+                name="Own radar"
+                expanded={open}
                 onClick={() => setOpen(!open)}
-            >
-                Own radar
-            </button>
+            />
             {open && (
-                <div className="col-span-3 flex gap-1">
+                <div className="col-span-4 flex gap-1">
                     <NumberInput
                         autoFocus
                         aria-label="Own distance, number"
@@ -375,19 +370,13 @@ export const TryKind = ({ type }: { type: TryType }) => {
         return (
             <>
                 <SeekersAt />
-                <div className="mx-2 grid shrink-0 grid-cols-3 gap-1">
+                <div className={LIST}>
                     {entries.map((entry) => (
                         <Choice
                             key={entry.subject}
                             entry={entry}
                             onPick={pick}
-                            className={cn(
-                                "min-h-14",
-                                !stateText(entry.state) && "font-semibold",
-                            )}
-                        >
-                            {entry.name}
-                        </Choice>
+                        />
                     ))}
                     {type === "radius" && freeDistance(type, rules) && (
                         <OwnRadar
@@ -414,23 +403,14 @@ export const TryKind = ({ type }: { type: TryType }) => {
         return (
             <>
                 <SeekersAt />
-                <div className="mx-2 grid shrink-0 grid-cols-3 gap-1">
-                    {entries.map((entry) => {
-                        const Icon = METRIC_ICONS[entry.value as Metric];
-                        return (
-                            <Choice
-                                key={entry.subject}
-                                entry={entry}
-                                onPick={pick}
-                                className="min-h-14 px-0.5 text-xs"
-                            >
-                                <Icon aria-hidden className="size-5" />
-                                <span className="max-w-full break-words">
-                                    {entry.name}
-                                </span>
-                            </Choice>
-                        );
-                    })}
+                <div className={LIST}>
+                    {entries.map((entry) => (
+                        <Choice
+                            key={entry.subject}
+                            entry={entry}
+                            onPick={pick}
+                        />
+                    ))}
                 </div>
                 <p className={note}>By the weather of now, from the network.</p>
             </>
@@ -447,21 +427,13 @@ export const TryKind = ({ type }: { type: TryType }) => {
                 ([group, list]) => (
                     <div key={group} className="flex flex-col gap-1">
                         <Heading>{group}</Heading>
-                        <div className="mx-2 grid shrink-0 grid-cols-3 gap-1">
+                        <div className={LIST}>
                             {list.map((entry) => (
                                 <Choice
                                     key={entry.subject}
                                     entry={entry}
                                     onPick={pick}
-                                    className="min-h-14 px-0.5 text-xs"
-                                >
-                                    <PlaceIcon
-                                        value={entry.value as PlaceValue}
-                                    />
-                                    <span className="max-w-full break-words">
-                                        {entry.name}
-                                    </span>
-                                </Choice>
+                                />
                             ))}
                         </div>
                     </div>
@@ -705,7 +677,14 @@ export const TryQuestions = () => {
                                     </span>
                                 </span>
                             </span>
-                            <TypeIcon type={tried.id} className="size-6" />
+                            <SubjectTile
+                                kind={tried.id}
+                                icon={questionIcon({
+                                    ...tried,
+                                    data: { ...at, ...tried.data },
+                                } as unknown as Question)}
+                                className="size-[34px]"
+                            />
                             <h3 className="min-w-0 flex-1 break-words pl-1 text-[15px] font-semibold leading-tight">
                                 {tried.label}
                             </h3>

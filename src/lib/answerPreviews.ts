@@ -27,7 +27,7 @@ import {
 import { questionNumber } from "@/lib/numbering";
 import { isPinMoving, movingPin } from "@/lib/pinMove";
 import { questionCommand } from "@/lib/questionStatus";
-import { type Pattern, pinStyle } from "@/lib/questionStyle";
+import { kindStyle, type Pattern } from "@/lib/questionStyle";
 import {
     areaText,
     offZoneMap,
@@ -546,7 +546,6 @@ export const startAnswerPreviews = (): (() => void) => {
             const data = question.data as {
                 lat: number;
                 lng: number;
-                color: Parameters<typeof pinStyle>[0];
             };
             overlays.push({
                 type: "point",
@@ -555,7 +554,7 @@ export const startAnswerPreviews = (): (() => void) => {
                 ...found.point,
                 label: found.name,
                 number: questionNumber(questions.get(), question.key),
-                color: pinStyle(data.color, colorblindMode.get()).fill,
+                color: kindStyle(question.id, colorblindMode.get()).fill,
                 permanent: true,
                 // The distance matters only for measuring
                 ...(question.id === "measuring" && {

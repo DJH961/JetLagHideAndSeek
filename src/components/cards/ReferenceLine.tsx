@@ -9,6 +9,7 @@ import { findReference, type Reference } from "@/maps/reference";
 import type { Question } from "@/maps/schema";
 
 import { EdgeWarning } from "./EdgeWarning";
+import { PinLine, PinText } from "./PinText";
 import { BUTTON, useDisplayUnit } from "./shared";
 
 type Result =
@@ -56,26 +57,32 @@ export const ReferenceLine = ({
         return () => controller.abort();
     }, [request, attempt]);
 
+    // A drawn zone has none
+    const pinned = data.type !== "custom-zone";
     const current = result?.request === request ? result : null;
 
     if (current && "failed" in current) {
         return (
-            <div
-                className="flex flex-wrap items-center gap-2 text-[13px]"
-                role="status"
-            >
-                <span className="min-w-0 flex-1 text-destructive">
-                    Could not load the {label.replace("Seekers' ", "seekers' ")}
-                    . Check your connection.
-                </span>
-                <button
-                    type="button"
-                    className={BUTTON}
-                    onClick={() => setAttempt((x) => x + 1)}
+            <>
+                <div
+                    className="flex flex-wrap items-center gap-2 text-[13px]"
+                    role="status"
                 >
-                    Retry
-                </button>
-            </div>
+                    <span className="min-w-0 flex-1 text-destructive">
+                        Could not load the{" "}
+                        {label.replace("Seekers' ", "seekers' ")}. Check your
+                        connection.
+                    </span>
+                    <button
+                        type="button"
+                        className={BUTTON}
+                        onClick={() => setAttempt((x) => x + 1)}
+                    >
+                        Retry
+                    </button>
+                </div>
+                {pinned && <PinLine at={data} />}
+            </>
         );
     }
 
@@ -106,16 +113,24 @@ export const ReferenceLine = ({
                     {reference.distance !== null && (
                         <span className="tabular-nums">
                             ,{" "}
-                            {formatDistance({
-                                value: turf.convertLength(
-                                    reference.distance,
-                                    "meters",
+                            <span className="whitespace-nowrap">
+                                {formatDistance({
+                                    value: turf.convertLength(
+                                        reference.distance,
+                                        "meters",
+                                        unit,
+                                    ),
                                     unit,
-                                ),
-                                unit,
-                            })}
+                                })}
+                            </span>
                         </span>
                     )}
+                </>
+            )}
+            {pinned && (
+                <>
+                    {" · "}
+                    <PinText at={data} />
                 </>
             )}
         </p>

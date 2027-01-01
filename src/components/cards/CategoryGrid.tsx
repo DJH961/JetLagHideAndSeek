@@ -1,7 +1,8 @@
 import { useStore } from "@nanostores/react";
 import { useState } from "react";
 
-import { PlaceIcon } from "@/components/PlaceIcon";
+import { divisionOf, placeIcon } from "@/components/PlaceIcon";
+import { TileButton, TILES } from "@/components/SubjectTile";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -12,12 +13,11 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { defaultZoneLevel } from "@/lib/areas";
+import { defaultZoneLevel, levelsAt, zoneNoun } from "@/lib/areas";
 import { defaultCustomQuestions } from "@/lib/context";
 import {
     bestOf,
     catalog,
-    openFirst,
     type QuestionState,
     stateOf,
     stateText,
@@ -25,7 +25,6 @@ import {
 } from "@/lib/game/catalog";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import { tentacleKinds } from "@/lib/game/rules";
-import { cn } from "@/lib/utils";
 import type { TentacleKind } from "@/maps/schema";
 
 import {
@@ -82,31 +81,28 @@ export const ConfirmAgain = ({
     </AlertDialog>
 );
 
-export const CategoryGrid = ({
-    kind,
-    value,
-    at,
-    onPick,
-}: {
-    kind: CategoryKind;
-    value?: string;
-    /** Where it is asked, which decides the admin divisions. */
-    at?: { lat: number; lng: number };
-    /** With a level for divisions: one which is still open. */
-    onPick: (value: string, level?: number) => void;
-}) => {
+interface Item extends Category {
+    key: string;
+    /** For divisions: one which is still open. */
+    level?: number;
+    /** 1 for the largest kind of division, where they are known. */
+    division?: number;
+    state: QuestionState;
+}
+
+/** The questions of a kind which can be asked here, in the book's groups. */
+export const useCategories = (
+    kind: CategoryKind,
+    at?: { lat: number; lng: number },
+    /** Of the card they are chosen for, which has its own list of levels. */
+    value?: string,
+): [CategoryGroup, Item[]][] => {
     const game = useAsked();
     const size = useStore(sizeNow);
     const rules = useStore(houseRules);
     const entries = catalog(useEdition(), size, at, undefined, rules).filter(
         (x) => x.type === kind,
     );
-    const [again, setAgain] = useState<{
-        value: string;
-        level?: number;
-        state: QuestionState;
-    } | null>(null);
-    const recent = useStore(recentCategories)[kind] ?? [];
     const custom = useStore(defaultCustomQuestions);
     const kinds = kind === "tentacles" ? tentacleKinds(size, rules) : null;
     const inBook = categoriesOf(kind, rules);
@@ -124,8 +120,8 @@ export const CategoryGrid = ({
         ? (["Custom", ...GROUPS.slice(0, -1)] as CategoryGroup[])
         : GROUPS;
 
-    /** A tile's state, and the level it stands for. */
-    const tile = (item: Category) => {
+    /** Its tile, or one for each kind of division where they are known. */
+    const itemsOf = (item: Category): Item[] => {
         const own = entries
             .filter((x) => x.value === item.value)
             .map((x) => ({
@@ -134,10 +130,27 @@ export const CategoryGrid = ({
             }));
         if (own.length === 0) {
             const type = item.value.replace(/-full$/, "");
-            return {
-                level: undefined,
-                state: stateOf(`${kind}:${type}`, game),
-            };
+            const state = stateOf(`${kind}:${type}`, game);
+            return [{ ...item, key: item.value, state }];
+        }
+        if (
+            value === undefined &&
+            at &&
+            levelsAt(at.lat, at.lng) &&
+            (item.value === "zone" || item.value === "admin-measure")
+        ) {
+            return own.map(({ level, state }) => {
+                const noun = zoneNoun(at.lat, at.lng, level!);
+                const name = noun[0].toUpperCase() + noun.slice(1);
+                return {
+                    ...item,
+                    key: `${item.value}:${level}`,
+                    name: item.value === "zone" ? name : `${name} border`,
+                    level,
+                    division: divisionOf(at, level),
+                    state,
+                };
+            });
         }
         const state = bestOf(own.map((x) => x.state));
         const usual = at && defaultZoneLevel(at.lat, at.lng, 4);
@@ -145,28 +158,41 @@ export const CategoryGrid = ({
             own.find(
                 (x) => x.level === usual && x.state.status === state.status,
             ) ?? own.find((x) => x.state === state)!;
-        return { level: best.level, state };
+        return [{ ...item, key: item.value, level: best.level, state }];
     };
-    const tiles = new Map(all.map((item) => [item.value, tile(item)]));
-    const stateFor = (item: Category) => tiles.get(item.value)!.state;
+    return groups.map((group) => [
+        group,
+        all.filter((x) => x.group === group).flatMap(itemsOf),
+    ]);
+};
 
-    const sections: [string, Category[]][] = [
+export const CategoryGrid = ({
+    kind,
+    value,
+    at,
+    onPick,
+}: {
+    kind: CategoryKind;
+    value?: string;
+    /** Where it is asked, which decides the admin divisions. */
+    at?: { lat: number; lng: number };
+    /** With a level for divisions: one which is still open. */
+    onPick: (value: string, level?: number) => void;
+}) => {
+    const [again, setAgain] = useState<Item | null>(null);
+    const recent = useStore(recentCategories)[kind] ?? [];
+    const groups = useCategories(kind, at, value);
+    const all = groups.flatMap(([, items]) => items);
+    const sections: [string, Item[]][] = [
         [
             "Recently used",
-            recent
-                .flatMap((x) => all.filter((c) => c.value === x))
-                .filter((c) => stateFor(c).status === "open"),
+            recent.flatMap((x) =>
+                all
+                    .filter((c) => c.value === x && c.state.status === "open")
+                    .slice(0, 1),
+            ),
         ],
-        ...groups.map(
-            (group) =>
-                [
-                    group,
-                    openFirst(
-                        all.filter((c) => c.group === group),
-                        stateFor,
-                    ),
-                ] as [string, Category[]],
-        ),
+        ...groups,
     ];
 
     return (
@@ -175,48 +201,33 @@ export const CategoryGrid = ({
                 if (items.length === 0) return null;
                 return (
                     <div key={title} role="group" aria-label={title}>
-                        <h3 className="mb-1 text-[13px] font-semibold">
+                        <h3 className="mb-1.5 text-[13px] font-semibold">
                             {title}
                         </h3>
-                        <div className="grid grid-cols-3 gap-1">
+                        <div className={TILES}>
                             {items.map((item) => {
-                                const { level, state } = tiles.get(item.value)!;
+                                const { state, level } = item;
                                 const selected = item.value === value;
                                 const note = stateText(state);
                                 return (
-                                    <button
-                                        key={item.value}
-                                        type="button"
-                                        aria-pressed={selected}
+                                    <TileButton
+                                        key={item.key}
+                                        kind={kind}
+                                        icon={placeIcon(
+                                            item.value,
+                                            kind,
+                                            item.division,
+                                        )}
+                                        name={item.name}
+                                        note={note}
+                                        selected={selected}
                                         disabled={state.blocked}
                                         onClick={() =>
                                             note && !selected
-                                                ? setAgain({
-                                                      value: item.value,
-                                                      level,
-                                                      state,
-                                                  })
+                                                ? setAgain(item)
                                                 : onPick(item.value, level)
                                         }
-                                        className={cn(
-                                            "flex min-h-14 flex-col items-center justify-center gap-1 rounded-md border border-input p-1 text-center text-xs leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed",
-                                            selected
-                                                ? "border-primary bg-primary text-primary-foreground"
-                                                : note
-                                                  ? "border-dashed bg-muted text-muted-foreground"
-                                                  : "bg-card hover:bg-accent",
-                                        )}
-                                    >
-                                        <PlaceIcon value={item.value} />
-                                        <span className="max-w-full break-words">
-                                            {item.name}
-                                        </span>
-                                        {note && (
-                                            <span className="max-w-full break-words text-[13px] font-semibold">
-                                                {note}
-                                            </span>
-                                        )}
-                                    </button>
+                                    />
                                 );
                             })}
                         </div>

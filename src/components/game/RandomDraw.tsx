@@ -9,17 +9,15 @@ import { useEffect, useRef, useState } from "react";
 import { useEdition } from "@/components/cards/shared";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
-    Camera,
     Check,
     CircleSlash,
     Dices,
     ListChecks,
     Pencil,
 } from "@/components/icons";
-import { PlaceIcon } from "@/components/PlaceIcon";
 import { Sheet } from "@/components/share/parts";
+import { entryIcon, SubjectTile } from "@/components/SubjectTile";
 import { Pair } from "@/components/tabs/parts";
-import { TypeIcon } from "@/components/TypeIcon";
 import { showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import {
@@ -250,14 +248,13 @@ const useNothingLeft = (askKey: number) => {
 
 const ROW = 48;
 
-const OptionIcon = ({ option }: { option: DrawOption }) =>
-    option.type === "photo" ? (
-        <Camera aria-hidden className="size-6 shrink-0" />
-    ) : option.value ? (
-        <PlaceIcon value={option.value as any} className="size-6" />
-    ) : (
-        <TypeIcon type={option.type as Question["id"]} className="size-6" />
-    );
+const OptionIcon = ({ option }: { option: DrawOption }) => (
+    <SubjectTile
+        kind={option.type}
+        icon={entryIcon(option)}
+        className="size-8"
+    />
+);
 
 const still = () =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -33,11 +33,11 @@ import {
     Send,
     Trash2,
 } from "@/components/icons";
-import { formatCoordinates } from "@/components/LatLngPicker";
 import { PatternFill } from "@/components/PatternFill";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 import { SendQuestionButton } from "@/components/SendQuestionButton";
-import { TypeIcon } from "@/components/TypeIcon";
+import { questionIcon, SubjectTile } from "@/components/SubjectTile";
+import { TYPE_ICONS } from "@/components/TypeIcon";
 import {
     colorblindMode,
     focusedQuestion,
@@ -83,7 +83,7 @@ import {
     questionStatus,
     retryQuestion,
 } from "@/lib/questionStatus";
-import { type PinColor, pinStyle, QUESTION_LABELS } from "@/lib/questionStyle";
+import { kindStyle, QUESTION_LABELS } from "@/lib/questionStyle";
 import {
     arrived,
     copyDraft,
@@ -375,10 +375,8 @@ export const QuestionCard = ({
     children,
     questionKey,
     type,
-    color,
     pickers,
     sub,
-    pin,
     location,
     answer,
     className,
@@ -396,13 +394,9 @@ export const QuestionCard = ({
     children: React.ReactNode;
     questionKey: number;
     type: Question["id"];
-    /** Colour of the band; none for the two-pin thermometer. */
-    color?: PinColor;
     /** What is asked, in the order read. */
     pickers: Picker[];
     sub?: string;
-    /** Shown as coordinates under the title. */
-    pin?: { lat: number; lng: number };
     /** Location controls, inside the band. */
     location: React.ReactNode;
     answer: string | null;
@@ -440,7 +434,7 @@ export const QuestionCard = ({
     const closed = useClosed(questionKey);
 
     const number = useStore(numbers).get(questionKey) ?? 0;
-    const style = color ? pinStyle(color, colorblind) : null;
+    const style = kindStyle(type, colorblind);
     const question = $questions.find((q) => q.key === questionKey);
     /** Only the pin; an ignored question does not count on the map at all. */
     const pinHidden = !!question?.data.pinHidden;
@@ -477,7 +471,7 @@ export const QuestionCard = ({
         (question.data as { type?: string }).type !== "custom-zone";
     const pinLocked = canLockPin && !!question.data.pinLocked;
     /** In a room the location goes beside what is asked, to save height. */
-    const beside = inRoom && !!color;
+    const beside = inRoom && type !== "thermometer";
     const newest = $questions.findLast(
         (q) => !hiding || seekersGone || visibleTo("hider", q),
     )?.key;
@@ -568,9 +562,8 @@ export const QuestionCard = ({
         highlighted && "ring-2 ring-ring",
         className,
     );
-    const band = style
-        ? { backgroundColor: style.fill, color: style.ink }
-        : undefined;
+    const band = { backgroundColor: style.fill, color: style.ink };
+    const icon = question ? questionIcon(question) : TYPE_ICONS[type];
     const showOnMap = () => {
         if (by) {
             putAway(questionKey, false);
@@ -616,7 +609,7 @@ export const QuestionCard = ({
             type="button"
             aria-label={`Delete draft ${number || ""}`.trim()}
             onClick={() => stopForRest() || trashDraft(questionKey)}
-            className="flex size-11 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+            className="flex size-11 max-[359px]:w-8 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
             <Trash2 aria-hidden className="size-5" />
         </button>
@@ -666,7 +659,7 @@ export const QuestionCard = ({
             aria-label={`More actions for question ${number}`}
             onClick={() => setMore(!more)}
             className={cn(
-                "flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
+                "flex size-11 max-[359px]:w-8 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
                 more && "bg-background text-foreground",
             )}
         >
@@ -797,7 +790,7 @@ export const QuestionCard = ({
                         aria-label={`Show question ${number} on the map`}
                         className="flex min-h-11 items-center px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
-                        <Disc number={number} color={color} />
+                        <Disc number={number} kind={type} />
                     </button>
                     <button
                         type="button"
@@ -805,7 +798,11 @@ export const QuestionCard = ({
                         onClick={() => toggle(false)}
                         className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
-                        <TypeIcon type={type} className="size-5" />
+                        <SubjectTile
+                            kind={type}
+                            icon={icon}
+                            className="size-[34px]"
+                        />
                         <span className="min-w-0 flex-1 break-words">
                             <span className="block text-[13px] font-semibold">
                                 {title}: {line}
@@ -836,7 +833,7 @@ export const QuestionCard = ({
                                                 ? "Not sent yet, no connection"
                                                 : "Waiting for answer"
                                             : (answer ?? "Not answered"),
-                                    colorblind && style && `${style.name} pin`,
+                                    colorblind && `${style.name} pin`,
                                     ...flags,
                                 ]
                                     .filter(Boolean)
@@ -876,22 +873,25 @@ export const QuestionCard = ({
     return (
         <section ref={root} className={cn(frame, "my-1.5")}>
             <div className={cn("relative", !fixed && "pb-0.5")} style={band}>
-                {style && (
-                    <PatternFill pattern={style.pattern} ink={style.ink} />
-                )}
+                <PatternFill pattern={style.pattern} ink={style.ink} />
                 {sendingBar}
                 <div className="relative flex items-center gap-1 px-1 py-0.5">
                     <button
                         type="button"
                         onClick={showOnMap}
                         aria-label={`Show question ${number} on the map`}
-                        className="flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                        className="flex size-11 max-[359px]:w-9 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
                     >
-                        <Disc number={number} color={color} />
+                        <Disc number={number} kind={type} />
                     </button>
-                    <TypeIcon type={type} className="size-6" />
+                    <SubjectTile
+                        kind={type}
+                        icon={icon}
+                        onBand
+                        className="mr-1 size-[34px]"
+                    />
                     <div className="min-w-0 flex-1">
-                        <h2 className="break-words text-[15px] font-semibold leading-tight">
+                        <h2 className="break-words text-[15px] font-semibold leading-tight max-[359px]:text-sm">
                             {title} <EndgameFlag askKey={questionKey} />
                             <RandomizedFlag askKey={questionKey} />
                         </h2>
@@ -904,10 +904,7 @@ export const QuestionCard = ({
                         <p className="break-words text-xs tabular-nums">
                             {[
                                 sub,
-                                !hiding &&
-                                    pin &&
-                                    formatCoordinates(pin.lat, pin.lng),
-                                colorblind && style && `${style.name} pin`,
+                                colorblind && `${style.name} pin`,
                                 ...flags,
                                 stage === "draft" &&
                                     (running ? "Traveling" : "Draft"),
@@ -932,7 +929,7 @@ export const QuestionCard = ({
                         aria-expanded
                         aria-label={`Collapse question ${number}`}
                         onClick={() => toggle(true)}
-                        className="flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                        className="flex size-10 max-[359px]:w-8 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
                     >
                         <ChevronUp aria-hidden className="size-5" />
                     </button>

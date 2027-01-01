@@ -9,6 +9,7 @@ import { choosePhotos } from "@/components/game/HouseRules";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { Camera, ClipboardCheck, Info, ListPlus } from "@/components/icons";
+import { entryIcon, SubjectTile } from "@/components/SubjectTile";
 import { showQuestion } from "@/lib/appearance";
 import { isOut } from "@/lib/game/catalog";
 import { bannedBy } from "@/lib/game/curseEffects";
@@ -132,21 +133,29 @@ const Row = ({
                 <button
                     type="button"
                     onClick={pick}
-                    className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
-                    <span
-                        className={cn(
-                            "break-words text-[15px] font-semibold",
-                            state && "text-muted-foreground",
-                        )}
-                    >
-                        {rule.name}
-                    </span>
-                    {state && (
-                        <span className="text-[13px] text-muted-foreground">
-                            {state}
+                    <SubjectTile
+                        kind="photo"
+                        icon={entryIcon({ type: "photo", subject })}
+                        asked={!!state}
+                        className="size-10"
+                    />
+                    <span className="min-w-0 flex-1">
+                        <span
+                            className={cn(
+                                "block break-words text-[15px] font-semibold leading-tight",
+                                state && "text-muted-foreground",
+                            )}
+                        >
+                            {rule.name}
                         </span>
-                    )}
+                        {state && (
+                            <span className="block text-[13px] text-muted-foreground">
+                                {state}
+                            </span>
+                        )}
+                    </span>
                 </button>
                 <button
                     type="button"
