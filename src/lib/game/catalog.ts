@@ -128,14 +128,15 @@ const tentacles = (
                 size,
                 rules,
             );
-            const name = `${c.name} within ${formatDistance(reach)}`;
+            const within = `within ${formatDistance(reach)}`;
             return {
                 type: "tentacles",
                 value: c.value,
                 distance: reach,
                 subject: `tentacles:${c.value}`,
-                label: name,
-                name,
+                // The one which was asked, and the entry of a list
+                label: `${c.line} ${within}`,
+                name: `${c.name} ${within}`,
             };
         });
 };

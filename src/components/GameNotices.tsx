@@ -814,10 +814,7 @@ const watchPushContext = () => {
             names: Object.fromEntries(
                 Object.entries(CATEGORIES)
                     .flatMap(([type, all]) =>
-                        all.map((c) => [
-                            `${type}:${c.value}`,
-                            type === "tentacles" ? c.name : c.line,
-                        ]),
+                        all.map((c) => [`${type}:${c.value}`, c.line]),
                     )
                     .concat(
                         METRIC_IDS.map((id) => [

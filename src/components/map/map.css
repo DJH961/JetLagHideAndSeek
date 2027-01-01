@@ -81,9 +81,9 @@
 }
 
 .jl-player text {
-    font-family: Montserrat, system-ui, sans-serif;
-    font-weight: 800;
-    letter-spacing: -0.03em;
+    font-family: "Barlow Semi Condensed", system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: 0;
     text-anchor: middle;
     fill: #fff;
 }
@@ -341,20 +341,13 @@ main:has(.jl-corner-row) .jl-bar:not(.jl-bar-low) {
     display: flex;
     align-items: center;
     justify-content: center;
-    box-sizing: border-box;
-    border: 1px solid #17456f;
-    border-radius: 999px;
-    background: #fff;
-    color: #17456f;
-    font-family: Montserrat, system-ui, sans-serif;
-    font-weight: 800;
-    line-height: 1;
-}
-
-.jl-walk-chip-dark {
-    border-color: #c9dfef;
-    background: #0b1d2c;
+    border-radius: 2px;
+    background: #0c2233;
     color: #fff;
+    font:
+        700 10px/1 Montserrat,
+        system-ui,
+        sans-serif;
 }
 
 .jl-walk-legend {

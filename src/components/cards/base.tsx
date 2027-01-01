@@ -83,7 +83,7 @@ import {
     questionStatus,
     retryQuestion,
 } from "@/lib/questionStatus";
-import { kindStyle, QUESTION_LABELS } from "@/lib/questionStyle";
+import { kindStyle, QUESTION_NAMES } from "@/lib/questionStyle";
 import {
     arrived,
     copyDraft,
@@ -569,7 +569,7 @@ export const QuestionCard = ({
         };
     }, [questionKey]);
 
-    const title = QUESTION_LABELS[type];
+    const title = QUESTION_NAMES[type];
     const frame = cn(
         "relative mx-2 scroll-mt-2 overflow-hidden rounded-md border border-border bg-card text-left text-foreground",
         highlighted && "ring-2 ring-ring",

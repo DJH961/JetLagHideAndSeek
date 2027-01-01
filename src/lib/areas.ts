@@ -168,6 +168,7 @@ const shapeOf = _.memoize((pack: AreaPack) => {
     const area = turf.polygon([outline]);
     return {
         area,
+        box: turf.bbox(area),
         border: turf.polygonToLine(area) as GeoJSON.Feature<GeoJSON.LineString>,
     };
 });
@@ -237,8 +238,24 @@ export const shareInPack = (
 /** A border is only known to about 100 m, and so are stations at it. */
 const BORDER_METRES = 500;
 
+/** Far from it, so that the long way around the border can be left out. */
+const isFar = (pack: AreaPack, lat: number, lng: number) => {
+    const shape = shapeOf(pack);
+    if (!shape) return true;
+    const [west, south, east, north] = shape.box;
+    const up = BORDER_METRES / 100_000;
+    const aside = up / Math.cos((lat * Math.PI) / 180);
+    return (
+        lat < south - up ||
+        lat > north + up ||
+        lng < west - aside ||
+        lng > east + aside
+    );
+};
+
 export const nearPack = (pack: AreaPack, lat: number, lng: number) =>
-    inPack(pack, lat, lng) || metresToBorder(pack, lat, lng) < BORDER_METRES;
+    !isFar(pack, lat, lng) &&
+    (inPack(pack, lat, lng) || metresToBorder(pack, lat, lng) < BORDER_METRES);
 
 /** The first pack around a point which has what is wanted. */
 export const packAt = (

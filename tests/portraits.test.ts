@@ -236,13 +236,13 @@ describe("letters", () => {
     it("are as many as tell the players apart", () => {
         expect(initialsOf(["Nazan", "Ansh", "Amin"])).toEqual({
             Nazan: "N",
-            Ansh: "An",
-            Amin: "Am",
+            Ansh: "AN",
+            Amin: "AM",
         });
         expect(initialsOf(["Marta", "Marco", "Mia"])).toEqual({
-            Marta: "Mat",
-            Marco: "Mac",
-            Mia: "Mi",
+            Marta: "MAT",
+            Marco: "MAC",
+            Mia: "MI",
         });
     });
 
@@ -252,8 +252,8 @@ describe("letters", () => {
             "Anna Cole": "AC",
         });
         expect(initialsOf(["Ann", "Anna"])).toEqual({
-            Ann: "Ann",
-            Anna: "Ana",
+            Ann: "ANN",
+            Anna: "ANA",
         });
         const many = initialsOf(["ann", "Ann", "ANN", ""]);
         expect(new Set(Object.values(many)).size).toBe(4);

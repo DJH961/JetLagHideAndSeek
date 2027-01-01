@@ -29,6 +29,15 @@ export const PLAYER_COLORS: Record<string, [string, string]> = {
 };
 const COLORS = Object.keys(PLAYER_COLORS);
 
+/** The flat tile behind letters and their colour: white is unreadable on yellow. */
+export const tileOf = (color: string) =>
+    color === "yellow"
+        ? { fill: PLAYER_COLORS.yellow[0], text: "#1b2838" }
+        : {
+              fill: (PLAYER_COLORS[color] ?? PLAYER_COLORS.blue)[1],
+              text: "#fff",
+          };
+
 /** What somebody chose. Without a picture it was removed. */
 export interface Chosen {
     name: string;
@@ -249,13 +258,12 @@ export const lookOf = (all: Record<string, Look>, name: string): Look =>
 const MOST_LETTERS = 3;
 
 /**
- * As many letters as tell the names apart: "N", "An" and "Am" for Nazan, Ansh
+ * As many letters as tell the names apart: "N", "AN" and "AM" for Nazan, Ansh
  * and Amin. If three are not enough, the first one and that of the surname.
  */
 export const initialsOf = (names: string[]): Record<string, string> => {
     const lettersOf = (name: string) => [...name.replace(/\s+/g, "")];
-    const write = (letters: string[]) =>
-        letters.map((c, i) => (i ? c.toLowerCase() : c.toUpperCase())).join("");
+    const write = (letters: string[]) => letters.join("").toUpperCase();
     const list = [...new Set(names)].sort(
         (a, b) => lettersOf(a).length - lettersOf(b).length || (a < b ? -1 : 1),
     );
@@ -288,7 +296,7 @@ export const initialsOf = (names: string[]): Record<string, string> => {
         const words = name.trim().split(/\s+/);
         const surname = words.length > 1 ? [...words.at(-1)!][0] : "";
         const first = letters[0].toUpperCase();
-        // "Mat" and "Mac" for Marta and Marco
+        // "MAT" and "MAC" for Marta and Marco
         const alike = left
             .filter((o) => o !== name && starts(o, 3) === starts(name, 3))
             .map(lettersOf);
@@ -307,6 +315,18 @@ export const initialsOf = (names: string[]): Record<string, string> => {
     }
     return found;
 };
+
+/** About the width of a capital in Barlow Semi Condensed, in parts of its size. */
+const widthOf = (letter: string) => {
+    const plain = letter.normalize("NFD")[0];
+    if (/[MW]/.test(plain)) return 0.8;
+    if (/[IJ1]/.test(plain)) return 0.4;
+    return /[A-Z0-9?]/.test(plain) ? 0.58 : 0.8;
+};
+
+/** As tall as the letters can be within this width, but not above `most`. */
+export const letterSize = (text: string, width: number, most: number) =>
+    Math.min(most, width / [...text].reduce((sum, c) => sum + widthOf(c), 0));
 
 /** Of everybody in `looks`. */
 export const initials = computed(looks, (all) => initialsOf(Object.keys(all)));

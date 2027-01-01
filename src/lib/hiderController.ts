@@ -77,7 +77,7 @@ import {
 import { mapOverlays, type Overlay } from "@/lib/mapOverlays";
 import { questionNumber } from "@/lib/numbering";
 import { newPlaceWatch, type PlaceNow } from "@/lib/placeWatch";
-import { curseTitle, QUESTION_LABELS } from "@/lib/questionStyle";
+import { curseTitle, QUESTION_NAMES } from "@/lib/questionStyle";
 import { alertVibrate } from "@/lib/share/alerts";
 import { clockTick, seekersInZone, serverNow } from "@/lib/share/endgame";
 import { LOCATION_FRESH_MS, players, stageOf } from "@/lib/share/gameRoom";
@@ -1212,7 +1212,7 @@ export const answerText = (question: Question, label: string) => {
               : String(data.type ?? data.locationType ?? "")
                     .replace(/-full$/, "")
                     .replace(/[_-]/g, " ");
-    return `${[QUESTION_LABELS[question.id], detail].filter(Boolean).join(" ")}: ${label}`;
+    return `${[QUESTION_NAMES[question.id], detail].filter(Boolean).join(" ")}: ${label}`;
 };
 
 /* -------------------------------------------------------- status, warnings */
@@ -1353,7 +1353,7 @@ export const rulingOutQuestions = (
         const number = questionNumber(list, q.key);
         const curse = curseTitle(q);
         if (curse) return [curse];
-        return [`question ${number} (${QUESTION_LABELS[q.id]})`];
+        return [`question ${number} (${QUESTION_NAMES[q.id]})`];
     });
 };
 

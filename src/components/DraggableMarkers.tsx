@@ -28,7 +28,7 @@ import {
     releasePinMove,
     startPinMove,
 } from "@/lib/pinMove";
-import { curseTitle, kindStyle, QUESTION_LABELS } from "@/lib/questionStyle";
+import { curseTitle, kindStyle, QUESTION_NAMES } from "@/lib/questionStyle";
 import { offZoneMap } from "@/lib/searchStation";
 import { locationState, stageOf } from "@/lib/share/gameRoom";
 import { hasPin } from "@/maps/customZones";
@@ -121,7 +121,7 @@ const QuestionPin = ({
         return () => element.removeEventListener("pointerdown", hold);
     }, [locked, movable, question.key, pin]);
     const spot = (target: L.Marker) => target.getLatLng().wrap();
-    const name = `${curse ?? `Question ${label}, ${QUESTION_LABELS[question.id]}`}${locked ? ", locked" : ""}`;
+    const name = `${curse ?? `Question ${label}, ${QUESTION_NAMES[question.id]}`}${locked ? ", locked" : ""}`;
 
     return (
         <Marker

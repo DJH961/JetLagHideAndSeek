@@ -39,7 +39,7 @@ import {
     second,
 } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";
-import { QUESTION_LABELS } from "@/lib/questionStyle";
+import { QUESTION_NAMES } from "@/lib/questionStyle";
 import { cn } from "@/lib/utils";
 import type { Question } from "@/maps/schema";
 
@@ -316,7 +316,7 @@ const DrawSheet = ({ draw }: { draw: Draw }) => {
         if (done) setTold(`Drawn: ${drawn.label}`);
     }, [done]);
 
-    const title = `Random ${photo ? "photo" : QUESTION_LABELS[drawn.type as Question["id"]].toLowerCase()} question`;
+    const title = `Random ${photo ? "photo" : QUESTION_NAMES[drawn.type as Question["id"]].toLowerCase()} question`;
 
     return (
         <Sheet label={title} onDismiss={close}>

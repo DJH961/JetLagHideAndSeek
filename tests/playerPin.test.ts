@@ -43,7 +43,7 @@ describe("the pin of a player", () => {
     });
 
     it("is me by my name, if there is one", () => {
-        expect(svg({ names: [], you: true })).toContain(">You</text>");
+        expect(svg({ names: [], you: true })).toContain(">YOU</text>");
         roomName.set("Zoe");
         expect(svg({ names: [], you: true })).toContain(">Z</text>");
         expect(svg({ names: [] })).toContain(">?</text>");
