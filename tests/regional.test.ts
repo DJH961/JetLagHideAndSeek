@@ -825,9 +825,9 @@ describe("what is shown", () => {
             "Recently used",
             "Within 2 km",
             "Within 25 km",
-            "Custom",
+            "Custom, within 25 km",
         ]);
-        expect(all["Recently used"]).toContain("Within 25 km");
+        expect(all["Recently used"]).toContain("Zoos, 25 km");
         expect(all["Within 2 km"]).toMatch(/Museums.*Döner places/);
         expect(all["Within 2 km"]).not.toMatch(/Breweries|Zoos/);
         expect(all["Within 25 km"]).toMatch(/Zoos.*Breweries/);

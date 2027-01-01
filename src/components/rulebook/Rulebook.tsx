@@ -1,4 +1,10 @@
 import { useStore } from "@nanostores/react";
+import { atom } from "nanostores";
+import { useEffect, useRef, useState } from "react";
+
+import { useEdition } from "@/components/cards/shared";
+import { PlayingCards } from "@/components/game/CardCount";
+import { actionClass, inputClass } from "@/components/hider/styles";
 import {
     Ban,
     BookOpen,
@@ -17,13 +23,7 @@ import {
     Timer,
     Trophy,
     X,
-} from "lucide-react";
-import { atom } from "nanostores";
-import { useEffect, useRef, useState } from "react";
-
-import { useEdition } from "@/components/cards/shared";
-import { PlayingCards } from "@/components/game/CardCount";
-import { actionClass, inputClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { TYPE_ICONS } from "@/components/TypeIcon";
 import { houseRules, sizeNow } from "@/lib/game/ledger";
 import { type AskType, CARDS, cardsOf } from "@/lib/game/rules";
@@ -101,7 +101,9 @@ const Entry = ({
                         aria-hidden
                         className="mr-1 size-5 shrink-0 text-muted-foreground"
                     />
-                    <span className="min-w-0 flex-1">{section.title}</span>
+                    <span className="min-w-0 flex-1 font-show text-[15px] leading-tight">
+                        {section.title}
+                    </span>
                     {cards && !open && (
                         <PlayingCards cards={{ ...cards, times: 1 }} />
                     )}
@@ -117,7 +119,13 @@ const Entry = ({
                     {section.parts.map((part, i) => (
                         <div key={i} className="flex flex-col gap-1">
                             {part.heading && (
-                                <h3 className="font-semibold">
+                                <h3
+                                    className={
+                                        part.heading.length <= 24
+                                            ? "font-show text-sm"
+                                            : "font-semibold"
+                                    }
+                                >
                                     {part.heading}
                                 </h3>
                             )}

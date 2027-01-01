@@ -4,13 +4,14 @@ import { computed } from "nanostores";
 import { questions } from "@/lib/context";
 import { startNewRound } from "@/lib/share/roomSession";
 
-import { asks, gameClock, isLocked } from "./ledger";
+import { asks, gameClock, isLocked, photoDrafts } from "./ledger";
 
 /** Questions on the map, and photo questions, which are only records. */
 export const oldQuestions = computed(
-    [questions, asks],
-    (list, asked) =>
+    [questions, asks, photoDrafts],
+    (list, asked, drafts) =>
         list.length +
+        drafts.length +
         asked.filter((a) => !list.some((q) => q.key === a.key)).length,
 );
 

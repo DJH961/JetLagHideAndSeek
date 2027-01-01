@@ -90,6 +90,12 @@ export interface Ask {
     /** For people: "Radar 500 m". */
     label: string;
     at: number;
+    /**
+     * When the time to answer starts, if that is later: once it was sent, see
+     * `handshake.ts`. Infinity while this phone could not send it. Worked out,
+     * never part of a record.
+     */
+    start?: number;
     minutes: number;
     /** 1 for the first time, 2 when asked again, and so on. */
     cost: number;
@@ -716,7 +722,17 @@ export const isBeforeRound = (ask: Ask, clock: GameClock | null) =>
 export const deadlineOf = (ask: Ask, clock: GameClock | null) =>
     isBeforeRound(ask, clock)
         ? Infinity
-        : after(ask.at, ask.minutes * MINUTE, clock?.pauses ?? []);
+        : after(ask.start ?? ask.at, ask.minutes * MINUTE, clock?.pauses ?? []);
+
+/** Time left to answer: all of it until the question has been sent. */
+export const answerLeft = (ask: Ask, now: number, clock: GameClock | null) =>
+    timeLeft(
+        deadlineOf(ask, clock),
+        ask.start === undefined || ask.start === Infinity
+            ? now
+            : Math.max(now, ask.start),
+        clock,
+    );
 
 /** Record `q:drawdone-<key>`: the question drawn for it has been made. */
 export interface DrawMark {

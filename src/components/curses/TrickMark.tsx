@@ -1,7 +1,7 @@
 /** For seekers: a Trickster lets the hiders lie on this answer. */
 import { useStore } from "@nanostores/react";
-import { VenetianMask } from "lucide-react";
 
+import { VenetianMask } from "@/components/icons";
 import { cursedBy } from "@/lib/game/curseEffects";
 import { asks, curses } from "@/lib/game/ledger";
 import { hider } from "@/lib/hider";

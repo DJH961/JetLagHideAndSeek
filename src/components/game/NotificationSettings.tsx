@@ -1,9 +1,9 @@
 import { useStore } from "@nanostores/react";
-import { BellRing, Download, Vibrate, Volume2 } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
 
 import { actionClass } from "@/components/hider/styles";
+import { BellRing, Download, Vibrate, Volume2 } from "@/components/icons";
 import { Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";
@@ -165,7 +165,9 @@ export const SoundPage = () => {
                 <BellRing className="size-4" aria-hidden />
                 Send a test
             </button>
-            <Heading big>Nothing arrives?</Heading>
+            <Heading big plain>
+                Nothing arrives?
+            </Heading>
             <ul className="list-disc pl-9 pr-4 text-[13px]">
                 <li>
                     Android: in the app info, check that notifications are not

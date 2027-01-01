@@ -183,7 +183,13 @@ export function mergeCurse(
 ): Record<string, unknown> {
     const result = mergeSettings(base, mine, theirs, options);
     // One photo or the other, never half of each
-    for (const field of ["photo", "donePhoto", "subject", "passenger", "failed"]) {
+    for (const field of [
+        "photo",
+        "donePhoto",
+        "subject",
+        "passenger",
+        "failed",
+    ]) {
         const either = [mine[field], theirs[field]];
         if (
             either[0] &&

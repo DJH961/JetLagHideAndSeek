@@ -5,9 +5,7 @@
 import * as turf from "@turf/turf";
 import { atom, onMount } from "nanostores";
 
-import {
-    hidingRadiusUnits,
-} from "@/lib/context";
+import { hidingRadiusUnits } from "@/lib/context";
 import { hider, type HiderState } from "@/lib/hider";
 import { zoneRadius } from "@/lib/zoneRadius";
 

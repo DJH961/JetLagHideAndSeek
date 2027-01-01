@@ -78,7 +78,7 @@ import { attachLineOverlay } from "./map/lineOverlay";
 import { MapBar } from "./map/MapBar";
 import { MapButtons } from "./map/MapButton";
 import { attachMeasure } from "./map/measure";
-import { NoGpsButton } from "./map/NoGps";
+import { MyPlaceMarker } from "./map/NoGps";
 import { attachOverlays } from "./map/overlayLayers";
 import { attachRoundOver } from "./map/roundOver";
 import { RoundOver } from "./map/RoundOverFrame";
@@ -87,6 +87,7 @@ import { SatelliteLayer } from "./map/SatelliteLayer";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { attachWalk } from "./map/walkLayer";
+import { WalkLegend } from "./map/WalkLegend";
 import { ZoomButtons } from "./map/ZoomButtons";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
@@ -265,19 +266,20 @@ export const Map = ({ className }: { className?: string }) => {
                     });
                 })}
                 <DraggableMarkers />
+                <MyPlaceMarker />
                 <CornerButtons>
                     <ZoomButtons />
                     <MapButtons>
                         <SatelliteButton />
                         <MapViews />
                         <ShowMeButton />
-                        <NoGpsButton />
                         <SyncButton />
                     </MapButtons>
                     <LeaveFullscreen />
                 </CornerButtons>
                 <PolygonDraw />
                 <MapBar />
+                <WalkLegend />
                 <SearchBar />
                 <RoundOver />
                 <ScaleControl position="bottomleft" />

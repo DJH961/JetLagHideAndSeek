@@ -4,7 +4,6 @@
  */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { ChevronDown, Eye, EyeOff, MapPin } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { BUTTON } from "@/components/cards/shared";
@@ -16,6 +15,7 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { pickOnMap, stationOf } from "@/components/hider/useStationList";
+import { ChevronDown, Eye, EyeOff, MapPin } from "@/components/icons";
 import { Note } from "@/components/share/parts";
 import {
     colorblindMode,

@@ -1,6 +1,5 @@
 /** Where the seekers have to go on from: the start, or before a rest. */
 import { useStore } from "@nanostores/react";
-import { Check, MapPin } from "lucide-react";
 import { atom } from "nanostores";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
@@ -8,6 +7,7 @@ import { toast } from "react-toastify";
 import { sideBySide } from "@/components/flow/Screen";
 import { GoogleMapsLink } from "@/components/GoogleMapsLink";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Check, MapPin } from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { panel } from "@/lib/appearance";
 import { formatDistance } from "@/lib/edition";
@@ -87,7 +87,7 @@ const Places = ({
             label={start ? "Start place" : "Where to go on"}
             onDismiss={onClose}
         >
-            <h2 className="text-[17px] font-semibold">
+            <h2 className="font-show text-[15px]">
                 {start ? "Start place" : "Where to go on"}
             </h2>
             <Note>

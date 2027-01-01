@@ -1,5 +1,4 @@
 import { useStore } from "@nanostores/react";
-import { EyeOff, MapPinOff, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ToastContainer } from "react-toastify";
 
@@ -7,6 +6,7 @@ import { AskSheet } from "@/components/game/AskSheet";
 import { CardReminder } from "@/components/game/CardReminder";
 import { GameStrip } from "@/components/game/GameStrip";
 import { HiderPanel } from "@/components/HiderPanel";
+import { HiderIcon, MapPinOff, SeekerIcon } from "@/components/icons";
 import { Map } from "@/components/Map";
 import { QuestionList } from "@/components/QuestionList";
 import { Rulebook } from "@/components/rulebook/Rulebook";
@@ -22,8 +22,10 @@ import { startOwnPhotos } from "@/lib/game/ownPhotos";
 import { blockedBy } from "@/lib/game/passenger";
 import { startPlaces } from "@/lib/game/places";
 import { startRegional } from "@/lib/game/regional";
+import { watchSendings } from "@/lib/game/sending";
 import { hider, hidesLocation } from "@/lib/hider";
 import { openPage, resetPages, startPhoneBack } from "@/lib/panelPages";
+import { startLooks } from "@/lib/portraits";
 import { startSeekersOnMap } from "@/lib/seekersOnMap";
 import { startRoomPrepare } from "@/lib/share/roomPrepare";
 import { topItems } from "@/lib/topItems";
@@ -100,7 +102,7 @@ const TopBar = () => {
     const clock = useStore(gameClock);
     const strip = useStore(topItems).length > 0 || !!clock;
     const [confirming, setConfirming] = useState(false);
-    const Icon = enabled ? EyeOff : Search;
+    const Icon = enabled ? HiderIcon : SeekerIcon;
     const role = enabled ? "hider" : "seeker";
 
     return (
@@ -163,6 +165,8 @@ export const AppShell = () => {
     useEffect(startWakeLock, []);
     useEffect(startRoomPrepare, []);
     useEffect(startLedger, []);
+    useEffect(watchSendings, []);
+    useEffect(startLooks, []);
     useEffect(startRegional, []);
     // Shows the regional curses everywhere once they are loaded
     useStore(areaCards);

@@ -150,7 +150,7 @@ const Draw = ({
     return (
         <Sheet key={key} label="Draw your cards" onDismiss={onLater}>
             <p className="text-[13px] text-muted-foreground">{label}</p>
-            <h2 className="text-[17px] font-semibold">{drawText(cards)}</h2>
+            <h2 className="font-show text-[15px]">{drawText(cards)}</h2>
             <Tray of="draw">
                 <Pile left={deck.pile?.length ?? 100} onTap={draw} />
             </Tray>

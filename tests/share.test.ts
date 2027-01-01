@@ -1,10 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import {
-    createSnapshot,
-    ShareError,
-    syncRoom,
-} from "@/lib/share/api";
+import { createSnapshot, ShareError, syncRoom } from "@/lib/share/api";
 import {
     decryptJson,
     decryptResponse,

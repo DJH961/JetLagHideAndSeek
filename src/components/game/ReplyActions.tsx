@@ -1,14 +1,4 @@
 import { useStore } from "@nanostores/react";
-import {
-    Ban,
-    CircleSlash,
-    Layers,
-    Lock,
-    type LucideIcon,
-    Repeat2,
-    Shuffle,
-    Timer,
-} from "lucide-react";
 import { useState } from "react";
 
 import { RulesIcon } from "@/components/cards/RulesIcon";
@@ -20,6 +10,16 @@ import {
     checkClass,
     primaryClass,
 } from "@/components/hider/styles";
+import {
+    Ban,
+    CircleSlash,
+    Layers,
+    Lock,
+    type LucideIcon,
+    Repeat2,
+    Shuffle,
+    Timer,
+} from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { gildedFor, gildedUsed } from "@/lib/game/curseEffects";
 import { lift } from "@/lib/game/curses";

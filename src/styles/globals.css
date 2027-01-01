@@ -1,3 +1,7 @@
+@import "@fontsource/montserrat/latin-600.css";
+@import "@fontsource/montserrat/latin-800.css";
+@import "@fontsource/barlow-semi-condensed/latin-700.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -143,6 +147,134 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
     opacity: 1;
 }
 
+/* The plates of the show: news about a question, straight and flat */
+.Toastify .Toastify__toast.jl-plate {
+    border: 0;
+    border-radius: 5px;
+    background: var(--plate);
+    color: var(--plate-ink);
+}
+.Toastify .jl-plate .Toastify__close-button,
+.Toastify .jl-plate [data-detail] {
+    color: inherit;
+}
+.Toastify .jl-plate [data-title] {
+    font-family: Montserrat, system-ui, sans-serif;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+.jl-plate-ask {
+    --plate: #fff;
+    --plate-ink: #14202b;
+}
+.jl-plate-answer {
+    --plate: #f4cf3a;
+    --plate-ink: #14202b;
+}
+.jl-plate-veto {
+    --plate: #c4161c;
+    --plate-ink: #fff;
+}
+.jl-plate-random {
+    --plate: #a9d3e6;
+    --plate-ink: #14202b;
+}
+
+/* White in both themes, with an edge where the row is white too */
+.jl-white {
+    background-color: #fff;
+    color: #14202b;
+    box-shadow: inset 0 0 0 1px hsl(208 17% 72%);
+}
+.dark .jl-white {
+    box-shadow: none;
+}
+.jl-done {
+    background-image: repeating-linear-gradient(
+        135deg,
+        #d9dfe4 0 4px,
+        #fff 4px 8px
+    );
+}
+
+.jl-done-tile {
+    background-image: repeating-linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--kind) 60%, #14202b) 0 4px,
+        var(--kind) 4px 8px
+    );
+}
+
+/* Torn paper, for curses only */
+.jl-torn {
+    clip-path: polygon(
+        0 8%,
+        7% 1%,
+        18% 7%,
+        32% 2%,
+        46% 8%,
+        61% 1%,
+        75% 7%,
+        89% 2%,
+        100% 7%,
+        98.4% 30%,
+        100% 54%,
+        98.6% 78%,
+        100% 94%,
+        87% 100%,
+        71% 94%,
+        56% 100%,
+        41% 94%,
+        25% 100%,
+        11% 94%,
+        0 99%,
+        1.4% 72%,
+        0 48%,
+        1.4% 27%
+    );
+}
+.jl-torn-small {
+    clip-path: polygon(
+        0 7%,
+        22% 1%,
+        45% 7%,
+        70% 1%,
+        100% 6%,
+        94% 30%,
+        100% 55%,
+        95% 78%,
+        100% 95%,
+        76% 100%,
+        52% 94%,
+        27% 100%,
+        0 94%,
+        6% 70%,
+        0 46%,
+        6% 25%
+    );
+}
+
+/* A question comes in: its tile turns into place, the plate slides out */
+@keyframes jl-turn {
+    from {
+        transform: scale(0) rotate(-50deg);
+    }
+}
+@keyframes jl-slide {
+    from {
+        clip-path: inset(0 0 0 100%);
+    }
+    to {
+        clip-path: inset(0);
+    }
+}
+.jl-turn {
+    animation: jl-turn 0.28s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.jl-slide {
+    animation: jl-slide 0.18s 0.27s ease-out backwards;
+}
+
 .Toastify .Toastify--animate {
     animation-duration: 0.22s;
 }
@@ -216,6 +348,55 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
     }
 }
 
+@keyframes jl-bar {
+    from {
+        clip-path: inset(0 0 100% 0);
+    }
+    to {
+        clip-path: inset(0);
+    }
+}
+
+@keyframes jl-square {
+    0% {
+        opacity: 0.12;
+    }
+    8% {
+        opacity: 1;
+    }
+    40% {
+        opacity: 0.5;
+    }
+    75%,
+    100% {
+        opacity: 0.12;
+    }
+}
+
+/* The bar while a question or an answer is on its way */
+.jl-sending {
+    font-family: Montserrat, system-ui, sans-serif;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    animation: jl-bar 0.13s ease-in;
+}
+
+.jl-sending i {
+    width: 9px;
+    height: 9px;
+    background: currentColor;
+    animation: jl-square 1.2s infinite;
+}
+
+.jl-sending i:nth-of-type(2) {
+    animation-delay: 0.25s;
+}
+
+.jl-sending i:nth-of-type(3) {
+    animation-delay: 0.5s;
+}
+
 .jl-appear {
     animation: jl-drop 0.22s ease-out;
 }
@@ -231,7 +412,9 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
 @media (prefers-reduced-motion: reduce) {
     .jl-appear,
     .jl-sheet[open],
-    .jl-skull {
+    .jl-skull,
+    .jl-turn,
+    .jl-slide {
         animation: none;
     }
     .Toastify .Toastify--animate {
@@ -337,5 +520,90 @@ textarea {
     }
     body {
         @apply bg-background text-foreground;
+    }
+}
+
+/* Icons drawn as a mask, see components/icons: white stays, black cuts */
+.jli .c,
+.jli .cut {
+    fill: #000;
+}
+.jli .s {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 5.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.jli .w {
+    stroke-width: 7;
+}
+.jli .n {
+    stroke-width: 4.5;
+}
+.jli .w3 {
+    stroke-width: 9.5;
+    stroke-linecap: butt;
+}
+.jli .w4 {
+    stroke-width: 12;
+}
+.jli .sc {
+    fill: none;
+    stroke: #000;
+    stroke-width: 4;
+    stroke-linecap: round;
+}
+.jli .sc2 {
+    fill: none;
+    stroke: #000;
+    stroke-width: 9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.jli .k {
+    stroke: #000;
+    stroke-width: 5;
+}
+.jli .k2 {
+    stroke: #000;
+    stroke-width: 6;
+}
+.jli .k3 {
+    fill: none;
+    stroke: #000;
+    stroke-width: 26;
+}
+.jli .t {
+    font-family: "Barlow Semi Condensed", sans-serif;
+    font-weight: 700;
+    text-anchor: middle;
+}
+.jli .halo path {
+    stroke: #000;
+    stroke-width: 8;
+}
+
+@layer components {
+    /* Headings and big words, as the show writes them. Short words only */
+    .font-show {
+        font-family: Montserrat, system-ui, sans-serif;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.01em;
+    }
+    /* Times and other big numbers */
+    .font-clock {
+        font-family: "Barlow Semi Condensed", system-ui, sans-serif;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+    /* Asked before: stripes over the colour of the kind in --kind */
+    .stripes {
+        background-image: repeating-linear-gradient(
+            135deg,
+            color-mix(in srgb, var(--kind) 70%, hsl(var(--background))) 0 4px,
+            hsl(var(--background)) 4px 8px
+        );
     }
 }

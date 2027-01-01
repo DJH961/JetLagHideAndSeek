@@ -3,9 +3,9 @@
  * moment after that tap "Undo".
  */
 import { useStore } from "@nanostores/react";
-import { Play, TimerOff, Undo2 } from "lucide-react";
 
 import { actionClass } from "@/components/hider/styles";
+import { Play, TimerOff, Undo2 } from "@/components/icons";
 import {
     resumeLate,
     stoppingNow,

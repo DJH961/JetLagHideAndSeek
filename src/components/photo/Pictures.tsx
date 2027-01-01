@@ -1,7 +1,7 @@
-import { RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { actionClass } from "@/components/hider/styles";
+import { RotateCw } from "@/components/icons";
 import type { PhotoRef } from "@/lib/game/model";
 import { isOwnPhoto, loadPhoto } from "@/lib/game/photos";
 

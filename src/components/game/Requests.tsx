@@ -1,5 +1,9 @@
 /** What the other side asks for, and what became of my side's requests. */
 import { useStore } from "@nanostores/react";
+import { useEffect, useRef } from "react";
+
+import { noticeToast } from "@/components/game/NoticeToast";
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
     Ban,
     Check,
@@ -8,11 +12,7 @@ import {
     Hourglass,
     MessageCircleQuestion,
     UserX,
-} from "lucide-react";
-import { useEffect, useRef } from "react";
-
-import { noticeToast } from "@/components/game/NoticeToast";
-import { actionClass, primaryClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { showQuestion } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";

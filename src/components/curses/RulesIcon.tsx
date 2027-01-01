@@ -1,5 +1,4 @@
-import { BookOpen } from "lucide-react";
-
+import { BookOpen } from "@/components/icons";
 import { openRulebook, rulebookAt } from "@/components/rulebook/Rulebook";
 
 const open = (section: string) => {

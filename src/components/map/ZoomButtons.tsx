@@ -1,6 +1,7 @@
-import { Minus, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useMap } from "react-leaflet";
+
+import { Minus, Plus } from "@/components/icons";
 
 import { MapButton, MapButtons } from "./MapButton";
 

@@ -9,6 +9,10 @@ import { LOCATION_FRESH_MS, type Player } from "@/lib/share/gameRoom";
 
 /** Closer than this, seekers are shown as one. */
 export const TEAM_M = 150;
+/** So much farther away than it took to join, somebody has left. */
+const LEAVE = 4 / 3;
+/** From so many on they have one symbol instead of their faces. */
+export const TEAM_SIZE = 3;
 /** Farther than this from the others is split up; a long platform is not. */
 export const SPLIT_M = 500;
 /** For so long, so that a missed train door or bad GPS warns nobody. */
@@ -23,12 +27,22 @@ interface At {
 export const metresApart = (a: At, b: At) =>
     turf.distance([a.lng, a.lat], [b.lng, b.lat], { units: "meters" });
 
-/** Those near each other, also through others between them. */
-export function together<T>(list: T[], at: (one: T) => At, within: number) {
+/**
+ * Those near each other, also through others between them. Two who `were`
+ * together stay so a little longer, as a GPS jumps.
+ */
+export function together<T>(
+    list: T[],
+    at: (one: T) => At,
+    within: number,
+    were: (a: T, b: T) => boolean = () => false,
+) {
+    const isNear = (a: T, b: T) =>
+        metresApart(at(a), at(b)) <= within * (were(a, b) ? LEAVE : 1);
     const groups: T[][] = [];
     for (const one of list) {
         const near = groups.filter((group) =>
-            group.some((other) => metresApart(at(one), at(other)) <= within),
+            group.some((other) => isNear(one, other)),
         );
         const rest = groups.filter((group) => !near.includes(group));
         groups.splice(0, groups.length, ...rest, [...near.flat(), one]);
@@ -45,6 +59,14 @@ export function teamText(names: string[], most = 3) {
     const shown = names.slice(0, most - 1);
     return `${shown.join(", ")} and ${names.length - shown.length} more`;
 }
+
+/** "All 7 seekers", "6 of 7 seekers"; empty where the names say more. */
+export const teamHead = (count: number, total: number, side: string) =>
+    count < TEAM_SIZE || total - count > 2
+        ? ""
+        : count >= total
+          ? `All ${count} ${side}`
+          : `${count} of ${total} ${side}`;
 
 export interface Split {
     names: string[];

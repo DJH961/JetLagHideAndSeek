@@ -1,12 +1,12 @@
 /** What a curse shows on every phone: its arrival, then a line on top. */
 import { useStore } from "@nanostores/react";
-import { Ban, ChevronRight, Skull, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { IconTile, Line } from "@/components/game/Line";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { Top } from "@/components/game/Top";
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Ban, ChevronRight, Skull, TriangleAlert, X } from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { hidingRadiusUnits } from "@/lib/context";
 import { type Distance, formatDistance } from "@/lib/edition";
@@ -28,6 +28,7 @@ import {
     curseLineOf,
     extend,
     fail,
+    isLasting,
     lift,
     markDone,
     notYet,
@@ -69,7 +70,7 @@ import { provesItself, tooEarly } from "@/lib/game/tooEarly";
 import { hider } from "@/lib/hider";
 import { QUESTION_LABELS } from "@/lib/questionStyle";
 import { room, roomStatus } from "@/lib/share/roomSession";
-import { markSeen, RANK } from "@/lib/topItems";
+import { markSeen, RANK, topFresh } from "@/lib/topItems";
 import { zoneRadius } from "@/lib/zoneRadius";
 
 import { CurseArrival } from "./CurseArrival";
@@ -177,61 +178,116 @@ const useLine = () => {
     return { ...line, list, now };
 };
 
-/** The running curses: a line in the list on top, and the words for its row. */
+const restText = (curse: Curse, now: number) => {
+    if (isLasting(curse)) return "For the whole round";
+    const time = timeText(curse, now);
+    return /^[\d:]+$/.test(time) ? `${time} left` : time;
+};
+
+/** A running curse in the list on top: a torn label, which opens it. */
+const TornCurse = ({
+    curse,
+    now,
+    fresh,
+}: {
+    curse: Curse;
+    now: number;
+    fresh: boolean;
+}) => (
+    <button
+        type="button"
+        className="jl-torn flex min-h-14 w-full items-center gap-3 bg-curse px-4 py-3 text-left text-curse-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ring"
+        onClick={() => {
+            markSeen("curse");
+            openedCurse.set(curse.id);
+        }}
+    >
+        <span className="min-w-0 flex-1 break-words">
+            <span className="block font-show text-[15px] leading-tight">
+                {curse.name}
+                {fresh && (
+                    <span className="ml-1.5 inline-block rounded bg-white px-1 text-[11px] leading-4 text-curse">
+                        New
+                    </span>
+                )}
+            </span>
+            {curse.task && (
+                <span className="mt-0.5 line-clamp-4 text-[14px] leading-snug">
+                    {curse.task}
+                </span>
+            )}
+            <span className="mt-1 flex flex-wrap items-center gap-x-3 text-[13px] font-semibold tabular-nums">
+                {restText(curse, now)}
+                {curse.blocks && (
+                    <span className="inline-flex items-center gap-1">
+                        <Ban aria-hidden className="size-3.5 shrink-0" />
+                        No questions
+                    </span>
+                )}
+            </span>
+        </span>
+        <Skull aria-hidden className="size-9 shrink-0" />
+    </button>
+);
+
+/** The running curses: torn labels in the list on top, one in its row. */
 const CurseLine = () => {
     const line = useLine();
-    if (!line) return null;
-    const { urgent, lead, list, now } = line;
-    // Those for the rest of the round only get an icon
-    const quiet = urgent.length === 0;
-    const more = lead ? list.length - 1 : 0;
-    const name = lead
-        ? lead.name
-        : list.length === 1
-          ? list[0].name
-          : `${list.length} curses`;
-    const end = lead?.until != null ? timeText(lead, now) : undefined;
-    const blocks = urgent.some((c) => c.blocks);
-    const guess = list.find((c) => c.shot && shotState(c, now) === "guessing");
-    const open = () => {
-        markSeen("curse");
-        openedCurse.set(list.length === 1 ? list[0].id : CURSE_LIST);
-    };
+    const { list, now } = useActive();
+    const done = useDone(list);
+    const fresh = useStore(topFresh).includes("curse");
+    const shown = list.filter((c) => c !== done);
+    const newest = Math.max(...shown.map((c) => c.at));
     return (
         <>
-            <Top
-                id="curse"
-                rank={RANK.curse}
-                Icon={Skull}
-                text={name + (more > 0 ? ` +${more}` : "")}
-                end={end}
-                blocks={blocks}
-                tone="curse"
-                quiet={quiet}
-                about={list.map((c) => c.id)}
-                // A guess runs out; the line below still has them all
-                onTap={guess ? () => openedCurse.set(guess.id) : open}
-            />
-            <Line
-                id="curse"
-                Icon={Skull}
-                tone="curse"
-                title={name}
-                detail={[
-                    blocks
-                        ? "No questions"
-                        : quiet
-                          ? "For the whole round"
-                          : "Questions allowed",
-                    more > 0 &&
-                        `${more} more ${more === 1 ? "curse" : "curses"}`,
-                ]
-                    .filter(Boolean)
-                    .join(", ")}
-                end={end}
-                onTap={open}
-            />
+            {line && <CurseTop line={line} />}
+            {shown.length > 0 && (
+                <div className="flex flex-col gap-2 px-3 py-2">
+                    {shown.map((curse) => (
+                        <TornCurse
+                            key={curse.id}
+                            curse={curse}
+                            now={now}
+                            fresh={fresh && curse.at === newest}
+                        />
+                    ))}
+                </div>
+            )}
         </>
+    );
+};
+
+const CurseTop = ({
+    line: { urgent, lead, list, now },
+}: {
+    line: NonNullable<ReturnType<typeof useLine>>;
+}) => {
+    const first = lead ?? urgent[0] ?? list[0];
+    const guess = list.find((c) => c.shot && shotState(c, now) === "guessing");
+    const one = guess ?? (list.length === 1 ? first : undefined);
+    const time = timeText(first, now);
+    return (
+        <Top
+            id="curse"
+            rank={RANK.curse}
+            Icon={Skull}
+            text={first.name}
+            sub={restText(first, now)}
+            end={first.until != null ? time : undefined}
+            count={list.length}
+            say={
+                list.length > 1
+                    ? `${first.name} and ${list.length - 1} more`
+                    : undefined
+            }
+            blocks={urgent.some((c) => c.blocks)}
+            tone="curse"
+            // Those for the rest of the round only get an icon
+            quiet={urgent.length === 0}
+            about={list.map((c) => c.id)}
+            // A guess runs out; the list has them all
+            onTap={one && (() => openedCurse.set(one.id))}
+        />
     );
 };
 

@@ -45,6 +45,15 @@ import {
     stageOf,
     visibleTo,
 } from "./gameRoom";
+import {
+    GOT,
+    mergeMarks,
+    sendings,
+    SENT,
+    type Sent,
+    type SentMark,
+    sentName,
+} from "./handshake";
 import { type Live, type LiveState, openLive, type Touch } from "./live";
 import {
     applyGameArea,
@@ -188,6 +197,8 @@ const LIVE_DEBOUNCE_MS = 200;
 /** Without one, for seekers while somebody works on a draft. */
 const DRAFT_POLL_MS = 1000;
 const DRAFT_BUSY_MS = 30_000;
+/** Without one, while this phone waits to hear that a question arrived. */
+const HANDSHAKE_POLL_MS = 1000;
 /** For so long, an edit replaced by another seeker is worth a word. */
 const RECENT_EDIT_MS = 10_000;
 /** The longest wait while something is unsent and someone is looking. */
@@ -207,6 +218,8 @@ const IGNORED = "q:ignored-";
 const SOLO = "q:solo";
 /** When the current round began, and who started it. */
 const ROUND = "q:round";
+/** The picture and colour of a player; see `lib/portraits.ts`. */
+const LOOK = "q:look-";
 /** What a new round leaves alone, besides the game area; see `lib/game`. */
 const isLasting = (key: string) =>
     key === PREPARED ||
@@ -214,6 +227,7 @@ const isLasting = (key: string) =>
     key === "q:plan" ||
     key === "q:deck" ||
     key === "q:size" ||
+    key.startsWith(LOOK) ||
     /^q:(result|agree)-/.test(key);
 /** All a hider may change about a question. */
 const ANSWER_FIELDS = [
@@ -238,11 +252,15 @@ const RESUME_NOTE = "q:flag-resume-";
 const RULES = "q:rules";
 const CURSE = "q:curse-";
 
+const isMark = (key: string) => key.startsWith(SENT) || key.startsWith(GOT);
+
 const combinable: Combinable = (key, base, value) =>
     key === RULES ||
+    isMark(key) ||
     key.startsWith(CURSE) ||
     key.startsWith(RESUMED) ||
-    key.startsWith(RESUME_NOTE)
+    key.startsWith(RESUME_NOTE) ||
+    key.startsWith(LOOK)
         ? value !== null
         : key.startsWith(PHOTO_ASK)
           ? base === null
@@ -642,6 +660,45 @@ function onPresenceChoice() {
 
 /* Game */
 
+/**
+ * Says with a question or reply when it goes out, see `handshake.ts`. Call it
+ * together with writing what is sent, so that both leave at once.
+ */
+export function markSending(what: Sent, key: number, of: number) {
+    const session = room.get();
+    if (!session) return;
+    const other: Role = what === "ask" ? "hider" : "seeker";
+    const alone = !players.get().some((p) => !p.isMe && p.role === other);
+    const mark: SentMark = {
+        key,
+        of,
+        at: Math.round(deps.now() + (session.state.clockOffset ?? 0)),
+        ...(alone && { wait: 0 }),
+    };
+    sendings.set({
+        ...sendings.get(),
+        [`${what}-${key}`]: { what, key, of, since: Date.now() },
+    });
+    publishRecords({ [sentName(what, key)]: mark }, { soon: true });
+    // Somebody just tapped: worth a try whatever the back-off says
+    if (failures) schedule(0);
+}
+
+/** What waited for a connection goes out now, not when it was tapped. */
+function stampSending(state: RoomState): RoomState {
+    if (state.clockOffset === null) return state;
+    const at = Math.round(deps.now() + state.clockOffset);
+    const records = { ...state.records };
+    for (const [key, record] of Object.entries(records)) {
+        if (!key.startsWith(SENT) || !record.pending || !record.value) continue;
+        records[key] = {
+            ...record,
+            value: { ...(record.value as SentMark), at },
+        };
+    }
+    return { ...state, records };
+}
+
 /** Locks or unlocks a question for the hiders, and sends that soon. */
 function setSubmitted(key: number, value: number | undefined) {
     const changed = updateQuestionData(key, {
@@ -650,7 +707,7 @@ function setSubmitted(key: number, value: number | undefined) {
     });
     if (changed) {
         onLocalChange();
-        dirty = running !== null;
+        urgent = dirty = running !== null;
         if (!failures) schedule(0);
     }
     return changed;
@@ -667,7 +724,9 @@ const ownStage = (key: number) => {
 export function submitQuestion(key: number): boolean {
     if (ownStage(key) !== "draft") return false;
     const offset = room.get()!.state.clockOffset ?? 0;
-    return setSubmitted(key, Math.round(deps.now() + offset));
+    const at = Math.round(deps.now() + offset);
+    markSending("ask", key, at);
+    return setSubmitted(key, at);
 }
 
 /** Makes a question a draft again, as long as it is not answered. */
@@ -724,12 +783,17 @@ export function gameRecordsFor(role: Role): Record<string, unknown> {
             }
             if (key === PREPARED || key === ROUND || key === SOLO) return false;
             if (key === DISREGARDED || key.startsWith(IGNORED)) return false;
+            // Kept by `lib/portraits.ts` itself
+            if (key.startsWith(LOOK)) return false;
             // Nobody is left to agree to an open request
             if (key.startsWith("q:request-")) {
                 return (value as { state?: string }).state !== "open";
             }
             // The seekers' plans are none of a hider's business
-            return role === "seeker" || !/^q:(queue|wait-|travel-)/.test(key);
+            return (
+                role === "seeker" ||
+                !/^q:(queue|wait-|pdraft-|travel-)/.test(key)
+            );
         }),
     );
 }
@@ -1065,6 +1129,7 @@ export function publishRecords(
     const state = track(session.state, { ...local, ...records }, deps.now());
     room.set({ ...session, state });
     dirty = running !== null;
+    if (soon) urgent = dirty;
     if (!failures) schedule(soon ? 0 : DEBOUNCE_MS);
     else retrySoon();
 }
@@ -1128,6 +1193,8 @@ let running: Promise<void> | null = null;
 let cleanup: (() => void)[] | null = null;
 /** A local change arrived while a sync was under way. */
 let dirty = false;
+/** The others wait for it. */
+let urgent = false;
 
 const cancelTimer = () => {
     if (timer !== null) deps.clearTimeout(timer);
@@ -1181,6 +1248,9 @@ function pollDelay(role: Role) {
     ) {
         return DRAFT_POLL_MS;
     }
+    if (liveState !== "open" && Object.keys(sendings.get()).length) {
+        return HANDSHAKE_POLL_MS;
+    }
     const pace = crowdPace();
     if (following) {
         return pace * (role === "hider" ? FOLLOW_POLL_MS : BUSY_POLL_MS);
@@ -1202,6 +1272,7 @@ const mergeInto =
         if (key.startsWith(PHOTO_ASK) || key.startsWith(QUEUED)) {
             return theirs ?? undefined;
         }
+        if (isMark(key)) return mergeMarks(mine, theirs);
         if (key.startsWith(RESUMED)) {
             const [a, b] = [mine, theirs] as (Resumed | null)[];
             // An undo, or another question under this key: the later one
@@ -1212,6 +1283,12 @@ const mergeInto =
             const [a, b] = [mine, theirs] as ({ at: number } | null)[];
             if (!a || !b) return undefined;
             return a.at < b.at ? a : b;
+        }
+        if (key.startsWith(LOOK)) {
+            // By when it was chosen, as one from another room is sent later
+            const [a, b] = [mine, theirs] as ({ at: number } | null)[];
+            if (!a || !b) return undefined;
+            return a.at > b.at ? a : b;
         }
         const result = mergeQuestion(base, mine, theirs, options);
         const value = result && normalize(key, result.value);
@@ -1234,10 +1311,12 @@ async function syncOnce() {
         const cryptoKey = await importKey(session.key);
         const current = room.get();
         if (mine !== generation || !current) return;
-        const tracked = track(
-            current.state,
-            localRecords(current.state, current.role ?? "seeker"),
-            deps.now(),
+        const tracked = stampSending(
+            track(
+                current.state,
+                localRecords(current.state, current.role ?? "seeker"),
+                deps.now(),
+            ),
         );
         const sent = outgoingChanges(tracked);
         const state = markSent(tracked, sent);
@@ -1255,6 +1334,14 @@ async function syncOnce() {
         const now = room.get()!;
         const role = now.role ?? "seeker";
         const local = localRecords(now.state, role);
+        // Got there before, though no answer said so: that time counts
+        for (const { key, clientId, value } of plain.changes) {
+            if (!key.startsWith(SENT) || clientId !== now.clientId) continue;
+            const mine = local[key] as SentMark | undefined;
+            if (mine && mine.of === (value as SentMark | null)?.of) {
+                local[key] = value;
+            }
+        }
         const replaced = new Map<string, MergedQuestion>();
         const merged = applyResponse(
             now.state,
@@ -1321,12 +1408,19 @@ async function syncOnce() {
 export function syncNow(): Promise<void> {
     if (running) return running;
     dirty = false;
+    urgent = false;
     const run: Promise<void> = syncOnce().finally(() => {
         // Not ours any more after leaving the room.
         if (running !== run) return;
         running = null;
         if (dirty && !failures) {
-            schedule(liveState === "open" ? LIVE_DEBOUNCE_MS : DEBOUNCE_MS);
+            schedule(
+                urgent
+                    ? 0
+                    : liveState === "open"
+                      ? LIVE_DEBOUNCE_MS
+                      : DEBOUNCE_MS,
+            );
         }
     });
     running = run;
@@ -1427,6 +1521,8 @@ function reset() {
     running = null;
     failures = 0;
     dirty = false;
+    urgent = false;
+    sendings.set({});
     sentPresence = null;
     sentAt = 0;
     changedAt = -Infinity;

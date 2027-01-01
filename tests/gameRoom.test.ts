@@ -1156,19 +1156,89 @@ describe("undo of a misclick", () => {
         expect(ann.ledger.asks.get()[0].minutes).toBe(3);
     });
 
-    it("removes a photo question", async () => {
+    it("makes a photo question a draft again, for the seekers only", async () => {
+        const { ann, bob, hal } = await game();
+        ann.ledger.askPhoto("photo:tree", "A tree");
+        const { key } = ann.ledger.asks.get().at(-1)!;
+        await quick(ann, bob, hal);
+        expect(ann.undo.undoAsk(key)).toBe(true);
+        await quick(ann, bob, hal);
+        expect(hal.ledger.askOf(key)).toBeUndefined();
+        expect(hal.ledger.photoDrafts.get()).toEqual([]);
+        const [draft] = bob.ledger.photoDrafts.get();
+        expect(draft.photo).toEqual({ subject: "photo:tree", label: "A tree" });
+        // Under a new key, so that it can be answered once sent again
+        expect(draft.key).not.toBe(key);
+        expect(bob.ledger.ask(draft)).toBe("asked");
+        await quick(bob, ann, hal);
+        expect(ann.ledger.photoDrafts.get()).toEqual([]);
+        hal.ledger.reply(draft.key, "cannot");
+        await quick(hal, ann);
+        expect(ann.ledger.replyOf(draft.key)?.outcome).toBe("cannot");
+    });
+
+    it("keeps photo drafts from the hiders until they are sent", async () => {
+        const { ann, bob, hal } = await game();
+        const tree = { subject: "photo:tree", label: "SECRET tree" };
+        const key = ann.ledger.draftPhoto(tree);
+        await quick(ann, bob, hal);
+        expect(bob.ledger.draftPhoto(tree)).toBe(key);
+        expect(bob.ledger.photoDrafts.get()).toHaveLength(1);
+        expect(ann.ledger.askOf(key)).toBeUndefined();
+        expect(
+            JSON.stringify([
+                hal.ledger.records.get(),
+                hal.ledger.photoDrafts.get(),
+                hal.gameRecordsFor("hider"),
+            ]),
+        ).not.toMatch(/SECRET|pdraft/);
+
+        // Waiting in line and taken off it again, it is a draft still
+        ann.submitQuestion(1);
+        const [draft] = ann.ledger.photoDrafts.get();
+        expect(ann.ledger.ask(draft)).toBe("queued");
+        ann.ledger.unqueue(key);
+        expect(ann.ledger.waiting.get()).toEqual([]);
+        expect(ann.ledger.photoDrafts.get()).toHaveLength(1);
+        ann.takeBackQuestion(1);
+
+        expect(ann.ledger.ask(draft)).toBe("asked");
+        await quick(ann, bob, hal);
+        expect(hal.ledger.askOf(key)?.subject).toBe("photo:tree");
+        expect(bob.ledger.photoDrafts.get()).toEqual([]);
+    });
+
+    it("drops photo drafts when deleted and with a new round", async () => {
+        const { ann, bob } = await game();
+        const photo = (id: string) => ({ subject: `photo:${id}`, label: id });
+        const gone = ann.ledger.draftPhoto(photo("tree"));
+        ann.ledger.draftPhoto(photo("sky"));
+        ann.ledger.dropPhotoDraft(gone);
+        await quick(ann, bob);
+        expect(bob.ledger.photoDrafts.get().map((d) => d.photo.label)).toEqual([
+            "sky",
+        ]);
+        ann.startNewRound();
+        await quick(ann, bob);
+        expect(bob.ledger.photoDrafts.get()).toEqual([]);
+    });
+
+    it("makes a photo question a draft once the hiders agree", async () => {
         const { ann, hal } = await game();
         ann.ledger.askPhoto("photo:tree", "A tree");
         const { key } = ann.ledger.asks.get().at(-1)!;
+        ann.asking.askToTakeBack(key);
         await quick(ann, hal);
-        expect(ann.undo.undoAsk(key)).toBe(true);
-        await quick(ann, hal);
-        expect(hal.ledger.askOf(key)).toBeUndefined();
+        hal.asking.agreeRequest(`back-${key}`);
+        await quick(hal, ann);
+        expect(ann.ledger.askOf(key)).toBeUndefined();
+        expect(ann.ledger.photoDrafts.get()).toHaveLength(1);
     });
 
     it("refuses a question which is too old or has a reply", async () => {
         const { ann, hal } = await asked();
-        serverTime += 30_000;
+        // The time to undo, and that to send it
+        serverTime += 34_000;
         expect(ann.undo.undoAsk(1)).toBe(false);
         ann.submitQuestion(2);
         await quick(ann, hal);
@@ -1306,7 +1376,9 @@ describe("undo of a misclick", () => {
         expect(ann.ledger.closedKeys.get().has(1)).toBe(false);
         serverTime += 1000;
         hal.ledger.reply(1, "veto");
-        serverTime += 30_000;
+        // Time runs only once it is out
+        await quick(hal, ann);
+        serverTime += 34_000;
         expect(hal.undo.undoReply(1)).toBe(false);
     });
 

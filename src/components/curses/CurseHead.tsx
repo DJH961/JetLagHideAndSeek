@@ -2,8 +2,9 @@
  * The top of every sheet about curses: solid purple with a white skull and
  * name, like the label of a running curse in the show.
  */
-import { Skull } from "lucide-react";
 import type { ReactNode } from "react";
+
+import { Skull } from "@/components/icons";
 
 export const CurseHead = ({
     title,
@@ -33,7 +34,7 @@ export const CurseHead = ({
             )}
             {typeof title === "string" ? (
                 <h2
-                    className={`break-words font-bold leading-tight ${large ? "text-[19px]" : "text-[17px]"}`}
+                    className={`break-words font-show leading-tight ${large ? "text-[17px]" : "text-[15px]"}`}
                 >
                     {title}
                 </h2>

@@ -162,14 +162,15 @@ const tentacles = (
     return ordered.map(({ kind, reach: level, subject }) => {
         const c = findCategory("tentacles", kind);
         const reach = all[level];
-        const name = `${c.name} within ${formatDistance(reach)}`;
+        const within = `within ${formatDistance(reach)}`;
         return {
             type: "tentacles",
             value: c.value,
             distance: reach,
             subject,
-            label: name,
-            name,
+            // The one which was asked, and the entry of a list
+            label: `${c.line} ${within}`,
+            name: `${c.name} ${within}`,
         };
     });
 };

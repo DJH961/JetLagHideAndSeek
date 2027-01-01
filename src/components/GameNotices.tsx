@@ -1,5 +1,15 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
+import { atom } from "nanostores";
+import { useEffect } from "react";
+
+import { CATEGORIES, categoriesOf } from "@/components/cards/categories";
+import { Die } from "@/components/curses/Die";
+import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
+import { Line, lineMain } from "@/components/game/Line";
+import { noticeToast, showNotice } from "@/components/game/NoticeToast";
+import { Top } from "@/components/game/Top";
+import { nearestStation } from "@/components/hider/useStationList";
 import {
     BellRing,
     Check,
@@ -16,17 +26,7 @@ import {
     Undo2,
     Users,
     X,
-} from "lucide-react";
-import { atom } from "nanostores";
-import { useEffect } from "react";
-
-import { CATEGORIES, categoriesOf } from "@/components/cards/categories";
-import { Die } from "@/components/curses/Die";
-import { BRIEF_MS, showGameToast } from "@/components/game/GameToast";
-import { Line, lineMain } from "@/components/game/Line";
-import { noticeToast, showNotice } from "@/components/game/NoticeToast";
-import { Top } from "@/components/game/Top";
-import { nearestStation } from "@/components/hider/useStationList";
+} from "@/components/icons";
 import { panelSize, showQuestion } from "@/lib/appearance";
 import { mapGeoJSON, questions, trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
@@ -454,6 +454,28 @@ const watchUndos = () => {
     return () => stops.forEach((stop) => stop());
 };
 
+/** For the hiders too: what they played instead of an answer. Without a sound. */
+const tellPlayed = (key: number, outcome: "veto" | "randomize") => {
+    const ask = askOf(key);
+    const reply = replyOf(key);
+    if (!ask || isStale("answered", ask, reply, gameNow())) return;
+    const event = { type: "answered", key } as const;
+    const id = eventId(event, ask, reply);
+    if (!tellOnce(`hider-${id}`)) return;
+    const question = questions.get().find((q) => q.key === key);
+    const number = questionNumber(questions.get(), key);
+    showGameToast("answered", {
+        question,
+        ask,
+        reply,
+        number,
+        sentence: `You ${outcome === "veto" ? "vetoed" : "randomized"} question ${number || ""}: ${ask.label}`,
+        onOpen: () => openQuestion(key),
+        toastId: `game-${id}`,
+    });
+    keepWhile(`game-${id}`, () => stillNews(event));
+};
+
 /** Replies which change no question, and photos held back until the deadline. */
 const watchReplies = () => {
     const seen = new Set<string>();
@@ -466,6 +488,9 @@ const watchReplies = () => {
         )) {
             if (outcome === "answered" && !isPhotoKey(key)) continue;
             if (!hider.get().enabled) gameEvent.set({ type: "answered", key });
+            else if (outcome === "veto" || outcome === "randomize") {
+                tellPlayed(key, outcome);
+            }
         }
     };
 };
@@ -801,10 +826,7 @@ const watchPushContext = () => {
             names: Object.fromEntries(
                 Object.entries(CATEGORIES)
                     .flatMap(([type, all]) =>
-                        all.map((c) => [
-                            `${type}:${c.value}`,
-                            type === "tentacles" ? c.name : c.line,
-                        ]),
+                        all.map((c) => [`${type}:${c.value}`, c.line]),
                     )
                     .concat(
                         regionalNames(rules),

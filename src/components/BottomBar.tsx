@@ -1,12 +1,12 @@
 import { useStore } from "@nanostores/react";
+
 import {
     CircleHelp,
     Gamepad2,
     House,
     Settings,
     TrainFront,
-} from "lucide-react";
-
+} from "@/components/icons";
 import { hiderStationsTab, type Panel, panel } from "@/lib/appearance";
 import { questions } from "@/lib/context";
 import { asks, replies } from "@/lib/game/ledger";

@@ -1,5 +1,7 @@
 /** The hider's station and spot, and the pages to change them by hand. */
 import { useStore } from "@nanostores/react";
+import { useEffect, useState } from "react";
+
 import {
     ClipboardPaste,
     Crosshair,
@@ -9,9 +11,7 @@ import {
     MapPin,
     TrainFront,
     TriangleAlert,
-} from "lucide-react";
-import { useEffect, useState } from "react";
-
+} from "@/components/icons";
 import { formatCoordinates } from "@/components/LatLngPicker";
 import { OwnBadges } from "@/components/stations/StopLines";
 import { Pair, Row, Rows, Sign, SIGN_BUTTON } from "@/components/tabs/parts";

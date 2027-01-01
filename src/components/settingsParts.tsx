@@ -1,5 +1,4 @@
-import { Check } from "lucide-react";
-
+import { Check } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 /** How a switch looks; the button is around it. */

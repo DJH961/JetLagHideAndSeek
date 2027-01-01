@@ -1,8 +1,8 @@
 /** The fields for starting and joining a room. */
 import { useStore } from "@nanostores/react";
-import { EyeOff, Search } from "lucide-react";
 import { useId } from "react";
 
+import { EyeOff, Search } from "@/components/icons";
 import { Checkbox } from "@/components/ui/checkbox";
 import { followMe } from "@/lib/context";
 import { hider } from "@/lib/hider";

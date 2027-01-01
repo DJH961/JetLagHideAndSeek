@@ -9,10 +9,10 @@
  * listed like the others, so that leaving one out says nothing either.
  */
 import { persistentAtom } from "@nanostores/persistent";
-import { GitCompare } from "lucide-react";
 import { computed } from "nanostores";
 
 import { noticeToast } from "@/components/game/NoticeToast";
+import { GitCompare } from "@/components/icons";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { hidingRadiusUnits, questions } from "@/lib/context";
 import { hider, type HiderBasis, type HiderState } from "@/lib/hider";

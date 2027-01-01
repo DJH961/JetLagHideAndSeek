@@ -4,6 +4,17 @@
  */
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
+import { Fragment, useEffect, useState } from "react";
+
+import { useAskBar } from "@/components/game/AskBar";
+import { RULE_PAGES, useRuleGroups } from "@/components/game/HouseRules";
+import { Minutes } from "@/components/game/ProposePenalty";
+import { useRulesInUse } from "@/components/game/SavedRules";
+import {
+    actionClass,
+    inputClass,
+    primaryClass,
+} from "@/components/hider/styles";
 import {
     Check,
     CirclePause,
@@ -19,18 +30,7 @@ import {
     Timer,
     TrainFront,
     Users,
-} from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
-
-import { useAskBar } from "@/components/game/AskBar";
-import { RULE_PAGES, useRuleGroups } from "@/components/game/HouseRules";
-import { Minutes } from "@/components/game/ProposePenalty";
-import { useRulesInUse } from "@/components/game/SavedRules";
-import {
-    actionClass,
-    inputClass,
-    primaryClass,
-} from "@/components/hider/styles";
+} from "@/components/icons";
 import { PreloadRow } from "@/components/PreloadRow";
 import { Note, Sheet } from "@/components/share/parts";
 import { StationSetupPanel } from "@/components/stations/StationSetupPanel";
@@ -364,6 +364,7 @@ const WhoHides = () => {
                 />
             )}
             <Heading
+                plain
                 right={
                     <span className="text-[13px] text-muted-foreground">
                         Tap everyone who hides
@@ -512,6 +513,8 @@ const Setup = () => {
                         onClick={open("size")}
                     />
                     <Cell
+                        // No half row is left empty
+                        wide={!!clock}
                         icon={TrainFront}
                         title="Stations"
                         value={stations}

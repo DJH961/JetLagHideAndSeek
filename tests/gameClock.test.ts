@@ -17,12 +17,7 @@ import {
     startSeekingNow,
     undoFound,
 } from "@/lib/game/clock";
-import {
-    gameClock,
-    penalties,
-    results,
-    writeRecords,
-} from "@/lib/game/ledger";
+import { gameClock, penalties, results, writeRecords } from "@/lib/game/ledger";
 import { phaseOf, seekingFrom } from "@/lib/game/model";
 import { MINUTE } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";

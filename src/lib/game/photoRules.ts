@@ -18,6 +18,8 @@ const ALL: GameSize[] = ["small", "medium", "large"];
 const BIGGER: GameSize[] = ["medium", "large"];
 const LARGE: GameSize[] = ["large"];
 
+const LOOKS_TALLEST =
+    "Tallest from your perspective, not the tallest in fact: a near one can beat a far, taller one";
 const AT_ENTRANCE = [
     "Taken right outside a station entrance (any entrance)",
     "Roof and both sides visible",
@@ -34,7 +36,7 @@ const TRACING =
 export const PHOTO_RULES: PhotoRule[] = [
     {
         id: "building-station",
-        name: "A building seen from the station",
+        name: "A building visible from the station",
         sizes: ALL,
         must: AT_ENTRANCE,
     },
@@ -48,10 +50,10 @@ export const PHOTO_RULES: PhotoRule[] = [
     { id: "tree", name: "A tree", sizes: ALL, must: ["The whole tree"] },
     {
         id: "tallest-sightline",
-        name: "The tallest structure you can see now",
+        name: "The tallest structure in your current sightline",
         sizes: ALL,
         must: [
-            "Tallest as it looks from where you stand, not in fact",
+            LOOKS_TALLEST,
             "Top and both sides visible",
             "Top in the upper third of the picture",
         ],
@@ -77,9 +79,9 @@ export const PHOTO_RULES: PhotoRule[] = [
     },
     {
         id: "tallest-station",
-        name: "The tallest building seen from the station",
+        name: "The tallest building visible from the station",
         sizes: BIGGER,
-        must: ["Tallest as it looks from there", ...AT_ENTRANCE],
+        must: [LOOKS_TALLEST, ...AT_ENTRANCE],
         note: "The station itself does not count, unless a tall building with another use stands on top of it.",
     },
     {
@@ -150,10 +152,10 @@ export const PHOTO_RULES: PhotoRule[] = [
     },
     {
         id: "mountain",
-        name: "The tallest mountain seen from the station",
+        name: "The tallest mountain visible from the station",
         sizes: LARGE,
         must: [
-            "Tallest as it looks from there",
+            LOOKS_TALLEST,
             "Top of the mountain in the upper third of the picture",
             "Zoom of 3x at most",
         ],
@@ -224,7 +226,7 @@ export const EXPERT_PHOTOS: PhotoRule[] = [
     },
     {
         id: "x-tall-building",
-        name: "The tallest building above three stories seen from the station",
+        name: "The tallest building above three stories visible from the station",
         sizes: ALL,
         must: [FROM_ENTRANCE, "Roof and full width visible", TOP_UP],
     },
@@ -299,7 +301,7 @@ export const EXPERT_PHOTOS: PhotoRule[] = [
     },
     {
         id: "x-mountain",
-        name: "The tallest mountain seen from the station",
+        name: "The tallest mountain visible from the station",
         sizes: LARGE,
         must: [FROM_ENTRANCE, "Zoom of 3x at most", TOP_UP],
     },

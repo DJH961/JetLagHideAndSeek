@@ -5,10 +5,7 @@ import { room, roomStatus } from "./roomSession";
 
 export type Delivery = "sent" | "sending" | "unsent";
 
-export const deliveryOf = (
-    pending: boolean,
-    state: string,
-): Delivery =>
+export const deliveryOf = (pending: boolean, state: string): Delivery =>
     !pending ? "sent" : state === "live" ? "sending" : "unsent";
 
 /** `keys` are those of the records; the worst of them counts. */

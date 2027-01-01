@@ -1,8 +1,8 @@
 /** The hider's own endgame, which only this phone knows about. */
 import { useStore } from "@nanostores/react";
-import { Crosshair, Flag, ScanSearch } from "lucide-react";
 
 import { timeText } from "@/components/EndgameBanner";
+import { Crosshair, Flag, ScanSearch } from "@/components/icons";
 import { Row, Rows } from "@/components/tabs/parts";
 import { Segmented } from "@/components/ui/segmented";
 import { hidingRadiusUnits, questions } from "@/lib/context";

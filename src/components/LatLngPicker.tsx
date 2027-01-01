@@ -1,37 +1,33 @@
 import { useStore } from "@nanostores/react";
+import { OpenLocationCode } from "open-location-code";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "react-toastify";
+
 import {
     ClipboardCopyIcon,
     ClipboardPasteIcon,
     EditIcon,
     LocateIcon,
-} from "lucide-react";
-import { OpenLocationCode } from "open-location-code";
-import { useEffect, useRef, useState } from "react";
-import { toast } from "react-toastify";
-
+} from "@/components/icons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useDebounce } from "@/hooks/useDebounce";
-import { colorblindMode } from "@/lib/appearance";
 import { allowGooglePlusCodes } from "@/lib/context";
 import { gps, noGps } from "@/lib/gps";
 import { parseCoordinates } from "@/lib/parseCoordinates";
 import { deferCommit, flushDeferred } from "@/lib/pinMove";
 import { splitPlusCode } from "@/lib/plusCode";
-import { pinStyle } from "@/lib/questionStyle";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 import {
     determineName,
     geocode,
-    ICON_COLORS,
     type OpenStreetMap,
     placeKind,
 } from "@/maps/api";
 
 import { NumberInput } from "./cards/NumberInput";
 import { BUTTON, BUTTON_SELECTED } from "./cards/shared";
-import { PatternFill } from "./PatternFill";
 import { Button } from "./ui/button";
 import {
     Command,
@@ -318,7 +314,6 @@ export const LatitudeLongitude = ({
     longitude,
     onChange,
     label = "Location",
-    colorName,
     children,
     disabled,
     inlineEdit = false,
@@ -328,18 +323,15 @@ export const LatitudeLongitude = ({
     longitude: number;
     onChange: (lat: number | null, lng: number | null) => void;
     label?: string;
-    colorName?: keyof typeof ICON_COLORS;
     className?: string;
     children?: React.ReactNode;
     disabled?: boolean;
     inlineEdit?: boolean;
-    /** Draws its own band in `colorName`, for questions with two pins. */
+    /** With its name in the band of the card, for questions with two pins. */
     banded?: boolean;
 }) => {
-    const colorblind = useStore(colorblindMode);
     /** In a room copying and pasting is rare, so it moves behind "Edit". */
     const compact = !!useStore(room) && !inlineEdit;
-    const style = colorName ? pinStyle(colorName, colorblind) : null;
 
     // Only this picker waits; `onChange` targets the question it was made for,
     // so a late result still lands there after re-renders.
@@ -514,25 +506,11 @@ export const LatitudeLongitude = ({
                           ? "flex items-center justify-between gap-2 px-2 py-0.5"
                           : "px-2 pb-1",
                 )}
-                style={
-                    banded && style
-                        ? { backgroundColor: style.fill, color: style.ink }
-                        : undefined
-                }
             >
-                {banded && style && (
-                    <PatternFill pattern={style.pattern} ink={style.ink} />
-                )}
                 {banded && (
-                    <div className="relative flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 leading-tight">
-                        <span className="text-[13px] font-semibold">
-                            {label}
-                            {colorblind && style && ` (${style.name} pin)`}
-                        </span>
-                        <span className="text-xs tabular-nums">
-                            {formatCoordinates(latitude, longitude)}
-                        </span>
-                    </div>
+                    <p className="relative min-w-0 flex-1 text-[13px] font-semibold leading-tight">
+                        {label}
+                    </p>
                 )}
 
                 {inlineEdit && (
@@ -568,7 +546,7 @@ export const LatitudeLongitude = ({
                             </DialogTrigger>
                             <DialogContent>
                                 <DialogHeader>
-                                    <DialogTitle className="text-[17px]">
+                                    <DialogTitle className="text-[15px]">
                                         Update {label}
                                     </DialogTitle>
                                 </DialogHeader>

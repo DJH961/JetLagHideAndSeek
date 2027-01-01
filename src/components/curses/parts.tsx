@@ -1,10 +1,10 @@
 /** Small pieces the curse sheets share. */
 import { useStore } from "@nanostores/react";
-import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
 import { actionClass, inputClass } from "@/components/hider/styles";
+import { ChevronDown } from "@/components/icons";
 import { edition } from "@/lib/edition";
 import { taskText } from "@/lib/game/curses";
 import { forSize, type HandOver, specOf } from "@/lib/game/curseSpecs";

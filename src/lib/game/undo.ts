@@ -17,9 +17,12 @@ import {
     gameNow,
     houseRules,
     isPhotoKey,
+    nextPhotoKey,
+    photoAsDraft,
     queue,
     records,
     replyOf,
+    replyStart,
     undone,
     writeRecords,
 } from "./ledger";
@@ -44,10 +47,10 @@ export const askUndoLeft = (key: number, now = gameNow()) => {
     if (!room.get() || hider.get().enabled || !ask || replyOf(key)) return 0;
     const question = questions.get().find((q) => q.key === key);
     if (question && stageOf(question) !== "submitted") return 0;
-    return left(ask.at, now);
+    return left(ask.start ?? ask.at, now);
 };
 
-/** A map question becomes a draft again, a photo question is removed. */
+/** It becomes a draft again, a photo question under a new key. */
 const unask = (key: number) => {
     const photo = isPhotoKey(key);
     writeRecords(
@@ -60,7 +63,7 @@ const unask = (key: number) => {
             } satisfies Unasked,
             [`q:request-delete-${key}`]: null,
             [`q:request-back-${key}`]: null,
-            ...(photo ? { [`q:ask-${key}`]: null } : {}),
+            ...(photo ? { ...photoAsDraft(key), [`q:ask-${key}`]: null } : {}),
         },
         soon,
     );
@@ -103,7 +106,7 @@ const holdCrossed = (now: number) => {
             if (photo) {
                 // A new key: the old one stands for what was taken back
                 const again = {
-                    key: Math.random(),
+                    key: nextPhotoKey(ask.key),
                     photo: { subject, label },
                 };
                 writeRecords({ "q:queue": again }, soon);
@@ -138,7 +141,7 @@ export const replyUndoLeft = (key: number, now = gameNow()) => {
             name.startsWith(`q:draw-${key}_`) &&
             (value as { reply: number }).reply === told.at,
     );
-    return drawn ? 0 : left(told.at, now);
+    return drawn ? 0 : left(replyStart(told), now);
 };
 
 /** The question waits for an answer again, asked when it was. */

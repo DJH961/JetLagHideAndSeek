@@ -1,17 +1,17 @@
 /** What is rarely needed, sorted by what it is about. */
 import { useStore } from "@nanostores/react";
+import { type ReactNode, useRef } from "react";
+import { toast } from "react-toastify";
+
+import { DeckSettings } from "@/components/deck/DeckSettings";
+import { actionClass, inputClass } from "@/components/hider/styles";
 import {
     ClipboardCopy,
     ClipboardPaste,
     Download,
     ExternalLink,
     Upload,
-} from "lucide-react";
-import { type ReactNode, useRef } from "react";
-import { toast } from "react-toastify";
-
-import { DeckSettings } from "@/components/deck/DeckSettings";
-import { actionClass, inputClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import PresetsDialog from "@/components/PresetsDialog";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 import { HiderStations } from "@/components/stations/HiderStations";

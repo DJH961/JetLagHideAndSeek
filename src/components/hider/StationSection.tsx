@@ -1,8 +1,8 @@
 import { useStore } from "@nanostores/react";
-import { LocateFixed, MapPin, TrainFront, Trash2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
+import { LocateFixed, MapPin, TrainFront, Trash2 } from "@/components/icons";
 import { Heading, Pair, Row, Rows } from "@/components/tabs/parts";
 import {
     AlertDialog,
@@ -60,7 +60,7 @@ function ExactStop({
     const one = choice.stops.length === 1;
     return (
         <section className="flex flex-col gap-2">
-            <Heading big>
+            <Heading big plain>
                 {one
                     ? `Hide at ${choice.name || "this station"}?`
                     : `Which stop at ${choice.name || "this station"} exactly?`}
@@ -236,7 +236,9 @@ export function StationSection({
                 </Rows>
             ) : (
                 <div>
-                    <Heading big>Where do you hide?</Heading>
+                    <Heading big plain>
+                        Where do you hide?
+                    </Heading>
                     <p className="px-4 text-[13px] text-muted-foreground">
                         Choose the exact stop where you arrived. You then get
                         the answer to every question

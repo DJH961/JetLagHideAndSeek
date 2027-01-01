@@ -1,10 +1,10 @@
 /** What runs beside the curses: circles, guesses, hangman, photos, moves. */
 import { persistentAtom } from "@nanostores/persistent";
 import { useStore } from "@nanostores/react";
-import { Footprints } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { primaryClass } from "@/components/hider/styles";
+import { Footprints } from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { questions } from "@/lib/context";
 import { secrets } from "@/lib/game/curseEffects";
@@ -39,7 +39,7 @@ const firstTime = (id: string) => {
 /** For seekers: what the Move card means for them. */
 const MoveNews = ({ move, onClose }: { move: Moved; onClose: () => void }) => (
     <Sheet label="The hiders move" onDismiss={onClose}>
-        <h2 className="flex items-center gap-2 text-[22px] font-bold">
+        <h2 className="flex items-center gap-2 font-show text-[19px] leading-tight">
             <Footprints aria-hidden className="size-6 shrink-0" />
             The hiders move
         </h2>

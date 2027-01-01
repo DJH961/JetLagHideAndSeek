@@ -4,6 +4,9 @@
  * says which one is due.
  */
 import { useStore } from "@nanostores/react";
+import { type ReactNode, useEffect, useState } from "react";
+
+import { distanceText } from "@/components/EndgameBanner";
 import {
     ArrowLeft,
     Check,
@@ -16,10 +19,7 @@ import {
     Search,
     TrainFront,
     TriangleAlert,
-} from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-
-import { distanceText } from "@/components/EndgameBanner";
+} from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import { Pair } from "@/components/tabs/parts";
 import { agoText } from "@/components/tabs/seekerCellTexts";

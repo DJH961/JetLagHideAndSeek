@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react";
-import { CloudOff, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { CloudOff, RefreshCw } from "@/components/icons";
 import { room, roomStatus, syncNow } from "@/lib/share/roomSession";
 
 import { MapButton } from "./MapButton";

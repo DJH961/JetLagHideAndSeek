@@ -1,9 +1,9 @@
 /** Rests at fixed times of the day, for the set-up and the house rules. */
 import { useStore } from "@nanostores/react";
-import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { inputClass, primaryClass } from "@/components/hider/styles";
+import { Plus, Trash2 } from "@/components/icons";
 import { houseRules } from "@/lib/game/ledger";
 import { packsHere } from "@/lib/game/localCurses";
 import type { Rest } from "@/lib/game/model";

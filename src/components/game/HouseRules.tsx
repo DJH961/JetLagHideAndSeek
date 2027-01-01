@@ -1,4 +1,16 @@
 import { useStore } from "@nanostores/react";
+import { type FormEvent, Fragment, type ReactNode, useState } from "react";
+
+import { CurseChoice } from "@/components/curses/CurseChoice";
+import { CurseDeckSetup } from "@/components/curses/CurseDeck";
+import { DeckRules } from "@/components/deck/DeckRules";
+import {
+    actionClass,
+    boxClass,
+    checkClass,
+    inputClass,
+    primaryClass,
+} from "@/components/hider/styles";
 import {
     Blend,
     Camera,
@@ -12,19 +24,7 @@ import {
     Thermometer as ThermometerIcon,
     Trash2,
     Waypoints,
-} from "lucide-react";
-import { type FormEvent, Fragment, type ReactNode, useState } from "react";
-
-import { CurseChoice } from "@/components/curses/CurseChoice";
-import { CurseDeckSetup } from "@/components/curses/CurseDeck";
-import { DeckRules } from "@/components/deck/DeckRules";
-import {
-    actionClass,
-    boxClass,
-    checkClass,
-    inputClass,
-    primaryClass,
-} from "@/components/hider/styles";
+} from "@/components/icons";
 import { ChoiceRow } from "@/components/tabs/ChoiceRow";
 import { Fold, Heading, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { Segmented } from "@/components/ui/segmented";
@@ -199,7 +199,7 @@ const PhotoChoice = () => {
                 </button>
             </div>
             <div>
-                <h4 className="text-[13px] font-semibold text-muted-foreground">
+                <h4 className="font-show text-[12px] text-muted-foreground">
                     Your own
                 </h4>
                 {own.map((rule) => (
@@ -302,7 +302,7 @@ const PhotoChoice = () => {
                 </div>
             ))}
             <div>
-                <h4 className="text-[13px] font-semibold text-muted-foreground">
+                <h4 className="font-show text-[12px] text-muted-foreground">
                     {rules.xPhotos
                         ? "More, from the usual list"
                         : "More, from the other list"}

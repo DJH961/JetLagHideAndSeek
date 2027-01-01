@@ -1,6 +1,9 @@
 /** Leaving out the stations which hardly have a bus, by the area's timetable. */
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+
+import { actionClass, inputClass } from "@/components/hider/styles";
 import {
     CalendarOff,
     ChevronDown,
@@ -8,10 +11,7 @@ import {
     Clock,
     GraduationCap,
     Undo2,
-} from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-
-import { actionClass, inputClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { SwitchMark } from "@/components/settingsParts";
 import { packAt } from "@/lib/areas";
 import { disabledStations } from "@/lib/context";
@@ -247,7 +247,7 @@ export function ServiceFilter({
     return (
         <section aria-label="Service" className="flex flex-col gap-1">
             <div className="flex min-h-11 items-center justify-between gap-2 pl-4 pr-2">
-                <h4 className="text-[13px] font-semibold">Service</h4>
+                <h4 className="font-show text-[12px]">Service</h4>
                 {last && (
                     <button
                         type="button"

@@ -1,29 +1,21 @@
-import {
-    Blend,
-    CloudSun,
-    type LucideIcon,
-    Radar,
-    Ruler,
-    Thermometer,
-    Waypoints,
-} from "lucide-react";
+import { type LucideIcon, subjectIcon } from "@/components/icons";
+import type { Kind } from "@/lib/kinds";
 
-import type { Question } from "@/maps/schema";
-
-export const TYPE_ICONS: Record<Question["id"], LucideIcon> = {
-    radius: Radar,
-    thermometer: Thermometer,
-    tentacles: Waypoints,
-    matching: Blend,
-    measuring: Ruler,
-    weather: CloudSun,
+export const TYPE_ICONS: Record<Kind, LucideIcon> = {
+    radius: subjectIcon("radar"),
+    thermometer: subjectIcon("thermometer"),
+    tentacles: subjectIcon("tentacles"),
+    matching: subjectIcon("matching"),
+    measuring: subjectIcon("measuring"),
+    weather: subjectIcon("weather"),
+    photo: subjectIcon("photo"),
 };
 
 export const TypeIcon = ({
     type,
     className = "size-7",
 }: {
-    type: Question["id"];
+    type: Kind;
     className?: string;
 }) => {
     const Icon = TYPE_ICONS[type];

@@ -1,8 +1,8 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Check } from "@/components/icons";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
 import { answerPreviews, pickAnswer } from "@/lib/answerPreviews";
@@ -45,6 +45,7 @@ import { CustomControls } from "./CustomControls";
 import { DistancePicker } from "./DistancePicker";
 import { EdgeWarning } from "./EdgeWarning";
 import { Held } from "./Held";
+import { PinLine } from "./PinText";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import {
     ANSWER_INFO,
@@ -143,7 +144,6 @@ export const TentacleQuestionComponent = ({
         <QuestionCard
             questionKey={questionKey}
             type="tentacles"
-            color={data.color}
             pickers={[
                 {
                     control: "category",
@@ -185,7 +185,6 @@ export const TentacleQuestionComponent = ({
                     ),
                 },
             ]}
-            pin={data}
             answer={answerText(question)}
             sub={sub}
             className={className}
@@ -220,6 +219,7 @@ export const TentacleQuestionComponent = ({
             {data.locationType === "metro" && <MetroNote data={data} />}
             <EdgeWarning question={question} />
             <PlaceList question={question} disabled={!data.drag} />
+            <PinLine at={data} />
         </QuestionCard>
     );
 };

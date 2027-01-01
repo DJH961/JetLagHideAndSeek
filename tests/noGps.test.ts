@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -102,10 +102,15 @@ afterEach(async () => {
 
 describe("one way to the location", () => {
     it("nothing else in the app reads it", () => {
-        const found = execSync(
-            "grep -rlE 'navigator[?.!]*geolocation|name: \"geolocation\"' src",
-        );
-        expect(`${found}`.trim().split("\n")).toEqual(["src/lib/gps.ts"]);
+        const found = readdirSync("src", { recursive: true })
+            .map((file) => `src/${file}`.replaceAll("\\", "/"))
+            .filter((file) => /\.(ts|tsx|astro)$/.test(file))
+            .filter((file) =>
+                /navigator[?.!]*geolocation|name: "geolocation"/.test(
+                    readFileSync(file, "utf8"),
+                ),
+            );
+        expect(found).toEqual(["src/lib/gps.ts"]);
     });
 
     it("answers with the chosen place, also for those who wait", async () => {

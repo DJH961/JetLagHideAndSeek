@@ -1,8 +1,8 @@
 /** At the catch: do the seekers still have what they had to keep? */
 import { useStore } from "@nanostores/react";
-import { Check } from "lucide-react";
 
 import { actionClass, primaryClass } from "@/components/hider/styles";
+import { Check } from "@/components/icons";
 import { answerKept, keepsakesOf } from "@/lib/game/keepsakes";
 import { curses, keeps } from "@/lib/game/ledger";
 import type { GameClock } from "@/lib/game/model";

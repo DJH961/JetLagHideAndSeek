@@ -4,10 +4,10 @@
  */
 import { useStore } from "@nanostores/react";
 import _ from "lodash";
-import { Check } from "lucide-react";
 import { useState } from "react";
 
 import { actionClass } from "@/components/hider/styles";
+import { Check } from "@/components/icons";
 import { LineBadge } from "@/components/LineBadge";
 import {
     shownLines,

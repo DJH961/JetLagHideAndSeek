@@ -1,4 +1,10 @@
 import { useStore } from "@nanostores/react";
+import { useState } from "react";
+import { toast } from "react-toastify";
+
+import { LateClock } from "@/components/game/LateClock";
+import { noticeToast } from "@/components/game/NoticeToast";
+import { Arrival, NotSent, useDelivery } from "@/components/game/NotSent";
 import {
     Check,
     ChevronDown,
@@ -10,13 +16,7 @@ import {
     Timer,
     TriangleAlert,
     Undo2,
-} from "lucide-react";
-import { useState } from "react";
-import { toast } from "react-toastify";
-
-import { LateClock } from "@/components/game/LateClock";
-import { noticeToast } from "@/components/game/NoticeToast";
-import { NotSent, useDelivery } from "@/components/game/NotSent";
+} from "@/components/icons";
 import { pickAnswer } from "@/lib/answerPreviews";
 import { panel } from "@/lib/appearance";
 import { hidingRadiusUnits, questions } from "@/lib/context";
@@ -47,6 +47,7 @@ import {
 import { originals } from "@/lib/game/replaced";
 import { standstill } from "@/lib/game/resting";
 import { PUNISHED } from "@/lib/game/rules";
+import { useSending } from "@/lib/game/sending";
 import {
     hider,
     hidesLocation,
@@ -291,7 +292,10 @@ function Mismatch({
                         : attempt(() => pickAnswer(question.key, answerId))
                 }
             >
-                {inRoom ? "Send" : "Change to"} {label}
+                {inRoom && <Send className="size-4 shrink-0" aria-hidden />}
+                <span className="min-w-0">
+                    {inRoom ? "Send" : "Change to"} {label}
+                </span>
             </button>
         </div>
     );
@@ -621,6 +625,14 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
     const undo = useReplyUndo(questionKey);
     const records = [`q:reply-${questionKey}`, `q:${questionKey}`];
     const delivery = useDelivery(...records);
+    const sending = useSending("reply", questionKey);
+    const arrived = delivery === "sent" && !sending;
+    const newest = useStore(asks).at(-1)?.key === questionKey;
+    const notSent = !sending && (
+        <NotSent keys={records}>
+            {newest && <Arrival what="reply" askKey={questionKey} />}
+        </NotSent>
+    );
 
     const question = list.find((q) => q.key === questionKey);
     if (!state.enabled || !question) return null;
@@ -665,7 +677,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         return (
             <div className={box}>
                 <Entered question={question} told={told} />
-                <NotSent keys={records} />
+                {notSent}
                 <CardsLine askKey={questionKey} />
             </div>
         );
@@ -682,7 +694,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         return (
             <div className={box}>
                 <Replied told={told} mine={!!sent} now={now} />
-                <NotSent keys={records} />
+                {notSent}
                 <CardsLine askKey={questionKey} />
             </div>
         );
@@ -706,9 +718,9 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             <div className={box}>
                 <div className={top}>
                     <Verdict
-                        done={delivery === "sent"}
+                        done={arrived}
                         heading={
-                            delivery === "sent"
+                            arrived
                                 ? `${inRoom ? "Sent" : "Answered"} ${new Date(
                                       sent.at,
                                   ).toLocaleTimeString([], {
@@ -746,7 +758,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                     </div>
                 </div>
                 <DivisionNames question={question} />
-                <NotSent keys={records} />
+                {notSent}
                 <Mismatch
                     question={question}
                     answerId={sent.answerId}
@@ -1002,7 +1014,13 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                                 />
                             )}
                             <span className="flex min-w-0 flex-col text-left leading-tight">
-                                <span>{inRoom ? "Send now" : "My answer"}</span>
+                                <span>
+                                    {!inRoom
+                                        ? "My answer"
+                                        : deadline === null
+                                          ? "Send to seekers"
+                                          : "Send now"}
+                                </span>
                                 <span className="truncate text-[13px] font-normal">
                                     {answer.label}
                                 </span>

@@ -1,5 +1,10 @@
 /** What the map shows of the stations, one tap each: here and on the map. */
 import { useStore } from "@nanostores/react";
+
+import {
+    selectedStation,
+    showOtherStations,
+} from "@/components/hider/stationsController";
 import {
     Blend,
     CircleDot,
@@ -7,12 +12,7 @@ import {
     Grip,
     type LucideIcon,
     Route,
-} from "lucide-react";
-
-import {
-    selectedStation,
-    showOtherStations,
-} from "@/components/hider/stationsController";
+} from "@/components/icons";
 import { shownLines } from "@/components/map/lineOverlay";
 import { displayHidingZones, displayHidingZonesStyle } from "@/lib/context";
 import { hider } from "@/lib/hider";

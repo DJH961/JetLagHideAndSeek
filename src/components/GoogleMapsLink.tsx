@@ -1,6 +1,5 @@
 /** A small icon which opens a place in Google Maps, or the way there. */
-import { MapPinned, Route } from "lucide-react";
-
+import { MapPinned, Route } from "@/components/icons";
 import { type MapsPoint, mapsPointUrl, mapsRouteUrl } from "@/lib/googleMaps";
 import { cn } from "@/lib/utils";
 

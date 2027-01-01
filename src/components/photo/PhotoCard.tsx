@@ -1,6 +1,5 @@
 /** One photo question in the question list, for both sides. */
 import { useStore } from "@nanostores/react";
-import { BookOpen, Camera, ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Disc } from "@/components/cards/Disc";
@@ -12,15 +11,19 @@ import { DieLine } from "@/components/game/DieLine";
 import { PhotoEndgameFlag } from "@/components/game/EndgameFlag";
 import { Instead, RandomizedFlag } from "@/components/game/Instead";
 import { LateClock } from "@/components/game/LateClock";
-import { NotSent, useDelivery } from "@/components/game/NotSent";
+import { Arrival, NotSent, useDelivery } from "@/components/game/NotSent";
 import { LateProof, ProofThumb } from "@/components/game/PlayedProof";
 import { ProposePenalty } from "@/components/game/ProposePenalty";
 import { RandomDraw } from "@/components/game/RandomDraw";
 import { ReplyActions } from "@/components/game/ReplyActions";
+import { SendingBar } from "@/components/game/SendingBar";
 import { UndoReply, useReplyUndo } from "@/components/game/Undo";
 import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass } from "@/components/hider/styles";
-import { focusedQuestion, panel } from "@/lib/appearance";
+import { BookOpen, ChevronDown, ChevronUp } from "@/components/icons";
+import { PatternFill } from "@/components/PatternFill";
+import { entryIcon, SubjectTile } from "@/components/SubjectTile";
+import { colorblindMode, focusedQuestion, panel } from "@/lib/appearance";
 import {
     asks,
     gameClock,
@@ -28,6 +31,7 @@ import {
     hidesAlone,
     houseRules,
     replies,
+    replyStart,
     second,
     withdrawReply,
 } from "@/lib/game/ledger";
@@ -47,8 +51,10 @@ import {
     restoreDrafts,
 } from "@/lib/game/photos";
 import { RANDOM_PHOTO } from "@/lib/game/randomSpot";
+import { useSending } from "@/lib/game/sending";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
+import { kindStyle } from "@/lib/questionStyle";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
 
@@ -88,15 +94,21 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
     const rules = useStore(houseRules);
     const clock = useStore(gameClock);
     const number = useStore(numbers).get(ask.key);
+    const sending = useSending("ask", ask.key);
 
     if (!reply) {
         return (
             <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[15px] font-semibold">
-                        <NotSent keys={[`q:ask-${ask.key}`]}>
-                            Waiting for the hiders
-                        </NotSent>
+                        {sending ? (
+                            "Waiting for the hiders"
+                        ) : (
+                            <NotSent keys={[`q:ask-${ask.key}`]}>
+                                Waiting for the hiders
+                                <Arrival what="ask" askKey={ask.key} />
+                            </NotSent>
+                        )}
                     </p>
                     <Countdown askKey={ask.key} />
                 </div>
@@ -105,7 +117,7 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
                     <DeleteQuestion
                         questionKey={ask.key}
                         name="this photo question"
-                        back="photo"
+                        back
                         className={cn(actionClass, "text-[13px]")}
                     />
                 </div>
@@ -204,6 +216,8 @@ const Hiders = ({
     const rule = ruleOfSubject(ask.subject, photos);
     const undo = useReplyUndo(ask.key);
     const delivery = useDelivery(`q:reply-${ask.key}`);
+    const sending = useSending("reply", ask.key);
+    const newest = useStore(asks).at(-1)?.key === ask.key;
 
     if (!reply || (changing && !revealed)) {
         return (
@@ -233,7 +247,7 @@ const Hiders = ({
                 {reply.outcome === "answered"
                     ? headline(
                           reply,
-                          delivery === "sent" && !alone
+                          delivery === "sent" && !sending && !alone
                               ? "Photo sent"
                               : "Your photo",
                       )
@@ -246,7 +260,11 @@ const Hiders = ({
             {reply.outcome === "randomize" && <RandomDraw askKey={ask.key} />}
             <ProofThumb askKey={ask.key} />
             <LateProof askKey={ask.key} />
-            <NotSent keys={[`q:reply-${ask.key}`]} />
+            {!sending && (
+                <NotSent keys={[`q:reply-${ask.key}`]}>
+                    {newest && <Arrival what="reply" askKey={ask.key} />}
+                </NotSent>
+            )}
             {reply.photos?.length ? (
                 <>
                     <Pictures photos={reply.photos} />
@@ -313,7 +331,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
     const final =
         revealed &&
         !!reply &&
-        Math.max(now, gameNow()) >= reply.at + undoMs(rules);
+        Math.max(now, gameNow()) >= replyStart(reply) + undoMs(rules);
 
     const sentAny = !!reply?.photos?.length;
 
@@ -349,6 +367,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
         };
     }, [askKey]);
 
+    const style = kindStyle("photo", useStore(colorblindMode));
     const unsent =
         useDelivery(`q:${hiding ? "reply" : "ask"}-${askKey}`) === "unsent";
 
@@ -376,28 +395,54 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                 highlighted && "ring-2 ring-ring",
             )}
         >
-            <div className="flex">
+            <div
+                className="relative flex"
+                style={
+                    collapsed
+                        ? undefined
+                        : { backgroundColor: style.fill, color: style.ink }
+                }
+            >
+                {!collapsed && (
+                    <PatternFill pattern={style.pattern} ink={style.ink} />
+                )}
+                <SendingBar what="ask" askKey={askKey} />
+                <SendingBar what="reply" askKey={askKey} />
                 <button
                     type="button"
                     aria-expanded={!collapsed}
                     disabled={!known}
                     onClick={() => setChosen(collapsed)}
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="relative flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
-                    <Disc number={number} />
-                    <Camera aria-hidden className="size-5 shrink-0" />
+                    <Disc number={number} kind="photo" />
+                    <SubjectTile
+                        kind="photo"
+                        icon={entryIcon({
+                            type: "photo",
+                            subject: ask.subject,
+                        })}
+                        onBand={!collapsed}
+                        className="size-[34px]"
+                    />
                     <span className="min-w-0 flex-1 break-words">
-                        <span className="block text-[15px] font-semibold leading-tight">
-                            Photo: {name}{" "}
-                            {!collapsed && (
-                                <>
-                                    <PhotoEndgameFlag askKey={askKey} />
+                        {collapsed ? (
+                            <span className="block text-[13px] font-semibold">
+                                Photo: {name}
+                            </span>
+                        ) : (
+                            <>
+                                <span className="block font-show text-[14px] leading-tight max-[359px]:text-[13px]">
+                                    Photo <PhotoEndgameFlag askKey={askKey} />
                                     <RandomizedFlag askKey={askKey} />
-                                </>
-                            )}
-                        </span>
+                                </span>
+                                <span className="block text-[15px] font-semibold leading-tight">
+                                    {name}
+                                </span>
+                            </>
+                        )}
                         {collapsed && (
-                            <span className="block text-[13px] text-muted-foreground">
+                            <span className="block text-xs text-muted-foreground">
                                 <PhotoEndgameFlag askKey={askKey} />
                                 <RandomizedFlag askKey={askKey} />
                                 {known && isPlayed(known.outcome) ? (
@@ -428,7 +473,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                         aria-label="Photo rules"
                         onClick={() => setRuled(!ruled)}
                         className={cn(
-                            "flex size-11 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                            "relative flex size-11 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                             ruled && "bg-accent text-accent-foreground",
                         )}
                     >
@@ -442,7 +487,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                 </div>
             )}
             {!collapsed && (
-                <div className="flex flex-col gap-2 px-2 pb-2">
+                <div className="flex flex-col gap-2 px-2 pb-2 pt-2">
                     {ruled && (
                         <PhotoRules
                             rule={ruleOfSubject(ask.subject, rules.photos)}

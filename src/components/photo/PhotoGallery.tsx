@@ -3,11 +3,11 @@
  * curses, and folded away the cards.
  */
 import { useStore } from "@nanostores/react";
-import { ChevronDown, Images, RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Disc } from "@/components/cards/Disc";
 import { BUTTON } from "@/components/cards/shared";
+import { ChevronDown, Images, RotateCw, X } from "@/components/icons";
 import { cursePhotos } from "@/lib/game/curseSpecs";
 import { asks, curses, gameNow, replies, second } from "@/lib/game/ledger";
 import { isRevealed, type PhotoRef, sentPhotos } from "@/lib/game/model";
@@ -69,7 +69,7 @@ const Tile = ({
         <li className="relative min-w-0">
             {number !== undefined && (
                 <span className="pointer-events-none absolute left-1 top-1">
-                    <Disc number={number} />
+                    <Disc number={number} kind="photo" />
                 </span>
             )}
             <button
@@ -242,7 +242,7 @@ export const PhotoGallery = ({ onClose }: { onClose: () => void }) => {
                 className="pointer-events-auto m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto bg-background p-0 pb-[env(safe-area-inset-bottom)] text-foreground"
             >
                 <div className="sticky top-0 z-10 flex items-center gap-2 border-b bg-background px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-                    <h2 className="min-w-0 flex-1 text-[17px] font-semibold">
+                    <h2 className="min-w-0 flex-1 font-show text-[15px] leading-tight">
                         All photos ({photos.length})
                     </h2>
                     <button type="button" className={BUTTON} onClick={onClose}>

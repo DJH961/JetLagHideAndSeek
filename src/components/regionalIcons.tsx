@@ -1,31 +1,6 @@
 /** The icons of regional questions, drawn as those of the show look. */
-import type { LucideIcon, LucideProps } from "lucide-react";
-import { forwardRef, useId } from "react";
-
-// After the merge with the show look: import from "@/components/icons/solid"
-const solid = (inner: string, name: string): LucideIcon => {
-    const Icon = forwardRef<SVGSVGElement, LucideProps>(
-        ({ size = 24, color, style, ...rest }, ref) => {
-            const id = `jli${useId().replace(/:/g, "")}`;
-            return (
-                <svg
-                    ref={ref}
-                    viewBox="0 0 100 100"
-                    width={size}
-                    height={size}
-                    style={color ? { color, ...style } : style}
-                    {...rest}
-                    strokeWidth={undefined}
-                    dangerouslySetInnerHTML={{
-                        __html: `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><g class="jli" fill="#fff">${inner}</g></mask><rect width="100" height="100" fill="currentColor" mask="url(#${id})"/>`,
-                    }}
-                />
-            );
-        },
-    );
-    Icon.displayName = name;
-    return Icon as LucideIcon;
-};
+import type { LucideIcon } from "./icons";
+import { solid } from "./icons/solid";
 
 /** A drawn line, and one that cuts through to what is behind. */
 const line = (d: string, width = 7) =>

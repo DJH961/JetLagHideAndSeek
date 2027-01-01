@@ -1,13 +1,13 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { Pencil } from "lucide-react";
 import * as React from "react";
 
 import CustomInitDialog from "@/components/CustomInitDialog";
 import { noticeToast } from "@/components/game/NoticeToast";
+import { Pencil } from "@/components/icons";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { lineReach } from "@/components/map/lineOverlay";
-import { PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
+import { divisionOf, PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
 import { defaultZoneLevel } from "@/lib/areas";
 import {
     customInitPreference,
@@ -46,6 +46,7 @@ import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls, ZoneLevel } from "./CustomControls";
 import { Held } from "./Held";
 import { LineChoice, LineWord } from "./LineChoice";
+import { PinText } from "./PinText";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import { ReferenceLine } from "./ReferenceLine";
 import { StationChoice } from "./StationChoice";
@@ -101,7 +102,7 @@ const Degree = ({ data }: { data: MatchingQuestion }) => {
     return (
         <p className="text-[15px]">
             Same: from <b>{from}°</b> to just below <b>{to}°</b> {word}. No
-            rounding.
+            rounding. <PinText at={data} />
         </p>
     );
 };
@@ -223,11 +224,18 @@ export const MatchingQuestionComponent = ({
         <QuestionCard
             questionKey={questionKey}
             type="matching"
-            color={data.color}
             pickers={[
                 {
                     control: "category",
-                    icon: <PlaceIcon value={valueOf(data) as PlaceValue} />,
+                    icon: (
+                        <PlaceIcon
+                            value={valueOf(data) as PlaceValue}
+                            division={divisionOf(
+                                data,
+                                (data as any).cat?.adminLevel,
+                            )}
+                        />
+                    ),
                     label: askedLine("matching", data) ?? "",
                     content: (close) => (
                         <CategoryGrid
@@ -263,7 +271,6 @@ export const MatchingQuestionComponent = ({
                       ]
                     : []),
             ]}
-            pin={hasPin(question) ? data : undefined}
             answer={answerText(question)}
             sub={sub}
             className={className}
@@ -356,7 +363,8 @@ export const MatchingQuestionComponent = ({
                         `Reaches ${reach.reached} of the ${reach.total} stations still possible. `}
                     <span className="text-muted-foreground">
                         Counts even if the hiders took something else.
-                    </span>
+                    </span>{" "}
+                    <PinText at={data} />
                 </p>
             ) : (
                 <div className="flex flex-col gap-2">

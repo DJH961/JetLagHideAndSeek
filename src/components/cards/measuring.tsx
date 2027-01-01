@@ -3,7 +3,7 @@ import * as React from "react";
 
 import CustomInitDialog from "@/components/CustomInitDialog";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
-import { PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
+import { divisionOf, PlaceIcon, type PlaceValue } from "@/components/PlaceIcon";
 import {
     customInitPreference,
     questions,
@@ -157,11 +157,19 @@ export const MeasuringQuestionComponent = ({
         <QuestionCard
             questionKey={questionKey}
             type="measuring"
-            color={data.color}
             pickers={[
                 {
                     control: "category",
-                    icon: <PlaceIcon value={valueOf(data) as PlaceValue} />,
+                    icon: (
+                        <PlaceIcon
+                            value={valueOf(data) as PlaceValue}
+                            kind="measuring"
+                            division={divisionOf(
+                                data,
+                                (data as any).cat?.adminLevel,
+                            )}
+                        />
+                    ),
                     label: askedLine("measuring", data) ?? "",
                     content: (close) => (
                         <CategoryGrid
@@ -176,7 +184,6 @@ export const MeasuringQuestionComponent = ({
                     ),
                 },
             ]}
-            pin={data}
             answer={answerText(question)}
             sub={sub}
             className={className}

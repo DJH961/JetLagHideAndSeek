@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import { formatDistance } from "@/lib/edition";
+import { type Kind, KIND_COLORS } from "@/lib/kinds";
 import { PATTERN_SVG } from "@/lib/patterns";
-import { pinStyle } from "@/lib/questionStyle";
-import { ICON_COLORS } from "@/maps/api/constants";
+import { kindStyle } from "@/lib/questionStyle";
 
 describe("PATTERN_SVG", () => {
     it("draws every pattern a pin can have, in the given ink", () => {
-        for (const color of Object.keys(ICON_COLORS)) {
-            const { pattern } = pinStyle(color as "red", true);
+        const patterns = (Object.keys(KIND_COLORS) as Kind[]).map(
+            (kind) => kindStyle(kind, true).pattern,
+        );
+        // With colourblind mode each kind of question has its own
+        expect(new Set(patterns).size).toBe(patterns.length);
+        expect(patterns).not.toContain("solid");
+        for (const pattern of patterns) {
             expect(PATTERN_SVG[pattern]).toBeDefined();
         }
         for (const [name, draw] of Object.entries(PATTERN_SVG)) {

@@ -1,4 +1,23 @@
 import { useStore } from "@nanostores/react";
+import { computed } from "nanostores";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { TrickMark } from "@/components/curses/TrickMark";
+import { askOrExplain, objectToBlock } from "@/components/game/AskSheet";
+import { Countdown } from "@/components/game/Countdown";
+import { DeleteQuestion, trashDraft } from "@/components/game/DeleteQuestion";
+import { DieLine } from "@/components/game/DieLine";
+import { EndgameFlag } from "@/components/game/EndgameFlag";
+import { DrawnTodo, Instead, RandomizedFlag } from "@/components/game/Instead";
+import { LateClock } from "@/components/game/LateClock";
+import { Arrival, NotSent, useDelivery } from "@/components/game/NotSent";
+import { ProofThumb } from "@/components/game/PlayedProof";
+import { ProposePenalty } from "@/components/game/ProposePenalty";
+import { RandomDraw } from "@/components/game/RandomDraw";
+import { SendingBar } from "@/components/game/SendingBar";
+import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
+import { actionClass, primaryClass } from "@/components/hider/styles";
+import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
 import {
     BookOpen,
     ChevronDown,
@@ -11,31 +30,14 @@ import {
     MapPin,
     MapPinOff,
     MoreHorizontal,
+    Send,
     Trash2,
-} from "lucide-react";
-import { computed } from "nanostores";
-import { useEffect, useMemo, useRef, useState } from "react";
-
-import { TrickMark } from "@/components/curses/TrickMark";
-import { askOrExplain, objectToBlock } from "@/components/game/AskSheet";
-import { Countdown } from "@/components/game/Countdown";
-import { DeleteQuestion, trashDraft } from "@/components/game/DeleteQuestion";
-import { DieLine } from "@/components/game/DieLine";
-import { EndgameFlag } from "@/components/game/EndgameFlag";
-import { DrawnTodo, Instead, RandomizedFlag } from "@/components/game/Instead";
-import { LateClock } from "@/components/game/LateClock";
-import { NotSent, useDelivery } from "@/components/game/NotSent";
-import { ProofThumb } from "@/components/game/PlayedProof";
-import { ProposePenalty } from "@/components/game/ProposePenalty";
-import { RandomDraw } from "@/components/game/RandomDraw";
-import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
-import { actionClass, primaryClass } from "@/components/hider/styles";
-import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
-import { formatCoordinates } from "@/components/LatLngPicker";
+} from "@/components/icons";
 import { PatternFill } from "@/components/PatternFill";
 import { openRulebook } from "@/components/rulebook/Rulebook";
 import { SendQuestionButton } from "@/components/SendQuestionButton";
-import { TypeIcon } from "@/components/TypeIcon";
+import { questionIcon, SubjectTile } from "@/components/SubjectTile";
+import { TYPE_ICONS } from "@/components/TypeIcon";
 import {
     colorblindMode,
     focusedQuestion,
@@ -69,9 +71,10 @@ import {
     unqueue,
     waiting,
 } from "@/lib/game/ledger";
-import { deadlineOf, isRevealed } from "@/lib/game/model";
+import { deadlineOf, isRevealed, type Queue } from "@/lib/game/model";
 import { resting, stopForRest } from "@/lib/game/resting";
 import { subjectOf } from "@/lib/game/rules";
+import { useSending } from "@/lib/game/sending";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
 import { commitPinMove } from "@/lib/pinMove";
@@ -80,7 +83,7 @@ import {
     questionStatus,
     retryQuestion,
 } from "@/lib/questionStatus";
-import { type PinColor, pinStyle, QUESTION_LABELS } from "@/lib/questionStyle";
+import { kindStyle, QUESTION_NAMES } from "@/lib/questionStyle";
 import {
     arrived,
     copyDraft,
@@ -127,9 +130,11 @@ const FOOTER_BUTTON =
 const SEND_LIKE_FOOTER =
     "flex flex-1 basis-[22%] [&>button]:h-auto [&>button]:min-h-10 [&>button]:w-full [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs [&>button]:font-normal [&>button]:text-muted-foreground";
 
-const sentAt = (question?: Question) => {
-    const at = (question?.data as { submittedAt?: number })?.submittedAt;
-    if (at === undefined) return "";
+const sentAt = (question: Question | undefined, start: number | undefined) => {
+    const asked = (question?.data as { submittedAt?: number })?.submittedAt;
+    if (asked === undefined) return "";
+    // Later than asked if there was no connection
+    const at = start && Number.isFinite(start) ? start : asked;
     const time = new Date(at).toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
@@ -187,45 +192,57 @@ const LateNote = ({ askKey }: { askKey: number }) => {
     );
 };
 
-/** Submits a draft, or lets it wait until asking is allowed. */
-const DraftActions = ({
+/** Sends a draft, or lets it wait until asking is allowed. */
+export const DraftActions = ({
     question,
+    photo,
+    problem: given = null,
     lineMissing,
     start,
 }: {
-    question: Question;
-    lineMissing: boolean;
+    /** The map question, or */
+    question?: Question;
+    /** the photo question. */
+    photo?: Required<Queue>;
+    /** Why it cannot be sent in this game. */
+    problem?: string | null;
+    lineMissing?: boolean;
     /** Only the start of a thermometer goes out. */
     start?: boolean;
 }) => {
+    const wish: Queue = photo ?? { key: question!.key };
+    const { key } = wish;
     const now = useStore(second) || gameNow();
     const game = useAsked();
     useStore(gameClock);
     useStore(hold);
-    const blocked = blockedNow(now, question.key);
+    const blocked = blockedNow(now, key);
     const list = useStore(waiting);
-    const place = list.findIndex((w) => w.key === question.key);
+    const place = list.findIndex((w) => w.key === key);
     const others = useStore(touches);
     /** Another seeker is at it: the next tap sends all the same. */
-    const busy = busyWith(others, question.key);
+    const busy = busyWith(others, key);
     const [anyway, setAnyway] = useState(false);
     useEffect(() => {
         if (!busy) setAnyway(false);
     }, [busy]);
-    const state = stateOf(subjectOf(question), game);
+    const state = stateOf(
+        photo ? photo.photo.subject : subjectOf(question!),
+        game,
+    );
     const $numbers = useStore(numbers);
     const chosen = useEdition();
     useStore(houseRules);
-    const data = question.data as any;
+    const data = question?.data as any;
     const wanted =
-        question.id === "radius"
+        question?.id === "radius"
             ? { value: data.radius, unit: data.unit }
-            : question.id === "thermometer"
+            : question?.id === "thermometer"
               ? data.distance
               : undefined;
     const problem = wanted
-        ? problemOf(question.id as "radius" | "thermometer", wanted, chosen)
-        : null;
+        ? problemOf(question!.id as "radius" | "thermometer", wanted, chosen)
+        : given;
     const number =
         blocked?.why === "waiting" ? ($numbers.get(blocked.key) ?? 0) : 0;
 
@@ -238,7 +255,7 @@ const DraftActions = ({
                 <button
                     type="button"
                     className={cn(actionClass, "shrink-0 font-normal")}
-                    onClick={() => unqueue(question.key)}
+                    onClick={() => unqueue(key)}
                 >
                     Do not ask
                 </button>
@@ -260,7 +277,7 @@ const DraftActions = ({
                     <button
                         type="button"
                         className={cn(actionClass, "shrink-0 font-normal")}
-                        onClick={() => objectToBlock({ key: question.key })}
+                        onClick={() => objectToBlock(wish)}
                     >
                         Problem?
                     </button>
@@ -268,7 +285,7 @@ const DraftActions = ({
                 <button
                     type="button"
                     className={cn(actionClass, "shrink-0 font-normal")}
-                    onClick={() => unqueue(question.key)}
+                    onClick={() => unqueue(key)}
                 >
                     Do not ask
                 </button>
@@ -295,9 +312,12 @@ const DraftActions = ({
                 onClick={() => {
                     if (busy && !anyway) return setAnyway(true);
                     setAnyway(false);
-                    askOrExplain({ key: question.key });
+                    askOrExplain(wish);
                 }}
             >
+                {!blocked && !state.blocked && !problem && !lineMissing && (
+                    <Send aria-hidden className="size-4 shrink-0" />
+                )}
                 {state.blocked
                     ? state.curse
                         ? `Cursed off: ${state.curse}`
@@ -307,7 +327,7 @@ const DraftActions = ({
                     : busy && anyway
                       ? `${busy} is still changing it. Send anyway?`
                       : lineMissing
-                        ? question.id === "weather"
+                        ? question?.id === "weather"
                             ? "Waiting for the weather"
                             : "Choose your line below"
                         : (problem ??
@@ -320,7 +340,7 @@ const DraftActions = ({
                                   : askWhen(blocked, number)
                               : start
                                 ? "Send start point"
-                                : "Submit to hiders"))}
+                                : "Send to hiders"))}
             </button>
         </>
     );
@@ -355,7 +375,7 @@ export interface Picker {
 }
 
 /** Whose draft it is, in the colour of that seeker everywhere. */
-const Maker = ({ name }: { name: string }) => (
+export const Maker = ({ name }: { name: string }) => (
     <span
         className="inline-block max-w-full truncate rounded px-1.5 align-bottom text-xs font-semibold text-white"
         style={{ backgroundColor: playerColor(name) }}
@@ -368,10 +388,8 @@ export const QuestionCard = ({
     children,
     questionKey,
     type,
-    color,
     pickers,
     sub,
-    pin,
     location,
     answer,
     className,
@@ -389,13 +407,9 @@ export const QuestionCard = ({
     children: React.ReactNode;
     questionKey: number;
     type: Question["id"];
-    /** Colour of the band; none for the two-pin thermometer. */
-    color?: PinColor;
     /** What is asked, in the order read. */
     pickers: Picker[];
     sub?: string;
-    /** Shown as coordinates under the title. */
-    pin?: { lat: number; lng: number };
     /** Location controls, inside the band. */
     location: React.ReactNode;
     answer: string | null;
@@ -433,12 +447,20 @@ export const QuestionCard = ({
     const closed = useClosed(questionKey);
 
     const number = useStore(numbers).get(questionKey) ?? 0;
-    const style = color ? pinStyle(color, colorblind) : null;
+    const style = kindStyle(type, colorblind);
     const question = $questions.find((q) => q.key === questionKey);
     /** Only the pin; an ignored question does not count on the map at all. */
     const pinHidden = !!question?.data.pinHidden;
     const stage = inRoom && question ? stageOf(question) : null;
     const delivery = useDelivery(`q:${questionKey}`);
+    const sending = useSending("ask", questionKey);
+    const start = useStore(asks).find((a) => a.key === questionKey)?.start;
+    const sendingBar = (
+        <>
+            <SendingBar what="ask" askKey={questionKey} />
+            <SendingBar what="reply" askKey={questionKey} />
+        </>
+    );
     /** A hider writes this one for seekers who can't use the app. */
     const forSeekers =
         inRoom && $hider.enabled && seekersGone && stage === "draft";
@@ -462,7 +484,7 @@ export const QuestionCard = ({
         hasPin(question);
     const pinLocked = canLockPin && !!question.data.pinLocked;
     /** In a room the location goes beside what is asked, to save height. */
-    const beside = inRoom && !!color;
+    const beside = inRoom && type !== "thermometer";
     const newest = $questions.findLast(
         (q) => !hiding || seekersGone || visibleTo("hider", q),
     )?.key;
@@ -547,15 +569,14 @@ export const QuestionCard = ({
         };
     }, [questionKey]);
 
-    const title = QUESTION_LABELS[type];
+    const title = QUESTION_NAMES[type];
     const frame = cn(
         "relative mx-2 scroll-mt-2 overflow-hidden rounded-md border border-border bg-card text-left text-foreground",
         highlighted && "ring-2 ring-ring",
         className,
     );
-    const band = style
-        ? { backgroundColor: style.fill, color: style.ink }
-        : undefined;
+    const band = { backgroundColor: style.fill, color: style.ink };
+    const icon = question ? questionIcon(question) : TYPE_ICONS[type];
     const showOnMap = () => {
         if (by) {
             putAway(questionKey, false);
@@ -601,7 +622,7 @@ export const QuestionCard = ({
             type="button"
             aria-label={`Delete draft ${number || ""}`.trim()}
             onClick={() => stopForRest() || trashDraft(questionKey)}
-            className="flex size-11 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+            className="flex size-11 max-[359px]:w-8 shrink-0 items-center justify-center self-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
             <Trash2 aria-hidden className="size-5" />
         </button>
@@ -651,7 +672,7 @@ export const QuestionCard = ({
             aria-label={`More actions for question ${number}`}
             onClick={() => setMore(!more)}
             className={cn(
-                "flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
+                "flex size-11 max-[359px]:w-8 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
                 more && "bg-background text-foreground",
             )}
         >
@@ -774,14 +795,15 @@ export const QuestionCard = ({
     if (collapsed) {
         return (
             <section ref={root} className={cn(frame, "my-1")}>
-                <div className="flex items-stretch">
+                <div className="relative flex items-stretch">
+                    {sendingBar}
                     <button
                         type="button"
                         onClick={showOnMap}
                         aria-label={`Show question ${number} on the map`}
                         className="flex min-h-11 items-center px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
-                        <Disc number={number} color={color} />
+                        <Disc number={number} kind={type} />
                     </button>
                     <button
                         type="button"
@@ -789,7 +811,11 @@ export const QuestionCard = ({
                         onClick={() => toggle(false)}
                         className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
-                        <TypeIcon type={type} className="size-5" />
+                        <SubjectTile
+                            kind={type}
+                            icon={icon}
+                            className="size-[34px]"
+                        />
                         <span className="min-w-0 flex-1 break-words">
                             <span className="block text-[13px] font-semibold">
                                 {title}: {line}
@@ -820,7 +846,7 @@ export const QuestionCard = ({
                                                 ? "Not sent yet, no connection"
                                                 : "Waiting for answer"
                                             : (answer ?? "Not answered"),
-                                    colorblind && style && `${style.name} pin`,
+                                    colorblind && `${style.name} pin`,
                                     ...flags,
                                 ]
                                     .filter(Boolean)
@@ -860,21 +886,25 @@ export const QuestionCard = ({
     return (
         <section ref={root} className={cn(frame, "my-1.5")}>
             <div className={cn("relative", !fixed && "pb-0.5")} style={band}>
-                {style && (
-                    <PatternFill pattern={style.pattern} ink={style.ink} />
-                )}
+                <PatternFill pattern={style.pattern} ink={style.ink} />
+                {sendingBar}
                 <div className="relative flex items-center gap-1 px-1 py-0.5">
                     <button
                         type="button"
                         onClick={showOnMap}
                         aria-label={`Show question ${number} on the map`}
-                        className="flex size-11 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                        className="flex size-11 max-[359px]:w-9 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
                     >
-                        <Disc number={number} color={color} />
+                        <Disc number={number} kind={type} />
                     </button>
-                    <TypeIcon type={type} className="size-6" />
-                    <div className="min-w-0 flex-1">
-                        <h2 className="break-words text-[15px] font-semibold leading-tight">
+                    <SubjectTile
+                        kind={type}
+                        icon={icon}
+                        onBand
+                        className="mr-1 size-[34px]"
+                    />
+                    <div className="min-w-0 flex-1 py-1">
+                        <h2 className="break-words font-show text-[14px] leading-tight max-[359px]:text-[13px]">
                             {title} <EndgameFlag askKey={questionKey} />
                             <RandomizedFlag askKey={questionKey} />
                         </h2>
@@ -887,10 +917,7 @@ export const QuestionCard = ({
                         <p className="break-words text-xs tabular-nums">
                             {[
                                 sub,
-                                !hiding &&
-                                    pin &&
-                                    formatCoordinates(pin.lat, pin.lng),
-                                colorblind && style && `${style.name} pin`,
+                                colorblind && `${style.name} pin`,
                                 ...flags,
                                 stage === "draft" &&
                                     (running ? "Traveling" : "Draft"),
@@ -915,7 +942,7 @@ export const QuestionCard = ({
                         aria-expanded
                         aria-label={`Collapse question ${number}`}
                         onClick={() => toggle(true)}
-                        className="flex size-10 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                        className="flex size-10 max-[359px]:w-8 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
                     >
                         <ChevronUp aria-hidden className="size-5" />
                     </button>
@@ -1108,6 +1135,7 @@ export const QuestionCard = ({
                             if (now) askForSeekers(now);
                         }}
                     >
+                        <Send aria-hidden className="size-4 shrink-0" />
                         Ask for the seekers
                     </button>
                 )}
@@ -1151,14 +1179,20 @@ export const QuestionCard = ({
                 {!$hider.enabled && stage === "submitted" && !closed && (
                     <div className="flex items-center justify-between gap-2">
                         <p className="min-w-0 text-[15px] font-semibold">
-                            <NotSent keys={[`q:${questionKey}`]}>
-                                Waiting for the hiders{sentAt(question)}
-                            </NotSent>
+                            {sending ? (
+                                "Waiting for the hiders"
+                            ) : (
+                                <NotSent keys={[`q:${questionKey}`]}>
+                                    Waiting for the hiders
+                                    {sentAt(question, start)}
+                                    <Arrival what="ask" askKey={questionKey} />
+                                </NotSent>
+                            )}
                         </p>
                         <DeleteQuestion
                             questionKey={questionKey}
                             name={`question ${number}`}
-                            back="draft"
+                            back
                             className={cn(actionClass, "shrink-0 font-normal")}
                         />
                     </div>

@@ -1,9 +1,9 @@
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { LocateFixed, MapPin } from "lucide-react";
 
 import { categoriesOf } from "@/components/cards/categories";
 import { noticeToast } from "@/components/game/NoticeToast";
+import { LocateFixed, MapPin } from "@/components/icons";
 import { measureFrom } from "@/components/map/measure";
 import { addQuestion, defaultUnit, trainStations } from "@/lib/context";
 import { copyCoordinates } from "@/lib/copyCoordinates";

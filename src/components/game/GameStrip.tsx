@@ -1,15 +1,17 @@
 import { useStore } from "@nanostores/react";
+
+import { CurseBanner } from "@/components/curses/Curses";
+import { EndgameBanner, ZoneWarning } from "@/components/EndgameBanner";
+import { LocationStrip, TeamStrip } from "@/components/GameNotices";
 import {
+    ChevronRight,
     CirclePause,
     Flag,
     Hourglass,
     Timer,
     TriangleAlert,
-} from "lucide-react";
-
-import { CurseBanner } from "@/components/curses/Curses";
-import { EndgameBanner, ZoneWarning } from "@/components/EndgameBanner";
-import { LocationStrip, TeamStrip } from "@/components/GameNotices";
+} from "@/components/icons";
+import { Portrait } from "@/components/people/Portrait";
 import { Safe } from "@/components/Safe";
 import { SearchSlot } from "@/components/stations/EndgameBar";
 import { savedResult } from "@/lib/game/clock";
@@ -36,6 +38,7 @@ import {
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";
+import { looks } from "@/lib/portraits";
 import { topItems } from "@/lib/topItems";
 import { cn } from "@/lib/utils";
 
@@ -90,60 +93,117 @@ export const useClockText = (clock: GameClock) => {
     return { phase, paused, late, text, Icon };
 };
 
+/** The pictures of those who hide, for whom there is one. */
+const Hiding = ({ clock, crowded }: { clock: GameClock; crowded: boolean }) => {
+    const all = useStore(looks);
+    return clock.hiders
+        .filter(({ name }) => all[name]?.picture)
+        .slice(0, 2)
+        .map(({ clientId, name }) => (
+            <Portrait
+                key={clientId}
+                name={name}
+                // Next to several other things a small phone has no room
+                className={cn(
+                    "size-9 rounded-none",
+                    crowded && "max-[389px]:hidden",
+                )}
+            />
+        ));
+};
+
 const ClockButton = ({
     clock,
     alone,
+    crowded,
 }: {
     clock: GameClock;
     alone: boolean;
+    crowded: boolean;
 }) => {
     const seeking = !useStore(hider).enabled;
     const { phase, paused, late, text, Icon } = useClockText(clock);
     const saved = savedResult(clock, useStore(results));
     const over = phase === "found";
+    const time = text.match(/\d+(:\d+)+/)?.[0];
+    // Below the time, whenever it is not simply running
+    const state = over
+        ? "Round over"
+        : paused
+          ? "Paused"
+          : late
+            ? "Stopped"
+            : phase === "hiding"
+              ? "Left to hide"
+              : null;
+    const more = over
+        ? saved
+            ? "Leaderboard"
+            : `${clock.stoppedBy === undefined ? "Found" : "Stopped"}, see result`
+        : late
+          ? "Answer late"
+          : paused
+            ? "Hiding time stopped"
+            : phase === "hiding"
+              ? seeking && "Then you ask"
+              : null;
     return (
         <button
             type="button"
             className={cn(
-                "flex min-h-11 min-w-0 items-center gap-2 px-3 text-[15px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                alone ? "flex-1" : "max-w-[50%] shrink-0",
-                over &&
-                    "m-1 min-h-9 rounded-lg bg-primary text-primary-foreground",
+                "flex min-h-11 min-w-0 items-center gap-2.5 pl-2 pr-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                alone ? "flex-1" : "shrink-0",
             )}
             onClick={() => {
                 if (over) return endScreen.set("open");
                 openPage("share", undefined, "half");
             }}
         >
-            <Icon
+            <span className="sr-only">
+                {over && "Round over. "}
+                {over && saved
+                    ? `${formatClock(saved.total)}. Leaderboard`
+                    : text}
+                {late && ", stopped: answer late"}
+            </span>
+            <span
                 aria-hidden
-                className={cn(
-                    "size-[18px] shrink-0",
-                    !late && !over && "text-muted-foreground",
-                )}
-            />
-            {alone ? (
-                <span className="truncate">
-                    {over
-                        ? saved
-                            ? `Round over, ${formatClock(saved.total)}. Leaderboard`
-                            : `Round over. ${text}`
-                        : text}
-                    {late && ", stopped: answer late"}
-                    {seeking && phase === "hiding" && !paused && (
-                        <span className="font-normal">, then ask</span>
+                className="jl-white flex h-9 shrink-0 items-stretch overflow-hidden rounded-[4px]"
+            >
+                <Hiding clock={clock} crowded={crowded} />
+                <span className="flex flex-col justify-center px-2 font-clock">
+                    {(time || !state) && (
+                        <span
+                            className={
+                                state
+                                    ? "text-[19px] leading-[18px]"
+                                    : "text-[25px] leading-none"
+                            }
+                        >
+                            {over && saved ? formatClock(saved.total) : time}
+                        </span>
+                    )}
+                    {state && (
+                        <span
+                            className={cn(
+                                "flex items-center gap-1 whitespace-nowrap leading-[13px]",
+                                time ? "text-[12px]" : "text-[16px]",
+                            )}
+                        >
+                            <Icon className="size-3 shrink-0" />
+                            {state}
+                        </span>
                     )}
                 </span>
-            ) : (
-                // The icon says the rest
-                <span className="truncate">
-                    <span className="sr-only">{text}</span>
-                    <span aria-hidden>
-                        {over
-                            ? "Round over"
-                            : (text.match(/\d+(:\d+)+( left)?/)?.[0] ??
-                              "Stopped")}
-                    </span>
+                <span className="w-[5px] bg-[#EE353D]" />
+            </span>
+            {alone && more && (
+                <span
+                    aria-hidden
+                    className="flex min-w-0 items-center gap-1 text-[15px] font-semibold"
+                >
+                    <span className="truncate">{more}</span>
+                    {over && <ChevronRight className="size-4 shrink-0" />}
                 </span>
             )}
         </button>
@@ -163,9 +223,13 @@ export const GameStrip = ({ blocked }: { blocked: boolean }) => {
             )}
         >
             <TopRow
-                clock={(alone) =>
+                clock={(alone, crowded) =>
                     clock ? (
-                        <ClockButton clock={clock} alone={alone} />
+                        <ClockButton
+                            clock={clock}
+                            alone={alone}
+                            crowded={crowded}
+                        />
                     ) : (
                         alone && <span className="flex-1" />
                     )

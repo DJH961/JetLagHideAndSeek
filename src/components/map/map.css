@@ -15,6 +15,7 @@
 .jl-pin,
 .jl-dot,
 .jl-point,
+.jl-player,
 .jl-arrow,
 .jl-label {
     background: none;
@@ -71,23 +72,78 @@
     height: 30px;
 }
 
-/* Seekers: a filled dark disc with initials and a double ring, told apart by
-   shape and brightness, not by hue */
-.jl-point-seeker span {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    border: 3px solid #fff;
-    background: #0b3c78;
-    color: #fff;
-    box-shadow:
-        0 0 0 2px #14202b,
-        0 1px 4px 2px rgb(0 0 0 / 0.4);
+/* Players: told apart by letters or pictures, the hider by the white edge */
+.jl-player > svg {
+    display: block;
+    overflow: visible;
+    filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.47));
+    transform-origin: 50% 98%;
 }
 
-.jl-point-seeker.jl-stale span {
-    border-style: dashed;
-    opacity: 0.5;
+.jl-player text {
+    font-family: "Barlow Semi Condensed", system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-anchor: middle;
+    fill: #fff;
+}
+
+.jl-player.jl-stale > svg {
+    opacity: 0.65;
+}
+
+.jl-player.jl-stale.jl-big > svg {
+    opacity: 0.8;
+}
+
+/* Lying beside a question pin, with the face upright */
+.jl-player.jl-lean-left > svg {
+    transform: rotate(-95deg);
+}
+
+.jl-player.jl-lean-right > svg {
+    transform: rotate(95deg);
+}
+
+.jl-player .jl-head {
+    transform-origin: 20px 20px;
+}
+
+.jl-player.jl-lean-left .jl-head {
+    transform: rotate(95deg);
+}
+
+.jl-player.jl-lean-right .jl-head {
+    transform: rotate(-95deg);
+}
+
+.jl-player.jl-big .jl-head {
+    animation: jl-grow 160ms ease-out;
+}
+
+@keyframes jl-grow {
+    from {
+        scale: 0.7;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jl-player.jl-big .jl-head {
+        animation: none;
+    }
+}
+
+.leaflet-container .leaflet-tooltip.jl-names {
+    width: max-content;
+    max-width: 220px;
+    white-space: normal;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.leaflet-container .leaflet-tooltip.jl-names-more {
+    font-weight: 400;
 }
 
 .jl-point svg {
@@ -276,6 +332,59 @@ main:has(.jl-corner-row) .jl-bar:not(.jl-bar-low) {
 
     /* Nothing left to measure between the bar and the panel */
     main:has(.jl-bar-low) .leaflet-control-scale {
+        display: none;
+    }
+}
+
+/* The search trail: how often one was there, and what its colours mean */
+.jl-walk-chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 2px;
+    background: #0c2233;
+    color: #fff;
+    font:
+        700 10px/1 Montserrat,
+        system-ui,
+        sans-serif;
+}
+
+.jl-walk-legend {
+    position: absolute;
+    z-index: 1000;
+    left: 10px;
+    right: 10px;
+    /* Clear of the scale and the names of the map makers */
+    bottom: 84px;
+    max-width: 380px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    pointer-events: none;
+    white-space: nowrap;
+    font:
+        12px/16px system-ui,
+        sans-serif;
+    background: hsl(var(--card));
+    color: hsl(var(--card-foreground));
+    border: 1px solid hsl(var(--border));
+    border-radius: 6px;
+}
+
+main:has(.jl-bar-low) .jl-walk-legend {
+    bottom: 128px;
+}
+
+@media (max-width: 767px) {
+    [data-sheet="half"] main:not(.fullscreen) .jl-walk-legend {
+        bottom: calc(55% + 6px);
+    }
+
+    [data-sheet="half"] main:not(.fullscreen):has(.jl-bar-low) .jl-walk-legend,
+    [data-sheet="full"] main .jl-walk-legend {
         display: none;
     }
 }

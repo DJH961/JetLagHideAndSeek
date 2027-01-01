@@ -1,23 +1,22 @@
 /** The page "Players": who is on which side, how others get in, my location. */
 import { useStore } from "@nanostores/react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
+
+import { actionClass, primaryClass } from "@/components/hider/styles";
 import {
     CircleArrowUp,
     EyeOff,
-    LocateOff,
     MapPin,
-    MapPinOff,
     Search,
     Share2,
     Smartphone,
     TriangleAlert,
     User,
     Users,
-} from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
-
-import { actionClass, primaryClass } from "@/components/hider/styles";
+} from "@/components/icons";
+import { PictureButton } from "@/components/people/PicturePage";
+import { Portrait } from "@/components/people/Portrait";
 import { RoleDialog } from "@/components/RoleDialog";
-import { PlayerMarker } from "@/components/tabs/markers";
 import { Heading, Pair, Row, Rows, SwitchRow } from "@/components/tabs/parts";
 import { raiseFlag } from "@/lib/game/flags";
 import { gameNow, requests, solo, writeRecords } from "@/lib/game/ledger";
@@ -25,6 +24,7 @@ import { agreeRequest } from "@/lib/game/requests";
 import { noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";
+import { looks } from "@/lib/portraits";
 import { olderPlayers } from "@/lib/share/appLevel";
 import { continueAlone } from "@/lib/share/continueAlone";
 import { clockTick } from "@/lib/share/endgame";
@@ -100,6 +100,12 @@ export const usePlayersText = () => {
 const nameOf = (player: Player) =>
     `${player.name || "Unnamed"}${player.isMe ? " (you)" : ""}`;
 
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+const Face = ({ name }: { name: string }) => (
+    <Portrait name={name || "?"} className="my-0.5 size-12 rounded-[5px]" />
+);
+
 /** My own row as a seeker: what my location does, and its switch. */
 const MyRow = ({ player }: { player: Player }) => {
     const $share = useStore(shareLocation);
@@ -109,15 +115,22 @@ const MyRow = ({ player }: { player: Player }) => {
     const without = useStore(noGps);
     return (
         <div>
-            <SwitchRow
-                lead={<PlayerMarker name={player.name} old={off} />}
+            <Row
+                lead={<Face name={player.name} />}
                 title={nameOf(player)}
+                hint="Seeker"
+                end={<PictureButton name={player.name} isMe />}
+            />
+            <SwitchRow
+                icon={MapPin}
+                title="My location"
                 hint={
                     <span role="status">
-                        Seeker,{" "}
-                        {without && shown === "waiting"
-                            ? "not on the map yet"
-                            : MY_LOCATION[shown]}
+                        {capital(
+                            without && shown === "waiting"
+                                ? "not on the map yet"
+                                : MY_LOCATION[shown],
+                        )}
                         {without && `, ${NO_GPS}`}
                     </span>
                 }
@@ -163,21 +176,9 @@ const PlayerRow = ({ player, now }: { player: Player; now: number }) => {
     const { location } = player;
     const seeker = player.role !== "hider";
     const age = location ? now - location.at : Infinity;
-    const fresh = seeker && age < LOCATION_FRESH_MS;
-    const Icon = player.noGps
-        ? LocateOff
-        : seeker && location
-          ? MapPin
-          : MapPinOff;
     return (
         <Row
-            lead={
-                <PlayerMarker
-                    name={player.name}
-                    role={seeker ? "seeker" : "hider"}
-                    old={seeker && !fresh}
-                />
-            }
+            lead={<Face name={player.name} />}
             title={nameOf(player)}
             hint={[
                 seeker
@@ -196,12 +197,7 @@ const PlayerRow = ({ player, now }: { player: Player; now: number }) => {
             ]
                 .filter(Boolean)
                 .join(", ")}
-            end={
-                <Icon
-                    aria-hidden
-                    className={`mr-3 size-5 ${fresh ? "" : "text-muted-foreground"}`}
-                />
-            }
+            end={<PictureButton name={player.name} isMe={player.isMe} />}
         />
     );
 };
@@ -221,6 +217,9 @@ export const Players = () => {
     const inviting = !gone && (chosen ?? all.length <= 1);
     const apart = splitOff(all, now);
     const older = olderPlayers(all, now);
+    const away = Object.keys(useStore(looks)).filter(
+        (name) => !all.some((p) => p.name === name),
+    );
     // Myself first, so that my switch is at hand
     const sorted = [...all].sort((a, b) => +!!b.isMe - +!!a.isMe);
     const seekers = sorted.filter((p) => p.role !== "hider");
@@ -302,6 +301,21 @@ export const Players = () => {
                             </Fragment>
                         ),
                 )
+            )}
+            {away.length > 0 && (
+                <>
+                    <Heading>Not here now</Heading>
+                    <Rows label="Not here now">
+                        {away.map((name) => (
+                            <Row
+                                key={name}
+                                lead={<Face name={name} />}
+                                title={name}
+                                end={<PictureButton name={name} />}
+                            />
+                        ))}
+                    </Rows>
+                </>
             )}
             <Rows>
                 <Row

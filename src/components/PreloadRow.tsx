@@ -1,8 +1,8 @@
 /** Preloading map data: a row in the Game tab, and one line where areas are chosen. */
 import { useStore } from "@nanostores/react";
-import { CloudDownload, LoaderCircle, TriangleAlert } from "lucide-react";
 
 import { actionClass } from "@/components/hider/styles";
+import { CloudDownload, LoaderCircle, TriangleAlert } from "@/components/icons";
 import { Row } from "@/components/tabs/parts";
 import {
     cancelPrepare,

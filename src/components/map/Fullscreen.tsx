@@ -1,7 +1,7 @@
 /** Only the map on the screen: switched on in Settings, off on the map. */
-import { Maximize, Minimize } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Maximize, Minimize } from "@/components/icons";
 import { Row } from "@/components/tabs/parts";
 
 import { MapButton, MapButtons } from "./MapButton";

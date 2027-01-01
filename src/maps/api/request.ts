@@ -72,8 +72,7 @@ const acquire = (priority: Priority, signal: AbortSignal) =>
 const trouble = new Map<string, number>();
 const hostOf = (url: string) => url.split("?")[0];
 
-const inTrouble = (url: string) =>
-    (trouble.get(hostOf(url)) ?? 0) > Date.now();
+const inTrouble = (url: string) => (trouble.get(hostOf(url)) ?? 0) > Date.now();
 
 const markTrouble = (url: string) =>
     trouble.set(hostOf(url), Date.now() + TROUBLE_MS);

@@ -1,6 +1,5 @@
 /** The hider's hand, when the app deals the cards. */
 import { useStore } from "@nanostores/react";
-import { ChevronRight, Skull, Undo2 } from "lucide-react";
 import {
     type ComponentProps,
     type CSSProperties,
@@ -17,6 +16,7 @@ import {
     curseClass,
     primaryClass,
 } from "@/components/hider/styles";
+import { ChevronRight, Skull, Undo2 } from "@/components/icons";
 import { Sheet } from "@/components/share/parts";
 import { NeedsYou, Pair } from "@/components/tabs/parts";
 import { panelSize, showQuestion } from "@/lib/appearance";

@@ -1,5 +1,4 @@
 import { useStore } from "@nanostores/react";
-import { Plus } from "lucide-react";
 import { computed } from "nanostores";
 import { useEffect } from "react";
 
@@ -9,9 +8,21 @@ import {
     RunningThermometers,
     useRunningThermometers,
 } from "@/components/game/RunningThermometers";
+import { Plus } from "@/components/icons";
 import { PhotoCard } from "@/components/photo/PhotoCard";
+import {
+    announceDrafts,
+    PhotoDraftCard,
+} from "@/components/photo/PhotoDraftCard";
 import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
-import { asks, gameNow, replies, second, solo } from "@/lib/game/ledger";
+import {
+    asks,
+    gameNow,
+    photoDrafts,
+    replies,
+    second,
+    solo,
+} from "@/lib/game/ledger";
 import { followReplaced, replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { numbers, orderOf } from "@/lib/numbering";
@@ -143,7 +154,7 @@ const grouped = (
         groups.length > 1 && (
             <h3
                 key={stage}
-                className="px-3 pt-2 text-xs font-semibold text-muted-foreground"
+                className="px-3 pt-2 font-show text-[11px] text-muted-foreground"
             >
                 {heading}
             </h3>
@@ -163,6 +174,8 @@ arrived.listen((added) => {
     });
 });
 
+photoDrafts.listen(announceDrafts);
+
 export const QuestionList = () => {
     useStore(triggerLocalRefresh);
     const $questions = useStore(questions);
@@ -179,6 +192,7 @@ export const QuestionList = () => {
         ? $questions.filter((q) => visibleTo("hider", q))
         : $questions;
     const photos = useStore(asks).filter((a) => a.type === "photo");
+    const photoDraftList = useStore(photoDrafts);
     const shown = new Set(useStore(revealed).split(" ").map(Number));
     // A veto or a randomized question is closed although it has no answer
     const closed = new Set(
@@ -204,6 +218,12 @@ export const QuestionList = () => {
                 : ("submitted" as const),
             node: <PhotoCard key={`photo-${a.key}`} askKey={a.key} />,
         })),
+        ...photoDraftList.map((d) => ({
+            key: d.key,
+            at: 0,
+            stage: "draft" as const,
+            node: <PhotoDraftCard key={`draft-${d.key}`} draft={d} />,
+        })),
     ];
     const order = orderOf(everything, $numbers);
     const there = new Set(everything.map((x) => x.key));
@@ -221,7 +241,7 @@ export const QuestionList = () => {
                 {items.length === 0 && running.length === 0 && (
                     <p className="p-4 text-[15px]">
                         {hiding
-                            ? "No questions yet. Questions appear here once the seekers submit them."
+                            ? "No questions yet. Questions appear here once the seekers send them."
                             : "No questions yet. Add the first one, or press and hold on the map."}
                     </p>
                 )}

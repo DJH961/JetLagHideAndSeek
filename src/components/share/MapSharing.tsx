@@ -1,8 +1,8 @@
 import { useStore } from "@nanostores/react";
-import { GitCompare, Undo2 } from "lucide-react";
 import { toast } from "react-toastify";
 
 import { pairedClass } from "@/components/hider/styles";
+import { GitCompare, Undo2 } from "@/components/icons";
 import { Heading } from "@/components/tabs/parts";
 import { Button } from "@/components/ui/button";
 import { isLocked } from "@/lib/game/ledger";

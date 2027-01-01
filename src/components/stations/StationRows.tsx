@@ -1,5 +1,9 @@
 /** Stations and lines as rows, as the Stations tab shows them everywhere. */
 import { useStore } from "@nanostores/react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+
+import { shownStation } from "@/components/hider/stationsController";
+import { actionClass } from "@/components/hider/styles";
 import {
     Check,
     ChevronRight,
@@ -8,11 +12,7 @@ import {
     Route,
     ScanSearch,
     Undo2,
-} from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-
-import { shownStation } from "@/components/hider/stationsController";
-import { actionClass } from "@/components/hider/styles";
+} from "@/components/icons";
 import { LineBadge } from "@/components/LineBadge";
 import { shownLines, switched } from "@/components/map/lineOverlay";
 import { Row } from "@/components/tabs/parts";

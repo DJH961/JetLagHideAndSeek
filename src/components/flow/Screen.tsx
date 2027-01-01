@@ -7,6 +7,7 @@ const MOTION = `
     .flow-rise { animation: flow-rise 0.45s ease-out both; }
     .flow-pop { animation: flow-pop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
     .flow-drop { animation: flow-drop 0.6s 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+    .flow-confetti { animation: flow-confetti 1.8s cubic-bezier(0.2, 0.6, 0.4, 1) both; }
     .flow-spark { display: block; position: absolute; top: -12px; width: 8px; height: 8px; animation: flow-fall 2.6s ease-in both; }
 }
 [data-skip] .flow-rise, [data-skip] .flow-pop, [data-skip] .flow-drop { animation: none; }
@@ -14,6 +15,7 @@ const MOTION = `
 @keyframes flow-rise { from { opacity: 0.3; transform: translateY(8px); } }
 @keyframes flow-pop { from { opacity: 0; transform: scale(0.4); } }
 @keyframes flow-drop { from { opacity: 0; transform: translateY(-140px) scale(1.08); } }
+@keyframes flow-confetti { from { transform: translateY(-100dvh) rotate(1.5turn); } }
 @keyframes flow-fall { to { transform: translateY(100dvh); opacity: 0; } }
 `;
 

@@ -1,6 +1,6 @@
 import { useStore } from "@nanostores/react";
-import { Satellite } from "lucide-react";
 
+import { Satellite } from "@/components/icons";
 import { onSatellite, toggleSatellite } from "@/lib/mapStyle";
 
 import { MapButton } from "./MapButton";
