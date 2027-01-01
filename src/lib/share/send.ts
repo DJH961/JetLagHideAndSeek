@@ -3,7 +3,7 @@ import { lineQuestionText } from "@/components/cards/answerLabels";
 import { askedLine, findCategory } from "@/components/cards/categories";
 import { formatDistance } from "@/lib/edition";
 import { hider, type HiderState } from "@/lib/hider";
-import { curseTitle, QUESTION_LABELS } from "@/lib/questionStyle";
+import { curseTitle, QUESTION_NAMES } from "@/lib/questionStyle";
 import { questionHash } from "@/maps/hiderAnswer";
 import { isLineQuestion } from "@/maps/lines";
 import { isNone, NONE_LABEL } from "@/maps/none";
@@ -19,7 +19,7 @@ const words = (type: string) =>
 export function questionTitle(question: Question): string {
     const curse = curseTitle(question);
     if (curse) return curse;
-    const name = QUESTION_LABELS[question.id];
+    const name = QUESTION_NAMES[question.id];
     const data = question.data as any;
     switch (question.id) {
         case "radius":
@@ -32,7 +32,7 @@ export function questionTitle(question: Question): string {
                 unit: data.unit,
             });
             const places =
-                findCategory("tentacles", data.locationType)?.name ??
+                findCategory("tentacles", data.locationType)?.line ??
                 words(data.locationType);
             return `${places} within ${reach}`;
         }

@@ -230,12 +230,12 @@ export const CATEGORIES: Record<CategoryKind, Category[]> = {
         ),
     ],
     tentacles: [
-        category("Transit", "metro", "Metro lines", "Metro lines"),
+        category("Transit", "metro", "Metro lines", "Metro line"),
         ...PLACES.filter(([, value]) => TENTACLE_TYPES.includes(value)).map(
-            ([group, value, , plural]) =>
-                category(group, value, plural, plural),
+            ([group, value, singular, plural]) =>
+                category(group, value, plural, singular),
         ),
-        category("Custom", "custom", "Custom places", "Custom places"),
+        category("Custom", "custom", "Custom places", "Custom place"),
     ],
 };
 

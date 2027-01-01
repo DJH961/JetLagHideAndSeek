@@ -96,7 +96,7 @@ beforeEach(() => play(CITY));
 
 describe("metro lines", () => {
     it("answers with the closest track, or not within reach", async () => {
-        expect(questionTitle(ask())).toBe("Metro lines within 12 km");
+        expect(questionTitle(ask())).toBe("Metro line within 12 km");
         expect(await answerAt(ask(), 10.05, 49.99)).toMatchObject({
             answerId: "subway U2",
             label: "Line U2",

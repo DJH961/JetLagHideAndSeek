@@ -67,6 +67,12 @@ export const QUESTION_LABELS: Record<Question["id"], string> = {
     weather: "Weather",
 };
 
+/** A single question of the kind, as on its card. */
+export const QUESTION_NAMES: typeof QUESTION_LABELS = {
+    ...QUESTION_LABELS,
+    tentacles: "Tentacle",
+};
+
 /** What drew an entry nobody asked, which has no number; null for a question. */
 export const curseTitle = (question: Question): string | null => {
     const { curse, curseName } = question.data as {
