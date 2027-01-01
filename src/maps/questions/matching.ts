@@ -13,12 +13,14 @@ import {
 import {
     findAdminBoundary,
     findPlacesInZone,
+    MAJOR_CITY_FILTER,
     placeFilter,
     prettifyLocation,
     type RequestOptions,
     throwIfAborted,
 } from "@/maps/api";
 import { areaZonesByLetter, zonePackAt } from "@/maps/areaZones";
+import { zoneOfPin } from "@/maps/customZones";
 import { gameBox } from "@/maps/gameBox";
 import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
@@ -57,7 +59,7 @@ export const findMatchingPlaces = async (
         case "major-city": {
             return (
                 await findPlacesInZone(
-                    '[place=city]["population"~"^[1-9]+[0-9]{6}$"]', // The regex is faster than (if:number(t["population"])>1000000)
+                    MAJOR_CITY_FILTER,
                     "Finding cities...",
                     "nwr",
                     "center",
@@ -263,7 +265,7 @@ const computeMatchingBoundary = async (
             if (!question.geo || question.geo.features?.length === 0) {
                 return false;
             }
-            boundary = question.geo;
+            boundary = zoneOfPin(question.geo, question);
             break;
         }
         case "degree-lat":

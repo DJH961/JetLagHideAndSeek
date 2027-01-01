@@ -17,6 +17,7 @@ import { allowGooglePlusCodes } from "@/lib/context";
 import { gps, noGps } from "@/lib/gps";
 import { parseCoordinates } from "@/lib/parseCoordinates";
 import { deferCommit, flushDeferred } from "@/lib/pinMove";
+import { splitPlusCode } from "@/lib/plusCode";
 import { pinStyle } from "@/lib/questionStyle";
 import { room } from "@/lib/share/roomSession";
 import { cn } from "@/lib/utils";
@@ -243,7 +244,9 @@ const LatLngEditForm = ({
                                 const olc =
                                     new OpenLocationCode() as typeof OpenLocationCode;
 
-                                let codeBase = code.split(" ")[0];
+                                const { code: start, place } =
+                                    splitPlusCode(code);
+                                let codeBase = start;
 
                                 if (!olc.isValid(codeBase)) {
                                     toast.error("Invalid Google Plus code");
@@ -251,12 +254,17 @@ const LatLngEditForm = ({
                                 }
 
                                 if (olc.isShort(codeBase)) {
-                                    const location = code.split(" ")[1];
+                                    if (!place) {
+                                        toast.error(
+                                            "Add the town after the code",
+                                        );
+                                        return;
+                                    }
 
                                     setLoading(true);
 
                                     const geo = await geocode(
-                                        location,
+                                        place,
                                         "en",
                                         false,
                                     ).catch(() => []);

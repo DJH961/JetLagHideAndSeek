@@ -1,5 +1,5 @@
 import * as turf from "@turf/turf";
-import type { FeatureCollection, MultiPolygon } from "geojson";
+import type { FeatureCollection, MultiPolygon, Position } from "geojson";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 
@@ -316,31 +316,25 @@ export const findPlacesInZone = async (
 ) => {
     let query = "";
     const $polyGeoJSON = polyGeoJSON.get();
+    // Parts of a drawn area are asked for one by one: a filter takes one ring
+    const drawn: Position[][][] = $polyGeoJSON
+        ? $polyGeoJSON.features.flatMap(({ geometry }) =>
+              geometry.type === "Polygon"
+                  ? [geometry.coordinates]
+                  : geometry.coordinates,
+          )
+        : [];
     if ($polyGeoJSON) {
+        const searches = drawn.map(([outline]) => {
+            const ring = outline.map(([lng, lat]) => `${lat} ${lng}`).join(" ");
+            return `
+${searchType}${filter}(poly:"${ring}");
+${alternatives.map((x) => `${searchType}${x}(poly:"${ring}");`).join("\n")}`;
+        });
+        // One area is asked for as always, so that prepared data still fits
         query = `
 [out:json]${timeoutDuration != 0 ? `[timeout:${timeoutDuration}]` : ""};
-(
-${searchType}${filter}(poly:"${turf
-            .getCoords($polyGeoJSON.features)
-            .flatMap((polygon) => polygon.geometry.coordinates)
-            .flat()
-            .map((coord) => [coord[1], coord[0]].join(" "))
-            .join(" ")}");
-${
-    alternatives.length > 0
-        ? alternatives
-              .map(
-                  (alternative) =>
-                      `${searchType}${alternative}(poly:"${turf
-                          .getCoords($polyGeoJSON.features)
-                          .flatMap((polygon) => polygon.geometry.coordinates)
-                          .flat()
-                          .map((coord) => [coord[1], coord[0]].join(" "))
-                          .join(" ")}");`,
-              )
-              .join("\n")
-        : ""
-}
+(${searches.join("")}
 );
 out ${outType};
 `;
@@ -390,6 +384,16 @@ out ${outType};
         options,
     );
     if (!data) return null;
+    const holes = drawn.flatMap((rings) => rings.slice(1));
+    if (holes.length > 0 && data.elements) {
+        const gaps = holes.map((ring) => turf.polygon([ring]));
+        data.elements = data.elements.filter((el: any) => {
+            const { lat, lon } = el.center ?? el;
+            // Lines and areas are cut on the map
+            if (typeof lon !== "number" || typeof lat !== "number") return true;
+            return !gaps.some((x) => turf.booleanPointInPolygon([lon, lat], x));
+        });
+    }
     // The outlines to subtract are needed even when only looking in the cache
     const outlineOptions = { ...options, cachedOnly: false };
     const subtractedEntries = additionalMapGeoLocations
