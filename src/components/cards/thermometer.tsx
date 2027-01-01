@@ -162,9 +162,9 @@ const Travelling = ({
 
     return (
         <div className="flex flex-col gap-2">
-            <p className="text-2xl font-bold tabular-nums leading-tight">
+            <p className="font-clock text-[28px] leading-tight">
                 {formatDistance(gone)}
-                <span className="text-[15px] font-semibold text-muted-foreground">
+                <span className="font-sans text-[15px] font-semibold tracking-normal text-muted-foreground">
                     {" "}
                     of {formatDistance(travel.distance)}
                 </span>

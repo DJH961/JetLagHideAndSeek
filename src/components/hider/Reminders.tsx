@@ -103,7 +103,7 @@ const Pop = ({
             {time !== undefined && (
                 <p
                     role="timer"
-                    className="-my-1 text-[34px] font-semibold leading-tight tabular-nums"
+                    className="-my-1 font-clock text-[38px] leading-tight"
                 >
                     {formatClock(time)}
                 </p>

@@ -797,7 +797,10 @@ export const startRound = () => {
 
 /* After the round */
 
-/** In turn: who hid longest ago, or never, as many as hid last. */
+/**
+ * In turn: who hid longest ago, or never, as many as hid last. Never somebody
+ * of the run in first place, unless there is nobody else.
+ */
 export const suggestNextHiders = (
     list: Pick<Player, "clientId" | "name">[],
     done: Result[],
@@ -808,7 +811,10 @@ export const suggestNextHiders = (
         const at = done.findLastIndex((r) => r.names.includes(p.name));
         return at < 0 && last.includes(p.clientId) ? done.length : at;
     };
-    return [...list]
+    const best = Math.max(...done.map((r) => r.total));
+    const first = done.filter((r) => r.total === best).flatMap((r) => r.names);
+    const others = list.filter((p) => !first.includes(p.name));
+    return [...(others.length ? others : list)]
         .sort((a, b) => turn(a) - turn(b))
         .slice(0, count)
         .map((p) => p.clientId);

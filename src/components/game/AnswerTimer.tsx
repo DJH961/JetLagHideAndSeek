@@ -78,7 +78,7 @@ export const useOpenAnswers = () => {
                           end: formatClock(left),
                           number: $numbers.get(ask.key) || 0,
                           open: () => openAsk(ask),
-                          title: "Answer sent",
+                          title: "Answer scheduled",
                           detail: `${sentence(nameOf(ask))}, ${ask.label}`,
                       },
                   ]
@@ -202,11 +202,13 @@ const AskLine = ({
     title,
     detail,
     sub,
+    scheduled,
 }: {
     ask: Ask;
     title: string;
     detail: string;
     sub: string;
+    scheduled?: boolean;
 }) => {
     const { kind, Icon } = askSign(ask);
     const fresh = useStore(topFresh).includes(`answer-${ask.key}`);
@@ -242,7 +244,14 @@ const AskLine = ({
                         </span>
                     </>
                 }
-                sub={<span role="timer">{sub}</span>}
+                sub={
+                    <span role="timer">
+                        {scheduled
+                            ? `The seekers see it in ${sub.split(", ")[1]}`
+                            : sub}
+                    </span>
+                }
+                scheduled={scheduled}
                 className="min-h-14"
                 tile="w-14 [&>svg]:size-8"
             />
@@ -264,7 +273,7 @@ export const AnswerTimer = () => {
             ask,
             title,
             detail,
-            rank: held ? RANK.sent : RANK.answer,
+            rank: held ? RANK.scheduled : RANK.answer,
             // Nothing can be sent during a pause
             tone: late
                 ? ("warn" as const)
@@ -277,13 +286,16 @@ export const AnswerTimer = () => {
                 ? // Sent at once: nothing to count down
                   end === "0:00"
                     ? "Sending"
-                    : `Seen in ${end}`
+                    : `Scheduled, ${end}`
                 : late
                   ? end
                   : waits
                     ? "Answer, paused"
                     : `Answer in ${end}`,
             done: false,
+            scheduled: held && end !== "0:00",
+            // Whoever scheduled it knows
+            mine: held,
         })),
         ...waiting.map(({ ask, title, detail, short, sub }) => ({
             ask,
@@ -327,6 +339,7 @@ export const AnswerTimer = () => {
                     title={title}
                     detail={detail}
                     sub={item.sub}
+                    scheduled={"scheduled" in item && item.scheduled}
                 />
             </div>
         );

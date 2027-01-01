@@ -244,7 +244,7 @@ const Count = ({ clock }: { clock: GameClock }) => {
                                     </span>
                                 )}
                             </p>
-                            <p className="shrink-0 text-[min(40px,11vw)] font-black leading-none tabular-nums">
+                            <p className="shrink-0 font-clock text-[min(44px,12vw)] leading-none">
                                 {formatClock(result.total)}
                             </p>
                         </div>

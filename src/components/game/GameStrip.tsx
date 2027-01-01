@@ -110,8 +110,8 @@ const Hiding = ({ clock, crowded }: { clock: GameClock; crowded: boolean }) => {
                 name={name}
                 // Next to several other things a small phone has no room
                 className={cn(
-                    "size-9 rounded-none",
-                    crowded && "max-[389px]:hidden",
+                    "size-8 rounded-none",
+                    crowded && "max-[374px]:hidden",
                 )}
             />
         ));
@@ -173,16 +173,16 @@ const ClockButton = ({
             </span>
             <span
                 aria-hidden
-                className="jl-white flex h-9 shrink-0 items-stretch overflow-hidden rounded-[4px]"
+                className="jl-white flex h-8 shrink-0 items-stretch overflow-hidden rounded-[4px]"
             >
                 <Hiding clock={clock} crowded={crowded} />
-                <span className="flex flex-col justify-center px-2 font-clock">
+                <span className="flex flex-col justify-center px-1.5 font-clock">
                     {(time || !state) && (
                         <span
                             className={
                                 state
-                                    ? "text-[19px] leading-[18px]"
-                                    : "text-[25px] leading-none"
+                                    ? "text-[17px] leading-[16px]"
+                                    : "text-[22px] leading-none"
                             }
                         >
                             {over && saved ? formatClock(saved.total) : time}
@@ -191,7 +191,7 @@ const ClockButton = ({
                     {state && (
                         <span
                             className={cn(
-                                "flex items-center gap-1 whitespace-nowrap leading-[13px]",
+                                "flex items-center gap-1 whitespace-nowrap leading-[12px]",
                                 time ? "text-[12px]" : "text-[16px]",
                             )}
                         >
@@ -200,7 +200,7 @@ const ClockButton = ({
                         </span>
                     )}
                 </span>
-                <span className="w-[5px] bg-[#EE353D]" />
+                <span className="w-1 bg-[#EE353D]" />
             </span>
             {alone && more && (
                 <span
