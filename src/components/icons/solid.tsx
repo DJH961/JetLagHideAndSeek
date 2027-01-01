@@ -10,15 +10,7 @@ export const solidMarkup = (inner: string, id: string) =>
 /** Takes what Lucide's icons take, so that either can stand anywhere. */
 export const solid = (inner: string, name: string): LucideIcon => {
     const Icon = forwardRef<SVGSVGElement, LucideProps>(
-        (
-            {
-                size = 24,
-                color,
-                style,
-                ...rest
-            },
-            ref,
-        ) => {
+        ({ size = 24, color, style, ...rest }, ref) => {
             const id = `jli${useId().replace(/:/g, "")}`;
             return (
                 <svg
