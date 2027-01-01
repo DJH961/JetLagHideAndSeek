@@ -17,6 +17,8 @@ import {
     gameNow,
     houseRules,
     isPhotoKey,
+    nextPhotoKey,
+    photoAsDraft,
     queue,
     records,
     replyOf,
@@ -48,7 +50,7 @@ export const askUndoLeft = (key: number, now = gameNow()) => {
     return left(ask.start ?? ask.at, now);
 };
 
-/** A map question becomes a draft again, a photo question is removed. */
+/** It becomes a draft again, a photo question under a new key. */
 const unask = (key: number) => {
     const photo = isPhotoKey(key);
     writeRecords(
@@ -61,7 +63,7 @@ const unask = (key: number) => {
             } satisfies Unasked,
             [`q:request-delete-${key}`]: null,
             [`q:request-back-${key}`]: null,
-            ...(photo ? { [`q:ask-${key}`]: null } : {}),
+            ...(photo ? { ...photoAsDraft(key), [`q:ask-${key}`]: null } : {}),
         },
         soon,
     );
@@ -104,7 +106,7 @@ const holdCrossed = (now: number) => {
             if (photo) {
                 // A new key: the old one stands for what was taken back
                 const again = {
-                    key: Math.random(),
+                    key: nextPhotoKey(ask.key),
                     photo: { subject, label },
                 };
                 writeRecords({ "q:queue": again }, soon);

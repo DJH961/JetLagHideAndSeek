@@ -10,8 +10,19 @@ import {
 } from "@/components/game/RunningThermometers";
 import { Plus } from "@/components/icons";
 import { PhotoCard } from "@/components/photo/PhotoCard";
+import {
+    announceDrafts,
+    PhotoDraftCard,
+} from "@/components/photo/PhotoDraftCard";
 import { autoSave, questions, save, triggerLocalRefresh } from "@/lib/context";
-import { asks, gameNow, replies, second, solo } from "@/lib/game/ledger";
+import {
+    asks,
+    gameNow,
+    photoDrafts,
+    replies,
+    second,
+    solo,
+} from "@/lib/game/ledger";
 import { followReplaced, replaced } from "@/lib/game/replaced";
 import { hider } from "@/lib/hider";
 import { numbers, orderOf } from "@/lib/numbering";
@@ -163,6 +174,8 @@ arrived.listen((added) => {
     });
 });
 
+photoDrafts.listen(announceDrafts);
+
 export const QuestionList = () => {
     useStore(triggerLocalRefresh);
     const $questions = useStore(questions);
@@ -179,6 +192,7 @@ export const QuestionList = () => {
         ? $questions.filter((q) => visibleTo("hider", q))
         : $questions;
     const photos = useStore(asks).filter((a) => a.type === "photo");
+    const photoDraftList = useStore(photoDrafts);
     const shown = new Set(useStore(revealed).split(" ").map(Number));
     // A veto or a randomized question is closed although it has no answer
     const closed = new Set(
@@ -203,6 +217,12 @@ export const QuestionList = () => {
                 ? ("answered" as const)
                 : ("submitted" as const),
             node: <PhotoCard key={`photo-${a.key}`} askKey={a.key} />,
+        })),
+        ...photoDraftList.map((d) => ({
+            key: d.key,
+            at: 0,
+            stage: "draft" as const,
+            node: <PhotoDraftCard key={`draft-${d.key}`} draft={d} />,
         })),
     ];
     const order = orderOf(everything, $numbers);

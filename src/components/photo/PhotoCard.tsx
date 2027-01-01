@@ -117,7 +117,7 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
                     <DeleteQuestion
                         questionKey={ask.key}
                         name="this photo question"
-                        back="photo"
+                        back
                         className={cn(actionClass, "text-[13px]")}
                     />
                 </div>

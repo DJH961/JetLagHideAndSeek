@@ -790,7 +790,10 @@ export function gameRecordsFor(role: Role): Record<string, unknown> {
                 return (value as { state?: string }).state !== "open";
             }
             // The seekers' plans are none of a hider's business
-            return role === "seeker" || !/^q:(queue|wait-|travel-)/.test(key);
+            return (
+                role === "seeker" ||
+                !/^q:(queue|wait-|pdraft-|travel-)/.test(key)
+            );
         }),
     );
 }

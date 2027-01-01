@@ -1,10 +1,10 @@
-/** The photo questions of the rulebook, to ask for one. */
+/** The photo questions of the rulebook, to make one a draft. */
 import { useStore } from "@nanostores/react";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
 import { WhenAsking } from "@/components/cards/base";
-import { askOrExplain } from "@/components/game/AskSheet";
+import { openCard } from "@/components/cards/holding";
 import { choosePhotos } from "@/components/game/HouseRules";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { actionClass, primaryClass } from "@/components/hider/styles";
@@ -17,15 +17,17 @@ import {
     asks,
     blockedNow,
     curses,
+    draftPhoto,
     gameClock,
     hidesAlone,
     houseRules,
     isAskedAlone,
-    queue,
+    photoDrafts,
     replies,
     second,
     sendPhotoAsk,
     sizeNow,
+    waiting,
 } from "@/lib/game/ledger";
 import { timesAsked } from "@/lib/game/model";
 import {
@@ -35,6 +37,7 @@ import {
     photoSubject,
     requestText,
 } from "@/lib/game/photoRules";
+import { stopForRest } from "@/lib/game/resting";
 import { answerMinutes } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { room } from "@/lib/share/roomSession";
@@ -81,7 +84,8 @@ const Row = ({
     const subject = photoSubject(rule.id);
     const $asks = useStore(asks);
     const $replies = useStore(replies);
-    const $queue = useStore(queue);
+    const $drafts = useStore(photoDrafts);
+    const $waiting = useStore(waiting);
     const size = useStore(sizeNow);
     const inRoom = !!useStore(room);
     const hiding = useStore(hider).enabled;
@@ -91,31 +95,42 @@ const Row = ({
     useStore(curses);
     const cursed = bannedBy(subject);
     const vetoed = !!cursed || isOut(subject);
-    const waiting = $queue?.photo?.subject === subject;
-    const state = cursed
+    /** As on the map, a draft stays one while it waits in line. */
+    const isDraft = inRoom && $drafts.some((d) => d.photo.subject === subject);
+    const inLine = $waiting.some((w) => w.photo?.subject === subject);
+    const used = cursed
         ? `Cursed off: ${cursed}`
         : vetoed
           ? rules.xOnce
               ? "Asked already, the others come first"
               : "Vetoed, not again this round"
-          : waiting
+          : inLine
             ? "Waiting to be asked"
             : times > 0
               ? `Asked, again costs ${times + 1}x`
               : null;
+    const state =
+        [isDraft && !inLine && "Draft", used].filter(Boolean).join(" · ") ||
+        null;
     const request = requestText(rule, answerMinutes("photo", size, rules));
 
     const ask = () => {
         const key = Math.random();
-        const photo = { subject, label: photoLabel(rule) };
-        if (enters) {
-            sendPhotoAsk(key, photo);
-            showQuestion(key, "questions");
-        } else askOrExplain({ key, photo });
+        sendPhotoAsk(key, { subject, label: photoLabel(rule) });
+        showQuestion(key, "questions");
         onClose();
     };
 
-    /** One tap asks; only a repeat, which costs more, asks to be sure. */
+    /** Nothing is asked yet: its card, new or there already, sends it. */
+    const draft = () => {
+        if (stopForRest()) return;
+        const key = draftPhoto({ subject, label: photoLabel(rule) });
+        openCard.set(key);
+        showQuestion(key, "questions");
+        onClose();
+    };
+
+    /** Entering a repeat, which costs more, asks to be sure. */
     const pick = () => {
         if (enters === false || (enters && (vetoed || times > 0))) {
             onToggle();
@@ -123,8 +138,8 @@ const Row = ({
         else if (!inRoom) {
             void copy(request);
             onClose();
-        } else if (hiding || vetoed || waiting || times > 0) onToggle();
-        else ask();
+        } else if (hiding) onToggle();
+        else draft();
     };
 
     return (
@@ -170,22 +185,16 @@ const Row = ({
             {open && (
                 <div className="flex flex-col gap-2 pb-2">
                     <Conditions rule={rule} />
-                    {(enters || (inRoom && !hiding)) &&
-                        times > 0 &&
-                        !vetoed &&
-                        !waiting && (
-                            <button
-                                type="button"
-                                className={primaryClass}
-                                onClick={ask}
-                            >
-                                <Camera aria-hidden className="size-4" />
-                                {enters
-                                    ? "Asked again, draw"
-                                    : "Ask again, hiders draw"}{" "}
-                                {times + 1}x
-                            </button>
-                        )}
+                    {enters && times > 0 && !vetoed && (
+                        <button
+                            type="button"
+                            className={primaryClass}
+                            onClick={ask}
+                        >
+                            <Camera aria-hidden className="size-4" />
+                            Asked again, draw {times + 1}x
+                        </button>
+                    )}
                 </div>
             )}
         </li>
@@ -215,7 +224,7 @@ export const PhotoPicker = ({ onClose }: { onClose: () => void }) => {
                           ? "Tap one to copy the request for the hiders."
                           : hiding
                             ? "Only the seekers ask."
-                            : `Tap one to ask for it. Hiders have ${answerMinutes("photo", size, rules)} minutes.`}
+                            : `Tap one to make it a draft, and send it when you like. Hiders then have ${answerMinutes("photo", size, rules)} minutes.`}
                 </p>
                 <button
                     type="button"
@@ -231,8 +240,7 @@ export const PhotoPicker = ({ onClose }: { onClose: () => void }) => {
             </div>
             {blocked && (
                 <p className="text-[13px]">
-                    You cannot ask right now, but what you pick can wait in
-                    line.
+                    You cannot ask right now, but a draft is ready for later.
                 </p>
             )}
             <WhenAsking />

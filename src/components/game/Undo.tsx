@@ -1,10 +1,13 @@
 /** "Undo, 24 s": takes a misclick back while there is still time. */
 import { useStore } from "@nanostores/react";
 
+import { openCard } from "@/components/cards/holding";
 import { Undo2 } from "@/components/icons";
 import {
     asks,
     gameNow,
+    isPhotoKey,
+    nextPhotoKey,
     records,
     replies,
     replyOf,
@@ -66,7 +69,10 @@ export const UndoAsk = ({
     <Button
         seconds={seconds}
         className={className}
-        onClick={() => undoAsk(askKey)}
+        onClick={() => {
+            const photo = isPhotoKey(askKey);
+            if (undoAsk(askKey) && photo) openCard.set(nextPhotoKey(askKey));
+        }}
     />
 );
 

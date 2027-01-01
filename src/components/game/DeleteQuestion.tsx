@@ -15,7 +15,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { questions } from "@/lib/context";
 import { mySide } from "@/lib/game/clock";
-import { requests } from "@/lib/game/ledger";
+import {
+    askOf,
+    dropPhotoDraft,
+    type PhotoDraft,
+    putPhotoDraft,
+    requests,
+} from "@/lib/game/ledger";
 import {
     askToTakeBack,
     canDeleteAlone,
@@ -46,6 +52,19 @@ export const trashDraft = (key: number) => {
     });
 };
 
+/** The same for a photo question, which is only a record. */
+export const trashPhotoDraft = (draft: PhotoDraft) => {
+    dropPhotoDraft(draft.key);
+    noticeToast(Trash2, "Draft deleted", {
+        detail: "Tap to undo",
+        toastId: `trash-${draft.key}`,
+        autoClose: 6000,
+        onOpen: () => {
+            if (!askOf(draft.key)) putPhotoDraft(draft);
+        },
+    });
+};
+
 export const DeleteQuestion = ({
     questionKey,
     name,
@@ -56,8 +75,8 @@ export const DeleteQuestion = ({
     /** "question 3", "this photo question". */
     name: string;
     className: string;
-    /** Takes back what has no answer yet; a map question becomes a draft. */
-    back?: "photo" | "draft";
+    /** Takes back what has no answer yet: it becomes a draft. */
+    back?: boolean;
 }) => {
     useStore(questions);
     const side = mySide(useStore(hider).enabled);
@@ -111,8 +130,8 @@ export const DeleteQuestion = ({
                     <AlertDialogDescription>
                         {alone
                             ? "This cannot be undone."
-                            : back === "draft"
-                              ? "Once they agree it is a draft again, which you can change or delete."
+                            : back
+                              ? "Once they agree it is a draft again, which you can send later or delete."
                               : `Once they agree it is gone for everyone, with its answer.${name.includes("photo") ? "" : " To take it only off your own map, use Ignore."}`}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
@@ -120,7 +139,7 @@ export const DeleteQuestion = ({
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
                     <AlertDialogAction
                         onClick={() =>
-                            back === "draft"
+                            back
                                 ? askToTakeBack(questionKey)
                                 : deleteQuestion(questionKey)
                         }

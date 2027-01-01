@@ -83,7 +83,7 @@ import { answerMinutes, MINUTE, readRulesFrom, subjectOf } from "./rules";
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|wait-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-|resume-|sent-|got-)/;
+    /^q:(game|hold|queue|wait-|pdraft-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-|resume-|sent-|got-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -95,7 +95,7 @@ const local = persistentAtom<Records>(
 export const gameNow = () => Date.now() + (room.get()?.state.clockOffset ?? 0);
 
 /** What the seekers plan to ask; the phone of a hider shows nothing of it. */
-const PLANS = /^q:(queue$|wait-)/;
+const PLANS = /^q:(queue$|wait-|pdraft-)/;
 
 let last: { text: string; value: Records } = { text: "{}", value: {} };
 /** All records of the game. The room changes with every sync, these rarely. */
@@ -584,7 +584,86 @@ export const unqueue = (key?: unknown) => {
     if ((all[OLD_QUEUE] as Queue | undefined)?.key === gone) {
         changes[OLD_QUEUE] = null;
     }
+    // One of an older version has no draft of its own to go back to
+    const draft = photoDrafts.get().find((d) => d.key === gone);
+    if (draft && !all[draftName(draft.key)]) {
+        changes[draftName(draft.key)] = draft;
+    }
     if (Object.keys(changes).length) writeRecords(changes);
+};
+
+/* Photo questions which are not asked yet */
+
+/**
+ * Record `q:pdraft-<key>`: a photo question the seekers keep ready. Shared among
+ * them like a draft on the map, and like the waiting list not shown to hiders.
+ */
+export interface PhotoDraft extends Required<Queue> {
+    /** Name of the seeker who made it; empty once it was taken back. */
+    by: string;
+    at: number;
+    /** How many questions were on the map before it; without it, the last. */
+    place?: number;
+}
+
+const draftName = (key: number) => `q:pdraft-${key}`;
+
+/** The one which waits in line is a draft still, whichever version put it there. */
+export const photoDrafts = computed(
+    [records, list<PhotoDraft>("q:pdraft-"), waiting],
+    (all, own, queued): PhotoDraft[] => [
+        ...own.filter((d) => all[`q:ask-${d.key}`] === undefined),
+        ...queued.flatMap(({ key, photo, by, at }) =>
+            photo && !all[draftName(key)] ? [{ key, photo, by, at }] : [],
+        ),
+    ],
+);
+
+/** Keeps a photo question ready, and returns its key; each only once. */
+export const draftPhoto = (photo: PhotoDraft["photo"]) => {
+    const known = photoDrafts
+        .get()
+        .find((d) => d.photo.subject === photo.subject);
+    if (known) return known.key;
+    const key = Math.random();
+    putPhotoDraft({
+        key,
+        photo,
+        by: room.get()?.name ?? "",
+        at: Math.round(gameNow()),
+        place: questions.get().filter((q) => !isOfCurse(q)).length,
+    });
+    return key;
+};
+
+export const putPhotoDraft = (draft: PhotoDraft) =>
+    writeRecords({ [draftName(draft.key)]: draft }, { soon: true });
+
+export const dropPhotoDraft = (key: number) => {
+    const all = records.get();
+    const changes: Records = { [draftName(key)]: null };
+    if (all[`q:wait-${key}`]) changes[`q:wait-${key}`] = null;
+    if (oldKey() === key) changes[OLD_QUEUE] = null;
+    writeRecords(changes, { soon: true });
+};
+
+/** A photo question asked again needs a new key; every phone finds the same. */
+export const nextPhotoKey = (key: number) => (key + 0.38196601) % 1;
+
+/** The records which make a photo question that was asked a draft again. */
+export const photoAsDraft = (key: number): Records => {
+    const asked = isPhotoKey(key) ? askOf(key) : undefined;
+    if (!asked) return {};
+    const again = nextPhotoKey(key);
+    const { subject, label } = asked;
+    return {
+        [draftName(again)]: {
+            key: again,
+            photo: { subject, label },
+            by: "",
+            at: Math.round(gameNow()),
+        } satisfies PhotoDraft,
+    };
 };
 
 /** Moves a question one place up (-1) or down (1). */
@@ -744,6 +823,9 @@ export const sendPhotoAsk = (
                 ),
                 cost: 1,
             } satisfies Ask,
+            ...(records.get()[draftName(key)] !== undefined && {
+                [draftName(key)]: null,
+            }),
         },
         { soon: true },
     );
@@ -1100,9 +1182,6 @@ const enforceUndos = (now: number, seeking: boolean) => {
  * same time. `key` is that of the waiting question.
  */
 export const movedBack = atom<{ key: number; first: number } | null>(null);
-
-/** A photo question asked again needs a new key; every phone finds the same. */
-const nextPhotoKey = (key: number) => (key + 0.38196601) % 1;
 
 /** Puts all but one of the open questions back to the front of the list. */
 const resolveCrossing = (now: number) => {

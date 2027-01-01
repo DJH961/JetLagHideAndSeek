@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { numberQuestions } from "@/lib/numbering";
+import { numberQuestions, withPhotoDrafts } from "@/lib/numbering";
 import type { Questions } from "@/maps/schema";
 
 const list = (...keys: number[]) => keys.map((key) => ({ key })) as Questions;
@@ -21,6 +21,14 @@ describe("numbering of questions", () => {
     it("keeps the list order without photos or times", () => {
         const found = numberQuestions(list(1, 2, 3), [map(2, 0), map(3, 0)]);
         expect(inOrder(found)).toEqual([1, 2, 3]);
+    });
+
+    it("keeps a photo draft where it was added", () => {
+        const list = [{ key: 1 }, { key: 2 }];
+        const drafts = [{ key: 9 }, { key: 7, place: 1 }, { key: 8, place: 1 }];
+        expect(withPhotoDrafts(list, drafts).map((x) => x.key)).toEqual([
+            1, 7, 8, 2, 9,
+        ]);
     });
 
     it("counts in the order asked, photos between, drafts last", () => {

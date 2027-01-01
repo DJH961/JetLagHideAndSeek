@@ -71,7 +71,7 @@ import {
     unqueue,
     waiting,
 } from "@/lib/game/ledger";
-import { deadlineOf, isRevealed } from "@/lib/game/model";
+import { deadlineOf, isRevealed, type Queue } from "@/lib/game/model";
 import { resting, stopForRest } from "@/lib/game/resting";
 import { subjectOf } from "@/lib/game/rules";
 import { useSending } from "@/lib/game/sending";
@@ -193,44 +193,56 @@ const LateNote = ({ askKey }: { askKey: number }) => {
 };
 
 /** Sends a draft, or lets it wait until asking is allowed. */
-const DraftActions = ({
+export const DraftActions = ({
     question,
+    photo,
+    problem: given = null,
     lineMissing,
     start,
 }: {
-    question: Question;
-    lineMissing: boolean;
+    /** The map question, or */
+    question?: Question;
+    /** the photo question. */
+    photo?: Required<Queue>;
+    /** Why it cannot be sent in this game. */
+    problem?: string | null;
+    lineMissing?: boolean;
     /** Only the start of a thermometer goes out. */
     start?: boolean;
 }) => {
+    const wish: Queue = photo ?? { key: question!.key };
+    const { key } = wish;
     const now = useStore(second) || gameNow();
     const game = useAsked();
     useStore(gameClock);
     useStore(hold);
-    const blocked = blockedNow(now, question.key);
+    const blocked = blockedNow(now, key);
     const list = useStore(waiting);
-    const place = list.findIndex((w) => w.key === question.key);
+    const place = list.findIndex((w) => w.key === key);
     const others = useStore(touches);
     /** Another seeker is at it: the next tap sends all the same. */
-    const busy = busyWith(others, question.key);
+    const busy = busyWith(others, key);
     const [anyway, setAnyway] = useState(false);
     useEffect(() => {
         if (!busy) setAnyway(false);
     }, [busy]);
-    const state = stateOf(subjectOf(question), game);
+    const state = stateOf(
+        photo ? photo.photo.subject : subjectOf(question!),
+        game,
+    );
     const $numbers = useStore(numbers);
     const chosen = useEdition();
     useStore(houseRules);
-    const data = question.data as any;
+    const data = question?.data as any;
     const wanted =
-        question.id === "radius"
+        question?.id === "radius"
             ? { value: data.radius, unit: data.unit }
-            : question.id === "thermometer"
+            : question?.id === "thermometer"
               ? data.distance
               : undefined;
     const problem = wanted
-        ? problemOf(question.id as "radius" | "thermometer", wanted, chosen)
-        : null;
+        ? problemOf(question!.id as "radius" | "thermometer", wanted, chosen)
+        : given;
     const number =
         blocked?.why === "waiting" ? ($numbers.get(blocked.key) ?? 0) : 0;
 
@@ -243,7 +255,7 @@ const DraftActions = ({
                 <button
                     type="button"
                     className={cn(actionClass, "shrink-0 font-normal")}
-                    onClick={() => unqueue(question.key)}
+                    onClick={() => unqueue(key)}
                 >
                     Do not ask
                 </button>
@@ -265,7 +277,7 @@ const DraftActions = ({
                     <button
                         type="button"
                         className={cn(actionClass, "shrink-0 font-normal")}
-                        onClick={() => objectToBlock({ key: question.key })}
+                        onClick={() => objectToBlock(wish)}
                     >
                         Problem?
                     </button>
@@ -273,7 +285,7 @@ const DraftActions = ({
                 <button
                     type="button"
                     className={cn(actionClass, "shrink-0 font-normal")}
-                    onClick={() => unqueue(question.key)}
+                    onClick={() => unqueue(key)}
                 >
                     Do not ask
                 </button>
@@ -300,7 +312,7 @@ const DraftActions = ({
                 onClick={() => {
                     if (busy && !anyway) return setAnyway(true);
                     setAnyway(false);
-                    askOrExplain({ key: question.key });
+                    askOrExplain(wish);
                 }}
             >
                 {!blocked && !state.blocked && !problem && !lineMissing && (
@@ -315,7 +327,7 @@ const DraftActions = ({
                     : busy && anyway
                       ? `${busy} is still changing it. Send anyway?`
                       : lineMissing
-                        ? question.id === "weather"
+                        ? question?.id === "weather"
                             ? "Waiting for the weather"
                             : "Choose your line below"
                         : (problem ??
@@ -363,7 +375,7 @@ export interface Picker {
 }
 
 /** Whose draft it is, in the colour of that seeker everywhere. */
-const Maker = ({ name }: { name: string }) => (
+export const Maker = ({ name }: { name: string }) => (
     <span
         className="inline-block max-w-full truncate rounded px-1.5 align-bottom text-xs font-semibold text-white"
         style={{ backgroundColor: playerColor(name) }}
@@ -1180,7 +1192,7 @@ export const QuestionCard = ({
                         <DeleteQuestion
                             questionKey={questionKey}
                             name={`question ${number}`}
-                            back="draft"
+                            back
                             className={cn(actionClass, "shrink-0 font-normal")}
                         />
                     </div>
