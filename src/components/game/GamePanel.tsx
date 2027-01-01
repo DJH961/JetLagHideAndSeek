@@ -17,6 +17,8 @@ import {
     Plus,
     Trophy,
 } from "@/components/icons";
+import { peopleOf } from "@/components/people/Plate";
+import { Portraits } from "@/components/people/Portrait";
 import { Sheet } from "@/components/share/parts";
 import { PlayerMarkers } from "@/components/tabs/markers";
 import { Pair, Row, Rows, Sign } from "@/components/tabs/parts";
@@ -58,7 +60,6 @@ import { needsYou } from "@/lib/game/needsYou";
 import { standstill } from "@/lib/game/resting";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";
-import { initialsOf } from "@/lib/seekersOnMap";
 import { players } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
 import { teamText } from "@/lib/team";
@@ -80,12 +81,6 @@ const useSeekers = (hiderIds?: string[]) =>
             hiderIds ? !hiderIds.includes(p.clientId) : p.role !== "hider",
         )
         .map((p) => p.name || "Unnamed");
-
-/** The first letters of one hider, the number of several. */
-const hidersMark = ({ hiders, team }: GameClock) =>
-    hiders.length > 1
-        ? `${hiders.length}`
-        : initialsOf(hiders[0]?.name || team);
 
 /** In a room the round starts from the set-up. */
 const Before = () => {
@@ -298,7 +293,19 @@ const Running = ({ clock }: { clock: GameClock }) => {
         <Sign
             {...(hidersText(clock) === "Hiders"
                 ? { icon: HiderIcon }
-                : { letter: hidersMark(clock) })}
+                : {
+                      disc: (
+                          <Portraits
+                              names={peopleOf({
+                                  team: clock.team,
+                                  names: clock.hiders
+                                      .map((h) => h.name)
+                                      .filter(Boolean),
+                              })}
+                              className="ml-1 size-10 rounded border-2 border-white"
+                          />
+                      ),
+                  })}
             title={hidesText(hidersText(clock))}
             sub={seekText(seekers)}
             right={seekers.length > 0 && <PlayerMarkers names={seekers} />}
