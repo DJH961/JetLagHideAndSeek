@@ -58,8 +58,8 @@ export const PlayerMarkers = ({
     const shown =
         names.length > max ? names.slice(0, Math.max(0, max - 1)) : names;
     const more = names.length - shown.length;
-    // Dashed ones would be hard to read over each other
-    const overlap = old ? "" : "[&:not(:first-child)]:-ml-2";
+    // Close together, but never over the letters of the one before
+    const overlap = old ? "" : "[&:not(:first-child)]:ml-0";
     return (
         <span
             aria-hidden

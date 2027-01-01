@@ -5,10 +5,12 @@ import type { OverlayPoint } from "@/lib/mapOverlays";
 import {
     initials,
     initialsOf,
+    letterSize,
     lookOf,
     looks,
     PICTURE,
     PLAYER_COLORS,
+    tileOf,
 } from "@/lib/portraits";
 import { roomName } from "@/lib/share/incoming";
 import { TEAM_SIZE } from "@/lib/team";
@@ -18,8 +20,6 @@ const SHAPE =
 const DARK = "#1b2838";
 /** Behind the symbol of the seekers. */
 const SLATE = "#34475b";
-/** White letters cannot be read on the yellow itself. */
-const DEEP_YELLOW = "#b86f00";
 /** How much bigger after a tap. */
 const BIG = 1.6;
 
@@ -29,13 +29,16 @@ export const escapeHtml = (text: string) =>
 interface Face {
     ring: string;
     deep: string;
+    /** The colour of the letters. */
+    ink: string;
     text: string;
     picture?: string;
 }
 
 const colors = (id: string) => {
+    // The second colour for yellow as well, or its ring could not be seen
     const [ring, deep] = PLAYER_COLORS[id] ?? PLAYER_COLORS.blue;
-    return { ring, deep: id === "yellow" ? DEEP_YELLOW : deep };
+    return { ring, deep, ink: tileOf(id).text };
 };
 
 const facesOf = ({ player, color }: OverlayPoint): Face[] => {
@@ -48,7 +51,8 @@ const facesOf = ({ player, color }: OverlayPoint): Face[] => {
             {
                 ring: color ?? plain.ring,
                 deep: color ?? plain.deep,
-                text: you ? "You" : "?",
+                ink: "#fff",
+                text: you ? "YOU" : "?",
             },
         ];
     }
@@ -66,22 +70,16 @@ const facesOf = ({ player, color }: OverlayPoint): Face[] => {
     });
 };
 
-/** Sizes by the number of letters, alone and in one half. */
-const SIZES = [
-    [19, 19, 14, 10.5],
-    [13, 13, 9, 6.5],
-];
-
-const letters = (text: string, x: number, half: boolean) => {
-    const size = SIZES[half ? 1 : 0][Math.min([...text].length, 3)];
-    return `<text x="${x}" y="${20 + size * 0.36}" font-size="${size}">${escapeHtml(text)}</text>`;
+const letters = (text: string, ink: string, x: number, half: boolean) => {
+    const size = letterSize(text, half ? 10.5 : 21.5, half ? 17 : 25);
+    return `<text x="${x}" y="${20 + size * 0.35}" font-size="${size}" style="fill:${ink}">${escapeHtml(text)}</text>`;
 };
 
-const face = ({ deep, text, picture }: Face, x: number, width: number) =>
+const face = ({ deep, ink, text, picture }: Face, x: number, width: number) =>
     `<rect x="${x}" y="6" width="${width}" height="28" fill="${deep}"/>${
         picture
             ? `<image href="${picture}" x="${x}" y="6.5" width="${width}" height="27" preserveAspectRatio="xMidYMid slice"/>`
-            : letters(text, x + width / 2, width < 20)
+            : letters(text, ink, x + width / 2, width < 20)
     }`;
 
 /** The ring, in as many equal parts as there are players. */
