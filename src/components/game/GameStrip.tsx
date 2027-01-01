@@ -11,6 +11,7 @@ import {
     Timer,
     TriangleAlert,
 } from "@/components/icons";
+import { peopleOf } from "@/components/people/Plate";
 import { Portrait } from "@/components/people/Portrait";
 import { Safe } from "@/components/Safe";
 import { SearchSlot } from "@/components/stations/EndgameBar";
@@ -96,12 +97,16 @@ export const useClockText = (clock: GameClock) => {
 /** The pictures of those who hide, for whom there is one. */
 const Hiding = ({ clock, crowded }: { clock: GameClock; crowded: boolean }) => {
     const all = useStore(looks);
-    return clock.hiders
-        .filter(({ name }) => all[name]?.picture)
+    const people = peopleOf({
+        team: clock.team,
+        names: clock.hiders.map((h) => h.name).filter(Boolean),
+    });
+    return people
+        .filter((name) => all[name]?.picture)
         .slice(0, 2)
-        .map(({ clientId, name }) => (
+        .map((name, i) => (
             <Portrait
-                key={clientId}
+                key={i}
                 name={name}
                 // Next to several other things a small phone has no room
                 className={cn(
