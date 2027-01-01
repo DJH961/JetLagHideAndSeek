@@ -1030,6 +1030,7 @@ export const STORED_KEYS = [
     "curseCasting",
     "cursePopups",
     "curseSecrets",
+    "startValues",
     "curseStarts",
     "curseTold",
     "curseSeen",
