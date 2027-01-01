@@ -68,6 +68,8 @@ Each question stands with its kind and has its own switch. Places: see [places.m
 | Lake shore                                                 | Measuring                           |
 | Place name ending (fixed list, such as -ingen, -wil, -ach) | Matching                            |
 
+The distances of the tentacles are the usual ones; they follow the house rules if those are changed.
+
 That is 15 questions, plus 3 photos (Döner menu board, village fountain or statue, bakery counter): 18 in all.
 "Nearest foreign country" is switched on as well. There are no regional curses.
 
@@ -135,9 +137,7 @@ April to early May looks best, if the Radolfzell to Friedrichshafen dates allow 
 Before going live:
 
 - The owner's yes on the new pictures.
-- Full tests, types, lint and build on the last commit.
-- A round on two simulated phones (light and dark, 390 and 320 px).
-- Merge with the new look (`feat/show-look`). The new icons need solid versions there.
+- Merge with the new look (`feat/show-look`).
 
 Before the game:
 
