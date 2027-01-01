@@ -1,6 +1,6 @@
 /**
- * The faint stripes and the number on parts walked more than once, in pixels
- * of the screen. They keep clear of all other lines, corners and ends.
+ * The faint stripes, the bars at both ends and the number on parts walked more
+ * than once, in pixels of the screen. They keep clear of all other lines, corners and ends.
  */
 import { cellKey, toSegment, type Trail } from "@/lib/walkTrail";
 
@@ -30,6 +30,8 @@ export const sizesAt = (zoom: number): Sizes => {
 
 export interface Marks {
     stripes: [x1: number, y1: number, x2: number, y2: number][];
+    /** Across the line, where a part walked more than once begins and ends. */
+    bars: Marks["stripes"];
     chips: (Point & { times: number })[];
 }
 
@@ -91,8 +93,11 @@ export const marksOf = (
     dots: Point[] = [],
 ): Marks => {
     const stripes: Marks["stripes"] = [];
+    const bars: Marks["bars"] = [];
     const chips: Marks["chips"] = [];
-    if (!pitch || nodes.length === 0) return { stripes, chips };
+    /** Two parts which meet share one bar. */
+    const barred = new Set<number>();
+    if (!pitch || nodes.length === 0) return { stripes, bars, chips };
 
     /** Free from the middle of another line, so that a junction is plain. */
     const clear = core / 2 + pitch * 0.85;
@@ -150,15 +155,13 @@ export const marksOf = (
         const place = new Map(own.map((id, i) => [id, i]));
         // The same street going on beyond an end is no other line
         const beyond = new Set<number>();
-        const goesOn = [ids[0], ids[ids.length - 1]].map((end, i) => {
+        [ids[0], ids[ids.length - 1]].forEach((end, i) => {
             let node = end;
             let edge = i ? own[own.length - 1] : own[0];
             let sum = 0;
-            let striped = false;
             while (at[node].length === 2 && sum < clear * 3) {
                 const next = at[node][0] === edge ? at[node][1] : at[node][0];
                 if (place.has(next) || beyond.has(next)) break;
-                if (sum === 0) striped = edges[next].times > 1;
                 beyond.add(next);
                 node = edges[next].a === node ? edges[next].b : edges[next].a;
                 sum += Math.max(
@@ -170,7 +173,6 @@ export const marksOf = (
                 );
                 edge = next;
             }
-            return striped;
         });
         const others = (s: number) => (id: number) => {
             if (beyond.has(id)) return true;
@@ -277,6 +279,7 @@ export const marksOf = (
                           fits(s, chip.height / 2 + core / 2, overDot),
                       )?.s
                 : undefined);
+        const clearEnds = [...free];
         if (chipAt !== undefined) {
             chips.push({ ...placeAt(chipAt), times });
             const reach = reachOf(chipAt) + pitch * 0.75;
@@ -285,36 +288,82 @@ export const marksOf = (
             }
         }
 
+        // Bars across the line where the part begins and ends. At a junction
+        // just beside it, so that it stays plain
+        const reach = core / 2 + 1.1;
+        [0, length].forEach((end, i) => {
+            const node = ids[i ? ids.length - 1 : 0];
+            const ahead = i ? -1 : 1;
+            let s = end;
+            if (at[node].length > 2) {
+                const open = free.length - 1;
+                let k = i ? open : 0;
+                while (k >= 0 && k <= open && !clearEnds[k]) k += ahead;
+                if (k < 0 || k > open) return;
+                s = k * step - ahead * pitch * 0.35;
+            } else if (barred.has(node)) return;
+            if (length < pitch * 2) return;
+            barred.add(node);
+            const { x, y } = placeAt(s);
+            const under = chips[chips.length - 1];
+            if (
+                chipAt !== undefined &&
+                Math.abs(under.x - x) < chip.width / 2 + 1 &&
+                Math.abs(under.y - y) < chip.height / 2 + 1
+            ) {
+                return;
+            }
+            const angle = angleAt(s, core / 2) + Math.PI / 2;
+            const dx = Math.cos(angle) * reach;
+            const dy = Math.sin(angle) * reach;
+            bars.push([x - dx, y - dy, x + dx, y + dy]);
+        });
+
+        // The stripes count: pairs for twice, threes for three times
+        const group = Math.min(times, 4);
+        const tight = pitch * 0.5;
         const half = core / 2 - 0.5;
+        const stripeAt = (s: number): Marks["stripes"][number] => {
+            const { x, y } = placeAt(s);
+            const angle = angleAt(s, core / 2) - SLANT;
+            const long = half / Math.sin(SLANT);
+            const dx = Math.cos(angle) * long;
+            const dy = Math.sin(angle) * long;
+            return [x - dx, y - dy, x + dx, y + dy];
+        };
         let last: Marks["stripes"][number] | null = null;
         for (const [a, b] of gaps()) {
-            // Where the street goes on striped the distance goes on as well
-            const from = a > 0 ? a : pitch * (goesOn[0] ? 0.5 : 0.8);
-            const to =
-                b < length ? b : length - pitch * (goesOn[1] ? 0.5 : 0.8);
-            const pieces = Math.round((to - from) / pitch);
-            // One or two alone look like dirt
-            if (pieces < 2) continue;
-            for (let i = 0; i <= pieces; i++) {
-                const s = from + ((to - from) * i) / pieces;
-                const { x, y } = placeAt(s);
-                const angle = angleAt(s, core / 2) - SLANT;
-                const long = half / Math.sin(SLANT);
-                const dx = Math.cos(angle) * long;
-                const dy = Math.sin(angle) * long;
-                const stripe: Marks["stripes"][number] = [
-                    x - dx,
-                    y - dy,
-                    x + dx,
-                    y + dy,
-                ];
-                if (last && tooNear(last, stripe, pitch * 0.45)) continue;
-                stripes.push(stripe);
-                last = stripe;
+            // Clear of the bars at the ends
+            const from = a > 0 ? a : pitch * 0.9;
+            const to = b < length ? b : length - pitch * 0.9;
+            const wide = (group - 1) * tight;
+            if (to - from < wide) continue;
+            const groups = Math.max(
+                1,
+                Math.round((to - from - wide) / (wide + pitch * 2.4)) + 1,
+            );
+            const period = groups > 1 ? (to - from - wide) / (groups - 1) : 0;
+            const first = groups > 1 ? from : (from + to - wide) / 2;
+            for (let i = 0; i < groups; i++) {
+                const marks: Marks["stripes"] = [];
+                for (let k = 0; k < group; k++) {
+                    marks.push(stripeAt(first + i * period + k * tight));
+                }
+                // A group with one left out would say another number
+                const all = last ? [last, ...marks] : marks;
+                if (
+                    all.some(
+                        (x, k) => k > 0 && tooNear(all[k - 1], x, pitch * 0.25),
+                    )
+                ) {
+                    continue;
+                }
+                stripes.push(...marks);
+                last = marks[group - 1];
             }
         }
     }
-    return { stripes, chips };
+    return { stripes, bars, chips };
 };
 
 /** Whether two stripes come nearer to each other than `least`. */

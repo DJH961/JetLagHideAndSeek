@@ -37,10 +37,15 @@ export const WalkLegend = () => {
                         <path d="M5 7H43" stroke={middle} strokeWidth="5.4" />
                     </g>
                     <path
-                        d="M5.500 9.400l3.800-4.800M11.500 9.400l3.800-4.800M32.700 9.400l3.800-4.800M38.700 9.400l3.800-4.800"
+                        d="M7.400 9.400l3.800-4.800M11 9.400l3.800-4.800M33.200 9.400l3.800-4.800M36.800 9.400l3.800-4.800"
                         stroke={look.stripe}
                         strokeOpacity={look.stripeOpacity}
                         strokeWidth="1.3"
+                    />
+                    <path
+                        d="M5.500 3.300v7.400M42.500 3.300v7.400"
+                        stroke={look.stripe}
+                        strokeWidth="1.8"
                     />
                     <foreignObject x="15.500" y="1" width="17" height="12">
                         <span

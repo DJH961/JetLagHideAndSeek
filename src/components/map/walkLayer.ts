@@ -272,16 +272,19 @@ export const attachWalk = (map: L.Map) => {
             search?.state === "ready"
                 ? search.locations.map((x) => map.project([x.lat, x.lng], zoom))
                 : [];
-        const { stripes, chips } = marksOf(trail, points, sizes, dots);
-        ink(
-            look.stripe,
-            1.2 + (core - 4.6) * 0.16,
-            stripes.map(([ax, ay, bx, by]) => [
-                { x: ax, y: ay },
-                { x: bx, y: by },
-            ]),
-            { opacity: look.stripeOpacity, lineCap: "butt" },
-        );
+        const { stripes, bars, chips } = marksOf(trail, points, sizes, dots);
+        const lineOf = ([ax, ay, bx, by]: (typeof stripes)[number]) => [
+            { x: ax, y: ay },
+            { x: bx, y: by },
+        ];
+        ink(look.stripe, 1.2 + (core - 4.6) * 0.16, stripes.map(lineOf), {
+            opacity: look.stripeOpacity,
+            lineCap: "butt",
+        });
+        ink(look.stripe, 1.8 + (core - 4.6) * 0.16, bars.map(lineOf), {
+            opacity: 1,
+            lineCap: "butt",
+        });
         const { width, height } = sizes.chip;
         for (const { x, y, times } of chips) {
             const icon = L.divIcon({

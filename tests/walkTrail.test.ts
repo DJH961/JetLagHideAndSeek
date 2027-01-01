@@ -209,7 +209,7 @@ describe("the stripes", () => {
                         (ax + bx - cx - dx) / 2,
                         (ay + by - cy - dy) / 2,
                     );
-                    expect(away).toBeGreaterThan(SIZES.pitch * 0.6);
+                    expect(away).toBeGreaterThan(SIZES.pitch * 0.45);
                 }
             });
             // Nothing on a junction
@@ -225,6 +225,32 @@ describe("the stripes", () => {
             });
         });
     }
+
+    it("count the visits in groups, between two bars", () => {
+        const there: [number, number][] = [
+            [0, 0],
+            [120, 0],
+        ];
+        for (const times of [2, 3]) {
+            const corners = [...Array(times)].flatMap((_, i) =>
+                i % 2 ? [...there].reverse() : there,
+            );
+            const { trail, stripes, bars } = drawn(corners);
+            expect(trail.stretches.map((x) => x.times)).toContain(times);
+            const own = stripes.map(([ax, , bx]) => (ax + bx) / 2);
+            own.sort((a, b) => a - b);
+            const sizes: number[] = [];
+            own.forEach((x, i) => {
+                if (i && x - own[i - 1] < SIZES.pitch)
+                    sizes[sizes.length - 1]++;
+                else sizes.push(1);
+            });
+            expect(sizes.length).toBeGreaterThan(2);
+            expect(sizes).toContain(times);
+            expect(sizes).not.toContain(1);
+            expect(bars.length).toBeGreaterThanOrEqual(2);
+        }
+    });
 
     it("leave the dot of the station free of numbers", () => {
         const { trail, points, chips } = drawn([
@@ -245,7 +271,7 @@ describe("the stripes", () => {
             ]),
         ]);
         const marks = marksOf(trail, trail.nodes, sizesAt(14));
-        expect(marks).toEqual({ stripes: [], chips: [] });
+        expect(marks).toEqual({ stripes: [], bars: [], chips: [] });
         // Too short for a number, until one zooms in
         expect(
             marksOf(
