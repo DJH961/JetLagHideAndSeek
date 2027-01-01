@@ -101,7 +101,8 @@ Run on 31 December with `python -I scripts/areas/check_questions.py lake-constan
 | Measuring 7-Eleven                        | No reason measured                  |
 
 The cinema and hospital figures are from the plan and were not run again.
-Every game, not only here, now has a switch for each tentacle.
+Every game, not only here, now has a switch for each tentacle, one for its other distance (off at first), and
+switches for the custom questions.
 
 ## The ticket
 
@@ -146,7 +147,7 @@ Before the game:
 - Look at the closures again in March.
 - Test outside with real phones.
 
-Not decided: an offer "large game, 1 km" with the area, and switches for divisions, custom questions,
+Not decided: an offer "large game, 1 km" with the area, and switches for division levels,
 radar and thermometer as a whole.
 
 Later, perhaps: regional curses, zone Süd, a warning for last trains, moving or renaming listed stations,
