@@ -79,7 +79,7 @@ export const useOpenAnswers = () => {
                           number: $numbers.get(ask.key) || 0,
                           open: () => openAsk(ask),
                           title: "Answer sent",
-                          detail: `${sentence(nameOf(ask))}. Seekers see it in`,
+                          detail: `${sentence(nameOf(ask))}, ${ask.label}`,
                       },
                   ]
                 : [];
