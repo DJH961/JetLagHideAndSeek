@@ -426,17 +426,23 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                         className="size-[34px]"
                     />
                     <span className="min-w-0 flex-1 break-words">
-                        <span className="block text-[15px] font-semibold leading-tight">
-                            Photo: {name}{" "}
-                            {!collapsed && (
-                                <>
-                                    <PhotoEndgameFlag askKey={askKey} />
+                        {collapsed ? (
+                            <span className="block text-[13px] font-semibold">
+                                Photo: {name}
+                            </span>
+                        ) : (
+                            <>
+                                <span className="block font-show text-[14px] leading-tight max-[359px]:text-[13px]">
+                                    Photo <PhotoEndgameFlag askKey={askKey} />
                                     <RandomizedFlag askKey={askKey} />
-                                </>
-                            )}
-                        </span>
+                                </span>
+                                <span className="block text-[15px] font-semibold leading-tight">
+                                    {name}
+                                </span>
+                            </>
+                        )}
                         {collapsed && (
-                            <span className="block text-[13px] text-muted-foreground">
+                            <span className="block text-xs text-muted-foreground">
                                 <PhotoEndgameFlag askKey={askKey} />
                                 <RandomizedFlag askKey={askKey} />
                                 {known && isPlayed(known.outcome) ? (

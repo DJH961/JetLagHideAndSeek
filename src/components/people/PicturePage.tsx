@@ -283,7 +283,8 @@ export const PicturePage = () => {
                     <Note>Also the colour of {others.join(", ")}</Note>
                 </div>
             )}
-            <Pair className="mx-2">
+            {/* In reach also while the panel covers only half the map */}
+            <Pair className="sticky bottom-0 bg-background px-2 py-2">
                 {photo ? (
                     <>
                         <button
