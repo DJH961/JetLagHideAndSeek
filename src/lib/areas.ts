@@ -210,6 +210,17 @@ export const manifestSchema = z
                 detail: z.string().optional(),
                 outline: z.array(lngLat).min(4),
                 stations: z.array(readyStationSchema),
+                /**
+                 * What a game here starts with, in place of what its size
+                 * suggests. Without `minutes` the hiding time of the rulebook.
+                 */
+                start: z
+                    .object({
+                        size: z.enum(["small", "medium", "large"]),
+                        minutes: z.number().int().positive().optional(),
+                    })
+                    .strict()
+                    .optional(),
                 /** Owns station edits saved before there were several. */
                 legacyStationEdits: z.boolean().optional(),
             })

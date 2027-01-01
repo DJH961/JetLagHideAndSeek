@@ -47,8 +47,8 @@ import {
 import type { TabPage } from "@/components/tabs/TabPages";
 import { RawInput } from "@/components/ui/input";
 import { UnitSelect } from "@/components/UnitSelect";
-import { applyEdition, applyGameSize } from "@/lib/applyEdition";
-import { areaLabel } from "@/lib/areas";
+import { applyEdition } from "@/lib/applyEdition";
+import { areaLabel, readyPackOf } from "@/lib/areas";
 import {
     customStations,
     disabledStations,
@@ -61,7 +61,13 @@ import {
     trainStations,
     useCustomStations,
 } from "@/lib/context";
-import { type Edition, edition, EDITIONS, type GameSize } from "@/lib/edition";
+import {
+    type Edition,
+    edition,
+    EDITIONS,
+    type GameSize,
+    gameSize,
+} from "@/lib/edition";
 import { defaultTeam, hidersNow } from "@/lib/game/clock";
 import {
     agree,
@@ -89,6 +95,7 @@ import {
 } from "@/lib/game/ledger";
 import { dropProposal, proposals, propose } from "@/lib/game/proposals";
 import { type Preset, PRESET_NAMES, presetOf } from "@/lib/game/ruleChoices";
+import { HIDING_MINUTES } from "@/lib/game/rules";
 import { applyPreset } from "@/lib/game/ruleSets";
 import {
     groupSummary,
@@ -100,9 +107,11 @@ import { seeSetup, setupOnMap } from "@/lib/game/setupPage";
 import { SETUP_SECTIONS, type SetupPage } from "@/lib/gameTab";
 import { hider } from "@/lib/hider";
 import { openPage } from "@/lib/panelPages";
+import { currentAreaKey } from "@/lib/prepareArea";
 import { type Player, players, type Role } from "@/lib/share/gameRoom";
 import { roomName } from "@/lib/share/incoming";
 import { room } from "@/lib/share/roomSession";
+import { chooseSize, isAsSuggested, suggested } from "@/lib/startValues";
 import { teamText } from "@/lib/team";
 import { cn } from "@/lib/utils";
 
@@ -649,12 +658,37 @@ const askSize = (key: "size" | "edition", value: Edition | GameSize) => {
     );
 };
 
+/** Why it starts like this; null once somebody has changed it. */
+const useSuggested = () => {
+    const last = useStore(suggested);
+    const area = useStore(polyGeoJSON);
+    const imperial = useStore(edition) === "imperial";
+    useStore(currentAreaKey);
+    useStore(gameSize);
+    useStore(hidingRadius);
+    useStore(hidingRadiusUnits);
+    useStore(roundPlan);
+    if (!last || !isAsSuggested()) return null;
+    const pack = readyPackOf(area);
+    if (pack?.ready?.start) return `Suggested for ${pack.name}`;
+    const size = Math.round(imperial ? last.km2 / 2.589988 : last.km2);
+    return [
+        `Suggested for ${size.toLocaleString("en")} ${imperial ? "mi²" : "km²"}`,
+        last.stations !== null && ` and ${last.stations} stations`,
+        last.start.dense && ", which are close together",
+    ]
+        .filter(Boolean)
+        .join("");
+};
+
 const Size = () => {
     const locked = useStore(isLocked);
+    const why = useSuggested();
     return (
         <Rows>
             <ChoiceRow
                 title="Game size"
+                hint={why ?? undefined}
                 value={useStore(sizeNow)}
                 options={[
                     { value: "small", label: "Small" },
@@ -662,7 +696,7 @@ const Size = () => {
                     { value: "large", label: "Large" },
                 ]}
                 onChange={(value) =>
-                    locked ? askSize("size", value) : applyGameSize(value)
+                    locked ? askSize("size", value) : chooseSize(value)
                 }
             />
             <ChoiceRow
@@ -686,15 +720,30 @@ const Size = () => {
     );
 };
 
-const HidingTime = () => (
-    <div className="shrink-0 border-y bg-card px-4 py-3">
-        <Minutes
-            label="Hiding time in minutes"
-            value={hidingMinutesOf(useStore(roundPlan), useStore(sizeNow))}
-            onChange={(minutes) => writePlan({ minutes })}
-        />
-    </div>
-);
+const HidingTime = () => {
+    const size = useStore(sizeNow);
+    const minutes = hidingMinutesOf(useStore(roundPlan), size);
+    const why = useSuggested();
+    return (
+        <>
+            <div className="shrink-0 border-y bg-card px-4 py-3">
+                <Minutes
+                    label="Hiding time in minutes"
+                    value={minutes}
+                    onChange={(minutes) => writePlan({ minutes })}
+                />
+            </div>
+            {why && minutes !== HIDING_MINUTES[size] && (
+                <div className="px-4">
+                    <Note>
+                        {why}. The rulebook has {HIDING_MINUTES[size]} minutes
+                        for a {size} game.
+                    </Note>
+                </div>
+            )}
+        </>
+    );
+};
 
 const Team = () => {
     const { usual, name, typed } = useTeam();

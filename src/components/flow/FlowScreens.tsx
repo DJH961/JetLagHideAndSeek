@@ -26,6 +26,7 @@ import { type GameClock, phaseOf } from "@/lib/game/model";
 import { startSetupPage } from "@/lib/game/setupPage";
 import { roundNews } from "@/lib/share/gameEvents";
 import { room } from "@/lib/share/roomSession";
+import { followStartValues } from "@/lib/startValues";
 import { cn } from "@/lib/utils";
 
 import { EndScreen } from "./EndScreen";
@@ -50,6 +51,7 @@ export const FlowScreens = () => {
     const [kickoff, setKickoff] = useState<GameClock | null>(null);
 
     useEffect(startSetupSync, []);
+    useEffect(followStartValues, []);
     useEffect(startSetupPage, []);
 
     const fresh =

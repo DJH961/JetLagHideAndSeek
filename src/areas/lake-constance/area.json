@@ -664,6 +664,7 @@
     "ready": {
         "aliases": ["Bodensee", "Lac de Constance", "Lago di Costanza"],
         "detail": "Germany, Switzerland, Austria",
+        "start": { "size": "large", "minutes": 120 },
         "legacyStationEdits": true,
         "outline": [
             [8.5223, 47.698],
