@@ -3,16 +3,20 @@ export const WALK_LOOK = {
     dark: {
         core: ["#2f7fc4", "#7db4dd", "#c9dfef"],
         edge: ["#0b1d2c", "#0b1d2c", "#0b1d2c"],
+        edgeWidth: 1.5,
         rim: "#0b1620",
-        stripe: "#0b1d2c",
-        stripeOpacity: 0.55,
+        rimWidth: 1.8,
+        rimOpacity: 0.55,
+        lane: "#0b1d2c",
     },
     light: {
-        core: ["#17456f", "#4f8dbd", "#8fbbdb"],
+        core: ["#17456f", "#4f8dbd", "#82b3d8"],
         edge: ["#0c2740", "#2c638e", "#5b93bb"],
+        edgeWidth: 1.4,
         rim: "#ffffff",
-        stripe: "#ffffff",
-        stripeOpacity: 0.72,
+        rimWidth: 2.2,
+        rimOpacity: 0.9,
+        lane: "#ffffff",
     },
 };
 
@@ -31,8 +35,8 @@ const mix = (a: string, b: string, share: number) =>
 export const shadeOf = ([now, half, old]: string[], age: number) =>
     age < 0.5 ? mix(now, half, age * 2) : mix(half, old, age * 2 - 1);
 
-/** So many shades, of a few minutes each. */
-const SHADES = 15;
+/** So many shades, of two minutes each. */
+const SHADES = 30;
 const HOUR_S = 3600;
 
 /** 0 for now up to `SHADES` for an hour ago and before; the middle if unknown. */
