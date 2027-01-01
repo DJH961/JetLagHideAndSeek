@@ -172,6 +172,8 @@ const useNoCardsNotice = () => {
         for (const reply of sent) {
             const ask = list.find((a) => a.key === reply.key);
             if (before.has(reply.key) || !ask) continue;
+            // Its banner says so
+            if (reply.outcome === "veto") continue;
             const reason = noCardsReason(ask, reply, clock, rules);
             if (reason) {
                 noticeToast(CircleSlash, "No cards", {

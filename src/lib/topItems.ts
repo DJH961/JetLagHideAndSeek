@@ -30,6 +30,8 @@ export type TopItem = {
     kind?: Kind;
     /** Over, and about to go. */
     done?: boolean;
+    /** This player did it, so nobody has to notice it: no dot. */
+    mine?: boolean;
     /** How many curses there are. */
     count?: number;
     /** What is read out, if the text alone does not say it. */
@@ -248,7 +250,9 @@ export const setTopItem = (
         }, SAME_MS);
     } else if (news && !(topOpen.get() && isLooking())) {
         topNews.set([...without(topNews.get(), id), id]);
-        topUnseen.set([...without(topUnseen.get(), id), id]);
+        if (!item.mine) {
+            topUnseen.set([...without(topUnseen.get(), id), id]);
+        }
         runNews();
     }
     remember(now);

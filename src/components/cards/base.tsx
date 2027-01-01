@@ -891,7 +891,7 @@ export const QuestionCard = ({
                         onBand
                         className="mr-1 size-[34px]"
                     />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 py-1">
                         <h2 className="break-words font-show text-[14px] leading-tight max-[359px]:text-[13px]">
                             {title} <EndgameFlag askKey={questionKey} />
                             <RandomizedFlag askKey={questionKey} />

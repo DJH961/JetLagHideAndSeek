@@ -16,6 +16,7 @@ import {
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
+import { sendings } from "@/lib/share/handshake";
 import { room } from "@/lib/share/roomSession";
 import { RANK, topFresh, topOpen } from "@/lib/topItems";
 
@@ -273,7 +274,10 @@ export const AnswerTimer = () => {
             about: late ? ["late"] : undefined,
             end: late ? "Late" : end,
             sub: held
-                ? `Seen in ${end}`
+                ? // Sent at once: nothing to count down
+                  end === "0:00"
+                    ? "Sending"
+                    : `Seen in ${end}`
                 : late
                   ? end
                   : waits
@@ -288,6 +292,7 @@ export const AnswerTimer = () => {
             rank: RANK.waiting,
             tone: undefined,
             about: undefined,
+            mine: `ask-${ask.key}` in sendings.get(),
             end: short,
             sub,
             done: false,

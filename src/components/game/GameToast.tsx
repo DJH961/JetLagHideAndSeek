@@ -164,7 +164,7 @@ export const showGameToast = (
                         <s className="line-clamp-1">{label}</s>
                         <span className="block font-semibold">
                             {hiding
-                                ? "You do not answer"
+                                ? "No answer, no cards"
                                 : "The hiders do not answer"}
                         </span>
                     </>
