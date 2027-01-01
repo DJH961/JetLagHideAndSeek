@@ -221,8 +221,8 @@ export const marksOf = (
             .flatMap(([from, to]) => {
                 const list: number[] = [];
                 for (let s = from; s <= to; s += 3) {
-                    // A stripe or two on both sides, or it is too short
-                    const need = reachOf(s) + pitch * 1.5;
+                    // Some stripes on both sides, or it is too short
+                    const need = reachOf(s) + pitch * 2;
                     if (s - need >= from && s + need <= to) list.push(s);
                 }
                 return list;

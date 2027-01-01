@@ -153,7 +153,11 @@ const TOUCH_M = 2.2;
 const LOOP_M = 35;
 /** So far away one has really left. */
 export const LEFT_M = 20;
-const SAME_WAY = Math.cos((38 * Math.PI) / 180);
+const STILL_SAME_WAY = Math.cos((38 * Math.PI) / 180);
+/** A street crossing at a slant is not the same one. */
+const SAME_WAY = Math.cos((25 * Math.PI) / 180);
+/** So many pieces further on, it still has to be the same street. */
+const AHEAD = 5;
 
 const GRID_M = STILL_SAME_M;
 const cell = (x: number, y: number) =>
@@ -173,6 +177,13 @@ interface Node {
     along: number;
     on?: boolean;
 }
+
+const headingAt = (spots: Spot[], i: number): [dx: number, dy: number] => {
+    const a = spots[Math.max(0, i - 2)];
+    const b = spots[Math.min(spots.length - 1, i + 2)];
+    const length = far(a, b) || 1;
+    return [(b.x - a.x) / length, (b.y - a.y) / length];
+};
 
 /** Lays all ways into one net, a second walk along a street on the first. */
 export const trailOf = (ways: Spot[][]): Trail => {
@@ -274,8 +285,10 @@ export const trailOf = (ways: Spot[][]): Trail => {
         spot: Spot,
         dx: number,
         dy: number,
-        reach: number,
+        known: boolean,
     ): number | null => {
+        const reach = known ? STILL_SAME_M : SAME_M;
+        const turned = known ? STILL_SAME_WAY : SAME_WAY;
         let best: number | null = null;
         let least = Infinity;
         const col = Math.floor(spot.x / GRID_M);
@@ -292,7 +305,7 @@ export const trailOf = (ways: Spot[][]): Trail => {
                     if (!back && along - node.along < LOOP_M) continue;
                     if (away > TOUCH_M || !spot.on !== !node.on) {
                         const same = Math.abs(dx * node.dx + dy * node.dy);
-                        if (same < SAME_WAY) continue;
+                        if (same < turned) continue;
                     }
                     if (spot.on && node.on) {
                         const side = Math.abs(node.dx * my - node.dy * mx);
@@ -326,20 +339,26 @@ export const trailOf = (ways: Spot[][]): Trail => {
             const step = i ? far(spots[i - 1], spot) : 0;
             along += step;
             walked.push(spot);
-            const a = spots[Math.max(0, i - 2)];
-            const b = spots[Math.min(spots.length - 1, i + 2)];
-            const length = far(a, b) || 1;
-            const dx = (b.x - a.x) / length;
-            const dy = (b.y - a.y) / length;
-
-            const found = findNode(spot, dx, dy, known ? STILL_SAME_M : SAME_M);
+            const [dx, dy] = headingAt(spots, i);
+            let found = findNode(spot, dx, dy, known);
+            let joined = found !== null;
+            if (found !== null && !known) {
+                const node = nodes[found];
+                const j = Math.min(spots.length - 1, i + AHEAD);
+                joined =
+                    Math.abs(dx * node.dx + dy * node.dy) >= SAME_WAY &&
+                    findNode(spots[j], ...headingAt(spots, j), true) !== null;
+                // Only crossing it, they share this one place at most
+                if (!joined && far(spot, node) > TOUCH_M) found = null;
+            }
             const last = i === spots.length - 1;
-            if (here !== null && (found !== null) !== known) {
-                const aside = found !== null ? far(spot, nodes[found]) : 0;
-                const off = known ? far(spots[i - 1], nodes[here]) : aside;
-                known = found !== null;
+            if (here !== null && joined !== known) {
+                const off = joined
+                    ? far(spot, nodes[found!])
+                    : far(spots[i - 1], nodes[here]);
                 hold = off > PIECE_M ? off : 0;
-            } else if (here === null) known = found !== null;
+            }
+            known = joined;
             hold -= step;
             if (hold > 0 && !last) return;
 
