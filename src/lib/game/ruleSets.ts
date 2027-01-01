@@ -70,6 +70,8 @@ export const rulesSchema = z.object({
     photoMinutes: minutes,
     clockStops: flag,
     noCards: flag,
+    lateResume: flag,
+    queueGap: flag,
     randomizeSame: flag,
     randomizeTime: z.enum(["new", "rest"]).optional(),
     edge: z.enum(["inside", "zone"]).optional(),
@@ -316,6 +318,8 @@ const USUAL = {
     photoMinutes: undefined,
     clockStops: true,
     noCards: true,
+    lateResume: true,
+    queueGap: true,
     randomizeSame: true,
     randomizeTime: "new",
     edge: "inside",
@@ -364,7 +368,7 @@ const changeTo = (
     return { records };
 };
 
-/** Standard or Expert at once, or asks the other side during a game. */
+/** One of the three sets at once, or asks the other side during a game. */
 export const applyPreset = (preset: Preset) =>
     requestSetup(
         changeTo({

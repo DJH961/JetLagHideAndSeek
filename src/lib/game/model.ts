@@ -562,6 +562,10 @@ export interface HouseRules {
     /** Late answers; both count unless switched off. */
     clockStops?: boolean;
     noCards?: boolean;
+    /** Either side may let the clock run on without the answer; on at first. */
+    lateResume?: boolean;
+    /** A minute for a curse between two waiting questions; on at first. */
+    queueGap?: boolean;
     /** Randomize may draw the same question again; only `false` forbids it. */
     randomizeSame?: boolean;
     /** Time for the drawn question; absent: "new", the full time. */
@@ -927,7 +931,7 @@ export const isVetoed = (
     replies: Reply[],
     rules: Pick<HouseRules, "veto" | "xOnce">,
 ) =>
-    // There a vetoed question does not count as asked
+    // There it is like any question which was asked, see `usedUp`
     !rules.xOnce &&
     rules.veto === "block" &&
     asks.some(

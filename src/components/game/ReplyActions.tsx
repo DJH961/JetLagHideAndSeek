@@ -21,7 +21,7 @@ import {
     primaryClass,
 } from "@/components/hider/styles";
 import { Sheet } from "@/components/share/parts";
-import { gildedFor } from "@/lib/game/curseEffects";
+import { gildedFor, gildedUsed } from "@/lib/game/curseEffects";
 import { lift } from "@/lib/game/curses";
 import { poolFor } from "@/lib/game/draw";
 import {
@@ -174,6 +174,7 @@ export const ReplyActions = ({ askKey }: { askKey: number }) => {
             label: "Vetoed",
             reward: { draw: 3, keep: 3 },
         });
+        gildedUsed(gilded.id);
         lift(gilded.id);
     };
 

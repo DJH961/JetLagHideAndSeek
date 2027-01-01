@@ -215,7 +215,7 @@ describe("what is in play in a standard game", () => {
         setHouseRules(rules({ cardsOff: ["cairn"] }));
         setHouseRules(withPreset(houseRules.get(), "expert"));
         expect(on()).toMatchObject({ base: 23, expert: 12 });
-        setHouseRules(withPreset(houseRules.get(), "standard"));
+        setHouseRules(withPreset(houseRules.get(), "common"));
         expect(houseRules.get()).toEqual(rules({ cardsOff: ["cairn"] }));
     });
 });

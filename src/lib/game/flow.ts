@@ -266,7 +266,13 @@ const ruleParts = (
         answerMinutes("radius", size, rules),
         answerMinutes("photo", size, rules),
     ],
-    late: [rules.clockStops !== false, rules.noCards !== false],
+    late: [
+        rules.clockStops !== false,
+        rules.noCards !== false,
+        // Only when it differs, so that older phones read the same text
+        ...(rules.lateResume === false ? ["no resume"] : []),
+        ...(rules.queueGap === false ? ["no minute between"] : []),
+    ],
     randomize: [rules.randomizeSame !== false, rules.randomizeTime ?? "new"],
     undo: rules.undoSeconds ?? UNDO_SECONDS,
     edge: rules.edge ?? "inside",
@@ -409,9 +415,14 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
         ["Time to answer", `${questions} min`],
         ["Time for photos", `${photos} min`],
     ],
-    late: ([stops, none]) => [
+    late: ([stops, none, ...less]) => [
         ["Clock stop for late answers", onOff(stops)],
         ["No cards for late answers", onOff(none)],
+        ["Resuming late answers", onOff(!less.includes("no resume"))],
+        [
+            "A minute between waiting questions",
+            onOff(!less.includes("no minute between")),
+        ],
     ],
     randomize: ([same, time]) => [
         ["Randomize repeating", onOff(same)],

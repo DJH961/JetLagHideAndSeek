@@ -37,11 +37,25 @@ const LARGE_KM2 = 8000;
 const CITY_STATIONS = 100;
 const REGION_STATIONS = 150;
 
+/** To choose from: half the usual zone, for dense areas, and the two sizes. */
+export const RADIUS_CHOICES: Record<"metric" | "imperial", Distance[]> = {
+    metric: [
+        { value: 250, unit: "meters" },
+        { value: 500, unit: "meters" },
+        { value: 1, unit: "kilometers" },
+    ],
+    imperial: [
+        { value: 0.125, unit: "miles" },
+        { value: 0.25, unit: "miles" },
+        { value: 0.5, unit: "miles" },
+    ],
+};
+
 /** Two stations in each km² are more than one other in every 500 m zone. */
 const DENSE_PER_KM2 = 2;
-const DENSE_RADIUS: Record<"metric" | "imperial", Distance> = {
-    metric: { value: 250, unit: "meters" },
-    imperial: { value: 0.15, unit: "miles" },
+const DENSE_RADIUS = {
+    metric: RADIUS_CHOICES.metric[0],
+    imperial: RADIUS_CHOICES.imperial[0],
 };
 
 export interface Start {

@@ -152,8 +152,15 @@ const bboxExtension = (
 /** The coast is only known to within a few km, and areas may end at it. */
 const COAST_MARGIN_KM = 3;
 
-/** The pieces of the coast which the game area has. */
-export const coastNear = (coast: any, area: any): Feature<LineString>[] => {
+/** Areas often end right at a border, and their outline is simplified here. */
+const BORDER_REACH_KM = 1;
+
+/** The pieces of the coast, or of other lines, which the game area has. */
+export const coastNear = (
+    coast: any,
+    area: any,
+    marginKm = COAST_MARGIN_KM,
+): Feature<LineString>[] => {
     const wide = turf.buffer(turf.bboxPolygon(turf.bbox(area)), 10)!;
     const box = turf.bbox(wide);
     const pieces = turf
@@ -166,7 +173,7 @@ export const coastNear = (coast: any, area: any): Feature<LineString>[] => {
         turf.simplify(turf.featureCollection(area.features ?? [area]) as any, {
             tolerance: 0.005,
         }),
-        COAST_MARGIN_KM,
+        marginKm,
     ) as any;
     return pieces.filter((line) =>
         reach.features.some((part: any) => turf.booleanIntersects(line, part)),
@@ -283,18 +290,26 @@ export const determineMeasuringBoundary = async (
             }
             (question as any).cat.zoneName = zoneInfo.name;
 
+            const area = mapGeoJSON.get() ?? mapData;
+            // One outside is not in the game
+            const inGame = (lines: any[]) =>
+                !area ||
+                lines.some((x) => coastNear(x, area, BORDER_REACH_KM).length)
+                    ? lines
+                    : false;
+
             // The nearest border may be far from the seekers' own zone
             const own = hasAllBorders(question, adminLevel);
-            if (own) {
-                return [await areaBorders(own, adminLevel)];
-            }
+            if (own) return inGame([await areaBorders(own, adminLevel)]);
 
             // Convert the polygon to its outline (the border)
             const outline = turf.polygonToLine(zoneInfo.boundary);
             // Areas with several parts give several outlines
-            return outline.type === "FeatureCollection"
-                ? outline.features
-                : [outline];
+            return inGame(
+                outline.type === "FeatureCollection"
+                    ? outline.features
+                    : [outline],
+            );
         }
         case "coastline": {
             const area = mapGeoJSON.get() ?? mapData;
@@ -519,11 +534,12 @@ const splitByBorder = async (
     options: RequestOptions,
     mapData: any,
 ) => {
-    const lines: any[] = await determineMeasuringBoundary(
+    const lines: any[] | false = await determineMeasuringBoundary(
         question,
         options,
         mapData,
     );
+    if (!lines) return null;
     const { lat, lng } = question;
     const { adminLevel } = (question as any).cat;
     return splits(

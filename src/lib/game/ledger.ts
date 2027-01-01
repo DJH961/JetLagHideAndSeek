@@ -587,7 +587,7 @@ export const QUEUE_GAP_MS = MINUTE;
  * of the queue too (`q:queued-<key>`); null when it is not held.
  */
 export const queueWaitsUntil = (now = gameNow()) => {
-    if (!queue.get()) return null;
+    if (!queue.get() || houseRules.get().queueGap === false) return null;
     let last: { ask: Ask; at: number } | null = null;
     for (const { key, revealAt } of replies.get()) {
         const asked = askOf(key);

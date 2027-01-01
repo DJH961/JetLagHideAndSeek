@@ -676,6 +676,16 @@ describe("a clock which stopped for a late answer", () => {
         ]);
     });
 
+    it("cannot be resumed if the house rules say so", async () => {
+        const { ann, hal } = await asked();
+        ann.changeHouseRules({ lateResume: false });
+        serverTime += 6 * MIN;
+        await settle(ann, hal);
+        expect(ann.lateClock.resumeLate()).toBe(false);
+        expect(hal.lateClock.resumeLate()).toBe(false);
+        expect(hal.lateClock.stoppingNow()).toHaveLength(1);
+    });
+
     it("counts the first of two taps on all phones, in any order", async () => {
         const { ann, bob, hal } = await asked();
         serverTime += 6 * MIN;

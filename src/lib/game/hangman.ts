@@ -60,7 +60,11 @@ export const replyHangman = () => {
         const letters = String(tools.letters ?? "");
         const guess = String(tools.guess ?? "");
         if (letters === tools.seen && !guess) continue;
-        const { mask, wrong } = lookUp(word, letters);
+        const { mask, wrong: letter } = lookUp(word, letters);
+        // A wrong word is a wrong try, like a letter
+        const words =
+            Number(tools.words ?? 0) + (guess && guess !== word ? 1 : 0);
+        const wrong = letter + words;
         if (guess === word || mask === word) {
             changeCurse(id, { tools: { ...tools, mask: word, guess: "" } });
             lift(id);
@@ -68,7 +72,14 @@ export const replyHangman = () => {
         }
         if (wrong < MAX_WRONG) {
             changeCurse(id, {
-                tools: { ...tools, mask, wrong, seen: letters, guess: "" },
+                tools: {
+                    ...tools,
+                    mask,
+                    wrong,
+                    words,
+                    seen: letters,
+                    guess: "",
+                },
             });
             continue;
         }
@@ -88,6 +99,7 @@ export const replyHangman = () => {
                 letters: "",
                 seen: "",
                 guess: "",
+                words: 0,
                 wrong: 0,
             },
             // After the last one they only wait, then it is over

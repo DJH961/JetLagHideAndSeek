@@ -105,19 +105,38 @@ const houseSection = (
     const preset = presetOf(rules, size);
     return {
         id: "house",
-        title: "House rules, Standard and Expert",
+        title: "Standard, Expert and Common",
         parts: [
             {
                 text: [
-                    `Under Game, Set-up you choose Standard or Expert, or set each rule by itself. This game: ${preset ? PRESET_NAMES[preset] : "rules of your own"}.`,
+                    `Under Game, Set-up you choose Standard, Expert or Common, or set each rule by itself. This game: ${preset ? PRESET_NAMES[preset] : "rules of your own"}.`,
                     "Where a house rule is on and another section differs, the house rule is right. All in words, in the set-up, lists them.",
+                ],
+            },
+            {
+                heading: "What they are",
+                list: [
+                    "Standard: the rulebook as printed, with only its questions.",
+                    "Expert: the expert expansion on top of the rulebook.",
+                    "Common: the rulebook with the house rules most games use. A new game starts with it.",
+                ],
+            },
+            {
+                heading: "What Common changes",
+                list: [
+                    "A vetoed question is out for the round. The rulebook of the base game lets it be asked again at the higher cost; the expansion takes it out of the round too.",
+                    "Randomize may draw the same question again.",
+                    "A radar wider than the map is blocked.",
+                    "A minute between two waiting questions, so that a curse fits in.",
+                    "Either side may resume the clock while an answer is late.",
+                    "Questions of the show and custom questions can be asked too.",
                 ],
             },
             {
                 heading: "What Expert sets",
                 list: [
                     "Questions: other matching questions, no measuring, no tentacles, short lists for radar and thermometer, 20 other photos, and weather. Gone from matching are, among others, station name, street, mountain, amusement park and consulate; the section Matching lists what is left.",
-                    "Asking and answering: no question twice until all others of its category were asked. Then the category starts afresh. A vetoed or randomized question does not count as asked.",
+                    "Asking and answering: no question twice until all others of its category were asked. Then the category starts afresh. A vetoed question counts as asked, a randomized one does not.",
                     `Cards and curses: the curses of the expert expansion, a veto to start with, and more cards for a "no".`,
                     "The rules of Expert come from what players and viewers of the expert pack wrote down; check them against the real rule book.",
                 ],
@@ -215,7 +234,7 @@ export const ruleSections = (
                         "Large: a large region, a country or several small ones. 2 to 4 days. Such as Switzerland, Japan or New England.",
                     ],
                     text: [
-                        `When you choose an area, the app sets a size by how large it is and, in between, by its stations. Hiding time and radius follow the rulebook. In a small area full of stations the radius starts at ${metric ? "250 m" : "0.15 mi"} (our rule). You can change all of it.`,
+                        `When you choose an area, the app sets a size by how large it is and, in between, by its stations. Hiding time and radius follow the rulebook. In a small area full of stations the radius starts at ${metric ? "250 m" : "⅛ mi"} (our rule). You can change all of it.`,
                     ],
                 },
                 {
@@ -328,7 +347,7 @@ export const ruleSections = (
                     ),
                     text: [
                         "You may also type your own distance. House rules can list the sizes instead, standard ones on or off and own ones added. Then only those count.",
-                        "A radar longer than the game area is wide is blocked, unless the house rules allow it.",
+                        "Our rule: a radar longer than the game area is wide is blocked. The rulebook allows it, and the house rules can too.",
                     ],
                 },
             ],
@@ -551,16 +570,18 @@ export const ruleSections = (
                     text: [
                         "Played instead of answering: no answer and no cards. The question counts as asked.",
                         "In the printed rules it may be asked again at double cost.",
-                        DEFAULT_RULES.veto === "block"
-                            ? "Our house rule, and the usual setting: it is blocked for the rest of the round. This can be changed under Game, Set-up."
-                            : "The house rules can block it for the rest of the round instead.",
+                        rules.veto === "block"
+                            ? rules.xOnce
+                                ? "In this game it counts as asked, so the others of its category come first."
+                                : "In this game it is out for the rest of the round, as in the expansion."
+                            : "The house rules can block it for the rest of the round instead, as in the expansion.",
                     ],
                 },
                 {
                     heading: "Randomize",
                     text: [
                         "Played instead of answering: a random open question of the same category is asked instead. It keeps the number of the original.",
-                        "The printed rules draw a different one. House rules: whether the same one may be drawn again (usually yes), and whether the time to answer starts anew (usual) or only the rest runs on.",
+                        "The printed rules draw a different one. Our house rules: whether the same one may be drawn again (usually yes), and whether the time to answer starts anew (usual) or only the rest runs on.",
                         "Either side draws it: the app picks one at random, or you enter the one you drew yourselves. A mistake can be changed for a short time.",
                         "If there is no answer to the new one, that is the answer.",
                         "The original question does not count as asked. You draw cards once, for the answer to the new question.",
@@ -598,7 +619,9 @@ export const ruleSections = (
                 {
                     heading: "Waiting questions",
                     text: [
-                        "If the question just answered had been waiting in line, the next one goes out a minute later, so that a curse fits in between.",
+                        rules.queueGap === false
+                            ? "If the question just answered had been waiting in line, the next one goes out at once."
+                            : "Our rule: if the question just answered had been waiting in line, the next one goes out a minute later, so that a curse fits in between. House rules can switch it off.",
                     ],
                 },
                 {
@@ -678,7 +701,9 @@ export const ruleSections = (
                     heading: "Late answer",
                     text: [
                         "From the deadline until the answer the hiding clock stands still, and there are no cards.",
-                        "Resume lets the clock run on without the answer. Either side can tap it. The time until then stays off, and there are still no cards.",
+                        rules.lateResume === false
+                            ? "It cannot be resumed without the answer, as in the rulebook."
+                            : "Our rule: Resume lets the clock run on without the answer. Either side can tap it. The time until then stays off, and there are still no cards. House rules can switch it off.",
                     ],
                 },
                 {

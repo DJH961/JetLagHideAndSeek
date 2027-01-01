@@ -1101,7 +1101,7 @@ const Answers = () => {
             <AnswerTimeRow />
             <SwitchRow
                 title="Late: clock stops"
-                hint="Until they answer or somebody resumes"
+                hint="Until they answer"
                 checked={rules.clockStops !== false}
                 onChange={(clockStops) =>
                     requestRules(
@@ -1110,6 +1110,19 @@ const Answers = () => {
                     )
                 }
             />
+            {rules.clockStops !== false && (
+                <SwitchRow
+                    title="Late: may be resumed"
+                    hint="Either side can let the clock run on. Not in the rulebook"
+                    checked={rules.lateResume !== false}
+                    onChange={(lateResume) =>
+                        requestRules(
+                            { lateResume },
+                            `Late answers may be resumed: ${onOff(lateResume)}`,
+                        )
+                    }
+                />
+            )}
             <SwitchRow
                 title="Late: no cards"
                 checked={rules.noCards !== false}
@@ -1117,6 +1130,17 @@ const Answers = () => {
                     requestRules(
                         { noCards },
                         `No cards for late answers: ${onOff(noCards)}`,
+                    )
+                }
+            />
+            <SwitchRow
+                title="A minute between waiting questions"
+                hint="Time to play a curse. Not in the rulebook"
+                checked={rules.queueGap !== false}
+                onChange={(queueGap) =>
+                    requestRules(
+                        { queueGap },
+                        `A minute between waiting questions: ${onOff(queueGap)}`,
                     )
                 }
             />
@@ -1129,26 +1153,30 @@ const Veto = () => {
     return (
         <Rows label="Asking again">
             <RuleSwitch id="xOnce" />
-            {!rules.xOnce && (
-                <ChoiceRow
-                    title="After a veto"
-                    hint={VETO_HINT[rules.veto]}
-                    value={rules.veto}
-                    options={[
-                        { value: "block", label: "Blocked" },
-                        { value: "again", label: "2x cost" },
-                    ]}
-                    onChange={(veto) =>
-                        requestRules(
-                            { veto },
-                            `After a veto: ${veto === "block" ? "blocked" : "2x cost"}`,
-                        )
-                    }
-                />
-            )}
+            <ChoiceRow
+                title="After a veto"
+                hint={
+                    !rules.xOnce
+                        ? VETO_HINT[rules.veto]
+                        : rules.veto === "block"
+                          ? "It counts as asked, so the others come first"
+                          : "It does not count as asked"
+                }
+                value={rules.veto}
+                options={[
+                    { value: "block", label: "Blocked" },
+                    { value: "again", label: rules.xOnce ? "Open" : "2x cost" },
+                ]}
+                onChange={(veto) =>
+                    requestRules(
+                        { veto },
+                        `After a veto: ${veto === "block" ? "blocked" : rules.xOnce ? "may be asked again" : "2x cost"}`,
+                    )
+                }
+            />
             <SwitchRow
                 title="Randomize can repeat"
-                hint="It may draw the same question again"
+                hint="It may draw the same question again. Off in the rulebook"
                 checked={rules.randomizeSame !== false}
                 onChange={(randomizeSame) =>
                     requestRules(
@@ -1198,6 +1226,7 @@ const Radar = () => {
             />
             <SwitchRow
                 title="Radars wider than the map"
+                hint="On in the rulebook"
                 checked={rules.longRadars === true}
                 onChange={(longRadars) =>
                     requestRules(

@@ -856,15 +856,17 @@ export const settleCurse = (
                     .get()
                     .find((c) => `q:curse-${c.id}` === by);
                 const stops = Number(curse?.tools?.count ?? 0);
-                return stops > 0
+                return stops > 0 && mayDraw.get()
                     ? drawFrom(r, stops, { keep: stops, label: "Rail Tycoon" })
                     : r;
             }
             case "sniper":
-                return drawFrom({ ...r, boundless: true }, 5, {
-                    keep: 5,
-                    label: "Sniper",
-                });
+                return mayDraw.get()
+                    ? drawFrom({ ...r, boundless: true }, 5, {
+                          keep: 5,
+                          label: "Sniper",
+                      })
+                    : r;
         }
     });
 

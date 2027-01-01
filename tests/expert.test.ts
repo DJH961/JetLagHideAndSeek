@@ -137,7 +137,7 @@ describe("what changes", () => {
             return JSON.stringify(setupNow.get());
         };
         expect(text(DEFAULT_RULES)).not.toMatch(/expert/i);
-        expect(text(withPreset(EXPERT, "standard"))).toBe(text(DEFAULT_RULES));
+        expect(text(withPreset(EXPERT, "common"))).toBe(text(DEFAULT_RULES));
         expect(text(EXPERT)).not.toBe(text(DEFAULT_RULES));
     });
 
@@ -200,9 +200,12 @@ describe("no question twice", () => {
         ]);
     });
 
-    it("does not count a veto", () => {
+    it("counts a veto, unless the house rules say not", () => {
         const veto = [{ key: 0, outcome: "veto" }] as any;
-        expect(usedUp("weather", asked("weather:a"), veto, book).size).toBe(0);
+        const size = (counts?: boolean) =>
+            usedUp("weather", asked("weather:a"), veto, book, counts).size;
+        expect(size()).toBe(1);
+        expect(size(false)).toBe(0);
     });
 
     it("closes and opens them in the game, at the usual cost", () => {
@@ -211,6 +214,8 @@ describe("no question twice", () => {
         expect(isOut("weather:rain")).toBe(false);
         expect(isOut("radius:10km")).toBe(false);
         reply(1, { outcome: "veto" });
+        expect(isOut("weather:wind")).toBe(true);
+        put({ "q:rules": { ...EXPERT, veto: "again" } });
         expect(isOut("weather:wind")).toBe(false);
         ["temperature", "humidity", "rain", "air", "wind"].forEach((x, i) =>
             ask(10 + i, "weather", `weather:${x}`),

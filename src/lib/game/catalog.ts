@@ -363,7 +363,13 @@ const isUsed = (subject: string, asked: Ask[], known: Reply[]) => {
     if (!rules.xOnce) return false;
     const type = subject.split(":")[0] as AskType;
     if (type === "radius" && freeRadars()) return false;
-    return usedUp(type, asked, known, expertBook(type, rules)).has(subject);
+    return usedUp(
+        type,
+        asked,
+        known,
+        expertBook(type, rules),
+        rules.veto === "block",
+    ).has(subject);
 };
 
 /** Whether the house rules keep it from being asked now. */

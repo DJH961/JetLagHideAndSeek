@@ -49,7 +49,9 @@ export const PlayedStamp = ({
         outcome === "randomize"
             ? "Another question takes its place."
             : game.rules.xOnce
-              ? "It does not count as asked, so it may come again."
+              ? game.rules.veto === "block"
+                  ? "Blocked until the others of its category were asked."
+                  : "It does not count as asked, so it may come again."
               : game.rules.veto === "block"
                 ? "Blocked for the rest of the round."
                 : `May be asked again, at ${cost === 2 ? "twice" : `${cost} times`} the cost.`;

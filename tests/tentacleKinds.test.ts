@@ -180,16 +180,16 @@ describe("kinds of tentacles", () => {
         const rules = without("zoo");
         expect(asked(rules, "medium")).toHaveLength(4);
         expect(line(rules, "medium").own).toBeUndefined();
-        expect(presetOf(rules, "medium")).toBe("standard");
+        expect(presetOf(rules, "medium")).toBe("common");
         const none: HouseRules = { ...without("cinema"), tentacles: "none" };
         expect(asked(none)).toEqual([]);
         expect(line(none).text).toBe("None");
         expect(line(none).own).toBe("no tentacles");
     });
 
-    it("go back with Standard, Expert and the usual ones", () => {
+    it("go back with Common, Expert and the usual ones", () => {
         const rules = without("cinema", "zoo");
-        for (const preset of ["standard", "expert"] as const) {
+        for (const preset of ["common", "expert"] as const) {
             const next = withPreset(rules, preset);
             expect(next).toEqual(withPreset(DEFAULT_RULES, preset));
             expect(presetOf(next, "large")).toBe(preset);
@@ -198,7 +198,7 @@ describe("kinds of tentacles", () => {
             "Questions: tentacles without Zoos, without Movie theaters",
         ]);
         setHouseRules(rules);
-        applyPreset("standard");
+        applyPreset("common");
         expect(houseRules.get()).toEqual(DEFAULT_RULES);
         const both = {
             ...rules,
@@ -358,12 +358,10 @@ describe("tentacles at their other distance", () => {
             "tentacles with Zoos within 2 km",
         );
         expect(presetOf(withAlso("tentacles:museum:far"), "medium")).toBe(
-            "standard",
+            "common",
         );
         expect(presetOf(rules, "large")).toBeNull();
-        expect(presetOf(withPreset(rules, "standard"), "large")).toBe(
-            "standard",
-        );
+        expect(presetOf(withPreset(rules, "common"), "large")).toBe("common");
     });
 
     it("are questions of their own, whatever the distances are", () => {
@@ -538,7 +536,7 @@ describe("switches for levels, radar and thermometer", () => {
             }),
         ).toBe("Off in the house rules");
         expect(presetOf(rules, "large")).toBeNull();
-        expect(withPreset(rules, "standard")).toEqual(DEFAULT_RULES);
+        expect(withPreset(rules, "common")).toEqual(DEFAULT_RULES);
         expect(standardQuestions("matching", rules).picks).toEqual({
             [type]: false,
         });
@@ -597,8 +595,8 @@ describe("custom questions", () => {
         expect(has("tentacles", points)).toBe(1);
     });
 
-    it("leave Standard and Expert as they were", () => {
-        for (const preset of ["standard", "expert"] as const) {
+    it("leave Common and Expert as they were", () => {
+        for (const preset of ["common", "expert"] as const) {
             const rules = withPreset(DEFAULT_RULES, preset);
             expect(JSON.stringify(rules.picks ?? {})).not.toContain("custom");
             expect(presetOf(rules, "large")).toBe(preset);

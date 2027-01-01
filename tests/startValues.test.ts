@@ -31,7 +31,8 @@ import {
 } from "@/lib/context";
 import { gameSize } from "@/lib/edition";
 import { hidingMinutesOf, writePlan } from "@/lib/game/flow";
-import { roundPlan } from "@/lib/game/ledger";
+import { houseRules, roundPlan, sizeNow } from "@/lib/game/ledger";
+import { answerMinutes } from "@/lib/game/rules";
 import {
     chooseSize,
     followStartValues,
@@ -175,6 +176,17 @@ describe("choosing an area", () => {
         expect(now()).toEqual(["large", "1 kilometers", 180]);
     });
 
+    it("gives the time for photos which goes with the size", async () => {
+        const photo = () =>
+            answerMinutes("photo", sizeNow.get(), houseRules.get());
+        await chooseLake();
+        expect(photo()).toBe(20);
+        await choose("Town", 12, 60);
+        expect(photo()).toBe(10);
+        await choose("Region", 11, 20000);
+        expect(photo()).toBe(20);
+    });
+
     it("does not count a change made while the stations load", async () => {
         let done: (x: unknown[]) => void = () => {};
         loadStations.mockImplementation(
@@ -194,7 +206,7 @@ describe("choosing an area", () => {
         await settle();
         applyEdition("imperial");
         await settle();
-        expect(now()).toEqual(["small", "0.15 miles", 30]);
+        expect(now()).toEqual(["small", "0.125 miles", 30]);
         applyEdition("metric");
         await settle();
         expect(now()).toEqual(["small", "250 meters", 30]);

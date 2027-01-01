@@ -1,7 +1,8 @@
 /**
  * House rules as they are chosen: which questions can be asked, one by one, and
- * the two sets "Standard" and "Expert". Expert is no rule of its own, only a
- * set of those which also can be chosen singly.
+ * three sets of them. None is a rule of its own, only a choice of those which
+ * also can be made singly. "Common" is what an absent rule means, and what a
+ * new game starts with; "Standard" is the rulebook as printed.
  */
 import {
     CATEGORIES,
@@ -300,7 +301,7 @@ export const SWITCHES = {
     },
     xOnce: {
         name: "No question twice",
-        hint: "Until all others of its category were asked. A vetoed one does not count",
+        hint: "Until all others of its category were asked",
     },
     xNo: {
         name: "More cards for a “no”",
@@ -329,12 +330,13 @@ export const LISTS = {
 >;
 export type ListId = keyof typeof LISTS;
 
-/* Standard and Expert */
+/* Standard, Expert and Common */
 
-export type Preset = "standard" | "expert";
+export type Preset = "standard" | "expert" | "common";
 export const PRESET_NAMES: Record<Preset, string> = {
     standard: "Standard",
     expert: "Expert",
+    common: "Common",
 };
 
 /** The matching questions of an expert game. */
@@ -396,12 +398,38 @@ const DECIDED: Partial<HouseRules> = {
     photoMinutes: undefined,
     clockStops: undefined,
     noCards: undefined,
+    lateResume: undefined,
+    queueGap: undefined,
     randomizeSame: undefined,
     randomizeTime: undefined,
     veto: "block",
 };
 
+/** Where the common rules differ from the book, in any edition of it. */
+const BY_THE_BOOK: Partial<HouseRules> = {
+    lateResume: false,
+    queueGap: false,
+    randomizeSame: false,
+    longRadars: true,
+};
+
+/** The rulebook as printed: only its questions, and a veto costs double. */
+const STANDARD = (): Partial<HouseRules> => ({
+    ...BY_THE_BOOK,
+    veto: "again",
+    extras: false,
+    ...pickQuestions(
+        [
+            ...QUESTION_CHOICES.filter((x) => x.added).map((x) => x.subject),
+            LENGTH_COMPARE,
+        ],
+        false,
+        { extras: false },
+    ),
+});
+
 const EXPERT = (): Partial<HouseRules> => ({
+    ...BY_THE_BOOK,
     picks: expertPicks(),
     measuring: false,
     tentacles: "none",
@@ -422,6 +450,7 @@ export const withPreset = (rules: HouseRules, preset: Preset): HouseRules => {
         ...rules,
         ...DECIDED,
         ...(preset === "expert" && EXPERT()),
+        ...(preset === "standard" && STANDARD()),
         photos: custom?.length
             ? {
                   picked: Object.fromEntries(custom.map((x) => [x.id, false])),
@@ -480,18 +509,19 @@ const decided = (all: HouseRules, size: GameSize) => {
         rules.photoMinutes ?? null,
         rules.clockStops !== false,
         rules.noCards !== false,
-        // A question can come back anyway, at the usual cost
-        rules.xOnce ? null : rules.veto,
+        rules.lateResume !== false,
+        rules.queueGap !== false,
+        rules.veto,
         rules.randomizeSame !== false,
         rules.randomizeTime ?? "new",
     ]);
 };
 
-/** Which of the two is played; null for rules of your own. */
+/** Which of them is played; null for rules of your own. */
 export const presetOf = (rules: HouseRules, size: GameSize): Preset | null => {
     const now = decided(rules, size);
     return (
-        (["standard", "expert"] as const).find(
+        (["common", "standard", "expert"] as const).find(
             (x) => decided(withPreset(rules, x), size) === now,
         ) ?? null
     );

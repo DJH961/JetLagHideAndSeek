@@ -18,6 +18,7 @@ import {
     CUSTOM_CHOICES,
     LENGTH_COMPARE,
     LEVEL_CHOICES,
+    type Preset,
     PRESET_NAMES,
     type QuestionChoice,
     type QuestionKind,
@@ -270,6 +271,9 @@ export const ruleGroups = (
     const late = [
         rules.clockStops === false && "clock runs on",
         rules.noCards === false && "cards all the same",
+        rules.clockStops !== false &&
+            rules.lateResume === false &&
+            "no resuming",
     ].filter(Boolean);
     const undo = rules.undoSeconds ?? UNDO_SECONDS;
     const randomize = [
@@ -328,6 +332,9 @@ export const ruleGroups = (
                         [
                             rules.clockStops !== false && "Clock stops",
                             rules.noCards !== false && "No cards",
+                            rules.clockStops !== false &&
+                                rules.lateResume === false &&
+                                "No resuming",
                         ]
                             .filter(Boolean)
                             .join(", ") || "No consequence",
@@ -335,16 +342,26 @@ export const ruleGroups = (
                     own: late.length ? `late: ${late.join(", ")}` : undefined,
                 },
                 {
-                    title: "After a veto",
-                    text: rules.xOnce
-                        ? "May be asked again"
-                        : rules.veto === "block"
-                          ? "Blocked"
-                          : "Again, 2x cost",
+                    title: "Between waiting questions",
+                    text: rules.queueGap === false ? "No break" : "1 min",
                     page: "asking",
                     own:
-                        rules.veto === "again" && !rules.xOnce
-                            ? "vetoed questions again at 2x cost"
+                        rules.queueGap === false
+                            ? "no minute between waiting questions"
+                            : undefined,
+                },
+                {
+                    title: "After a veto",
+                    text:
+                        rules.veto === "block"
+                            ? "Blocked"
+                            : rules.xOnce
+                              ? "May be asked again"
+                              : "Again, 2x cost",
+                    page: "asking",
+                    own:
+                        rules.veto === "again"
+                            ? `vetoed questions again${rules.xOnce ? "" : " at 2x cost"}`
                             : undefined,
                 },
                 {
@@ -456,14 +473,19 @@ export const ruleGroups = (
     ];
 };
 
-/** What goes when Standard or Expert is chosen, as lines of a list. */
+/** What goes when one of the three sets is chosen, as lines of a list. */
 export const ownChoices = (groups: RuleGroup[]) =>
     groups.flatMap(({ title, lines }) => {
         const own = lines.flatMap((x) => x.goes ?? ((!x.stays && x.own) || []));
         return own.length ? [`${title}: ${own.join("; ")}`] : [];
     });
 
-/** One line for a group: what differs, else "Standard". */
-export const groupSummary = ({ lines }: RuleGroup) =>
-    upper(lines.flatMap((x) => x.own ?? []).join("; ")) ||
-    PRESET_NAMES.standard;
+/** One line for a group: what differs, else the name of the set. */
+export const groupSummary = (
+    { lines }: RuleGroup,
+    preset: Preset | null = null,
+) => {
+    const book = preset === "standard";
+    const own = lines.flatMap((x) => (book && !x.stays ? [] : (x.own ?? [])));
+    return upper(own.join("; ")) || PRESET_NAMES[book ? "standard" : "common"];
+};

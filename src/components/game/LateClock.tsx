@@ -81,8 +81,11 @@ const Button = ({
     /** To undo; else it resumes. */
     seconds?: number;
     className: string;
-}) =>
-    seconds === undefined ? (
+}) => {
+    const { lateResume } = useStore(houseRules);
+    // By the rulebook only the answer lets it run on
+    if (seconds === undefined && lateResume === false) return null;
+    return seconds === undefined ? (
         <button type="button" className={className} onClick={resumeLate}>
             <Play aria-hidden className="size-4 shrink-0" />
             Resume
@@ -93,6 +96,7 @@ const Button = ({
             <span className="tabular-nums">Undo, {seconds} s</span>
         </button>
     );
+};
 
 /** In the Game tab, and with `askKey` on the late question itself. */
 export const LateClock = ({

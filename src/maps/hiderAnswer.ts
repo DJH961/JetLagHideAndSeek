@@ -872,7 +872,7 @@ const determineMeasuring = async (
             const level = (data as any).cat?.adminLevel ?? 4;
             name = `${zoneNoun(data.lat, data.lng, level)} border`;
             const lands = await landsAround(seekers, level);
-            if (lands) {
+            if (lands && features.length) {
                 const [own, theirs] = (
                     await metresToForeignInBackground(
                         lands,

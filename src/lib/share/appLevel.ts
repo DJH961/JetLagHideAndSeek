@@ -11,6 +11,8 @@ export const AWAY_MS = 60 * 60_000;
 export const levelNeeded = (rules: HouseRules) => {
     if (
         regionOn(rules) ||
+        rules.lateResume === false ||
+        rules.queueGap === false ||
         Object.keys(rules.picks ?? {}).some((x) =>
             /^tentacles:|:custom|:\d+$|^(radius|thermometer)$/.test(x),
         )

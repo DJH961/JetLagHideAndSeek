@@ -266,7 +266,7 @@ export const SPECS: Record<string, CurseSpec> = {
     },
     "hidden-hangman": {
         details: [
-            "A real word of 5 letters in the language you play in. Seven wrong letters lose.",
+            "A real word of 5 letters in the language you play in. Seven wrong letters or words lose.",
             "After a loss the seekers wait 10 min. After {1/2/3|1/2/3} losses they wait once more, then it is over.",
             "No new transit until then. If the hiders take longer than 30 seconds to reply, it is over too.",
         ],

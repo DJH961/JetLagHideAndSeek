@@ -25,7 +25,7 @@ import {
     packById,
     zoneNoun,
 } from "@/lib/areas";
-import { mapGeoLocation } from "@/lib/context";
+import { mapGeoJSON, mapGeoLocation } from "@/lib/context";
 import { placeDetail, placeKind } from "@/maps/api/geo";
 import { findAdminBoundary } from "@/maps/api/overpass";
 import { areaBorders, areaZoneAt, areaZonesByLetter } from "@/maps/areaZones";
@@ -36,6 +36,7 @@ import {
     bordersNearArea,
     determineMeasuringBoundary,
 } from "@/maps/questions/measuring";
+import { hasNone } from "@/maps/questions/none";
 import { findPinZone, findReference } from "@/maps/reference";
 import { questionSchema } from "@/maps/schema";
 
@@ -233,6 +234,23 @@ describe("zones in Luxembourg", () => {
         const answer = await hider(question("admin-measure", 8), { lat, lng });
         expect(answer.answerId).toBe("closer");
         expect(requests).toBe(0);
+    });
+
+    it("has no border where none is in the game area", async () => {
+        const capital = { lat: 49.611, lng: 6.13 };
+        const city = turf.bboxPolygon([6.11, 49.6, 6.15, 49.62]);
+        const whole = turf.bboxPolygon([5.7, 49.4, 6.6, 50.2]);
+        const q: any = question("admin-measure", 2);
+        mapGeoJSON.set(turf.featureCollection([city]) as any);
+        try {
+            expect(await hasNone(q)).toBe(true);
+            expect(await hider(q, capital)).toMatchObject({ answerId: "none" });
+            mapGeoJSON.set(turf.featureCollection([whole]) as any);
+            expect(await hasNone(q)).toBe(false);
+            expect((await hider(q, capital)).answerId).not.toBe("none");
+        } finally {
+            mapGeoJSON.set(null);
+        }
     });
 
     it("measures only near the play area, with the same result there", async () => {

@@ -34,6 +34,8 @@ const own: HouseRules = {
     photoMinutes: 15,
     clockStops: false,
     noCards: false,
+    lateResume: false,
+    queueGap: false,
     randomizeSame: false,
     randomizeTime: "rest",
     edge: "zone",

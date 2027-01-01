@@ -844,6 +844,9 @@ describe("curses with a die and a secret", () => {
         await ask(phones, 11);
         expect(hal.effects.gildedFor(11)?.id).toBe(id);
         hal.ledger.reply(11, "veto", { reward: { draw: 3, keep: 3 } });
+        hal.effects.gildedUsed(id);
+        hal.curses.lift(id);
+        expect(hal.effects.gildedFor(11)).toBeNull();
         const { cardsFor } = hal.model;
         expect(
             cardsFor(
@@ -853,6 +856,9 @@ describe("curses with a die and a secret", () => {
                 serverTime,
             ),
         ).toEqual({ draw: 3, keep: 3, times: 1 });
+        // The answer taken back: it can be played again
+        hal.ledger.writeRecords({ "q:reply-11": null });
+        expect(hal.effects.gildedFor(11)?.id).toBe(id);
     });
 });
 
@@ -1575,6 +1581,19 @@ describe("the Hidden Hangman", () => {
         expect(curse.tools).toMatchObject({ mask: "_U___", wrong: 1 });
         curse = await guess({ guess: "MUSLI" });
         expect(curse.liftedAt).toBeDefined();
+    });
+
+    it("counts a wrong word like a wrong letter", async () => {
+        const { guess } = await play();
+        await guess({ letters: "X" });
+        let curse = await guess({ guess: "SALAT" });
+        expect(curse.tools).toMatchObject({ wrong: 2, guess: "" });
+        curse = await guess({ letters: "XU" });
+        expect(curse.tools).toMatchObject({ mask: "_U___", wrong: 2 });
+        for (const word of ["APFEL", "BIRNE", "TISCH", "STUHL", "LAMPE"]) {
+            curse = await guess({ guess: word });
+        }
+        expect(curse.tools).toMatchObject({ losses: 1, last: "MUSLI" });
     });
 
     it("makes them wait after a loss, and ends by itself", async () => {

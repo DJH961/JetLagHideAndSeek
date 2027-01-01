@@ -399,17 +399,17 @@ describe("set-up changes during a game", () => {
             presetOf(phone.ledger.houseRules.get(), phone.ledger.sizeNow.get());
         expect(ann.saving.applyPreset("expert")).toBe("asked");
         await all(ann, bob, hal);
-        expect(now(hal)).toBe("standard");
+        expect(now(hal)).toBe("common");
         expect(open(hal)[0].label).toBe("Rules: Expert");
         agreeAll(hal, "seekers");
         await all(hal, ann, bob);
         for (const phone of [ann, bob, hal]) expect(now(phone)).toBe("expert");
-        expect(hal.saving.applyPreset("standard")).toBe("asked");
+        expect(hal.saving.applyPreset("common")).toBe("asked");
         await all(hal, ann);
         agreeAll(ann, "hiders");
         await all(ann, hal, bob);
         for (const phone of [ann, bob, hal]) {
-            expect(now(phone)).toBe("standard");
+            expect(now(phone)).toBe("common");
             expect(phone.saving.ruleSetChanges(before)).toEqual([]);
         }
     }, 30_000);

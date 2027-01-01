@@ -304,11 +304,11 @@ describe("the regional game", () => {
         ).toEqual([]);
         expect(subjects(expert)).toContain("matching:lc-castle");
         expect(presetOf(expert, "large")).toBe("expert");
-        expect(presetOf(ON, "large")).toBe("standard");
+        expect(presetOf(ON, "large")).toBe("common");
         setHouseRules(ON);
         applyPreset("expert");
         expect(houseRules.get().regional).toEqual(ON.regional);
-        applyPreset("standard");
+        applyPreset("common");
         expect(houseRules.get()).toEqual(ON);
     });
 

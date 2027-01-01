@@ -254,6 +254,12 @@ const referenceFor = async (
                 options,
             );
             if (!info) return null;
+            // The same lines as for the answer
+            const lines: any[] | false = await determineMeasuringBoundary(
+                { ...structuredClone(data), lat: pin.lat, lng: pin.lng },
+                options,
+            );
+            if (!lines) return null;
             const lands = await landsAround(pin, data.cat?.adminLevel ?? 4);
             if (lands) {
                 const [distance] = await metresToForeignInBackground(
@@ -263,11 +269,6 @@ const referenceFor = async (
                 );
                 return { name: `${info.name} border`, distance, point: null };
             }
-            // The same lines as for the answer
-            const lines: any[] = await determineMeasuringBoundary(
-                { ...structuredClone(data), lat: pin.lat, lng: pin.lng },
-                options,
-            );
             const distances = await Promise.all(
                 lines.map((line: any) => metersTo(pin, line)),
             );
