@@ -86,6 +86,7 @@ import { SatelliteLayer } from "./map/SatelliteLayer";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { attachWalk } from "./map/walkLayer";
+import { WalkLegend } from "./map/WalkLegend";
 import { ZoomButtons } from "./map/ZoomButtons";
 import { MapPrint } from "./MapPrint";
 import { PolygonDraw } from "./PolygonDraw";
@@ -277,6 +278,7 @@ export const Map = ({ className }: { className?: string }) => {
                 </CornerButtons>
                 <PolygonDraw />
                 <MapBar />
+                <WalkLegend />
                 <SearchBar />
                 <RoundOver />
                 <ScaleControl position="bottomleft" />

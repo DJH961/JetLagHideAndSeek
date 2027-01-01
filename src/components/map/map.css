@@ -280,6 +280,66 @@ main:has(.jl-corner-row) .jl-bar:not(.jl-bar-low) {
     }
 }
 
+/* The search trail: how often one was there, and what its colours mean */
+.jl-walk-chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border: 1px solid #17456f;
+    border-radius: 999px;
+    background: #fff;
+    color: #17456f;
+    font-family: Montserrat, system-ui, sans-serif;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.jl-walk-chip-dark {
+    border-color: #c9dfef;
+    background: #0b1d2c;
+    color: #fff;
+}
+
+.jl-walk-legend {
+    position: absolute;
+    z-index: 1000;
+    left: 10px;
+    right: 10px;
+    /* Clear of the scale and the names of the map makers */
+    bottom: 84px;
+    max-width: 380px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    pointer-events: none;
+    white-space: nowrap;
+    font:
+        12px/16px system-ui,
+        sans-serif;
+    background: hsl(var(--card));
+    color: hsl(var(--card-foreground));
+    border: 1px solid hsl(var(--border));
+    border-radius: 6px;
+}
+
+main:has(.jl-bar-low) .jl-walk-legend {
+    bottom: 128px;
+}
+
+@media (max-width: 767px) {
+    [data-sheet="half"] main:not(.fullscreen) .jl-walk-legend {
+        bottom: calc(55% + 6px);
+    }
+
+    [data-sheet="half"] main:not(.fullscreen):has(.jl-bar-low) .jl-walk-legend,
+    [data-sheet="full"] main .jl-walk-legend {
+        display: none;
+    }
+}
+
 .leaflet-container .leaflet-popup-content-wrapper,
 .leaflet-container .leaflet-popup-tip,
 .leaflet-container .leaflet-tooltip,
