@@ -2,7 +2,7 @@
  * The faint stripes and the number on parts walked more than once, in pixels
  * of the screen. They keep clear of all other lines, corners and ends.
  */
-import { toSegment, type Trail } from "@/lib/walkTrail";
+import { cellKey, toSegment, type Trail } from "@/lib/walkTrail";
 
 type Point = { x: number; y: number };
 
@@ -80,12 +80,15 @@ const SLANT = (52 * Math.PI) / 180;
 /** Bent more than this within a stripe's reach is a corner and stays plain. */
 const CORNER = (32 * Math.PI) / 180;
 const LOOK_PX = 1.5;
+const DOT_PX = 8;
 
 export const marksOf = (
     { nodes, edges, at, stretches }: Trail,
     /** The nodes in pixels. */
     points: Point[],
     { core, pitch, chip }: Sizes,
+    /** What no number may lie on, such as the dot of the station. */
+    dots: Point[] = [],
 ): Marks => {
     const stripes: Marks["stripes"] = [];
     const chips: Marks["chips"] = [];
@@ -94,7 +97,7 @@ export const marksOf = (
     /** Free from the middle of another line, so that a junction is plain. */
     const clear = core / 2 + pitch * 0.85;
     const size = Math.max(clear, chip.width / 2 + core) + 4;
-    const grid = new Map<string, number[]>();
+    const grid = new Map<number, number[]>();
     const cellOf = (v: number) => Math.floor(v / size);
     edges.forEach((edge, id) => {
         if (edge.times === 0) return;
@@ -109,7 +112,7 @@ export const marksOf = (
                 y <= cellOf(Math.max(a.y, b.y));
                 y++
             ) {
-                const key = `${x},${y}`;
+                const key = cellKey(x, y);
                 const list = grid.get(key);
                 if (list) list.push(id);
                 else grid.set(key, [id]);
@@ -125,7 +128,7 @@ export const marksOf = (
         let least = reach;
         for (let i = cellOf(x) - 1; i <= cellOf(x) + 1; i++) {
             for (let j = cellOf(y) - 1; j <= cellOf(y) + 1; j++) {
-                for (const id of grid.get(`${i},${j}`) ?? []) {
+                for (const id of grid.get(cellKey(i, j)) ?? []) {
                     const { a, b } = edges[id];
                     const away = toSegment(x, y, points[a], points[b]);
                     if (away < least && !skip(id)) least = away;
@@ -219,17 +222,24 @@ export const marksOf = (
         };
         const spots = gaps()
             .flatMap(([from, to]) => {
-                const list: number[] = [];
+                const list: { s: number; off: number }[] = [];
+                // Plain ends, as with the stripes below
+                const first = Math.max(from, pitch * 0.8);
+                const last = Math.min(to, length - pitch * 0.8);
                 for (let s = from; s <= to; s += 3) {
-                    // Some stripes on both sides, or it is too short
-                    const need = reachOf(s) + pitch * 2;
-                    if (s - need >= from && s + need <= to) list.push(s);
+                    const reach = reachOf(s);
+                    const sides = [s - first - reach, last - s - reach];
+                    const less = Math.min(...sides);
+                    // Stripes on one side at least, or it is too short
+                    if (less < 0 || Math.max(...sides) < pitch * 2.5) continue;
+                    const off = Math.abs(s - length / 2);
+                    const lopsided = less < pitch * 2.5;
+                    list.push({ s, off: lopsided ? off + length : off });
                 }
                 return list;
             })
-            .sort(
-                (a, b) => Math.abs(a - length / 2) - Math.abs(b - length / 2),
-            );
+            .sort((a, b) => a.off - b.off)
+            .map(({ s }) => s);
         const chipAt = spots.find((s) => {
             const p = placeAt(s);
             const crowded = chips.some(
@@ -237,8 +247,13 @@ export const marksOf = (
                     Math.abs(x.x - p.x) < chip.width + 6 &&
                     Math.abs(x.y - p.y) < chip.height + 6,
             );
+            const onDot = dots.some(
+                (x) =>
+                    Math.abs(x.x - p.x) < chip.width / 2 + DOT_PX &&
+                    Math.abs(x.y - p.y) < chip.height / 2 + DOT_PX,
+            );
             const room = chip.width / 2 + core / 2;
-            return !crowded && nearest(p, others(s), room) >= room;
+            return !crowded && !onDot && nearest(p, others(s), room) >= room;
         });
         if (chipAt !== undefined) {
             chips.push({ ...placeAt(chipAt), times });

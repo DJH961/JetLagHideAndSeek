@@ -226,6 +226,16 @@ describe("the stripes", () => {
         });
     }
 
+    it("leave the dot of the station free of numbers", () => {
+        const { trail, points, chips } = drawn([
+            [0, 0],
+            [120, 0],
+            [0, 0],
+        ]);
+        const [free] = marksOf(trail, points, SIZES, chips).chips;
+        expect(Math.abs(free.x - chips[0].x)).toBeGreaterThan(15);
+    });
+
     it("are left out from far away", () => {
         const trail = trailOf([
             walk([

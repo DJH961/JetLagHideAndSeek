@@ -267,7 +267,12 @@ export const attachWalk = (map: L.Map) => {
                 ink(color, weight, ends, { opacity: 1 });
             }
         }
-        const { stripes, chips } = marksOf(trail, points, sizes);
+        const search = searchState.get();
+        const dots =
+            search?.state === "ready"
+                ? search.locations.map((x) => map.project([x.lat, x.lng], zoom))
+                : [];
+        const { stripes, chips } = marksOf(trail, points, sizes, dots);
         ink(
             look.stripe,
             1.2 + (core - 4.6) * 0.16,
@@ -295,6 +300,28 @@ export const attachWalk = (map: L.Map) => {
         }
     };
 
+    let took = 0;
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    let moving = false;
+    /** A new position can wait: a long walk must not hold up a slow phone. */
+    const drawSoon = () => {
+        if (endgameWalk.get().steps.length < 2) return draw();
+        if (waiting !== undefined) return;
+        const run = () => {
+            waiting = undefined;
+            if (moving) {
+                waiting = setTimeout(run, 300);
+                return;
+            }
+            const start = performance.now();
+            draw();
+            took = performance.now() - start;
+        };
+        waiting = setTimeout(run, took * 20);
+    };
+    const onMove = () => (moving = true);
+    const onStill = () => (moving = false);
+
     const onClick = ({ latlng, originalEvent }: L.LeafletMouseEvent) => {
         if (!walkOnMap.get() || mapPick.get().pick || !known) return;
         const target = originalEvent?.target as Element | null;
@@ -319,21 +346,22 @@ export const attachWalk = (map: L.Map) => {
     };
 
     const stops = [
-        endgameWalk,
-        showWalk,
-        stationSearch,
-        searchState,
-        needsBright,
-        walkStreets,
-    ].map((store) =>
-        (store as { listen: (run: () => void) => () => void }).listen(draw),
-    );
+        endgameWalk.listen(drawSoon),
+        ...[showWalk, stationSearch, searchState, needsBright, walkStreets].map(
+            (store) =>
+                (store as { listen: (run: () => void) => () => void }).listen(
+                    draw,
+                ),
+        ),
+    ];
     // It gets lighter with time
     const timer = setInterval(() => {
         if (walkOnMap.get() && !document.hidden) draw();
     }, AGAIN_MS);
     map.on("zoomend", draw);
     map.on("click", onClick);
+    map.on("movestart", onMove);
+    map.on("moveend", onStill);
     draw();
     return () => {
         stops.forEach((stop) => stop());
@@ -341,6 +369,9 @@ export const attachWalk = (map: L.Map) => {
         clearInterval(timer);
         map.off("zoomend", draw);
         map.off("click", onClick);
+        map.off("movestart", onMove);
+        map.off("moveend", onStill);
+        clearTimeout(waiting);
         layers.remove();
         renderer.remove();
         walkOnMap.set(false);

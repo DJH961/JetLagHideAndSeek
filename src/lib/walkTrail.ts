@@ -160,10 +160,10 @@ const SAME_WAY = Math.cos((25 * Math.PI) / 180);
 const AHEAD = 5;
 
 const GRID_M = STILL_SAME_M;
-const cell = (x: number, y: number) =>
-    `${Math.floor(x / GRID_M)},${Math.floor(y / GRID_M)}`;
-
-const keyOf = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
+/** Numbers as keys: text would be slow on a phone. */
+export const cellKey = (col: number, row: number) => col * 1_000_003 + row;
+const keyOf = (a: number, b: number) =>
+    a < b ? a * 1_000_003 + b : b * 1_000_003 + a;
 
 interface Node {
     x: number;
@@ -190,8 +190,8 @@ export const trailOf = (ways: Spot[][]): Trail => {
     const nodes: Node[] = [];
     const edges: Edge[] = [];
     const at: number[][] = [];
-    const byKey = new Map<string, number>();
-    const grid = new Map<string, number[]>();
+    const byKey = new Map<number, number>();
+    const grid = new Map<number, number[]>();
     /** Everything walked so far, to tell whether one has left a place. */
     const walked: { x: number; y: number }[] = [];
     /** Place in `walked` of the last pass over an edge. */
@@ -221,7 +221,10 @@ export const trailOf = (ways: Spot[][]): Trail => {
             on: spot.on,
         });
         at.push([]);
-        const key = cell(spot.x, spot.y);
+        const key = cellKey(
+            Math.floor(spot.x / GRID_M),
+            Math.floor(spot.y / GRID_M),
+        );
         const list = grid.get(key);
         if (list) list.push(id);
         else grid.set(key, [id]);
@@ -295,7 +298,7 @@ export const trailOf = (ways: Spot[][]): Trail => {
         const row = Math.floor(spot.y / GRID_M);
         for (let i = col - 1; i <= col + 1; i++) {
             for (let j = row - 1; j <= row + 1; j++) {
-                for (const id of grid.get(`${i},${j}`) ?? []) {
+                for (const id of grid.get(cellKey(i, j)) ?? []) {
                     const node = nodes[id];
                     const mx = spot.x - node.x;
                     const my = spot.y - node.y;
