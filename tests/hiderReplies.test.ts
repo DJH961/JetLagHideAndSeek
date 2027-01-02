@@ -292,8 +292,11 @@ describe("the card reminder", () => {
             { outcome: "veto" as const },
             { at: 6 * MINUTE },
         ]) {
-            expect(cardsDue([ask()], [reply(patch)], null)).toEqual([]);
-            expect(noCardsReason(ask(), reply(patch), null)).not.toBeNull();
+            const rules = { veto: "block" as const, noCards: true };
+            expect(cardsDue([ask()], [reply(patch)], null, rules)).toEqual([]);
+            expect(
+                noCardsReason(ask(), reply(patch), null, rules),
+            ).not.toBeNull();
         }
         expect(noCardsReason(ask(), reply(), null)).toBeNull();
     });

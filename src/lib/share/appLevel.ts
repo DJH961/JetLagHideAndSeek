@@ -9,6 +9,7 @@ import { APP_LEVEL, type Player } from "./gameRoom";
 export const AWAY_MS = 60 * 60_000;
 
 export const levelNeeded = (rules: HouseRules) => {
+    if (rules.noTimer) return 3;
     if (
         regionOn(rules) ||
         rules.lateResume === false ||

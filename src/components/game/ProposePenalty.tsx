@@ -9,7 +9,7 @@ import {
     inputClass,
     primaryClass,
 } from "@/components/hider/styles";
-import { Ban, Check, Scale, Send, Timer } from "@/components/icons";
+import { Ban, Check, Flag, Scale, Send, Timer } from "@/components/icons";
 import { Note, Sheet } from "@/components/share/parts";
 import {
     agreedBy,
@@ -158,9 +158,12 @@ const ReportSheet = ({
 export const ProposePenalty = ({
     askKey,
     reason,
+    className,
 }: {
     askKey: number;
     reason?: string;
+    /** Among the small actions of a card. */
+    className?: string;
 }) => {
     const clock = useStore(gameClock);
     const saved = savedResult(clock, useStore(results));
@@ -171,10 +174,14 @@ export const ProposePenalty = ({
         <>
             <button
                 type="button"
-                className={cn(actionClass, "self-start text-[13px]")}
+                aria-label="Report a problem"
+                className={
+                    className ?? cn(actionClass, "self-start text-[13px]")
+                }
                 onClick={() => setOpen(true)}
             >
-                Report a problem
+                {className && <Flag aria-hidden />}
+                {className ? "Problem" : "Report a problem"}
             </button>
             {open && (
                 <ReportSheet

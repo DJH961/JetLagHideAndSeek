@@ -36,7 +36,6 @@ import { type Metric, METRICS, weatherText } from "@/maps/weather";
 import { answerText } from "./answerLabels";
 import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
-import { PinText } from "./PinText";
 import { BUTTON, useDisplayUnit, useEdition } from "./shared";
 
 /** Which weather question to ask. */
@@ -119,7 +118,6 @@ const Here = ({ data, draft }: { data: WeatherQuestion; draft: boolean }) => {
                         Try again
                     </button>
                 )}
-                <PinText at={data} />
             </div>
         );
     }
@@ -141,8 +139,7 @@ const Here = ({ data, draft }: { data: WeatherQuestion; draft: boolean }) => {
                     className="underline"
                 >
                     Weather data by Open-Meteo.com
-                </a>{" "}
-                <PinText at={data} />
+                </a>
             </p>
         </div>
     );

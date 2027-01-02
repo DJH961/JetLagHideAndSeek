@@ -22,6 +22,12 @@ export const colorblindMode = persistentAtom<boolean>(
     json,
 );
 
+/** What gives a question its colour on this phone; see `questionStyle`. */
+export const questionColours = persistentAtom<"kind" | "own">(
+    "questionColours",
+    "kind",
+);
+
 /** Null until chosen: then it goes with the colourblind mode. */
 export const lineColourWords = persistentAtom<boolean | null>(
     "lineColourWords",

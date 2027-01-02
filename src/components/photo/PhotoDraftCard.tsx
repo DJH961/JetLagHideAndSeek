@@ -11,7 +11,6 @@ import { ChevronDown, ChevronUp, Plus, Trash2 } from "@/components/icons";
 import { PatternFill } from "@/components/PatternFill";
 import { entryIcon, SubjectTile } from "@/components/SubjectTile";
 import {
-    colorblindMode,
     focusedQuestion,
     panel,
     panelSize,
@@ -26,8 +25,9 @@ import {
 import { nameOfAsk, photosInPlay, ruleOfSubject } from "@/lib/game/photoRules";
 import { stopForRest } from "@/lib/game/resting";
 import { numbers } from "@/lib/numbering";
-import { kindStyle } from "@/lib/questionStyle";
+import { patternInk } from "@/lib/questionStyle";
 import { room } from "@/lib/share/roomSession";
+import { useQuestionStyle } from "@/lib/useQuestionStyle";
 import { cn } from "@/lib/utils";
 
 import { Musts } from "./Conditions";
@@ -65,7 +65,6 @@ export const PhotoDraftCard = ({ draft }: { draft: PhotoDraft }) => {
     const { key, photo } = draft;
     const number = useStore(numbers).get(key) ?? 0;
     const collapsed = useStore(openCard) !== key;
-    const colorblind = useStore(colorblindMode);
     const rules = useStore(houseRules);
     const size = useStore(sizeNow);
     const inRoom = !!useStore(room);
@@ -99,7 +98,7 @@ export const PhotoDraftCard = ({ draft }: { draft: PhotoDraft }) => {
         };
     }, [key]);
 
-    const style = kindStyle("photo", colorblind);
+    const style = useQuestionStyle("photo");
     const rule = ruleOfSubject(photo.subject, rules.photos);
     const inPlay = photosInPlay(size, rules.photos, rules.xPhotos).some(
         (r) => r.id === rule?.id,
@@ -123,7 +122,10 @@ export const PhotoDraftCard = ({ draft }: { draft: PhotoDraft }) => {
                 }
             >
                 {!collapsed && (
-                    <PatternFill pattern={style.pattern} ink={style.ink} />
+                    <PatternFill
+                        pattern={style.pattern}
+                        ink={patternInk(style)}
+                    />
                 )}
                 <button
                     type="button"
@@ -199,7 +201,8 @@ export const PhotoDraftCard = ({ draft }: { draft: PhotoDraft }) => {
                         />
                     ) : (
                         <p className="text-[13px]">
-                            Join a room to send it to the hiders.
+                            Send the copied request to the hiders. In a room,
+                            the app sends it for you.
                         </p>
                     )}
                 </div>

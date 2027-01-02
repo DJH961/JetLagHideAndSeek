@@ -60,8 +60,10 @@ import {
     isActive,
     isPaused,
     phaseOf,
+    seekingFrom,
 } from "@/lib/game/model";
 import { movingNow } from "@/lib/game/move";
+import { pinOf } from "@/lib/game/pinCheck";
 import { stopForPause } from "@/lib/game/resting";
 import { regionalById } from "@/lib/game/rules";
 import { undoReply } from "@/lib/game/undo";
@@ -101,6 +103,7 @@ import {
     determineBasis,
     determineHiderAnswer,
     type HiderAnswer,
+    isPinInZone,
     questionHash,
 } from "@/maps/hiderAnswer";
 import type { Question, Questions, Units } from "@/maps/schema";
@@ -599,6 +602,13 @@ export const followSeekers = (
     const now = Math.round(gameNow());
     const next: Record<string, number> = {};
     for (const [id, seen] of Object.entries(endgameInside)) {
+        // A pin holds while no location says otherwise, and a while against it
+        if (id.startsWith(PIN)) {
+            if (!located.size || inside.length || now - seen < LOST_AFTER_MS) {
+                next[id] = seen;
+            }
+            continue;
+        }
         // Seen elsewhere means they left; silence only after a while
         if (!located.has(id) && now - seen < LOST_AFTER_MS) next[id] = seen;
     }
@@ -620,8 +630,65 @@ export const followSeekers = (
     tellOfStart();
 };
 
+/** In `endgameInside`: seekers known to be there only by the pin of a question. */
+const PIN = "pin:";
+/** Without a clock, an older question says nothing of now. */
+const PIN_FRESH_MS = 30 * 60_000;
+
+/** The newest question which was asked in this round and has a pin. */
+const newestPin = () => {
+    const clock = gameClock.get();
+    const since = clock ? seekingFrom(clock) : gameNow() - PIN_FRESH_MS;
+    return questions
+        .get()
+        .flatMap((question) => {
+            const at = (question.data as { submittedAt?: number }).submittedAt;
+            return at !== undefined && at >= since && pinOf(question)
+                ? [{ question, at }]
+                : [];
+        })
+        .reduce<{ question: Question; at: number } | null>(
+            (a, b) => (a && a.at >= b.at ? a : b),
+            null,
+        );
+};
+
+/**
+ * A question asked in my zone says that seekers are there, as their location
+ * does, which may be off or wrong. One asked elsewhere says that they left.
+ */
+export const followPins = () => {
+    const state = hider.get();
+    const { station, endgameInside = {} } = state;
+    if (!state.enabled || !station) return;
+    const phase = phaseOf(gameClock.get(), gameNow());
+    if (phase === "hiding" || phase === "found") return;
+    const newest = newestPin();
+    if (!newest) return;
+    const id = `${newest.question.key}:${newest.at}`;
+    if (id === state.endgameAsked) return;
+    const next = _.omitBy(endgameInside, (_at, key) => key.startsWith(PIN));
+    const inZone = isPinInZone(
+        newest.question,
+        station,
+        zoneRadius.get(),
+        hidingRadiusUnits.get(),
+    );
+    if (inZone) next[PIN + id] = Math.round(gameNow());
+    update({ endgameAsked: id, endgameInside: next as Record<string, number> });
+    if (inZone) {
+        if (state.endgameStopped || runningEndgame(state)) return;
+        openSpan("auto");
+        if (room.get()) tellOfStart();
+    } else if (!Object.keys(next).length) {
+        if (runningEndgame(state)?.by === "auto") closeSpan();
+        if (state.endgameStopped) update({ endgameStopped: false });
+    }
+};
+
 /** Looks where the seekers are and follows them. */
 const watchSeekers = () => {
+    followPins();
     const state = hider.get();
     if (!room.get()) return;
     const list = players.get();
@@ -2360,10 +2427,11 @@ export const startHiderController = ({ debounceMs = 250 } = {}) => {
         ),
         // Replies of other hiders
         records.listen(schedule),
-        ...[players, clockTick, zoneRadius, gameClock, hider].map((store) =>
-            (store as { listen: (run: () => void) => () => void }).listen(
-                watchSeekers,
-            ),
+        ...[players, clockTick, zoneRadius, gameClock, hider, questions].map(
+            (store) =>
+                (store as { listen: (run: () => void) => () => void }).listen(
+                    watchSeekers,
+                ),
         ),
         ...[mapGeoJSON, houseRules].map((store) =>
             (store as { listen: (run: () => void) => () => void }).listen(draw),

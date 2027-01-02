@@ -565,8 +565,11 @@ export interface HouseRules {
      * it was asked with.
      */
     minutesBefore?: { until: number; minutes: number }[];
-    /** Late answers; both count unless switched off. */
+    /** Late answers stop the clock, unless switched off. */
     clockStops?: boolean;
+    /** No time limit: nothing counts down, and no answer is late. */
+    noTimer?: boolean;
+    /** In the rulebook they bring no cards either; off at first. */
     noCards?: boolean;
     /** Either side may let the clock run on without the answer; on at first. */
     lateResume?: boolean;
@@ -726,6 +729,18 @@ export const deadlineOf = (ask: Ask, clock: GameClock | null) =>
         ? Infinity
         : after(ask.start ?? ask.at, ask.minutes * MINUTE, clock?.pauses ?? []);
 
+/** Played without a time limit. */
+export const isUntimed = (ask: Pick<Ask, "minutes">) =>
+    ask.minutes === Infinity;
+
+/** Time since it was asked, without pauses; null during one. */
+export const answerSpent = (ask: Ask, now: number, clock: GameClock | null) => {
+    const left = answerLeft(ask, now, clock);
+    return Number.isFinite(left)
+        ? Math.max(0, ask.minutes * MINUTE - left)
+        : null;
+};
+
 /** Time left to answer: all of it until the question has been sent. */
 export const answerLeft = (ask: Ask, now: number, clock: GameClock | null) =>
     timeLeft(
@@ -848,7 +863,7 @@ export const cardsFor = (
     if (reply?.outcome === "veto" || reply?.outcome === "randomize") {
         return null;
     }
-    if (rules.noCards !== false && isLate(ask, reply, clock, now)) return null;
+    if (rules.noCards === true && isLate(ask, reply, clock, now)) return null;
     if (effect.none) return null;
     if (reply?.die && reply.die <= 3) return null;
     const { draw, keep } = cardsOf(ask.type, rules.xNo, effect.no);

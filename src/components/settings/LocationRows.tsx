@@ -131,6 +131,8 @@ export const LocationRows = () => {
 
     return (
         <>
+            {/* First in both cases, so it stays under the finger */}
+            {own}
             <SwitchRow
                 icon={Crosshair}
                 title="Show me on the map"
@@ -164,7 +166,6 @@ export const LocationRows = () => {
             ) : (
                 $room && share
             )}
-            {own}
             {trouble && (
                 <p
                     role="status"

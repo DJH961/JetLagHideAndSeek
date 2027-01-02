@@ -9,8 +9,8 @@ import type { Pattern } from "@/lib/questionStyle";
 export const DARK_INK = "#14202B";
 
 /** The badge: a tile with the icon of the kind, as on the cards. */
-const badge = (kind: Kind, fill: string) =>
-    `<rect x="29.5" y="-2.5" width="17" height="17" rx="3.5" fill="${fill}" stroke="${DARK_INK}" stroke-width="3"/><rect x="29.5" y="-2.5" width="17" height="17" rx="3.5" fill="${fill}" stroke="#fff" stroke-width="1.2"/><svg x="31" y="-1" width="14" height="14" viewBox="0 0 100 100" color="#fff">${solidMarkup(SUBJECTS[kind === "radius" ? "radar" : kind], `jl-badge-${++count}`)}</svg>`;
+const badge = (kind: Kind, fill: string, icon: string) =>
+    `<rect x="29.5" y="-2.5" width="17" height="17" rx="3.5" fill="${fill}" stroke="${DARK_INK}" stroke-width="3"/><rect x="29.5" y="-2.5" width="17" height="17" rx="3.5" fill="${fill}" stroke="#fff" stroke-width="1.2"/><svg x="31" y="-1" width="14" height="14" viewBox="0 0 100 100" color="${icon}">${solidMarkup(SUBJECTS[kind === "radius" ? "radar" : kind], `jl-badge-${++count}`)}</svg>`;
 
 const TEARDROP =
     "M22 50.5C22 50.5 5 32 5 19a17 17 0 1 1 34 0c0 13-17 31.5-17 31.5Z";
@@ -20,6 +20,7 @@ let count = 0;
 export const pinIcon = ({
     fill,
     ink,
+    icon,
     pattern,
     label,
     type,
@@ -28,6 +29,8 @@ export const pinIcon = ({
 }: {
     fill: string;
     ink: string;
+    /** The colour of the icon on the badge. */
+    icon: string;
     pattern: Pattern;
     label: string;
     type: Kind;
@@ -56,7 +59,7 @@ export const pinIcon = ({
 <path d="${TEARDROP}" fill="none" stroke="#fff" stroke-width="2"/>
 <circle cx="22" cy="19" r="12" fill="#fff"/>
 <text x="22" y="19" text-anchor="middle" dominant-baseline="central" font-size="${label.length > 2 ? 10 : 13}" font-weight="600" fill="${DARK_INK}">${label}</text>
-${badge(type, fill)}${lock}
+${badge(type, fill, icon)}${lock}
 </svg>`,
     });
 };

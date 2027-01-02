@@ -8,7 +8,8 @@ import {
     type SubjectId,
 } from "@/components/icons";
 import { valueOf } from "@/lib/game/rules";
-import { type Kind, KIND_COLORS } from "@/lib/kinds";
+import type { Kind } from "@/lib/kinds";
+import { useQuestionStyle } from "@/lib/useQuestionStyle";
 import { cn } from "@/lib/utils";
 import type { Question } from "@/maps/schema";
 
@@ -100,6 +101,7 @@ export const DistanceText = ({ children }: { children: string }) =>
 
 export const SubjectTile = ({
     kind,
+    of,
     icon: Icon,
     text,
     asked,
@@ -108,6 +110,8 @@ export const SubjectTile = ({
     className,
 }: {
     kind: Kind;
+    /** The question or its key, if it may have a colour of its own. */
+    of?: Question | number;
     icon?: LucideIcon;
     /** In place of the icon, such as a distance. */
     text?: ReactNode;
@@ -120,7 +124,7 @@ export const SubjectTile = ({
     /** With its size. */
     className?: string;
 }) => {
-    const { fill, ink } = KIND_COLORS[kind];
+    const { fill, ink, icon } = useQuestionStyle(kind, of);
     return (
         <span
             aria-hidden
@@ -138,7 +142,7 @@ export const SubjectTile = ({
                           backgroundColor: onBand
                               ? `color-mix(in srgb, ${fill} 80%, #000)`
                               : fill,
-                          color: text ? ink : "#fff",
+                          color: text ? ink : icon,
                       }
             }
         >

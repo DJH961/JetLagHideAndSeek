@@ -9,7 +9,7 @@ import {
     Settings,
     SunMoon,
 } from "@/components/icons";
-import { colorblindMode, theme } from "@/lib/appearance";
+import { colorblindMode, questionColours, theme } from "@/lib/appearance";
 import { baseTileLayer, showTutorial, tutorialStep } from "@/lib/context";
 import { openGameSetup } from "@/lib/gameTab";
 import { openPage } from "@/lib/panelPages";
@@ -20,6 +20,7 @@ import { KeepScreenOn } from "./KeepScreenOn";
 import { AdvancedPage } from "./settings/AdvancedPage";
 import { LocationRows } from "./settings/LocationRows";
 import { MapStylePage, styleName } from "./settings/MapStylePage";
+import { ChoiceRow } from "./tabs/ChoiceRow";
 import { Heading, Row, Rows, SwitchRow, Tile, Tiles } from "./tabs/parts";
 import { TabPages } from "./tabs/TabPages";
 import { Segmented } from "./ui/segmented";
@@ -27,6 +28,7 @@ import { Segmented } from "./ui/segmented";
 const Main = () => {
     const $theme = useStore(theme);
     const colorblind = useStore(colorblindMode);
+    const colours = useStore(questionColours);
     const tiles = useStore(baseTileLayer);
     return (
         <>
@@ -64,6 +66,15 @@ const Main = () => {
                     hint="Patterns as well as colors"
                     checked={colorblind}
                     onChange={colorblindMode.set}
+                />
+                <ChoiceRow
+                    title="Question colors"
+                    value={colours}
+                    options={[
+                        { value: "kind", label: "By kind" },
+                        { value: "own", label: "One per question" },
+                    ]}
+                    onChange={questionColours.set}
                 />
             </Rows>
             <Tiles cols={3}>

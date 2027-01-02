@@ -1,33 +1,32 @@
 /** Aerial photos as sharp as the screen, with the names on top. */
 import * as L from "leaflet";
 import { useEffect } from "react";
-import { TileLayer, useMap } from "react-leaflet";
+import { useMap } from "react-leaflet";
 
 import { CARTO_API_KEY } from "@/maps/api/constants";
+
+import { Picture, type PictureOptions, type Tile } from "./tilePicture";
 
 const PHOTOS =
     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false";
 /** The finest photos asked for; where there are none, coarser ones fill in. */
 const FINEST = 20;
 const COARSER = 4;
-/** Of the photos below: a few of these fill the whole screen. */
-const BELOW = 10;
+/**
+ * Coarser photos below, by how many zooms, and how many screens they reach past
+ * each edge: zooming out shows them at once around the sharp ones.
+ */
+const BELOW = [
+    { coarser: 4, past: 4 },
+    { coarser: 2, past: 1.5 },
+];
 /** Where there is no photo yet: dark, as most photos are. */
 const NOTHING = "#1b2430";
 
 type Done = (error?: Error, tile?: HTMLElement) => void;
 
-/** What Leaflet knows of its tiles; not part of its types. */
-interface Tile {
-    el: HTMLElement;
-    coords: L.Coords;
-    loaded?: number;
-}
-
 /** Photos whose finest zoom differs from place to place. */
-class Photos extends L.TileLayer {
-    declare _tileZoom: number | undefined;
-
+class Photos extends Picture {
     /**
      * Leaflet drops what still loads when the zoom changes, and takes each box
      * for that, as it asks an `img`. The map was blank until the new ones came.
@@ -90,40 +89,49 @@ export const SatelliteLayer = ({
     useEffect(() => {
         // Two pixels of the photo for each of the map on a sharp screen
         const sharp = L.Browser.retina ? 1 : 0;
-        const layer = (finest: number, zIndex: number) =>
+        const layer = (offset: number, zIndex: number, past?: number) =>
             new Photos(PHOTOS, {
                 attribution:
                     "Photos &copy; Esri, Maxar, Earthstar Geographics, GIS User Community",
-                tileSize: 256 >> sharp,
-                zoomOffset: sharp,
-                maxNativeZoom: finest - sharp,
+                tileSize: 256 / 2 ** offset,
+                zoomOffset: offset,
+                maxNativeZoom: Math.min(FINEST - offset, 22),
+                // While zooming, what is there only grows or shrinks
+                updateWhenZooming: false,
+                maxZoom: 22,
+                minZoom: Math.max(2, -offset),
+                noWrap: true,
+                zIndex,
+                past,
+            } as PictureOptions);
+        const below = BELOW.map(({ coarser, past }, i) =>
+            layer(-coarser, i, past).addTo(map),
+        );
+        const photos = layer(sharp, 2).on(eventHandlers).addTo(map);
+        const names = new Picture(
+            `https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`,
+            {
+                attribution:
+                    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                className: "jl-photo-names",
+                subdomains: "abcd",
+                maxNativeZoom: 20,
                 maxZoom: 22,
                 minZoom: 2,
                 noWrap: true,
-                zIndex,
-            });
-        // Blurred, but there at once where the sharp ones are still to come
-        const below = layer(BELOW, 0).addTo(map);
-        const photos = layer(FINEST, 1).on(eventHandlers).addTo(map);
+                updateWhenZooming: false,
+                zIndex: 3,
+                swap: true,
+            } as PictureOptions,
+        ).addTo(map);
         const { style } = map.getContainer();
         style.backgroundColor = NOTHING;
         return () => {
             photos.remove();
-            below.remove();
+            names.remove();
+            below.forEach((x) => x.remove());
             style.backgroundColor = "";
         };
     }, [map]);
-    return (
-        <TileLayer
-            url={`https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`}
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-            className="jl-photo-names"
-            subdomains="abcd"
-            maxNativeZoom={20}
-            maxZoom={22}
-            minZoom={2}
-            noWrap
-            zIndex={2}
-        />
-    );
+    return null;
 };

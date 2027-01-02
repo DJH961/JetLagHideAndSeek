@@ -125,10 +125,11 @@ describe("the hider's map in the endgame", () => {
     it("shows only questions counted from the spot", () => {
         const from = Date.now();
         questions.set([
-            radar(1, from - 60_000),
+            // Before the endgame, from outside the zone
+            radar(1, from - 60_000, { lng: 6.2 }),
             radar(2, from + 1000),
             radar(3, from + 2000, { answered: false }),
-            radar(4, from - 50_000, { answered: false }),
+            radar(4, from - 50_000, { answered: false, lng: 6.2 }),
         ]);
         expect([...offZoneMap.get()]).toEqual([]);
         hider.set({

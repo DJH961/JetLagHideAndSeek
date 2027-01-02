@@ -23,7 +23,7 @@ import { actionClass } from "@/components/hider/styles";
 import { BookOpen, ChevronDown, ChevronUp } from "@/components/icons";
 import { PatternFill } from "@/components/PatternFill";
 import { entryIcon, SubjectTile } from "@/components/SubjectTile";
-import { colorblindMode, focusedQuestion, panel } from "@/lib/appearance";
+import { focusedQuestion, panel } from "@/lib/appearance";
 import {
     asks,
     gameClock,
@@ -54,8 +54,9 @@ import { RANDOM_PHOTO } from "@/lib/game/randomSpot";
 import { useSending } from "@/lib/game/sending";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
-import { kindStyle } from "@/lib/questionStyle";
+import { patternInk } from "@/lib/questionStyle";
 import { room } from "@/lib/share/roomSession";
+import { useQuestionStyle } from "@/lib/useQuestionStyle";
 import { cn } from "@/lib/utils";
 
 import { Compose } from "./Compose";
@@ -145,7 +146,7 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
             )}
             {isLate(ask, reply, clock, reply.at) && (
                 <p className="text-[13px]">
-                    {rules.noCards !== false
+                    {rules.noCards === true
                         ? "Answered late: no cards for the hiders."
                         : "Answered late."}
                 </p>
@@ -367,7 +368,7 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
         };
     }, [askKey]);
 
-    const style = kindStyle("photo", useStore(colorblindMode));
+    const style = useQuestionStyle("photo");
     const unsent =
         useDelivery(`q:${hiding ? "reply" : "ask"}-${askKey}`) === "unsent";
 
@@ -404,7 +405,10 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                 }
             >
                 {!collapsed && (
-                    <PatternFill pattern={style.pattern} ink={style.ink} />
+                    <PatternFill
+                        pattern={style.pattern}
+                        ink={patternInk(style)}
+                    />
                 )}
                 <SendingBar what="ask" askKey={askKey} />
                 <SendingBar what="reply" askKey={askKey} />
@@ -433,11 +437,14 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                         ) : (
                             <>
                                 <span className="block font-show text-[14px] leading-tight max-[359px]:text-[13px]">
-                                    Photo <PhotoEndgameFlag askKey={askKey} />
-                                    <RandomizedFlag askKey={askKey} />
+                                    Photo
                                 </span>
                                 <span className="block text-[15px] font-semibold leading-tight">
                                     {name}
+                                </span>
+                                <span className="block text-xs">
+                                    <PhotoEndgameFlag askKey={askKey} />
+                                    <RandomizedFlag askKey={askKey} />
                                 </span>
                             </>
                         )}

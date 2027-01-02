@@ -23,6 +23,7 @@ import {
     PencilLine,
     Skull,
     Thermometer,
+    Timer,
     Undo2,
     Users,
     X,
@@ -58,6 +59,7 @@ import {
     deadlineOf,
     type HouseRules,
     isRevealed,
+    isUntimed,
     pauseAt,
     phaseOf,
     type Reply,
@@ -98,6 +100,7 @@ import {
     eventId,
     hideEndNotice,
     isStale,
+    makeNotice,
     minuteWarnings,
     type Notice,
     noticeFor,
@@ -363,7 +366,7 @@ const notice = (event: GameEvent, told: Set<string>) => {
                 ? answerText(question)
                 : null,
         reply,
-        minutes: ask?.minutes,
+        minutes: ask && isUntimed(ask) ? undefined : ask?.minutes,
         id,
     });
     if (!found || told.has(id)) return;
@@ -579,10 +582,35 @@ const watchCorrections = () => {
     news.forEach(tellCorrected);
 };
 
+/** Hiding without a room: also when the time is up, each question once. */
+const watchLimit = () => {
+    const clock = gameClock.get();
+    if (!clock || clock.foundAt !== null) return;
+    const now = gameNow();
+    for (const ask of asks.get()) {
+        const over = now - deadlineOf(ask, clock);
+        if (!ask.at || replyOf(ask.key) || !(over >= 0 && over < 60_000)) {
+            continue;
+        }
+        const id = `limit-${ask.key}-${ask.at}`;
+        if (!tellOnce(id)) continue;
+        const number = questionNumber(questions.get(), ask.key);
+        const detail = number ? `Question ${number}: ${ask.label}` : ask.label;
+        tell(makeNotice("Time is up", detail, id, "warning"), ask.key);
+        noticeToast(Timer, "Time is up", {
+            detail,
+            onOpen: () => openQuestion(ask.key),
+            toastId: id,
+            autoClose: 12_000,
+        });
+    }
+};
+
 const watchMinute = () => {
     const warned = new Set<string>();
     return () => {
-        if (!room.get() || !hider.get().enabled) return;
+        if (!hider.get().enabled) return;
+        if (!room.get()) watchLimit();
         const due = minuteWarnings(
             asks.get(),
             replies.get(),
@@ -707,7 +735,7 @@ const watchSignals = () => {
         const spot = warning.of === "spot";
         noticeToast(
             Footprints,
-            spot ? "You left your spot" : "You left your hiding zone",
+            spot ? "You left your spot" : "You left your zone",
             {
                 detail: awayDetail(),
                 tone: "warn",
@@ -839,6 +867,7 @@ const watchPushContext = () => {
                         ]),
                     ),
             ),
+            noTimer: !!rules.noTimer,
             minutes: Object.fromEntries(
                 types.map((type) => [
                     type,

@@ -512,7 +512,7 @@ export const ruleSections = (
                             `${name}: draw ${CARDS[type].draw}, keep ${CARDS[type].keep}`,
                     ),
                     text: [
-                        "No cards for a late answer or a veto. Randomize: you draw cards once, for the answer to the new question.",
+                        `No cards for ${rules.noCards ? "a late answer or " : ""}a veto. Randomize: you draw cards once, for the answer to the new question.`,
                         "Hand limit is 6 cards. Above that, play or discard at once.",
                     ],
                 },
@@ -660,7 +660,7 @@ export const ruleSections = (
                     list: [
                         "The endgame starts when seekers are in the zone and off transit. The app starts it from their location, and you can start or stop it yourself.",
                         "It can come and go: seekers may only be passing through.",
-                        "What counts is the moment a question was asked: during the endgame it is answered from your spot, otherwise from your station.",
+                        "What counts is the moment a question was asked: during the endgame it is answered from your spot, otherwise from your station. A question with its pin inside your zone is answered from your spot too.",
                         "In the endgame you stay in one spot. The app fixes it once it is set or confirmed, and GPS warns you when you leave it while the app is open.",
                         "By the rulebook the spot is final. Our rule: to move after all, ask the seekers. They see the same question for a zone and for a spot, so it does not tell them of the endgame. Untethered Spirit allows any spot in the zone. The Move card is not for the endgame.",
                         `The spot is open to the public and within ${metric ? "3 m" : "10 feet"} of a road or path on the map, one the map would send you along on foot.`,

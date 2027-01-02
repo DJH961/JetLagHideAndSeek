@@ -6,7 +6,11 @@ import { awayDrafts, makers } from "@/components/cards/holding";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { UserX } from "@/components/icons";
 import { isParked } from "@/lib/aim";
-import { colorblindMode, focusedQuestion } from "@/lib/appearance";
+import {
+    colorblindMode,
+    focusedQuestion,
+    questionColours,
+} from "@/lib/appearance";
 import {
     disabledStations,
     disregardedStations,
@@ -27,7 +31,7 @@ import {
 import { questionNumber } from "@/lib/numbering";
 import { isPinMoving, movingPin } from "@/lib/pinMove";
 import { questionCommand } from "@/lib/questionStatus";
-import { kindStyle, type Pattern } from "@/lib/questionStyle";
+import { type Pattern, questionStyle } from "@/lib/questionStyle";
 import {
     areaText,
     offZoneMap,
@@ -557,7 +561,7 @@ export const startAnswerPreviews = (): (() => void) => {
                 ...found.point,
                 label: found.name,
                 number: questionNumber(questions.get(), question.key),
-                color: kindStyle(question.id, colorblindMode.get()).fill,
+                color: questionStyle(question, colorblindMode.get()).fill,
                 permanent: true,
                 // The distance matters only for measuring
                 ...(question.id === "measuring" && {
@@ -953,6 +957,7 @@ export const startAnswerPreviews = (): (() => void) => {
         disabledStations.listen(schedule),
         disregardedStations.listen(schedule),
         colorblindMode.listen(schedule),
+        questionColours.listen(schedule),
         movingPin.listen((move, before) => {
             // At once, so that the guiding circle stays until the areas come
             const entry = !move && before && entries.get(before.key);

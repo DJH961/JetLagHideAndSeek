@@ -83,6 +83,7 @@ import {
 } from "@/maps/answers";
 import {
     askedAt,
+    asksInZone,
     determineBasis,
     type HiderAnswer,
     inEndgameAt,
@@ -96,6 +97,7 @@ import { DeadlineLabel } from "./game/AnswerTimer";
 import { CardCount } from "./game/CardCount";
 import { CardsLine } from "./game/CardReminder";
 import { Countdown } from "./game/Countdown";
+import { PinOffNote } from "./game/PinOffSheet";
 import { LateProof, ProofThumb } from "./game/PlayedProof";
 import { ReplyActions } from "./game/ReplyActions";
 import { UndoReply, useReplyUndo } from "./game/Undo";
@@ -572,16 +574,22 @@ function DivisionNames({ question }: { question: Question }) {
     );
 }
 
-/** Without a room: a question which was prepared, or drawn, is asked now. */
+/** Without a room: for what did not count as asked when it was added, such as a
+ *  thermometer, for which the seekers travel first. */
 function AskedAlone({ questionKey }: { questionKey: number }) {
     const [last] = useStore(originals)(questionKey);
     const todo = useStore(draws).get(last?.key ?? NaN)?.todo;
+    const travels =
+        useStore(questions).find((q) => q.key === questionKey)?.id ===
+        "thermometer";
     return (
         <div className="flex flex-col gap-1 border-t border-border pt-1.5">
             <p className="text-[13px]">
                 {todo
                     ? "Drawn at random. Tell the seekers, and set it up as they ask it."
-                    : "Your time to answer starts once they ask it."}
+                    : travels
+                      ? "Your time starts when they arrive."
+                      : "Your time is not running yet."}
             </p>
             <button
                 type="button"
@@ -596,7 +604,7 @@ function AskedAlone({ questionKey }: { questionKey: number }) {
                 }}
             >
                 <Timer className="size-4" aria-hidden />
-                They asked it now
+                {travels ? "They have arrived" : "They asked it now"}
             </button>
         </div>
     );
@@ -757,6 +765,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                         )}
                     </div>
                 </div>
+                <PinOffNote askKey={questionKey} />
                 <DivisionNames question={question} />
                 {notSent}
                 <Mismatch
@@ -841,9 +850,11 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         ? running
             ? "Asked in the endgame."
             : "Asked in the endgame, which has stopped."
-        : running
-          ? "Asked before the endgame."
-          : "";
+        : asksInZone(question, state, radius, unit)
+          ? "Asked from inside your zone."
+          : running
+            ? "Asked before the endgame."
+            : "";
     // The answer stands right above, so its name is not said twice
     let reason = answer?.status === "ok" ? answer.reason : "";
     if (answer?.status === "ok" && reason.startsWith(`${answer.label} is `)) {
@@ -855,7 +866,12 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             ? ""
             : `From your ${basis}.`;
     // Small, as the place the app picks is nearly always the right one
-    const names = <DivisionNames question={question} />;
+    const names = (
+        <>
+            <PinOffNote askKey={questionKey} />
+            <DivisionNames question={question} />
+        </>
+    );
     const basisNote = (
         <p className="break-words text-[13px] tabular-nums leading-snug">
             {[when, from, reason].filter(Boolean).join(" ")}{" "}

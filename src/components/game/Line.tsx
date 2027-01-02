@@ -28,7 +28,7 @@ export const IconTile = ({
     <span
         aria-hidden
         className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-lg [&>svg]:size-5",
+            "flex size-9 shrink-0 items-center justify-center rounded-[5px] [&>svg]:size-5",
             tone ? TONES[tone] : "bg-secondary text-secondary-foreground",
             className,
         )}

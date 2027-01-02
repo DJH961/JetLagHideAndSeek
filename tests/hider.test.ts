@@ -46,8 +46,8 @@ describe("hider", () => {
             determineBasis(question, state(patch), 0.5, "kilometers");
 
         expect(basis(radius())).toBe("station");
-        // Asking from inside the zone starts nothing by itself
-        expect(basis(radius({ lng: 8.001 }))).toBe("station");
+        // Asked from inside the zone, whatever the app knows of the seekers
+        expect(basis(radius({ lng: 8.001 }))).toBe("spot");
         expect(basis(radius(), { endgame: "on" })).toBe("spot");
         expect(basis(radius({ lng: 8.001 }), { endgame: "off" })).toBe(
             "station",
@@ -73,6 +73,17 @@ describe("hider", () => {
         expect(basis(radius({ submittedAt: 1000 }), on)).toBe("spot");
         expect(basis(thermometer(50.1), on)).toBe("spot");
         expect(basis(radius(), { ...on, seenAt: { 7: 999 } })).toBe("station");
+    });
+
+    it("takes the spot for a pin in the zone, unless told otherwise", () => {
+        const basis = (data: any, patch: Partial<HiderState> = {}) =>
+            determineBasis(radius(data), state(patch), 0.5, "kilometers");
+        expect(basis({ lng: 8.001 })).toBe("spot");
+        expect(basis({ lng: 8.04 })).toBe("station");
+        expect(basis({ lng: 8.001 }, { endgame: "off" })).toBe("station");
+        expect(
+            basis({ lng: 8.001 }, { basisOverrides: { 7: "station" } }),
+        ).toBe("station");
     });
 
     it("answers from the station or spot, with numbers", async () => {

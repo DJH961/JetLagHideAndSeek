@@ -109,7 +109,8 @@ export const gameParts = ({
     check: (inRoom || hiding) && answers > 0,
     results: results > 0,
     notes: notes > 0,
-    setup: inRoom || clock,
+    // Also without a round: it decides the stations and questions
+    setup: true,
     together: !inRoom && clock,
     end: clock || over || results > 0 || questions > 0,
     leave: inRoom,

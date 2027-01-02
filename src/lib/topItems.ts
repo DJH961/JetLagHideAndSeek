@@ -28,6 +28,8 @@ export type TopItem = {
     sub?: string;
     /** A question: drawn as its plate, with the icon on this kind's colour. */
     kind?: Kind;
+    /** Its key, if it may have a colour of its own. */
+    of?: number;
     /** Over, and about to go. */
     done?: boolean;
     /** An answer which the other side sees only when the time is up. */

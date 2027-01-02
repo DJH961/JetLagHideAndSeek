@@ -411,6 +411,7 @@ const DECIDED: Partial<HouseRules> = {
 
 /** Where the common rules differ from the book, in any edition of it. */
 const BY_THE_BOOK: Partial<HouseRules> = {
+    noCards: true,
     lateResume: false,
     queueGap: false,
     randomizeSame: false,
@@ -512,7 +513,7 @@ const decided = (all: HouseRules, size: GameSize) => {
         rules.minutes ?? null,
         rules.photoMinutes ?? null,
         rules.clockStops !== false,
-        rules.noCards !== false,
+        rules.noCards === true,
         rules.lateResume !== false,
         rules.queueGap !== false,
         !!rules.paste,

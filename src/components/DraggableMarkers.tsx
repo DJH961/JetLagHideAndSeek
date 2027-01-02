@@ -6,12 +6,7 @@ import { Circle, Marker, Polyline, useMap } from "react-leaflet";
 
 import { isParked } from "@/lib/aim";
 import { answerPreviews } from "@/lib/answerPreviews";
-import {
-    colorblindMode,
-    focusedQuestion,
-    isDark,
-    showQuestion,
-} from "@/lib/appearance";
+import { focusedQuestion, isDark, showQuestion } from "@/lib/appearance";
 import { questions, triggerLocalRefresh } from "@/lib/context";
 import { travels } from "@/lib/game/ledger";
 import { replaced } from "@/lib/game/replaced";
@@ -28,9 +23,10 @@ import {
     releasePinMove,
     startPinMove,
 } from "@/lib/pinMove";
-import { curseTitle, kindStyle, QUESTION_NAMES } from "@/lib/questionStyle";
+import { curseTitle, QUESTION_NAMES } from "@/lib/questionStyle";
 import { offZoneMap } from "@/lib/searchStation";
 import { locationState, stageOf } from "@/lib/share/gameRoom";
+import { useQuestionStyle } from "@/lib/useQuestionStyle";
 import { hasPin } from "@/maps/customZones";
 import type { Question } from "@/maps/schema";
 
@@ -55,7 +51,6 @@ const QuestionPin = ({
     /** Such as the start of a thermometer which was already sent. */
     fixed?: boolean;
 }) => {
-    const $colorblind = useStore(colorblindMode);
     const focused = useStore(focusedQuestion) === question.key;
     const rest = useStore(resting);
     const onlyLooking = useStore(looking) === question.key;
@@ -72,7 +67,7 @@ const QuestionPin = ({
     const theirs =
         !!useStore(makers)[question.key] && stageOf(question) === "draft";
     const movable = !locked && (!theirs || isOpen);
-    const style = kindStyle(question.id, $colorblind);
+    const style = useQuestionStyle(question.id, question);
     const curse = curseTitle(question);
     const label = `${curse ? "C" : number}${pin ?? ""}`;
     // Stable identities, so an unrelated render never interrupts a drag.
@@ -85,6 +80,7 @@ const QuestionPin = ({
             pinIcon({
                 fill: style.fill,
                 ink: style.ink,
+                icon: style.icon,
                 pattern: style.pattern,
                 label,
                 type: question.id,
@@ -94,6 +90,7 @@ const QuestionPin = ({
         [
             style.fill,
             style.ink,
+            style.icon,
             style.pattern,
             label,
             question.id,

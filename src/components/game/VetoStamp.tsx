@@ -24,8 +24,8 @@ export const isPlayed = (outcome: string | null): outcome is Played =>
 export const PlayedWord = ({ outcome }: { outcome: Played }) => {
     const { Icon, word } = MARKS[outcome];
     return (
-        <span className="inline-flex items-center gap-1 align-middle font-semibold">
-            <Icon aria-hidden className="size-3.5 shrink-0" />
+        <span className="font-semibold">
+            <Icon aria-hidden className="mr-1 inline size-3.5 align-[-0.2em]" />
             {word}
         </span>
     );

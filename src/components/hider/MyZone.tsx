@@ -9,11 +9,8 @@ import { useEffect } from "react";
 
 import { PatternFill } from "@/components/PatternFill";
 import { Row, Rows } from "@/components/tabs/parts";
-import { colorblindMode } from "@/lib/appearance";
 import { hidingRadiusUnits, questions } from "@/lib/context";
 import { hider, type HiderBasis, runningEndgame } from "@/lib/hider";
-import type { Kind } from "@/lib/kinds";
-import { kindStyle } from "@/lib/questionStyle";
 import {
     areaText,
     percentText,
@@ -26,8 +23,10 @@ import {
     zoneFit,
     zoneLeft,
 } from "@/lib/searchStation";
+import { useQuestionStyle } from "@/lib/useQuestionStyle";
 import { cn } from "@/lib/utils";
 import { zoneRadius } from "@/lib/zoneRadius";
+import type { Question } from "@/maps/schema";
 
 import { PlaceMark } from "./PlaceMark";
 import { actionClass } from "./styles";
@@ -90,8 +89,8 @@ export const spotIn = (found: SearchResult) => {
     );
 };
 
-const Number = ({ number, kind }: { number: number; kind: Kind }) => {
-    const { fill, ink, pattern } = kindStyle(kind, useStore(colorblindMode));
+const Number = ({ number, of }: { number: number; of: Question }) => {
+    const { fill, ink, pattern } = useQuestionStyle(of.id, of);
     return (
         <span
             className="relative inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white text-[13px] font-semibold tabular-nums shadow-[0_0_0_1px_hsl(var(--input))]"
@@ -208,7 +207,7 @@ export const MyZone = () => {
                                                 q && (
                                                     <Number
                                                         number={row.number}
-                                                        kind={q.id}
+                                                        of={q}
                                                     />
                                                 )
                                             }

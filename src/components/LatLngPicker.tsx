@@ -8,6 +8,7 @@ import {
     ClipboardPasteIcon,
     EditIcon,
     LocateIcon,
+    MapPin,
 } from "@/components/icons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +28,7 @@ import {
 } from "@/maps/api";
 
 import { NumberInput } from "./cards/NumberInput";
+import { PinText } from "./cards/PinText";
 import { BUTTON, BUTTON_SELECTED } from "./cards/shared";
 import { Button } from "./ui/button";
 import {
@@ -507,9 +509,12 @@ export const LatitudeLongitude = ({
                           : "px-2 pb-1",
                 )}
             >
-                {banded && (
+                {banded && compact && (
                     <p className="relative min-w-0 flex-1 text-[13px] font-semibold leading-tight">
                         {label}
+                        <span className="block text-xs font-normal">
+                            <PinText at={{ lat: latitude, lng: longitude }} />
+                        </span>
                     </p>
                 )}
 
@@ -523,11 +528,30 @@ export const LatitudeLongitude = ({
                         />
                     </div>
                 )}
+                {/* Alone: where the pin is, in one box with what changes it */}
+                {!inlineEdit && !compact && (
+                    <p className="relative flex flex-wrap items-center justify-center gap-x-2 rounded-t-md border-b border-border bg-card px-2 py-1 text-xs tabular-nums text-foreground">
+                        {banded && (
+                            <span className="mr-auto font-semibold">
+                                {label}
+                            </span>
+                        )}
+                        <span className="whitespace-nowrap">
+                            <MapPin
+                                aria-hidden
+                                className="mr-1 inline size-3 align-[-2px]"
+                            />
+                            <span className="sr-only">Pin at </span>
+                            {formatCoordinates(latitude, longitude)}
+                        </span>
+                    </p>
+                )}
                 <div
                     role="group"
                     aria-label={label}
                     className={cn(
-                        "relative grid divide-x divide-border overflow-hidden rounded-md bg-card text-foreground",
+                        "relative grid divide-x divide-border overflow-hidden bg-card text-foreground",
+                        inlineEdit || compact ? "rounded-md" : "rounded-b-md",
                         inlineEdit
                             ? "grid-cols-3"
                             : compact

@@ -97,6 +97,21 @@ const isStationQuestion = (question: Question) =>
         STATION_NAME_TYPES.has(question.data.type)) ||
     isEnding(question);
 
+/** Whether the seekers say they asked inside the zone of this location. */
+export const isPinInZone = (
+    question: Question,
+    location: LatLng,
+    radius: number,
+    unit: Units,
+) => {
+    const data = question.data as any;
+    const seekers =
+        question.id === "thermometer"
+            ? { lat: data.latB, lng: data.lngB }
+            : { lat: data.lat, lng: data.lng };
+    return isInHidingZone(seekers, location, radius, unit);
+};
+
 /**
  * The rule without any choice made: a question asked from inside the hiding
  * zone of one of these locations (thermometer: where it ended) is endgame.
@@ -108,15 +123,7 @@ export const automaticBasis = (
     unit: Units,
 ): HiderBasis => {
     if (isStationQuestion(question)) return "station";
-
-    const data = question.data as any;
-    const seekers =
-        question.id === "thermometer"
-            ? { lat: data.latB, lng: data.lngB }
-            : { lat: data.lat, lng: data.lng };
-    return locations.some((station) =>
-        isInHidingZone(seekers, station, radius, unit),
-    )
+    return locations.some((x) => isPinInZone(question, x, radius, unit))
         ? "spot"
         : "station";
 };
@@ -137,13 +144,26 @@ export const inEndgameAt = (hiderState: HiderState, at: number) =>
         at === Infinity ? to === null : at >= from && (to === null || at < to),
     );
 
+/**
+ * A question with its pin inside the zone counts as one of the endgame, also
+ * while none runs here: the app may not have seen the seekers come.
+ */
+export const asksInZone = (
+    question: Question,
+    { station }: HiderState,
+    radius?: number,
+    unit?: Units,
+) =>
+    !!station &&
+    radius !== undefined &&
+    unit !== undefined &&
+    automaticBasis(question, [station], radius, unit) === "spot";
+
 export const determineBasis = (
     question: Question,
     hiderState: HiderState,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    _radius?: number,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    _unit?: Units,
+    radius?: number,
+    unit?: Units,
 ): HiderBasis => {
     if (isStationQuestion(question)) return "station";
 
@@ -152,7 +172,8 @@ export const determineBasis = (
     if (hiderState.endgame === "on") return "spot";
     if (hiderState.endgame === "off" || !hiderState.station) return "station";
 
-    return inEndgameAt(hiderState, askedAt(question, hiderState))
+    return inEndgameAt(hiderState, askedAt(question, hiderState)) ||
+        asksInZone(question, hiderState, radius, unit)
         ? "spot"
         : "station";
 };

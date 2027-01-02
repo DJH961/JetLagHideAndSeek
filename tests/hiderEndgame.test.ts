@@ -16,6 +16,7 @@ import { requestStations } from "@/lib/game/requests";
 import { hider, INITIAL_HIDER, runningEndgame } from "@/lib/hider";
 import {
     endgameMode,
+    followPins,
     followSeekers,
     LOST_AFTER_MS,
     metresOutsideZone,
@@ -79,6 +80,36 @@ describe("the hider's endgame", () => {
         enter();
         wait(1);
         expect([1, 2, 3].map(basis)).toEqual(["station", "spot", "station"]);
+    });
+
+    it("starts with a question asked in the zone, without any location", () => {
+        const askAt = (key: number, lng: number) => {
+            questions.set([
+                ...questions.get(),
+                radar(key, { answered: false, lng, submittedAt: Date.now() }),
+            ]);
+            followPins();
+            wait(1);
+        };
+        askAt(1, 8.04);
+        expect(runningEndgame(hider.get())).toBeNull();
+        askAt(2, 8.001);
+        expect(runningEndgame(hider.get())?.by).toBe("auto");
+        // Nobody's location says otherwise, however long it takes
+        wait(LOST_AFTER_MS / 1000 + 1);
+        silent();
+        expect(runningEndgame(hider.get())).not.toBeNull();
+        // Seen elsewhere that long after it, they left
+        leave();
+        expect(runningEndgame(hider.get())).toBeNull();
+        // Stopped by hand, the same question does not start it again
+        askAt(3, 8.001);
+        stopEndgame();
+        followPins();
+        expect(runningEndgame(hider.get())).toBeNull();
+        askAt(4, 8.04);
+        askAt(5, 8.001);
+        expect(runningEndgame(hider.get())?.by).toBe("auto");
     });
 
     it("stays stopped while they stay, until they come back", () => {

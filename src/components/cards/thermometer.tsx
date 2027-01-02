@@ -17,6 +17,7 @@ import {
     waiting,
 } from "@/lib/game/ledger";
 import type { Travel } from "@/lib/game/model";
+import { checkPin } from "@/lib/game/pinCheck";
 import { freeDistance, measure, offeredDistances } from "@/lib/game/rules";
 import { hider } from "@/lib/hider";
 import { numbers } from "@/lib/numbering";
@@ -32,7 +33,6 @@ import { answerText } from "./answerLabels";
 import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
 import { DistancePicker } from "./DistancePicker";
-import { PinText } from "./PinText";
 import { useDisplayUnit, useEdition } from "./shared";
 import {
     asDistance,
@@ -155,6 +155,11 @@ const Travelling = ({
     const [asking, setAsking] = useState<"short" | "cancel" | null>(null);
     const end = endOfTravel(data);
     const short = metersShort(travel, end);
+    // Where they are now needs no check; an end pin moved by hand does
+    const send = () =>
+        end.live
+            ? sendEnd(travel.key)
+            : void checkPin(travel.key, () => sendEnd(travel.key));
     const gone = asDistance(metersBetween(travel.from, end), travel.distance);
     const aim = aimOf(data);
     const show = (meters: number) =>
@@ -219,7 +224,7 @@ const Travelling = ({
             ) : asking === "short" && short > 0 ? (
                 // "Keep going" is where the thumb just was
                 <Pair
-                    left={["Send anyway", () => sendEnd(travel.key)]}
+                    left={["Send anyway", send]}
                     right={["Keep going", () => setAsking(null)]}
                 />
             ) : (
@@ -231,10 +236,7 @@ const Travelling = ({
                         short > 0 && end.known
                             ? "Too short to send"
                             : "Send end",
-                        () =>
-                            short > 0
-                                ? setAsking("short")
-                                : sendEnd(travel.key),
+                        () => (short > 0 ? setAsking("short") : send()),
                     ]}
                 />
             )}
@@ -328,7 +330,7 @@ export const ThermometerQuestionComponent = ({
     const half = (end: "A" | "B") => (
         <LatitudeLongitude
             banded
-            // The same sign as on the pin; where they are is below
+            // The same sign as on the pin
             label={`${number ? `${number}${end} ` : ""}${end === "A" ? "Start" : twoSteps && !running ? "Aim" : "End"}`}
             latitude={place(end).lat}
             longitude={place(end).lng}
@@ -443,13 +445,6 @@ export const ThermometerQuestionComponent = ({
             {(!twoSteps || !hasNoWay(question)) && (
                 <Answers question={question} disabled={!data.drag} />
             )}
-            <p className="flex flex-wrap gap-x-3 text-xs">
-                <PinText at={place("A")} label="Start" />
-                <PinText
-                    at={place("B")}
-                    label={twoSteps && !running ? "Aim" : "End"}
-                />
-            </p>
         </QuestionCard>
     );
 };

@@ -104,11 +104,12 @@ export const DeleteQuestion = ({
         return (
             <button
                 type="button"
+                aria-label="Withdraw request"
                 className={className}
                 onClick={() => withdrawRequest(pending.id)}
             >
                 <Trash2 aria-hidden className="size-4" />
-                Withdraw request
+                {back ? "Withdraw request" : "Withdraw"}
             </button>
         );
     }

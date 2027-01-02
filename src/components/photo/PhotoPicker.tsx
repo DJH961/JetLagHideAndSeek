@@ -96,7 +96,7 @@ const Row = ({
     const cursed = bannedBy(subject);
     const vetoed = !!cursed || isOut(subject);
     /** As on the map, a draft stays one while it waits in line. */
-    const isDraft = inRoom && $drafts.some((d) => d.photo.subject === subject);
+    const isDraft = $drafts.some((d) => d.photo.subject === subject);
     const inLine = $waiting.some((w) => w.photo?.subject === subject);
     const used = cursed
         ? `Cursed off: ${cursed}`
@@ -136,8 +136,9 @@ const Row = ({
             onToggle();
         } else if (enters) ask();
         else if (!inRoom) {
+            // Sent by hand, but it stands in the list like any other
             void copy(request);
-            onClose();
+            draft();
         } else if (hiding) onToggle();
         else draft();
     };
@@ -221,7 +222,7 @@ export const PhotoPicker = ({ onClose }: { onClose: () => void }) => {
                             ? "Tap the one the seekers asked for."
                             : "The seekers cannot ask right now."
                         : !inRoom
-                          ? "Tap one to copy the request for the hiders."
+                          ? "Tap one to add it and copy the request for the hiders."
                           : hiding
                             ? "Only the seekers ask."
                             : `Tap one to make it a draft, and send it when you like. Hiders then have ${answerMinutes("photo", size, rules)} minutes.`}

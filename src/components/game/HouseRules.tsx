@@ -1099,41 +1099,56 @@ const Answers = () => {
     const rules = useStore(houseRules);
     return (
         <Rows label="Time to answer">
-            <AnswerTimeRow />
             <SwitchRow
-                title="Late: clock stops"
-                hint="Until they answer"
-                checked={rules.clockStops !== false}
-                onChange={(clockStops) =>
+                title="Time limit for questions"
+                hint="Off: nothing counts down, and no answer is late"
+                checked={!rules.noTimer}
+                onChange={(on) =>
                     requestRules(
-                        { clockStops },
-                        `Clock stops for late answers: ${onOff(clockStops)}`,
+                        { noTimer: !on },
+                        `Time limit for questions: ${onOff(on)}`,
                     )
                 }
             />
-            {rules.clockStops !== false && (
-                <SwitchRow
-                    title="Late: may be resumed"
-                    hint="Either side can let the clock run on. Not in the rulebook"
-                    checked={rules.lateResume !== false}
-                    onChange={(lateResume) =>
-                        requestRules(
-                            { lateResume },
-                            `Late answers may be resumed: ${onOff(lateResume)}`,
-                        )
-                    }
-                />
+            {!rules.noTimer && (
+                <>
+                    <AnswerTimeRow />
+                    <SwitchRow
+                        title="Late: clock stops"
+                        hint="Until they answer"
+                        checked={rules.clockStops !== false}
+                        onChange={(clockStops) =>
+                            requestRules(
+                                { clockStops },
+                                `Clock stops for late answers: ${onOff(clockStops)}`,
+                            )
+                        }
+                    />
+                    {rules.clockStops !== false && (
+                        <SwitchRow
+                            title="Late: may be resumed"
+                            hint="Either side can let the clock run on. Not in the rulebook"
+                            checked={rules.lateResume !== false}
+                            onChange={(lateResume) =>
+                                requestRules(
+                                    { lateResume },
+                                    `Late answers may be resumed: ${onOff(lateResume)}`,
+                                )
+                            }
+                        />
+                    )}
+                    <SwitchRow
+                        title="Late: no cards"
+                        checked={rules.noCards === true}
+                        onChange={(noCards) =>
+                            requestRules(
+                                { noCards },
+                                `No cards for late answers: ${onOff(noCards)}`,
+                            )
+                        }
+                    />
+                </>
             )}
-            <SwitchRow
-                title="Late: no cards"
-                checked={rules.noCards !== false}
-                onChange={(noCards) =>
-                    requestRules(
-                        { noCards },
-                        `No cards for late answers: ${onOff(noCards)}`,
-                    )
-                }
-            />
             <SwitchRow
                 title="A minute between waiting questions"
                 hint="Time to play a curse. Not in the rulebook"

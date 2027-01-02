@@ -275,7 +275,7 @@ export const ruleGroups = (
     const photoMinutes = answerMinutes("photo", size, rules);
     const late = [
         rules.clockStops === false && "clock runs on",
-        rules.noCards === false && "cards all the same",
+        rules.noCards === true && "no cards",
         rules.clockStops !== false &&
             rules.lateResume === false &&
             "no resuming",
@@ -333,20 +333,23 @@ export const ruleGroups = (
             lines: [
                 {
                     title: "Time to answer",
-                    text: `${minutes} min, photos ${photoMinutes} min`,
+                    text: rules.noTimer
+                        ? "No limit"
+                        : `${minutes} min, photos ${photoMinutes} min`,
                     page: "asking",
-                    own:
-                        minutes !== answerMinutes("radius", size) ||
-                        photoMinutes !== answerMinutes("photo", size)
-                            ? `${minutes} min to answer, photos ${photoMinutes} min`
-                            : undefined,
+                    own: rules.noTimer
+                        ? "no time limit"
+                        : minutes !== answerMinutes("radius", size) ||
+                            photoMinutes !== answerMinutes("photo", size)
+                          ? `${minutes} min to answer, photos ${photoMinutes} min`
+                          : undefined,
                 },
                 {
                     title: "Late answers",
                     text:
                         [
                             rules.clockStops !== false && "Clock stops",
-                            rules.noCards !== false && "No cards",
+                            rules.noCards === true && "No cards",
                             rules.clockStops !== false &&
                                 rules.lateResume === false &&
                                 "No resuming",

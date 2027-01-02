@@ -669,7 +669,12 @@ describe("a clock which stopped for a late answer", () => {
         const clock = hal.ledger.gameClock.get();
         const [ask] = hal.ledger.asks.get();
         const told = hal.ledger.replyOf(1);
-        expect(cardsFor(ask, told, clock, serverTime)).toBeNull();
+        expect(
+            cardsFor(ask, told, clock, serverTime, {
+                veto: "block",
+                noCards: true,
+            }),
+        ).toBeNull();
         // The next one stops it again
         ann.add(2);
         expect(ann.ledger.ask({ key: 2 })).toBe("asked");

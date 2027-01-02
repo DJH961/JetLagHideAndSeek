@@ -16,6 +16,7 @@ import {
     Smartphone,
     Users,
 } from "@/components/icons";
+import { SwitchAsk } from "@/components/RoleDialog";
 import { NoGpsRow } from "@/components/settings/LocationRows";
 import {
     Cell,
@@ -28,8 +29,9 @@ import {
 } from "@/components/tabs/parts";
 import { panel, panelSize } from "@/lib/appearance";
 import { questions } from "@/lib/context";
+import { switchLoses } from "@/lib/game/clearing";
 import { NO_NAME, startHiding } from "@/lib/game/clock";
-import { hidingMinutesOf } from "@/lib/game/flow";
+import { hidingMinutesOf, newRound } from "@/lib/game/flow";
 import { roundPlan, sizeNow, writeRecords } from "@/lib/game/ledger";
 import { handPlace, noGps } from "@/lib/gps";
 import { hider } from "@/lib/hider";
@@ -280,6 +282,21 @@ export const PlayAlone = () => {
     const now = useStore(hider).enabled ? "hider" : "seeker";
     // Nobody else's drafts are here, so the role of the map will do
     const role = choice.role ?? now;
+    const loses = useStore(switchLoses);
+    const [asking, setAsking] = useState(false);
+    const start = (fresh: boolean) => {
+        // Before the clock starts, which it would clear as well
+        if (fresh) newRound();
+        if (!startHiding({ minutes, team: name })) return;
+        if (role !== now) setHiderEnabled(role === "hider");
+        // A name typed for a room may still be of use
+        choose({ role: undefined });
+        writeRecords({ "q:plan": null });
+        resetPages("share");
+        if (role === "seeker" && noGps.get() && !handPlace.get()) {
+            placeMe();
+        }
+    };
     return (
         <>
             <div className="mx-2">
@@ -322,15 +339,8 @@ export const PlayAlone = () => {
                 type="button"
                 className={cn(primaryClass, "mx-2")}
                 onClick={() => {
-                    if (!startHiding({ minutes, team: name })) return;
-                    if (role !== now) setHiderEnabled(role === "hider");
-                    // A name typed for a room may still be of use
-                    choose({ role: undefined });
-                    writeRecords({ "q:plan": null });
-                    resetPages("share");
-                    if (role === "seeker" && noGps.get() && !handPlace.get()) {
-                        placeMe();
-                    }
+                    if (role !== now && loses) setAsking(true);
+                    else start(false);
                 }}
             >
                 <Play aria-hidden className="size-4" />
@@ -339,6 +349,11 @@ export const PlayAlone = () => {
             <div className="px-4">
                 <Note>The clock is only on this phone.</Note>
             </div>
+            <SwitchAsk
+                open={asking}
+                onOpenChange={setAsking}
+                onChoose={start}
+            />
         </>
     );
 };
