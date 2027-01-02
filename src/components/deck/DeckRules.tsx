@@ -6,6 +6,7 @@ import { Rows } from "@/components/tabs/parts";
 import { appCardsText } from "@/lib/game/flow";
 import { deckCards, kindOf } from "@/lib/game/hiderDeck";
 import { houseRules } from "@/lib/game/ledger";
+import { localCards } from "@/lib/game/localCurses";
 import type { AppCards } from "@/lib/game/model";
 import { requestRules } from "@/lib/game/requests";
 
@@ -23,6 +24,8 @@ const useMix = () => {
 export const DeckRules = () => {
     const cards = useStore(houseRules).appCards;
     const mix = useMix();
+    // Curses made for the place are part of its preset
+    const regional = useStore(localCards).length > 0;
     const ask = (next: AppCards | undefined) =>
         requestRules({ appCards: next }, `Hider cards: ${words(next)}`);
     return (
@@ -36,7 +39,11 @@ export const DeckRules = () => {
                     { value: "app", label: "In the app" },
                 ]}
                 onChange={(value) =>
-                    ask(value === "app" ? (cards ?? {}) : undefined)
+                    ask(
+                        value === "app"
+                            ? (cards ?? (regional ? { sets: ["area"] } : {}))
+                            : undefined,
+                    )
                 }
             />
             {cards && (

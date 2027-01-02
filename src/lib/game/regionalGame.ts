@@ -91,8 +91,9 @@ const withChoice = (
     const all = { ...regional };
     delete all[id];
     const own = Object.keys(picks).length > 0;
-    if (on || own) all[id] = { on, ...(own && { picks }) };
-    return { regional: Object.keys(all).length ? all : undefined };
+    // Kept also when off, or the preset would switch it on again
+    all[id] = { on, ...(own && { picks }) };
+    return { regional: all };
 };
 
 /** The rules with the regional game on or off; its switches are kept. */

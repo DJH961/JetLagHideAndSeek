@@ -23,6 +23,7 @@ import {
     Layers,
     type LucideIcon,
     Map as MapIcon,
+    MapPin,
     MessageCircleQuestion,
     Play,
     Save,
@@ -73,6 +74,7 @@ import {
     gameSize,
 } from "@/lib/edition";
 import { defaultTeam, hidersNow } from "@/lib/game/clock";
+import { curseGroups } from "@/lib/game/curseGroups";
 import {
     agree,
     agreementState,
@@ -97,9 +99,11 @@ import {
     roundPlan,
     sizeNow,
 } from "@/lib/game/ledger";
+import { regionalPacks } from "@/lib/game/localCurses";
 import { dropProposal, proposals, propose } from "@/lib/game/proposals";
+import { regionHere } from "@/lib/game/regionalGame";
 import { type Preset, PRESET_NAMES, presetOf } from "@/lib/game/ruleChoices";
-import { HIDING_MINUTES } from "@/lib/game/rules";
+import { HIDING_MINUTES, regionOn } from "@/lib/game/rules";
 import { applyPreset } from "@/lib/game/ruleSets";
 import {
     groupSummary,
@@ -236,6 +240,32 @@ const PresetSheet = ({
     );
 };
 
+/** What a place with questions or curses of its own starts with. */
+const RegionalNote = () => {
+    const rules = useStore(houseRules);
+    const pack = useStore(regionHere);
+    const curses = useStore(curseGroups).find((x) => x.id === "area");
+    const [first] = useStore(regionalPacks);
+    const place = pack ?? first;
+    if (!place || (!pack && !curses)) return null;
+    const what = [pack && "questions", curses && "curses"]
+        .filter(Boolean)
+        .join(" and ");
+    const on = pack ? regionOn(rules) === pack : !!curses!.on.length;
+    return (
+        <p className="flex gap-2 px-4 py-2 text-[13px] leading-snug text-muted-foreground">
+            <MapPin aria-hidden className="mt-px size-4 shrink-0" />
+            <span>
+                Preset for {place.name}:{" "}
+                <b className="font-semibold text-foreground">
+                    {PRESET_NAMES.common} + regional {what}
+                </b>
+                {!on && `. The regional ${what} are switched off`}
+            </span>
+        </p>
+    );
+};
+
 const RuleGroups = () => {
     const now = presetOf(useStore(houseRules), useStore(sizeNow));
     const [inUse] = useRulesInUse();
@@ -258,6 +288,7 @@ const RuleGroups = () => {
                     else setWanted(next);
                 }}
             />
+            <RegionalNote />
             {useRuleGroups().map((group) => (
                 <Row
                     key={group.id}

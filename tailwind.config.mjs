@@ -3,6 +3,9 @@ const SYSTEM_FONT = ["system-ui", "-apple-system", "'Segoe UI'", "Roboto", "sans
 /** @type {import('tailwindcss').Config} */
 export default {
     darkMode: ["class"],
+    // Phones keep a tapped button in its hover colour, so that the next back
+    // button in the same place looked pressed already
+    future: { hoverOnlyWhenSupported: true },
     content: ["./src/**/*.{astro,html,js,jsx,md,mdx,svelte,ts,tsx,vue}"],
     theme: {
     	extend: {
