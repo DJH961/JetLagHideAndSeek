@@ -79,6 +79,7 @@ import { cardsFor } from "@/lib/game/model";
 import { playMove } from "@/lib/game/move";
 import { shareOwnPhotos } from "@/lib/game/ownPhotos";
 import { addDraft, drafts, isOwnPhoto, loadPhoto } from "@/lib/game/photos";
+import { erasable, eraseQuestions } from "@/lib/game/requests";
 import { MINUTE } from "@/lib/game/rules";
 import { layTrap, springTrap } from "@/lib/game/traps";
 import { replyUndoLeft, undoReply } from "@/lib/game/undo";
@@ -451,6 +452,20 @@ describe("a hider alone on one phone", () => {
         await answer(key);
         // Answered: too late to say otherwise
         expect(setDie(key, id, 1)).toBe(false);
+    });
+
+    it("deletes all questions, asked or not, and leaves the clock", async () => {
+        await seek();
+        await answer(enter({ id: "radius", data: { ...at } }));
+        addQuestion({ id: "radius", data: { ...at } } as any);
+        sendPhotoAsk(0.75, { subject: "photo:tree", label: "A tree" });
+        const clock = gameClock.get();
+        expect(erasable.get().length).toBeGreaterThanOrEqual(3);
+        eraseQuestions();
+        expect(erasable.get()).toEqual([]);
+        expect(questions.get()).toEqual([]);
+        expect(askOf(0.75)).toBeUndefined();
+        expect(gameClock.get()).toEqual(clock);
     });
 
     it("uploads the photos of this phone once there is a room", async () => {

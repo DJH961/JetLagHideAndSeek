@@ -2,6 +2,8 @@
  * What one side asks of the other in a room, and what happens once they agree:
  * deleting a question, or putting right a block that should have ended.
  */
+import { computed } from "nanostores";
+
 import { disabledStations, questions } from "@/lib/context";
 import { stageOf } from "@/lib/share/gameRoom";
 import { room } from "@/lib/share/roomSession";
@@ -10,11 +12,13 @@ import { changeHouseRules, mySide, setAnswerTimes } from "./clock";
 import { liftBlocking } from "./curses";
 import {
     askOf,
+    asks,
     dropPhotoDraft,
     gameClock,
     gameNow,
     hold,
     isLocked,
+    isOfCurse,
     isPhotoKey,
     photoAsDraft,
     photoDrafts,
@@ -116,6 +120,54 @@ export const askToTakeBack = (key: number) =>
         at: stamp(),
         state: "open",
     });
+
+/**
+ * What goes with "Delete all": alone every question, in a room only drafts. A
+ * thermometer under way is no draft any more: the hiders were told of it.
+ */
+export const erasable = computed(
+    [questions, asks, photoDrafts, travels, room],
+    (all, asked, drafts, under, session) => {
+        const told = new Set(under.map((t) => t.key));
+        return [
+            ...new Set([
+                ...all
+                    .filter(
+                        (q) =>
+                            !isOfCurse(q) &&
+                            (!session ||
+                                (stageOf(q) === "draft" && !told.has(q.key))),
+                    )
+                    .map((q) => q.key),
+                ...drafts.map((d) => d.key),
+                ...(session
+                    ? []
+                    : asked
+                          .filter((a) => a.type === "photo")
+                          .map((a) => a.key)),
+            ]),
+        ];
+    },
+);
+
+export const eraseQuestions = () => {
+    const keys = new Set(erasable.get());
+    const known = records.get();
+    const changes: Record<string, null> = {};
+    for (const key of keys) {
+        Object.assign(changes, photoRecords(key));
+        for (const kind of ["travel", "wait", "request-delete"]) {
+            const name = `q:${kind}-${key}`;
+            if (known[name]) changes[name] = null;
+        }
+    }
+    if (Object.keys(changes).length) writeRecords(changes, soon);
+    photoDrafts
+        .get()
+        .filter((d) => keys.has(d.key))
+        .forEach((d) => dropPhotoDraft(d.key));
+    questions.set(questions.get().filter((q) => !keys.has(q.key)));
+};
 
 /** For a new game area. In a room, what was asked stays. */
 export const clearQuestions = () => {

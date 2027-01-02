@@ -83,6 +83,7 @@ import { NumberInput } from "./cards/NumberInput";
 import { RulesIcon } from "./cards/RulesIcon";
 import { BUTTON, BUTTON_SELECTED, FIELD, useEdition } from "./cards/shared";
 import { MetricGrid } from "./cards/weather";
+import { RulesIcon as PlainRulesIcon } from "./curses/RulesIcon";
 import { coveredHeight, TOP_INSET } from "./map/view";
 import { headerSlot } from "./PanelSheet";
 import { DistanceText, TileButton, TILES } from "./SubjectTile";
@@ -616,7 +617,7 @@ export const AddQuestion = () => {
             {slot &&
                 shown &&
                 !(open && asking) &&
-                createPortal(<RulesIcon section="asking" />, slot)}
+                createPortal(<PlainRulesIcon section="asking" />, slot)}
             {open && asking && (
                 <div className="px-2 pb-2">
                     <AddQuestionPicker onClose={() => adding.set(false)} />

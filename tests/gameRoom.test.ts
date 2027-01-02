@@ -944,6 +944,33 @@ describe("the game records", () => {
         expect(ann.keys()).toEqual([1]);
     });
 
+    it("deletes all drafts for every seeker, and nothing that was asked", async () => {
+        const { ann, hal } = await game();
+        ann.submitQuestion(1);
+        ann.ledger.draftPhoto({ subject: "photo:tree", label: "A tree" });
+        ann.ledger.addWaiting({ key: 2 });
+        await all(ann, hal);
+        expect(ann.asking.erasable.get()).toHaveLength(2);
+        ann.asking.eraseQuestions();
+        expect(ann.keys()).toEqual([1]);
+        expect(ann.ledger.photoDrafts.get()).toEqual([]);
+        expect(ann.ledger.waiting.get()).toEqual([]);
+        expect(ann.asking.erasable.get()).toEqual([]);
+        await all(ann, hal);
+        expect(hal.keys()).toEqual([1]);
+    });
+
+    it("keeps a thermometer under way when all drafts go", async () => {
+        const { ann } = await game();
+        ann.ledger.writeRecords({
+            "q:travel-2": { key: 2, by: "Ann", at: Date.now() },
+        });
+        expect(ann.asking.erasable.get()).toEqual([1]);
+        ann.asking.eraseQuestions();
+        expect(ann.keys()).toEqual([2]);
+        expect(ann.ledger.travels.get()).toHaveLength(1);
+    });
+
     it("forgets an open request when the draft is deleted", async () => {
         const { ann } = await game();
         ann.submitQuestion(1);

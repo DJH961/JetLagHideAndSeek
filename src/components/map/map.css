@@ -22,9 +22,13 @@
     border: 0;
 }
 
-.jl-pin svg {
+/* Smaller when zoomed out, on its point; a finger still has the whole box */
+.jl-pin > svg {
     display: block;
     overflow: visible;
+    transform: scale(var(--jl-pin-scale, 1));
+    transform-origin: 50% 98%;
+    transition: transform 0.2s;
 }
 
 .leaflet-marker-icon:focus-visible {
@@ -591,9 +595,9 @@ main:has(.jl-bar-low) .jl-walk-legend {
         display: none !important;
     }
 
-    /* Above the attribution, which takes two lines here */
+    /* Above the line of credits */
     .leaflet-container .leaflet-bottom.leaflet-left .leaflet-control-scale {
-        margin-bottom: 40px;
+        margin-bottom: 20px;
     }
 }
 
