@@ -204,7 +204,7 @@ const ClockButton = ({
             ? "Hiding time stopped"
             : phase === "hiding"
               ? seeking && "Then you ask"
-              : "No open question";
+              : null;
     return (
         <button
             type="button"

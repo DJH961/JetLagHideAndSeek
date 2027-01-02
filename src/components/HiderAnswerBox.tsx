@@ -574,16 +574,22 @@ function DivisionNames({ question }: { question: Question }) {
     );
 }
 
-/** Without a room: a question which was prepared, or drawn, is asked now. */
+/** Without a room: for what did not count as asked when it was added, such as a
+ *  thermometer, for which the seekers travel first. */
 function AskedAlone({ questionKey }: { questionKey: number }) {
     const [last] = useStore(originals)(questionKey);
     const todo = useStore(draws).get(last?.key ?? NaN)?.todo;
+    const travels =
+        useStore(questions).find((q) => q.key === questionKey)?.id ===
+        "thermometer";
     return (
         <div className="flex flex-col gap-1 border-t border-border pt-1.5">
             <p className="text-[13px]">
                 {todo
                     ? "Drawn at random. Tell the seekers, and set it up as they ask it."
-                    : "Your time to answer starts once they ask it."}
+                    : travels
+                      ? "Your time starts when they arrive."
+                      : "Your time is not running yet."}
             </p>
             <button
                 type="button"
@@ -598,7 +604,7 @@ function AskedAlone({ questionKey }: { questionKey: number }) {
                 }}
             >
                 <Timer className="size-4" aria-hidden />
-                They asked it now
+                {travels ? "They have arrived" : "They asked it now"}
             </button>
         </div>
     );
