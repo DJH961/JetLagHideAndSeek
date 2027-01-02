@@ -1,9 +1,12 @@
 /** Question pins get smaller as the map zooms out, and cover less of it. */
 import type * as L from "leaflet";
 
-/** Full size from about 14, as high as a player's pin at 13, smallest at 9. */
+/**
+ * Larger than the pins of players (47 pixels high), which matter less: 56 from
+ * zoom 13 on, as high as they are at about 10, and smallest at 8.
+ */
 export const pinScale = (zoom: number) =>
-    Math.min(1, Math.max(0.65, 0.65 + (zoom - 9) * 0.07));
+    Math.min(1.08, Math.max(0.75, 0.75 + (zoom - 8) * 0.066));
 
 export const attachPinScale = (map: L.Map) => {
     const { style } = map.getContainer();

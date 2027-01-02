@@ -2,12 +2,15 @@ import { expect, it } from "vitest";
 
 import { pinScale } from "@/components/map/pinScale";
 
-it("makes question pins smaller only when zoomed out", () => {
-    expect(pinScale(16)).toBe(1);
-    expect(pinScale(14)).toBe(1);
-    // As high as a player's pin: 47 of 52 pixels
-    expect(pinScale(13) * 52).toBeCloseTo(48, 0);
-    expect(pinScale(4)).toBe(0.65);
-    for (let zoom = 9; zoom < 14; zoom++)
+/** Of the question pin, and of a player's. */
+const [OWN, PLAYER] = [52, 47];
+
+it("makes question pins larger than players, and small only far out", () => {
+    for (const zoom of [11, 13, 16])
+        expect(pinScale(zoom) * OWN).toBeGreaterThan(PLAYER);
+    expect(pinScale(13)).toBe(pinScale(18));
+    expect(pinScale(9) * OWN).toBeLessThan(PLAYER);
+    expect(pinScale(4)).toBe(0.75);
+    for (let zoom = 8; zoom < 13; zoom++)
         expect(pinScale(zoom)).toBeLessThan(pinScale(zoom + 1));
 });
