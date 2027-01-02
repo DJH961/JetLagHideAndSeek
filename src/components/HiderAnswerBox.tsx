@@ -83,6 +83,7 @@ import {
 } from "@/maps/answers";
 import {
     askedAt,
+    asksInZone,
     determineBasis,
     type HiderAnswer,
     inEndgameAt,
@@ -841,9 +842,11 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
         ? running
             ? "Asked in the endgame."
             : "Asked in the endgame, which has stopped."
-        : running
-          ? "Asked before the endgame."
-          : "";
+        : asksInZone(question, state, radius, unit)
+          ? "Asked from inside your zone."
+          : running
+            ? "Asked before the endgame."
+            : "";
     // The answer stands right above, so its name is not said twice
     let reason = answer?.status === "ok" ? answer.reason : "";
     if (answer?.status === "ok" && reason.startsWith(`${answer.label} is `)) {

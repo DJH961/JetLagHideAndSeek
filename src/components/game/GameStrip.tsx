@@ -49,7 +49,7 @@ import { PenaltyPrompt } from "./ProposePenalty";
 import { RequestPrompt } from "./Requests";
 import { SpotBar } from "./SpotBar";
 import { StandstillBar } from "./StandstillBar";
-import { TopRow } from "./Top";
+import { type BarSize, TopRow } from "./Top";
 
 /** Phase and time of a running clock, as shown in the strip and the panel. */
 export const useClockText = (clock: GameClock) => {
@@ -95,7 +95,15 @@ export const useClockText = (clock: GameClock) => {
 };
 
 /** The pictures of those who hide, for whom there is one. */
-const Hiding = ({ clock, crowded }: { clock: GameClock; crowded: boolean }) => {
+const Hiding = ({
+    clock,
+    crowded,
+    picture,
+}: {
+    clock: GameClock;
+    crowded: boolean;
+    picture: string;
+}) => {
     const all = useStore(looks);
     const people = peopleOf({
         team: clock.team,
@@ -110,22 +118,54 @@ const Hiding = ({ clock, crowded }: { clock: GameClock; crowded: boolean }) => {
                 name={name}
                 // Next to several other things a small phone has no room
                 className={cn(
-                    "size-8 rounded-none",
+                    "rounded-none",
+                    picture,
                     crowded && "max-[374px]:hidden",
                 )}
             />
         ));
 };
 
+/** The plate of the clock: the plate, the time alone, and with words below. */
+const PLATE = {
+    large: {
+        row: "min-h-14",
+        plate: "h-11",
+        picture: "size-11",
+        time: "text-[32px] leading-none",
+        above: "text-[24px] leading-[23px]",
+        state: "text-[14px]",
+    },
+    middle: {
+        row: "min-h-12",
+        plate: "h-9",
+        picture: "size-9",
+        time: "text-[25px] leading-none",
+        above: "text-[19px] leading-[18px]",
+        state: "text-[13px]",
+    },
+    small: {
+        row: "min-h-11",
+        plate: "h-8",
+        picture: "size-8",
+        time: "text-[22px] leading-none",
+        above: "text-[17px] leading-[16px]",
+        state: "text-[12px]",
+    },
+} satisfies Record<BarSize, Record<string, string>>;
+
 const ClockButton = ({
     clock,
     alone,
     crowded,
+    size,
 }: {
     clock: GameClock;
     alone: boolean;
     crowded: boolean;
+    size: BarSize;
 }) => {
+    const look = PLATE[size];
     const seeking = !useStore(hider).enabled;
     const { phase, paused, late, text, Icon } = useClockText(clock);
     const saved = savedResult(clock, useStore(results));
@@ -151,12 +191,13 @@ const ClockButton = ({
             ? "Hiding time stopped"
             : phase === "hiding"
               ? seeking && "Then you ask"
-              : null;
+              : "No open question";
     return (
         <button
             type="button"
             className={cn(
-                "flex min-h-11 min-w-0 items-center gap-2.5 pl-2 pr-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "flex min-w-0 items-center gap-2.5 pl-2 pr-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                look.row,
                 alone ? "flex-1" : "shrink-0",
             )}
             onClick={() => {
@@ -173,18 +214,19 @@ const ClockButton = ({
             </span>
             <span
                 aria-hidden
-                className="jl-white flex h-8 shrink-0 items-stretch overflow-hidden rounded-[4px]"
+                className={cn(
+                    "jl-white flex shrink-0 items-stretch overflow-hidden rounded-[4px]",
+                    look.plate,
+                )}
             >
-                <Hiding clock={clock} crowded={crowded} />
+                <Hiding
+                    clock={clock}
+                    crowded={crowded}
+                    picture={look.picture}
+                />
                 <span className="flex flex-col justify-center px-1.5 font-clock">
                     {(time || !state) && (
-                        <span
-                            className={
-                                state
-                                    ? "text-[17px] leading-[16px]"
-                                    : "text-[22px] leading-none"
-                            }
-                        >
+                        <span className={state ? look.above : look.time}>
                             {over && saved ? formatClock(saved.total) : time}
                         </span>
                     )}
@@ -192,7 +234,7 @@ const ClockButton = ({
                         <span
                             className={cn(
                                 "flex items-center gap-1 whitespace-nowrap leading-[12px]",
-                                time ? "text-[12px]" : "text-[16px]",
+                                time ? look.state : "text-[16px]",
                             )}
                         >
                             <Icon className="size-3 shrink-0" />
@@ -228,12 +270,13 @@ export const GameStrip = ({ blocked }: { blocked: boolean }) => {
             )}
         >
             <TopRow
-                clock={(alone, crowded) =>
+                clock={(alone, crowded, size) =>
                     clock ? (
                         <ClockButton
                             clock={clock}
                             alone={alone}
                             crowded={crowded}
+                            size={size}
                         />
                     ) : (
                         alone && <span className="flex-1" />

@@ -650,6 +650,11 @@ main:has(.jl-bar-low) .jl-walk-legend {
     display: none;
 }
 
+/* A question's line is on top: the other names step back */
+.jl-dimmed .jl-label span {
+    color: hsl(var(--muted-foreground));
+}
+
 /* Opening the app: all on top of the map appears together */
 .jl-soft .leaflet-map-pane > .leaflet-pane:not(.leaflet-tile-pane) {
     transition: opacity 350ms ease-out;

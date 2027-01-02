@@ -290,7 +290,7 @@ const OwnDistance = ({
 
 /** Pick a type, then its category or distance. */
 export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
-    const [view, setView] = React.useState<View>(() => startView.get());
+    const [view, setView] = React.useState<View>(null);
     const chosen = useEdition();
     const size = useStore(sizeNow);
     const game = useAsked();
@@ -302,10 +302,6 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
         entry: Entry;
         state: QuestionState;
     } | null>(null);
-
-    React.useEffect(() => {
-        startView.set(null);
-    }, []);
 
     // While there is a connection, for the questions to come
     const weather = hasWeather(rules);
@@ -566,10 +562,8 @@ export const AddQuestionPicker = ({ onClose }: { onClose: () => void }) => {
 
 /** Whether the question list shows the picker. */
 export const adding = atom(false);
-/** Where the picker opens. */
-const startView = atom<View>(null);
 
-/** The main button on top of the question list, and the overview below it. */
+/** The main button on top of the question list. */
 export const AddQuestionButton = () => {
     const open = useStore(adding);
     const inRoom = !!useStore(room);
@@ -580,9 +574,8 @@ export const AddQuestionButton = () => {
     const cursed = blockedNow(now)?.why === "hold";
     const forSeekers = useStore(solo)?.absent === "seekers";
     if (open || (inRoom && isHider && !forSeekers)) return null;
-    const show = (view: View) => {
+    const show = () => {
         if (stopForRest()) return;
-        startView.set(view);
         adding.set(true);
     };
     return (
@@ -590,7 +583,8 @@ export const AddQuestionButton = () => {
             <button
                 type="button"
                 className={`${BUTTON} ${BUTTON_SELECTED} min-h-[52px] flex-1 text-base`}
-                onClick={() => show(null)}
+                data-tutorial-id="add-question"
+                onClick={show}
             >
                 <Plus aria-hidden className="size-5 shrink-0" />
                 <span className="flex flex-col text-left leading-tight">
@@ -602,20 +596,12 @@ export const AddQuestionButton = () => {
                     )}
                 </span>
             </button>
-            <button
-                type="button"
-                className={`${BUTTON} shrink-0 flex-col gap-0.5 px-2 text-[13px]`}
-                onClick={() => show("left")}
-            >
-                <ListChecks aria-hidden className="size-4" />
-                What is left
-            </button>
             {(inRoom || isHider) && <PhotoGalleryButton />}
         </div>
     );
 };
 
-/** The header button of the question list, and the picker it opens instead. */
+/** The rules in the header of the question list, and the picker. */
 export const AddQuestion = () => {
     const open = useStore(adding);
     const slot = useStore(headerSlot);
@@ -630,27 +616,7 @@ export const AddQuestion = () => {
             {slot &&
                 shown &&
                 !(open && asking) &&
-                createPortal(
-                    <div className="flex gap-1">
-                        <RulesIcon section="asking" />
-                        {asking && (
-                            <button
-                                data-no-drag
-                                data-tutorial-id="add-question"
-                                type="button"
-                                aria-label="Add question"
-                                onClick={() =>
-                                    stopForRest() || adding.set(true)
-                                }
-                                className={`${BUTTON} min-h-11 text-[15px]`}
-                            >
-                                <Plus aria-hidden className="size-4" />
-                                Add
-                            </button>
-                        )}
-                    </div>,
-                    slot,
-                )}
+                createPortal(<RulesIcon section="asking" />, slot)}
             {open && asking && (
                 <div className="px-2 pb-2">
                     <AddQuestionPicker onClose={() => adding.set(false)} />

@@ -216,7 +216,8 @@ describe("asking", () => {
 
     it("gives cards for an answer in time, more often for a repeat", () => {
         const asked = ask(1, 100, { cost: 2 });
-        const cards = (r: Reply) => cardsFor(asked, r, null, 0);
+        const cards = (r: Reply) =>
+            cardsFor(asked, r, null, 0, { veto: "block", noCards: true });
         expect(cards(reply(1, 104))).toEqual({ draw: 2, keep: 1, times: 2 });
         expect(cards(reply(1, 106))).toBeNull();
         expect(cards(reply(1, 101, { outcome: "veto" }))).toBeNull();

@@ -1501,7 +1501,11 @@ describe("house rules for answer times", () => {
     it("applies each late rule on its own, keeping the others", async () => {
         const phone = await newPhone();
         const { cardsFor, hidingTime } = await import("@/lib/game/model");
-        phone.changeHouseRules({ veto: "again", undoSeconds: 15 });
+        phone.changeHouseRules({
+            veto: "again",
+            undoSeconds: 15,
+            noCards: true,
+        });
         phone.setAnswerTimes({ minutes: 8 });
         const late = {
             key: 1,

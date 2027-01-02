@@ -445,7 +445,9 @@ export const asks = computed(
                     ),
             )?.rest;
             const full = rest === undefined ? ask.minutes : rest / MINUTE;
-            const minutes = Math.max(1, full - (less[ask.key] ?? 0));
+            const minutes = rules.noTimer
+                ? Infinity
+                : Math.max(1, full - (less[ask.key] ?? 0));
             const start = startAt("ask", ask.key, ask.at);
             before.push({
                 ...ask,

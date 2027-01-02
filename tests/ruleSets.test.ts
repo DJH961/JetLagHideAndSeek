@@ -33,7 +33,7 @@ const own: HouseRules = {
     minutes: 7,
     photoMinutes: 15,
     clockStops: false,
-    noCards: false,
+    noCards: true,
     lateResume: false,
     queueGap: false,
     paste: true,

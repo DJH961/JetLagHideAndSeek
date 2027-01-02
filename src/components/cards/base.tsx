@@ -123,12 +123,13 @@ arrived.listen((added) => {
     openCard.set(mine?.key ?? null);
 });
 
+/** One of the actions: its icon above its name, all alike. */
 const FOOTER_BUTTON =
-    "inline-flex min-h-10 flex-1 basis-[22%] items-center justify-center gap-1 whitespace-nowrap rounded-md text-xs text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground";
+    "flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-md px-0.5 text-center text-xs leading-tight text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground [&>svg]:size-5 [&>svg]:shrink-0";
 
-/** Makes the shared send button look like the other footer buttons. */
-const SEND_LIKE_FOOTER =
-    "flex flex-1 basis-[22%] [&>button]:h-auto [&>button]:min-h-10 [&>button]:w-full [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs [&>button]:font-normal [&>button]:text-muted-foreground";
+/** Even columns: up to five in one row, else two rows. */
+const FOOTER =
+    "grid grid-cols-4 gap-0.5 [&:has(>:nth-child(3):last-child)]:grid-cols-3 [&:has(>:nth-child(5):last-child)]:grid-cols-5 [&:has(>:nth-child(6):last-child)]:grid-cols-3";
 
 const sentAt = (question: Question | undefined, start: number | undefined) => {
     const asked = (question?.data as { submittedAt?: number })?.submittedAt;
@@ -688,11 +689,12 @@ export const QuestionCard = ({
 
     /** A row below the card, or in a room behind the "More" button. */
     const actions = (
-        <div className="flex flex-wrap gap-1 px-2 pb-1">
+        <div className={cn(FOOTER, "p-1", !inRoom && "border-t border-border")}>
             {!hiding && !forSeekers && (
-                <div className={SEND_LIKE_FOOTER}>
-                    <SendQuestionButton questionKey={questionKey} />
-                </div>
+                <SendQuestionButton
+                    questionKey={questionKey}
+                    className={FOOTER_BUTTON}
+                />
             )}
             {/* In a room submitting locks; an earlier lock can still be undone */}
             {!hiding && !running && (!inRoom || (locked && !fixed)) && (
@@ -778,6 +780,7 @@ export const QuestionCard = ({
                     <ProposePenalty
                         askKey={questionKey}
                         reason={`Question ${number}: ${title}`}
+                        className={FOOTER_BUTTON}
                     />
                 )}
             {/* Deleting a vetoed question makes it askable again, so without a
@@ -862,7 +865,7 @@ export const QuestionCard = ({
                     {by ? dots : trash}
                 </div>
                 {by && more && (
-                    <div className="flex flex-wrap gap-1 border-t border-border p-1">
+                    <div className={cn(FOOTER, "border-t border-border p-1")}>
                         {hideMine}
                         {copy}
                         {draft && (
@@ -905,8 +908,7 @@ export const QuestionCard = ({
                     />
                     <div className="min-w-0 flex-1 py-1">
                         <h2 className="break-words font-show text-[14px] leading-tight max-[359px]:text-[13px]">
-                            {title} <EndgameFlag askKey={questionKey} />
-                            <RandomizedFlag askKey={questionKey} />
+                            {title}
                         </h2>
                         {/* What can't be changed needs no buttons */}
                         {(fixed || running) && (
@@ -915,6 +917,8 @@ export const QuestionCard = ({
                             </p>
                         )}
                         <p className="break-words text-xs tabular-nums">
+                            <EndgameFlag askKey={questionKey} />
+                            <RandomizedFlag askKey={questionKey} />
                             {[
                                 sub,
                                 colorblind && `${style.name} pin`,
@@ -960,7 +964,7 @@ export const QuestionCard = ({
                         <div className="overflow-hidden">
                             <div
                                 className={cn(
-                                    "origin-top-right border-y border-border bg-background pt-1 text-foreground transition duration-200 motion-reduce:transition-none",
+                                    "origin-top-right border-y border-border bg-background text-foreground transition duration-200 motion-reduce:transition-none",
                                     more
                                         ? "scale-100 opacity-100"
                                         : "scale-75 opacity-0",

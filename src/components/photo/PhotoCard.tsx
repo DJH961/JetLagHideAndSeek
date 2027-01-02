@@ -433,11 +433,14 @@ export const PhotoCard = ({ askKey }: { askKey: number }) => {
                         ) : (
                             <>
                                 <span className="block font-show text-[14px] leading-tight max-[359px]:text-[13px]">
-                                    Photo <PhotoEndgameFlag askKey={askKey} />
-                                    <RandomizedFlag askKey={askKey} />
+                                    Photo
                                 </span>
                                 <span className="block text-[15px] font-semibold leading-tight">
                                     {name}
+                                </span>
+                                <span className="block text-xs">
+                                    <PhotoEndgameFlag askKey={askKey} />
+                                    <RandomizedFlag askKey={askKey} />
                                 </span>
                             </>
                         )}

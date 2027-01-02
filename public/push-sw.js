@@ -164,7 +164,8 @@ const newsFrom = (records, ctx, now) => {
         .filter(([, r]) => r.value && r.clientId !== ctx.clientId)
         .sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
 
-    const asked = (key, at, label, minutes) => {
+    const asked = (key, at, label, limit) => {
+        const minutes = ctx.noTimer ? undefined : limit;
         if (value(`q:reply-${key}`)) return;
         const left = minutes
             ? endOf(
@@ -210,7 +211,7 @@ const newsFrom = (records, ctx, now) => {
         const ask = value(`q:ask-${id}`);
         const at = question?.data?.submittedAt ?? ask?.at;
         const minutes = ask?.minutes ?? ctx.minutes?.[question?.id];
-        if (!at || !minutes) continue;
+        if (!at || !minutes || ctx.noTimer) continue;
         const end = endOf(at, minutes * 60000, pauses);
         if (Math.abs(end - 60000 - now) > 30000) continue;
         const name = numbers[id] ? `Question ${numbers[id]}` : "Question";

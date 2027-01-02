@@ -31,10 +31,16 @@ const parts = (more: Partial<Parameters<typeof gameParts>[0]> = {}) =>
 
 describe("the first screen of the Game tab", () => {
     it("only asks how to play when there is nothing yet", () => {
-        expect(parts()).toEqual(["ask"]);
+        // With the set-up, which needs no round
+        expect(parts()).toEqual(["ask", "setup"]);
         // Something to clear, or to look at
-        expect(parts({ questions: 2 })).toEqual(["ask", "end"]);
-        expect(parts({ results: 1 })).toEqual(["ask", "results", "end"]);
+        expect(parts({ questions: 2 })).toEqual(["ask", "setup", "end"]);
+        expect(parts({ results: 1 })).toEqual([
+            "ask",
+            "results",
+            "setup",
+            "end",
+        ]);
     });
 
     it("leaves out what is empty in a round without a room", () => {

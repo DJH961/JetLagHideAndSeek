@@ -97,6 +97,10 @@ const ROOMY = 390;
 /** A tap so soon after the words changed was meant for those before. */
 const CHANGED_MS = 400;
 
+/** How large the row is: the less it has to say, the larger. */
+export type BarSize = "large" | "middle" | "small";
+const ROW = { large: "h-14", middle: "h-12", small: "h-11" };
+
 const focus =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
@@ -113,7 +117,17 @@ const isCurse = (x: TopItem) => x.tone === "curse";
 const hasPlate = (x: TopItem) => !!x.kind || isCurse(x);
 
 /** What the row says in words. */
-const Lead = ({ item, crowded }: { item: TopItem; crowded: boolean }) => {
+const Lead = ({
+    item,
+    crowded,
+    size,
+}: {
+    item: TopItem;
+    crowded: boolean;
+    size: BarSize;
+}) => {
+    const roomy = size !== "small";
+    const height = roomy ? "h-9" : "h-8";
     const { Icon, text, sub, end, kind, count = 1 } = item;
     if (kind) {
         return (
@@ -121,7 +135,7 @@ const Lead = ({ item, crowded }: { item: TopItem; crowded: boolean }) => {
                 kind={kind}
                 Icon={Icon}
                 name={
-                    <Fit max={13} className="font-show">
+                    <Fit max={roomy ? 15 : 13} className="font-show">
                         {text}
                     </Fit>
                 }
@@ -129,16 +143,21 @@ const Lead = ({ item, crowded }: { item: TopItem; crowded: boolean }) => {
                 done={item.done}
                 scheduled={item.scheduled}
                 pop
-                className="h-8"
-                tile="w-8 [&>svg]:size-5"
+                className={height}
+                tile={roomy ? "w-9 [&>svg]:size-6" : "w-8 [&>svg]:size-5"}
             />
         );
     }
     if (isCurse(item)) {
         return (
-            <span className="jl-torn flex h-8 min-w-0 items-center gap-1.5 bg-curse px-2.5 text-curse-foreground">
+            <span
+                className={cn(
+                    "jl-torn flex min-w-0 items-center gap-1.5 bg-curse px-2.5 text-curse-foreground",
+                    height,
+                )}
+            >
                 <span className="min-w-0 flex-1">
-                    <Fit max={13} className="font-show">
+                    <Fit max={roomy ? 15 : 13} className="font-show">
                         {text}
                     </Fit>
                     {sub && (
@@ -167,7 +186,8 @@ const Lead = ({ item, crowded }: { item: TopItem; crowded: boolean }) => {
     return (
         <span
             className={cn(
-                "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[5px] px-2 font-semibold",
+                "flex min-w-0 flex-1 items-center gap-2 rounded-[5px] px-2 font-semibold",
+                height,
                 item.tone ? TONES[item.tone] : "bg-secondary",
             )}
         >
@@ -214,7 +234,7 @@ export const TopRow = ({
     children,
 }: {
     /** The clock; how much room it gets depends on the rest. */
-    clock: (alone: boolean, crowded: boolean) => ReactNode;
+    clock: (alone: boolean, crowded: boolean, size: BarSize) => ReactNode;
     /** The lines, always there so that they can tell what they have to say. */
     children: ReactNode;
 }) => {
@@ -262,6 +282,11 @@ export const TopRow = ({
                 : MAX_ICONS
             : MAX_ICONS;
     const more = others.slice(icons);
+    const size: BarSize = !items.length
+        ? "large"
+        : crowded || window.innerWidth < 360
+          ? "small"
+          : "middle";
     const isNew = (x: TopItem) => unseen.includes(x.id);
 
     const changedAt = useRef(0);
@@ -289,8 +314,8 @@ export const TopRow = ({
 
     return (
         <div ref={ref} className="relative">
-            <div className={cn("flex", items.length && "h-11")}>
-                {clock(!lead, others.some(hasPlate))}
+            <div className={cn("flex", items.length && ROW[size])}>
+                {clock(!lead, others.some(hasPlate), size)}
                 {lead && (
                     <button
                         key={lead.id}
@@ -313,7 +338,7 @@ export const TopRow = ({
                                 !hasPlate(lead) && "flex-1",
                             )}
                         >
-                            <Lead item={lead} crowded={crowded} />
+                            <Lead item={lead} crowded={crowded} size={size} />
                             {isNew(lead) &&
                                 !lead.done &&
                                 !news.includes(lead.id) && <NewDot />}

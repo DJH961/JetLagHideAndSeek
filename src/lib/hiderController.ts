@@ -44,6 +44,7 @@ import {
     curses,
     gameClock,
     gameNow,
+    hidesAlone,
     houseRules,
     records,
     reply,
@@ -102,6 +103,7 @@ import {
     determineHiderAnswer,
     type HiderAnswer,
     questionHash,
+    readAloneFrom,
 } from "@/maps/hiderAnswer";
 import type { Question, Questions, Units } from "@/maps/schema";
 
@@ -885,6 +887,8 @@ export const retryAnswer = (key: number) => {
 };
 
 /* ----------------------------------------------------------------- sending */
+
+readAloneFrom(() => hidesAlone.get());
 
 /** Without a room and without a clock nobody keeps replies. */
 const keepsReplies = () => !!room.get() || !!gameClock.get();

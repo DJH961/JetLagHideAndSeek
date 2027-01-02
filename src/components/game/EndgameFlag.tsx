@@ -13,7 +13,7 @@ import { hider, hidesLocation } from "@/lib/hider";
 import { searchState, sharedEndgame, stationSearch } from "@/lib/searchStation";
 import { zoneRadius } from "@/lib/zoneRadius";
 
-/** A small word beside the state of a question. */
+/** A small word beside the state of a question, on the line of its text. */
 export const FlagWord = ({
     icon: Icon,
     children,
@@ -21,8 +21,8 @@ export const FlagWord = ({
     icon: LucideIcon;
     children: string;
 }) => (
-    <span className="mr-1.5 inline-flex items-center gap-1 whitespace-nowrap text-xs font-normal">
-        <Icon aria-hidden className="size-3 shrink-0" />
+    <span className="mr-1.5 whitespace-nowrap">
+        <Icon aria-hidden className="mr-1 inline size-3 align-[-0.1em]" />
         {children}
     </span>
 );

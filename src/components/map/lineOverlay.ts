@@ -36,6 +36,8 @@ export const STATION_PANE = "jl-stations";
 const LINE_PANE = "jl-lines";
 /** The lines the user switched on, below those of a question. */
 const SHOWN_PANE = "jl-shown-lines";
+/** Their names, above every line. */
+const TAG_PANE = "jl-line-tags";
 /** More lines than this hide the map instead of explaining it. */
 const MOST_LINES = 12;
 const NO_COLOR = "#1B2633";
@@ -144,8 +146,18 @@ const strokes = (
     color: string,
     options: L.PolylineOptions,
 ) => [
-    L.polyline(branches, { ...options, color: "#fff", weight: 5 }),
-    L.polyline(main, { ...options, color: "#fff", weight: 7 }),
+    L.polyline(branches, {
+        ...options,
+        color: "#fff",
+        weight: 4.5,
+        opacity: 0.85,
+    }),
+    L.polyline(main, {
+        ...options,
+        color: "#fff",
+        weight: 6,
+        opacity: 0.85,
+    }),
     L.polyline(branches, { ...options, color, weight: 2.5 }),
     L.polyline(main, { ...options, color, weight: 4 }),
 ];
@@ -168,6 +180,11 @@ const joins = (
 const attachShownLines = (map: L.Map) => {
     const pane = map.createPane(SHOWN_PANE);
     pane.style.zIndex = "412";
+    const tags = map.createPane(TAG_PANE);
+    // Over the question's lines and the areas
+    tags.style.zIndex = "430";
+    // A tap on a name is a tap on its line, not on the dot below
+    tags.classList.add("leaflet-jl-shown-lines-pane");
     const layers = L.layerGroup().addTo(map);
     // One picture for all: hundreds of long shapes would slow a phone down
     const picture = L.canvas({ pane: SHOWN_PANE, padding: 0.2 });
@@ -252,7 +269,7 @@ const attachShownLines = (map: L.Map) => {
         text.textContent = line.ref + colourNote(line);
         text.style.borderColor = color;
         const label = L.marker(route[0], {
-            pane: SHOWN_PANE,
+            pane: TAG_PANE,
             keyboard: false,
             icon: L.divIcon({
                 className: "jl-label",
@@ -301,7 +318,7 @@ const attachShownLines = (map: L.Map) => {
         );
         [...drawn.keys()].forEach(place);
         // Too many numbers would cover the map; a tap still tells the line
-        pane.classList.toggle("jl-no-labels", wanted.length > MOST_LINES);
+        tags.classList.toggle("jl-no-labels", wanted.length > MOST_LINES);
         const missing = wanted.filter((line) => !drawn.has(line.id));
         if (missing.length === 0) return shape(wanted, signal);
         const ways = new Map<string, LineWay>();
@@ -394,7 +411,9 @@ const attachShownLines = (map: L.Map) => {
         layers.remove();
         picture.remove();
         pane.remove();
+        tags.remove();
         delete (map as any)._panes[SHOWN_PANE];
+        delete (map as any)._panes[TAG_PANE];
     };
 };
 
@@ -410,6 +429,8 @@ export const attachLineOverlay = (map: L.Map) => {
     const dimShown = (dim: boolean) => {
         const pane = map.getPane(SHOWN_PANE);
         if (pane) pane.style.opacity = dim ? "0.35" : "";
+        // Names only turn pale in their text, so no line shows through
+        map.getPane(TAG_PANE)?.classList.toggle("jl-dimmed", dim);
     };
 
     const clear = () => {

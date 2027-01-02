@@ -26,6 +26,8 @@ export interface PushContext {
     /** By "<type>:<category>", for questions not seen yet. */
     names: Record<string, string>;
     minutes: Record<string, number>;
+    /** Played without a time limit: no warnings. */
+    noTimer?: boolean;
     /** Answers last seen, by "<key>-<at>". */
     answers: Record<string, string>;
     /** Entered answers waiting for the hiders, by question key. */

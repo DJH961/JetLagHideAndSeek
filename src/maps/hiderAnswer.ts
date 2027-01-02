@@ -137,13 +137,33 @@ export const inEndgameAt = (hiderState: HiderState, at: number) =>
         at === Infinity ? to === null : at >= from && (to === null || at < to),
     );
 
+/** Set from outside: whether this phone hides without a room. */
+let hidesAlone = () => false;
+export const readAloneFrom = (read: () => boolean) => {
+    hidesAlone = read;
+};
+
+/**
+ * Without a room nobody sees the seekers come, so no endgame starts by itself:
+ * there a question asked from inside the zone counts as one.
+ */
+export const asksInZone = (
+    question: Question,
+    { station }: HiderState,
+    radius?: number,
+    unit?: Units,
+) =>
+    hidesAlone() &&
+    !!station &&
+    radius !== undefined &&
+    unit !== undefined &&
+    automaticBasis(question, [station], radius, unit) === "spot";
+
 export const determineBasis = (
     question: Question,
     hiderState: HiderState,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    _radius?: number,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    _unit?: Units,
+    radius?: number,
+    unit?: Units,
 ): HiderBasis => {
     if (isStationQuestion(question)) return "station";
 
@@ -152,7 +172,8 @@ export const determineBasis = (
     if (hiderState.endgame === "on") return "spot";
     if (hiderState.endgame === "off" || !hiderState.station) return "station";
 
-    return inEndgameAt(hiderState, askedAt(question, hiderState))
+    return inEndgameAt(hiderState, askedAt(question, hiderState)) ||
+        asksInZone(question, hiderState, radius, unit)
         ? "spot"
         : "station";
 };

@@ -17,6 +17,12 @@ export const oldQuestions = computed(
 
 const counted = (n: number) => `${n} question${n === 1 ? "" : "s"}`;
 
+/** Whether switching role on one phone could cost something: ask then. */
+export const switchLoses = computed(
+    [oldQuestions, gameClock],
+    (count, clock) => count > 0 || !!clock,
+);
+
 /** What a new game area costs: "3 questions and the clock"; null for nothing. */
 export const lostWithArea = computed(
     [oldQuestions, gameClock],

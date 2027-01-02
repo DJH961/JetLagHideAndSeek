@@ -273,6 +273,7 @@ const ruleParts = (
         ...(rules.lateResume === false ? ["no resume"] : []),
         ...(rules.queueGap === false ? ["no minute between"] : []),
         ...(rules.paste ? ["paste"] : []),
+        ...(rules.noTimer ? ["no timer"] : []),
     ],
     randomize: [rules.randomizeSame !== false, rules.randomizeTime ?? "new"],
     undo: rules.undoSeconds ?? UNDO_SECONDS,
@@ -417,6 +418,7 @@ const WORDS: Partial<Record<SetupPart, (value: any) => [string, string][]>> = {
         ["Time for photos", `${photos} min`],
     ],
     late: ([stops, none, ...less]) => [
+        ["Time limit for questions", onOff(!less.includes("no timer"))],
         ["Clock stop for late answers", onOff(stops)],
         ["No cards for late answers", onOff(none)],
         ["Resuming late answers", onOff(!less.includes("no resume"))],

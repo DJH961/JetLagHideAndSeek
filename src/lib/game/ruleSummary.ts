@@ -333,13 +333,16 @@ export const ruleGroups = (
             lines: [
                 {
                     title: "Time to answer",
-                    text: `${minutes} min, photos ${photoMinutes} min`,
+                    text: rules.noTimer
+                        ? "No limit"
+                        : `${minutes} min, photos ${photoMinutes} min`,
                     page: "asking",
-                    own:
-                        minutes !== answerMinutes("radius", size) ||
-                        photoMinutes !== answerMinutes("photo", size)
-                            ? `${minutes} min to answer, photos ${photoMinutes} min`
-                            : undefined,
+                    own: rules.noTimer
+                        ? "no time limit"
+                        : minutes !== answerMinutes("radius", size) ||
+                            photoMinutes !== answerMinutes("photo", size)
+                          ? `${minutes} min to answer, photos ${photoMinutes} min`
+                          : undefined,
                 },
                 {
                     title: "Late answers",

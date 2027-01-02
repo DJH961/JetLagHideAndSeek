@@ -7,11 +7,13 @@ import { askSign } from "@/lib/askSign";
 import { asks, gameClock, gameNow, replies, second } from "@/lib/game/ledger";
 import {
     answerLeft,
+    answerSpent,
     type Ask,
     formatClock,
     isBeforeRound,
     isPaused,
     isRevealed,
+    isUntimed,
     type Outcome,
 } from "@/lib/game/model";
 import { hider } from "@/lib/hider";
@@ -75,6 +77,8 @@ export const useOpenAnswers = () => {
                           late: false,
                           waits: true,
                           held: true,
+                          free: undefined,
+                          count: "",
                           end: formatClock(left),
                           number: $numbers.get(ask.key) || 0,
                           open: () => openAsk(ask),
@@ -91,11 +95,20 @@ export const useOpenAnswers = () => {
                 : left < 0
                   ? `${formatClock(-left)} late`
                   : formatClock(left);
+        // Alone it counts up, as nobody knows exactly when it was asked
+        const spent = inRoom ? null : answerSpent(ask, now, clock);
+        const free = isUntimed(ask)
+            ? "Not answered yet"
+            : time !== "Paused" && spent !== null
+              ? `Asked ${formatClock(spent)} ago`
+              : undefined;
         return [
             {
                 ask,
+                free,
+                count: free && !isUntimed(ask) ? formatClock(spent!) : "Open",
                 late: left < 0,
-                waits: time === "Paused",
+                waits: time === "Paused" && !isUntimed(ask),
                 held: false,
                 end: time,
                 number: $numbers.get(ask.key) || 0,
@@ -133,6 +146,7 @@ const useWaiting = () => {
     if (!ask) return [];
     // No time runs before it is out
     const unsent = ask.start === Infinity;
+    const free = isUntimed(ask);
     const left = answerLeft(ask, now, clock);
     const paused = left === Infinity || (left > 0 && isPaused(clock, now));
     const number = $numbers.get(ask.key);
@@ -143,18 +157,22 @@ const useWaiting = () => {
             detail: ask.label,
             short: unsent
                 ? "Not sent"
-                : paused
-                  ? "Paused"
-                  : left < 0
-                    ? "Late"
-                    : formatClock(left),
+                : free
+                  ? "Open"
+                  : paused
+                    ? "Paused"
+                    : left < 0
+                      ? "Late"
+                      : formatClock(left),
             sub: unsent
                 ? "Not sent yet"
-                : paused
-                  ? "Waiting, paused"
-                  : left < 0
-                    ? `${formatClock(-left)} late`
-                    : `Waiting, ${formatClock(left)}`,
+                : free
+                  ? "Waiting"
+                  : paused
+                    ? "Waiting, paused"
+                    : left < 0
+                      ? `${formatClock(-left)} late`
+                      : `Waiting, ${formatClock(left)}`,
         },
     ];
 };
@@ -269,34 +287,38 @@ export const AnswerTimer = () => {
     // The questions still show it, but nothing presses any more
     if (over) return null;
     const shown = [
-        ...answers.map(({ ask, late, held, waits, title, detail, end }) => ({
-            ask,
-            title,
-            detail,
-            rank: held ? RANK.scheduled : RANK.answer,
-            // Nothing can be sent during a pause
-            tone: late
-                ? ("warn" as const)
-                : waits
-                  ? undefined
-                  : ("ask" as const),
-            about: late ? ["late"] : undefined,
-            end: late ? "Late" : end,
-            sub: held
-                ? // Sent at once: nothing to count down
-                  end === "0:00"
-                    ? "Sending"
-                    : `Scheduled, ${end}`
-                : late
-                  ? end
-                  : waits
-                    ? "Answer, paused"
-                    : `Answer in ${end}`,
-            done: false,
-            scheduled: held && end !== "0:00",
-            // Whoever scheduled it knows
-            mine: held,
-        })),
+        ...answers.map(
+            ({ ask, late, held, waits, title, detail, end, free, count }) => ({
+                ask,
+                title,
+                detail,
+                rank: held ? RANK.scheduled : RANK.answer,
+                // Nothing can be sent during a pause
+                tone: late
+                    ? ("warn" as const)
+                    : waits
+                      ? undefined
+                      : ("ask" as const),
+                about: late ? ["late"] : undefined,
+                end: free ? count : late ? "Late" : end,
+                sub: held
+                    ? // Sent at once: nothing to count down
+                      end === "0:00"
+                        ? "Sending"
+                        : `Scheduled, ${end}`
+                    : free
+                      ? free
+                      : late
+                        ? end
+                        : waits
+                          ? "Answer, paused"
+                          : `Answer in ${end}`,
+                done: false,
+                scheduled: held && end !== "0:00",
+                // Whoever scheduled it knows
+                mine: held,
+            }),
+        ),
         ...waiting.map(({ ask, title, detail, short, sub }) => ({
             ask,
             title,

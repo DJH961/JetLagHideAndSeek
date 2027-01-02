@@ -27,8 +27,9 @@ export type Role = "seeker" | "hider";
  * 1: weather, and the matching questions of the expert pack
  * 2: the regional game with its questions, and switches for tentacles, custom
  *    questions, levels of divisions, radar and thermometer
+ * 3: no time limit for questions
  */
-export const APP_LEVEL = 2;
+export const APP_LEVEL = 3;
 
 /** What a phone tells the room about itself, encrypted, with every sync. */
 export interface Presence {

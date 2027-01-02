@@ -67,7 +67,7 @@ describe("Standard, Expert, Common or own", () => {
             { minutes: 10 },
             { photoMinutes: 7 },
             { clockStops: false },
-            { noCards: false },
+            { noCards: true },
             { lateResume: false },
             { queueGap: false },
             { paste: true },
@@ -151,7 +151,7 @@ describe("Standard, Expert, Common or own", () => {
         const full = rules({
             extras: true,
             clockStops: true,
-            noCards: true,
+            noCards: false,
             lateResume: true,
             queueGap: true,
             randomizeSame: true,
