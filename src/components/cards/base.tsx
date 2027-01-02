@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { TrickMark } from "@/components/curses/TrickMark";
 import { askOrExplain, objectToBlock } from "@/components/game/AskSheet";
+import { ThereActions } from "@/components/game/AskThere";
 import { Countdown } from "@/components/game/Countdown";
 import { DeleteQuestion, trashDraft } from "@/components/game/DeleteQuestion";
 import { DieLine } from "@/components/game/DieLine";
@@ -19,7 +20,6 @@ import { isPlayed, PlayedStamp, PlayedWord } from "@/components/game/VetoStamp";
 import { actionClass, primaryClass } from "@/components/hider/styles";
 import { HiderAnswerBox, OtherAnswers } from "@/components/HiderAnswerBox";
 import {
-    BookOpen,
     ChevronDown,
     ChevronUp,
     Copy,
@@ -72,6 +72,7 @@ import {
     waiting,
 } from "@/lib/game/ledger";
 import { deadlineOf, isRevealed, type Queue } from "@/lib/game/model";
+import { asksThere } from "@/lib/game/pinCheck";
 import { resting, stopForRest } from "@/lib/game/resting";
 import { subjectOf } from "@/lib/game/rules";
 import { useSending } from "@/lib/game/sending";
@@ -83,7 +84,7 @@ import {
     questionStatus,
     retryQuestion,
 } from "@/lib/questionStatus";
-import { kindStyle, QUESTION_NAMES } from "@/lib/questionStyle";
+import { patternInk, QUESTION_NAMES } from "@/lib/questionStyle";
 import {
     arrived,
     copyDraft,
@@ -95,6 +96,7 @@ import {
 } from "@/lib/share/drafting";
 import { stageOf, visibleTo } from "@/lib/share/gameRoom";
 import { askForSeekers, room } from "@/lib/share/roomSession";
+import { useQuestionStyle } from "@/lib/useQuestionStyle";
 import { cn } from "@/lib/utils";
 import { hasPin } from "@/maps/customZones";
 import { isLineQuestion } from "@/maps/lines";
@@ -114,7 +116,11 @@ import {
     playerColor,
     putAway,
 } from "./holding";
+import { PinText } from "./PinText";
 import { BUTTON, useEdition } from "./shared";
+
+/** A dot after each mark, as between the other words of the line. */
+const MARKS_BEFORE = "[&>span]:after:content-['_·']";
 
 // A draft another seeker adds must neither open nor close a card here
 arrived.listen((added) => {
@@ -123,13 +129,23 @@ arrived.listen((added) => {
     openCard.set(mine?.key ?? null);
 });
 
-/** One of the actions: its icon above its name, all alike. */
+/** One of the actions: small and quiet, but a finger may land a bit above. */
 const FOOTER_BUTTON =
-    "flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-md px-0.5 text-center text-xs leading-tight text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground [&>svg]:size-5 [&>svg]:shrink-0";
+    "relative inline-flex h-9 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-md px-0.5 text-xs text-muted-foreground before:absolute before:inset-x-0 before:-top-1.5 before:bottom-0 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:font-semibold aria-pressed:text-foreground max-[359px]:gap-0.5 [&>svg]:size-3.5 [&>svg]:shrink-0";
 
-/** Even columns: up to five in one row, else two rows. */
+/** One slim row. Where it gets tight, `Words` are short and all is smaller. */
 const FOOTER =
-    "grid grid-cols-4 gap-0.5 [&:has(>:nth-child(3):last-child)]:grid-cols-3 [&:has(>:nth-child(5):last-child)]:grid-cols-5 [&:has(>:nth-child(6):last-child)]:grid-cols-3";
+    "flex flex-wrap items-center px-1 max-[359px]:[&_[data-long]]:hidden max-[359px]:[&_[data-short]]:inline max-[359px]:[&:has(>:nth-child(6))>button]:text-[11px] max-[359px]:[&:has(>:nth-child(6))_svg]:size-3 max-[419px]:[&:has(>:nth-child(6))_[data-long]]:hidden max-[419px]:[&:has(>:nth-child(6))_[data-short]]:inline";
+
+/** The name of an action, and what is left of it beside its icon. */
+const Words = ({ long, short }: { long: string; short: string }) => (
+    <>
+        <span data-long>{long}</span>
+        <span data-short className="hidden">
+            {short}
+        </span>
+    </>
+);
 
 const sentAt = (question: Question | undefined, start: number | undefined) => {
     const asked = (question?.data as { submittedAt?: number })?.submittedAt;
@@ -220,6 +236,7 @@ export const DraftActions = ({
     const blocked = blockedNow(now, key);
     const list = useStore(waiting);
     const place = list.findIndex((w) => w.key === key);
+    const there = useStore(asksThere).includes(key);
     const others = useStore(touches);
     /** Another seeker is at it: the next tap sends all the same. */
     const busy = busyWith(others, key);
@@ -247,6 +264,9 @@ export const DraftActions = ({
     const number =
         blocked?.why === "waiting" ? ($numbers.get(blocked.key) ?? 0) : 0;
 
+    if (there && place < 0 && !state.blocked) {
+        return <ThereActions askKey={key} onAsk={() => askOrExplain(wish)} />;
+    }
     if (place > 0 && !state.blocked) {
         return (
             <div className="flex items-center gap-2">
@@ -448,7 +468,7 @@ export const QuestionCard = ({
     const closed = useClosed(questionKey);
 
     const number = useStore(numbers).get(questionKey) ?? 0;
-    const style = kindStyle(type, colorblind);
+    const style = useQuestionStyle(type, questionKey);
     const question = $questions.find((q) => q.key === questionKey);
     /** Only the pin; an ignored question does not count on the map at all. */
     const pinHidden = !!question?.data.pinHidden;
@@ -593,6 +613,16 @@ export const QuestionCard = ({
               : pinHidden && "Pin hidden",
         locked && !fixed ? "Locked" : pinLocked && "Pin locked",
     ].filter(Boolean);
+    /** The small line below the title. */
+    const stateText = [
+        sub,
+        colorblind && `${style.name} pin`,
+        ...flags,
+        stage === "draft" && (running ? "Traveling" : "Draft"),
+        !inRoom && answer === null && "Not answered",
+    ]
+        .filter(Boolean)
+        .join(" · ");
     const line = pickers.map((x) => x.label).join(" ");
     /** Only to see it: nothing on the card can be changed until asked for. */
     const looksOnly = !!by && isLooking;
@@ -650,7 +680,7 @@ export const QuestionCard = ({
     const hideMine = by && (
         <button
             type="button"
-            aria-pressed={away}
+            aria-label={away ? "Show" : "Hide for me"}
             className={FOOTER_BUTTON}
             onClick={() => {
                 putAway(questionKey, !away);
@@ -662,7 +692,10 @@ export const QuestionCard = ({
             ) : (
                 <EyeOff aria-hidden className="size-4" />
             )}
-            {away ? "Show" : "Hide for me"}
+            <Words
+                long={away ? "Show" : "Hide for me"}
+                short={away ? "Show" : "Hide"}
+            />
         </button>
     );
 
@@ -689,43 +722,61 @@ export const QuestionCard = ({
 
     /** A row below the card, or in a room behind the "More" button. */
     const actions = (
-        <div className={cn(FOOTER, "p-1", !inRoom && "border-t border-border")}>
+        <div className={cn(FOOTER, !inRoom && "border-t border-border")}>
             {!hiding && !forSeekers && (
                 <SendQuestionButton
                     questionKey={questionKey}
                     className={FOOTER_BUTTON}
                 />
             )}
-            {/* In a room submitting locks; an earlier lock can still be undone */}
-            {!hiding && !running && (!inRoom || (locked && !fixed)) && (
+            {/* In a room submitting locks; an earlier lock can still be undone.
+                Alone this one lock is enough, but a locked pin comes first */}
+            {!hiding &&
+                !running &&
+                (inRoom ? locked && !fixed : !pinLocked) && (
+                    <button
+                        type="button"
+                        aria-pressed={isLocked}
+                        disabled={fixed}
+                        className={cn(FOOTER_BUTTON, "disabled:opacity-50")}
+                        onClick={() => setLocked(!locked)}
+                    >
+                        {isLocked ? (
+                            <Lock aria-hidden className="size-4" />
+                        ) : (
+                            <LockOpen aria-hidden className="size-4" />
+                        )}
+                        {isLocked ? "Locked" : "Lock"}
+                    </button>
+                )}
+            {/* Never both at once, so the lock keeps its place */}
+            {canLockPin && (inRoom || pinLocked) && (
                 <button
                     type="button"
-                    aria-pressed={isLocked}
-                    disabled={fixed}
-                    className={cn(FOOTER_BUTTON, "disabled:opacity-50")}
-                    onClick={() => setLocked(!locked)}
+                    aria-label={pinLocked ? "Unlock pin" : "Lock pin"}
+                    className={FOOTER_BUTTON}
+                    onClick={() =>
+                        updateQuestionData(questionKey, {
+                            pinLocked: !pinLocked,
+                        })
+                    }
                 >
-                    {isLocked ? (
-                        <Lock aria-hidden className="size-4" />
-                    ) : (
+                    {pinLocked ? (
                         <LockOpen aria-hidden className="size-4" />
+                    ) : (
+                        <Lock aria-hidden className="size-4" />
                     )}
-                    {isLocked ? "Locked" : "Lock"}
+                    <Words
+                        long={pinLocked ? "Unlock pin" : "Lock pin"}
+                        short={pinLocked ? "Unlock" : "Lock"}
+                    />
                 </button>
             )}
             {copy}
-            <button
-                type="button"
-                className={FOOTER_BUTTON}
-                onClick={() => openRulebook(type)}
-            >
-                <BookOpen aria-hidden className="size-4" />
-                Rule
-            </button>
             {hideMine || (
                 <button
                     type="button"
-                    aria-pressed={pinHidden}
+                    aria-label={pinHidden ? "Show pin" : "Hide pin"}
                     disabled={hidden}
                     className={cn(FOOTER_BUTTON, "disabled:opacity-50")}
                     onClick={() =>
@@ -739,26 +790,10 @@ export const QuestionCard = ({
                     ) : (
                         <MapPinOff aria-hidden className="size-4" />
                     )}
-                    {pinHidden ? "Show pin" : "Hide pin"}
-                </button>
-            )}
-            {canLockPin && (
-                <button
-                    type="button"
-                    aria-pressed={pinLocked}
-                    className={FOOTER_BUTTON}
-                    onClick={() =>
-                        updateQuestionData(questionKey, {
-                            pinLocked: !pinLocked,
-                        })
-                    }
-                >
-                    {pinLocked ? (
-                        <LockOpen aria-hidden className="size-4" />
-                    ) : (
-                        <Lock aria-hidden className="size-4" />
-                    )}
-                    {pinLocked ? "Unlock pin" : "Lock pin"}
+                    <Words
+                        long={pinHidden ? "Show pin" : "Hide pin"}
+                        short="Pin"
+                    />
                 </button>
             )}
             <button
@@ -795,6 +830,31 @@ export const QuestionCard = ({
         </div>
     );
 
+    /** In a room a detail, small under what is asked; alone it is in the box
+        of the pin's controls. */
+    const at = question?.data as any;
+    const pinPlace = inRoom && question && hasPin(question) && (
+        <p className="flex flex-wrap gap-x-2 text-xs leading-tight">
+            {question.id === "thermometer" ? (
+                <>
+                    <PinText
+                        at={{ lat: at.latA, lng: at.lngA }}
+                        label="Start"
+                    />
+                    {/* Under way the end is where the seekers are */}
+                    {!running && (
+                        <PinText
+                            at={{ lat: at.latB, lng: at.lngB }}
+                            label="End"
+                        />
+                    )}
+                </>
+            ) : (
+                <PinText at={at} />
+            )}
+        </p>
+    );
+
     if (collapsed) {
         return (
             <section ref={root} className={cn(frame, "my-1")}>
@@ -806,7 +866,7 @@ export const QuestionCard = ({
                         aria-label={`Show question ${number} on the map`}
                         className="flex min-h-11 items-center px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
-                        <Disc number={number} kind={type} />
+                        <Disc number={number} kind={type} of={questionKey} />
                     </button>
                     <button
                         type="button"
@@ -816,6 +876,7 @@ export const QuestionCard = ({
                     >
                         <SubjectTile
                             kind={type}
+                            of={questionKey}
                             icon={icon}
                             className="size-[34px]"
                         />
@@ -824,8 +885,10 @@ export const QuestionCard = ({
                                 {title}: {line}
                             </span>
                             <span className="block text-xs text-muted-foreground">
-                                <EndgameFlag askKey={questionKey} />
-                                <RandomizedFlag askKey={questionKey} />
+                                <span className={MARKS_BEFORE}>
+                                    <EndgameFlag askKey={questionKey} />
+                                    <RandomizedFlag askKey={questionKey} />
+                                </span>
                                 {isPlayed(closed) && (
                                     <PlayedWord outcome={closed} />
                                 )}
@@ -834,7 +897,9 @@ export const QuestionCard = ({
                                         <Maker name={by} />{" "}
                                     </>
                                 )}
-                                {isPlayed(closed) && flags.length > 0 && " · "}
+                                {isPlayed(closed) &&
+                                    (flags.length > 0 || colorblind) &&
+                                    " · "}
                                 {[
                                     closed
                                         ? isPlayed(closed)
@@ -865,7 +930,7 @@ export const QuestionCard = ({
                     {by ? dots : trash}
                 </div>
                 {by && more && (
-                    <div className={cn(FOOTER, "border-t border-border p-1")}>
+                    <div className={cn(FOOTER, "border-t border-border")}>
                         {hideMine}
                         {copy}
                         {draft && (
@@ -889,7 +954,7 @@ export const QuestionCard = ({
     return (
         <section ref={root} className={cn(frame, "my-1.5")}>
             <div className={cn("relative", !fixed && "pb-0.5")} style={band}>
-                <PatternFill pattern={style.pattern} ink={style.ink} />
+                <PatternFill pattern={style.pattern} ink={patternInk(style)} />
                 {sendingBar}
                 <div className="relative flex items-center gap-1 px-1 py-0.5">
                     <button
@@ -898,14 +963,24 @@ export const QuestionCard = ({
                         aria-label={`Show question ${number} on the map`}
                         className="flex size-11 max-[359px]:w-9 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
                     >
-                        <Disc number={number} kind={type} />
+                        <Disc number={number} kind={type} of={questionKey} />
                     </button>
-                    <SubjectTile
-                        kind={type}
-                        icon={icon}
-                        onBand
-                        className="mr-1 size-[34px]"
-                    />
+                    {/* The rule is looked up rarely, so it has no sign of its own */}
+                    <button
+                        type="button"
+                        title="Rule"
+                        aria-label={`Rule: ${title}`}
+                        onClick={() => openRulebook(type)}
+                        className="relative mr-1 shrink-0 rounded-md before:absolute before:-inset-y-1.5 before:inset-x-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                    >
+                        <SubjectTile
+                            kind={type}
+                            of={questionKey}
+                            icon={icon}
+                            onBand
+                            className="size-[34px]"
+                        />
+                    </button>
                     <div className="min-w-0 flex-1 py-1">
                         <h2 className="break-words font-show text-[14px] leading-tight max-[359px]:text-[13px]">
                             {title}
@@ -917,19 +992,13 @@ export const QuestionCard = ({
                             </p>
                         )}
                         <p className="break-words text-xs tabular-nums">
-                            <EndgameFlag askKey={questionKey} />
-                            <RandomizedFlag askKey={questionKey} />
-                            {[
-                                sub,
-                                colorblind && `${style.name} pin`,
-                                ...flags,
-                                stage === "draft" &&
-                                    (running ? "Traveling" : "Draft"),
-                                !inRoom && answer === null && "Not answered",
-                            ]
-                                .filter(Boolean)
-                                .join(" · ")}
+                            <span className={stateText ? MARKS_BEFORE : ""}>
+                                <EndgameFlag askKey={questionKey} />
+                                <RandomizedFlag askKey={questionKey} />
+                            </span>
+                            {stateText}
                         </p>
+                        {(fixed || running) && pinPlace}
                         {by && <Maker name={by} />}
                         {!hiding && stage === "submitted" && !closed && (
                             <Countdown
@@ -997,7 +1066,10 @@ export const QuestionCard = ({
                                         onClick={() =>
                                             setPicking(picking === i ? null : i)
                                         }
-                                        className="flex min-h-10 min-w-0 items-center gap-1 rounded-md text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed"
+                                        className={cn(
+                                            "relative flex min-w-0 items-center gap-1 rounded-md text-left text-[15px] font-semibold before:absolute before:inset-x-0 before:-top-1 before:bottom-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed",
+                                            beside ? "min-h-8" : "min-h-10",
+                                        )}
                                     >
                                         {picker.icon}
                                         <span className="min-w-0 break-words">
@@ -1018,6 +1090,11 @@ export const QuestionCard = ({
                                     </button>
                                 </Held>
                             ))}
+                            {beside && pinPlace && (
+                                <div className="-mt-1.5 basis-full pb-1">
+                                    {pinPlace}
+                                </div>
+                            )}
                         </div>
                         {beside && (
                             <Held

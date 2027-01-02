@@ -1,3 +1,6 @@
+// Loaded before the stand-in document below, which its toasts cannot use
+import "@/lib/context";
+
 import { Skull } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

@@ -4,9 +4,8 @@ import { useState } from "react";
 import { Plus, TriangleAlert, Undo2 } from "@/components/icons";
 import { PatternFill } from "@/components/PatternFill";
 import { Button } from "@/components/ui/button";
-import { colorblindMode } from "@/lib/appearance";
 import { defaultUnit, questions } from "@/lib/context";
-import { kindStyle, questionNumber } from "@/lib/questionStyle";
+import { questionNumber } from "@/lib/questionStyle";
 import { reachDifference, type ZoneCheck } from "@/lib/share/compare";
 import {
     addTheirs,
@@ -18,6 +17,7 @@ import {
     undoDecision,
 } from "@/lib/share/compareSession";
 import { answerText, questionTitle } from "@/lib/share/send";
+import { useQuestionStyle } from "@/lib/useQuestionStyle";
 import type { MapArea } from "@/maps/engine";
 import type { Question } from "@/maps/schema";
 
@@ -26,11 +26,10 @@ import type { Card } from "./model";
 import { showOnMap } from "./showOnMap";
 import { details, isUnanswered, sentence, theirAnswer } from "./words";
 
-/** The question's number in the colour of its kind, as on its card. */
+/** The question's number in its colour, as on its card. */
 const Disc = ({ question }: { question: Question }) => {
-    const colorblind = useStore(colorblindMode);
     const number = questionNumber(useStore(questions), question.key);
-    const style = kindStyle(question.id, colorblind);
+    const style = useQuestionStyle(question.id, question);
     return (
         <span
             className="relative inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-input"

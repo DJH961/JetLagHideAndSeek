@@ -37,6 +37,7 @@ export const Top = ({
     about,
     sub,
     kind,
+    of,
     done,
     scheduled,
     mine,
@@ -60,6 +61,7 @@ export const Top = ({
             about,
             sub,
             kind,
+            of,
             done,
             scheduled,
             mine,
@@ -79,6 +81,7 @@ export const Top = ({
         about?.join(),
         sub,
         kind,
+        of,
         done,
         scheduled,
         mine,
@@ -133,9 +136,14 @@ const Lead = ({
         return (
             <AskPlate
                 kind={kind}
+                of={item.of}
                 Icon={Icon}
                 name={
-                    <Fit max={roomy ? 15 : 13} className="font-show">
+                    <Fit
+                        max={roomy ? 15 : 13}
+                        oneLine={!!sub}
+                        className="font-show"
+                    >
                         {text}
                     </Fit>
                 }
@@ -157,7 +165,11 @@ const Lead = ({
                 )}
             >
                 <span className="min-w-0 flex-1">
-                    <Fit max={roomy ? 15 : 13} className="font-show">
+                    <Fit
+                        max={roomy ? 15 : 13}
+                        oneLine={!!sub}
+                        className="font-show"
+                    >
                         {text}
                     </Fit>
                     {sub && (
@@ -214,6 +226,7 @@ const Badge = ({ item }: { item: TopItem }) =>
     item.kind ? (
         <AskBadge
             kind={item.kind}
+            of={item.of}
             Icon={item.Icon}
             end={item.end}
             done={item.done}
@@ -234,7 +247,12 @@ export const TopRow = ({
     children,
 }: {
     /** The clock; how much room it gets depends on the rest. */
-    clock: (alone: boolean, crowded: boolean, size: BarSize) => ReactNode;
+    clock: (
+        alone: boolean,
+        crowded: boolean,
+        size: BarSize,
+        endgame: boolean,
+    ) => ReactNode;
     /** The lines, always there so that they can tell what they have to say. */
     children: ReactNode;
 }) => {
@@ -262,14 +280,18 @@ export const TopRow = ({
     }, [open]);
 
     const lead = leadOf(items, news);
-    const rest = items.filter((x) => x !== lead);
+    // Always in the same place, right beside the clock
+    const endgame = items.find(
+        (x) => x.id === "endgame" && x.quiet && x !== lead,
+    );
+    const rest = items.filter((x) => x !== lead && x !== endgame);
     const others = [
         ...rest.filter(hasPlate),
         ...rest.filter((x) => !hasPlate(x)),
     ];
     const toggle = () => topOpen.set(!topOpen.get());
     // Alone and with a way straight to it, there is nothing to list
-    const list = others.length > 0 || (!!lead && !lead.onTap);
+    const list = others.length > 0 || !!endgame || (!!lead && !lead.onTap);
     const crowded = others.length > 0;
     const moreCurses =
         !!lead && isCurse(lead) && !crowded ? (lead.count ?? 1) - 1 : 0;
@@ -281,7 +303,12 @@ export const TopRow = ({
                 ? 1
                 : MAX_ICONS
             : MAX_ICONS;
-    const more = others.slice(icons);
+    // One more icon is no wider than "+1"
+    const shown = others.slice(
+        0,
+        others.length === icons + 1 ? icons + 1 : icons,
+    );
+    const more = others.slice(shown.length);
     const size: BarSize = !items.length
         ? "large"
         : crowded || window.innerWidth < 360
@@ -315,7 +342,7 @@ export const TopRow = ({
     return (
         <div ref={ref} className="relative">
             <div className={cn("flex", items.length && ROW[size])}>
-                {clock(!lead, others.some(hasPlate), size)}
+                {clock(!lead, others.some(hasPlate), size, !!endgame)}
                 {lead && (
                     <button
                         key={lead.id}
@@ -350,8 +377,8 @@ export const TopRow = ({
                         type="button"
                         aria-expanded={open}
                         aria-label={
-                            others.length
-                                ? `Also: ${others.map((x) => (x.say ?? x.text) + (isNew(x) ? ", new" : "")).join(", ")}`
+                            others.length || endgame
+                                ? `Also: ${[...(endgame ? [endgame] : []), ...others].map((x) => (x.say ?? x.text) + (isNew(x) ? ", new" : "")).join(", ")}`
                                 : "Details"
                         }
                         className={cn(
@@ -363,7 +390,7 @@ export const TopRow = ({
                         {moreCurses > 0 && (
                             <CurseBadge count={moreCurses} more />
                         )}
-                        {others.slice(0, icons).map((x) => (
+                        {shown.map((x) => (
                             <span key={x.id} className="relative">
                                 <Badge item={x} />
                                 {isNew(x) && <NewDot />}

@@ -58,24 +58,17 @@ export const RoomAnswerNote = ({ question }: { question: Question }) => {
     if (!inRoom || hiding) return null;
     if (use === "try") {
         const before = assumedBefore(question.key, assumed);
-        return (
-            <p className="text-[13px]">
-                {before.length > 0 && (
-                    <b>
-                        On top of{" "}
-                        {before
-                            .map(
-                                (x) =>
-                                    `Q${$numbers.get(x.question.key) ?? ""} ${steps?.find((s) => s.key === x.question.key)?.label ?? "…"}`,
-                            )
-                            .join(", ")}
-                        .{" "}
-                    </b>
-                )}
-                What if? Tap an answer, and your next drafts go on from there.
-                Nothing is sent.
+        return before.length > 0 ? (
+            <p className="text-[13px] font-semibold">
+                On top of{" "}
+                {before
+                    .map(
+                        (x) =>
+                            `Q${$numbers.get(x.question.key) ?? ""} ${steps?.find((s) => s.key === x.question.key)?.label ?? "…"}`,
+                    )
+                    .join(", ")}
             </p>
-        );
+        ) : null;
     }
     const by = replyOf(question.key)?.entered;
     if (by && stageOf(question) === "answered") {

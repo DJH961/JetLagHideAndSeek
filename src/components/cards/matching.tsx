@@ -46,7 +46,6 @@ import { CategoryGrid } from "./CategoryGrid";
 import { CustomControls, ZoneLevel } from "./CustomControls";
 import { Held } from "./Held";
 import { LineChoice, LineWord } from "./LineChoice";
-import { PinText } from "./PinText";
 import { cancelPrefill, PrefillStatus, runPrefill } from "./prefill";
 import { ReferenceLine } from "./ReferenceLine";
 import { StationChoice } from "./StationChoice";
@@ -102,7 +101,7 @@ const Degree = ({ data }: { data: MatchingQuestion }) => {
     return (
         <p className="text-[15px]">
             Same: from <b>{from}°</b> to just below <b>{to}°</b> {word}. No
-            rounding. <PinText at={data} />
+            rounding.
         </p>
     );
 };
@@ -363,8 +362,7 @@ export const MatchingQuestionComponent = ({
                         `Reaches ${reach.reached} of the ${reach.total} stations still possible. `}
                     <span className="text-muted-foreground">
                         Counts even if the hiders took something else.
-                    </span>{" "}
-                    <PinText at={data} />
+                    </span>
                 </p>
             ) : (
                 <div className="flex flex-col gap-2">

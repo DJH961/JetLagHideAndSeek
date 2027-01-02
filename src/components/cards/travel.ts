@@ -14,6 +14,7 @@ import {
     blockedNow,
     dueHooks,
     gameNow,
+    notePinOff,
     queue,
     queueWaitsUntil,
     replyOf,
@@ -133,6 +134,7 @@ export const sendEnd = (key: number) => {
         endAtStart: undefined,
     });
     if (!submitQuestion(key)) return false;
+    notePinOff(key);
     writeRecords({ [`q:travel-${key}`]: null }, { soon: true });
     return true;
 };

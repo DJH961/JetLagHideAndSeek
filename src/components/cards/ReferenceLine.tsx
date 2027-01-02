@@ -5,12 +5,10 @@ import { useEffect, useState } from "react";
 import { trainStations } from "@/lib/context";
 import { formatDistance } from "@/lib/edition";
 import { mapsPointUrl } from "@/lib/googleMaps";
-import { hasPin } from "@/maps/customZones";
 import { findReference, type Reference } from "@/maps/reference";
 import type { Question } from "@/maps/schema";
 
 import { EdgeWarning } from "./EdgeWarning";
-import { PinLine, PinText } from "./PinText";
 import { BUTTON, useDisplayUnit } from "./shared";
 
 type Result =
@@ -59,8 +57,6 @@ export const ReferenceLine = ({
         return () => controller.abort();
     }, [request, attempt]);
 
-    // A single drawn zone has none
-    const pinned = hasPin(question);
     const current = result?.request === request ? result : null;
 
     if (current && "failed" in current) {
@@ -83,7 +79,6 @@ export const ReferenceLine = ({
                         Retry
                     </button>
                 </div>
-                {pinned && <PinLine at={data} />}
             </>
         );
     }
@@ -127,12 +122,6 @@ export const ReferenceLine = ({
                             </span>
                         </span>
                     )}
-                </>
-            )}
-            {pinned && (
-                <>
-                    {" · "}
-                    <PinText at={data} />
                 </>
             )}
         </p>

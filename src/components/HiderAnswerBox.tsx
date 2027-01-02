@@ -97,6 +97,7 @@ import { DeadlineLabel } from "./game/AnswerTimer";
 import { CardCount } from "./game/CardCount";
 import { CardsLine } from "./game/CardReminder";
 import { Countdown } from "./game/Countdown";
+import { PinOffNote } from "./game/PinOffSheet";
 import { LateProof, ProofThumb } from "./game/PlayedProof";
 import { ReplyActions } from "./game/ReplyActions";
 import { UndoReply, useReplyUndo } from "./game/Undo";
@@ -758,6 +759,7 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
                         )}
                     </div>
                 </div>
+                <PinOffNote askKey={questionKey} />
                 <DivisionNames question={question} />
                 {notSent}
                 <Mismatch
@@ -858,7 +860,12 @@ export function HiderAnswerBox({ questionKey }: { questionKey: number }) {
             ? ""
             : `From your ${basis}.`;
     // Small, as the place the app picks is nearly always the right one
-    const names = <DivisionNames question={question} />;
+    const names = (
+        <>
+            <PinOffNote askKey={questionKey} />
+            <DivisionNames question={question} />
+        </>
+    );
     const basisNote = (
         <p className="break-words text-[13px] tabular-nums leading-snug">
             {[when, from, reason].filter(Boolean).join(" ")}{" "}

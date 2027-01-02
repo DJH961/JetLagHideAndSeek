@@ -154,16 +154,29 @@ const PLATE = {
     },
 } satisfies Record<BarSize, Record<string, string>>;
 
+/** That it is endgame, beside the clock: small, but always in the same place. */
+const EndgameSign = () => (
+    <span
+        role="img"
+        aria-label="Endgame"
+        className="-ml-1 flex size-8 shrink-0 items-center justify-center rounded-[4px] border border-border bg-secondary"
+    >
+        <Flag aria-hidden className="size-[18px]" />
+    </span>
+);
+
 const ClockButton = ({
     clock,
     alone,
     crowded,
     size,
+    endgame,
 }: {
     clock: GameClock;
     alone: boolean;
     crowded: boolean;
     size: BarSize;
+    endgame: boolean;
 }) => {
     const look = PLATE[size];
     const seeking = !useStore(hider).enabled;
@@ -244,6 +257,7 @@ const ClockButton = ({
                 </span>
                 <span className="w-1 bg-[#EE353D]" />
             </span>
+            {endgame && <EndgameSign />}
             {alone && more && (
                 <span
                     aria-hidden
@@ -270,16 +284,24 @@ export const GameStrip = ({ blocked }: { blocked: boolean }) => {
             )}
         >
             <TopRow
-                clock={(alone, crowded, size) =>
+                clock={(alone, crowded, size, endgame) =>
                     clock ? (
                         <ClockButton
                             clock={clock}
                             alone={alone}
                             crowded={crowded}
                             size={size}
+                            endgame={endgame}
                         />
                     ) : (
-                        alone && <span className="flex-1" />
+                        <>
+                            {endgame && (
+                                <span className="flex items-center pl-3">
+                                    <EndgameSign />
+                                </span>
+                            )}
+                            {alone && <span className="flex-1" />}
+                        </>
                     )
                 }
             >

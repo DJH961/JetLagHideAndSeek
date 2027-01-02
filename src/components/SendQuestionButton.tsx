@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { ClipboardCheck, Send } from "@/components/icons";
 import { questions } from "@/lib/context";
+import { checkPin } from "@/lib/game/pinCheck";
 import { questionMessage, sendLink } from "@/lib/share/send";
 
 /** Sends one question, or the hider's sent answer to it. */
@@ -46,7 +47,7 @@ export const SendQuestionButton = ({
             type="button"
             className={className}
             disabled={busy || !question}
-            onClick={send}
+            onClick={() => void checkPin(questionKey, () => void send())}
         >
             <Send aria-hidden />
             Send

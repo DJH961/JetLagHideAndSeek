@@ -12,7 +12,6 @@ import { answerText } from "./answerLabels";
 import { Answers } from "./Answers";
 import { QuestionCard } from "./base";
 import { DistancePicker } from "./DistancePicker";
-import { PinLine } from "./PinText";
 import { useEdition } from "./shared";
 
 export const RadiusQuestionComponent = ({
@@ -97,7 +96,6 @@ export const RadiusQuestionComponent = ({
             }
         >
             <Answers question={question} disabled={!data.drag} />
-            <PinLine at={data} />
         </QuestionCard>
     );
 };

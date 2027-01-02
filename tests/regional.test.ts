@@ -476,6 +476,8 @@ const answered = (question: Question, patch: object) =>
 const hiderAt = (at: { lat: number; lng: number }, name = "Here") => ({
     ...INITIAL_HIDER,
     enabled: true,
+    // All from the station, also with the pin inside the zone
+    endgame: "off" as const,
     station: { id: "node/1", name, ...at },
 });
 

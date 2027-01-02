@@ -3,8 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { ToastContainer } from "react-toastify";
 
 import { AskSheet } from "@/components/game/AskSheet";
+import { AskThere } from "@/components/game/AskThere";
 import { CardReminder } from "@/components/game/CardReminder";
 import { GameStrip } from "@/components/game/GameStrip";
+import { toastSign } from "@/components/game/NoticeToast";
+import { PinOffSheet } from "@/components/game/PinOffSheet";
 import { HiderPanel } from "@/components/HiderPanel";
 import { HiderIcon, MapPinOff, SeekerIcon } from "@/components/icons";
 import { Map } from "@/components/Map";
@@ -229,6 +232,7 @@ export const AppShell = () => {
                         autoClose={3000}
                         hideProgressBar
                         closeOnClick
+                        icon={toastSign}
                         theme={$isDark ? "dark" : "light"}
                     />
                 </main>
@@ -292,6 +296,8 @@ export const AppShell = () => {
                     <CardReminder />
                     <Reminders />
                     <AskSheet />
+                    <PinOffSheet />
+                    <AskThere />
                     <DrawShow />
                 </Safe>
             )}

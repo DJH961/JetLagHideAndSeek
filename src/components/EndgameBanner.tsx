@@ -26,7 +26,7 @@ import {
 import { openPage } from "@/lib/panelPages";
 import { showMyZone, stationSearch, stopSearch } from "@/lib/searchStation";
 import { clockTick, endgame, serverNow } from "@/lib/share/endgame";
-import { RANK, topOpen } from "@/lib/topItems";
+import { markSeen, RANK, topOpen } from "@/lib/topItems";
 
 import { Line, lineAction, lineMain } from "./game/Line";
 import { Top } from "./game/Top";
@@ -215,6 +215,11 @@ export function EndgameBanner() {
         topOpen.set(false);
     };
     const unset = !!span && !state.spotFixed;
+    // Its own sheet has asked about the spot, so no second notice up here
+    const calm = !!span && !unset && !(away > 0);
+    useEffect(() => {
+        if (calm && state.endgameSeen === span.from) markSeen("endgame");
+    }, [calm, state.endgameSeen]);
 
     if (!news) return null;
     return (
@@ -222,10 +227,12 @@ export function EndgameBanner() {
             <Top
                 id="endgame"
                 rank={away > 0 ? RANK.away : RANK.endgame}
-                Icon={Flag}
+                Icon={away > 0 ? TriangleAlert : Flag}
                 text={short}
                 end={away > 0 ? (left ?? undefined) : undefined}
                 tone={away > 0 ? "warn" : unset ? "ask" : undefined}
+                // Then only the flag: questions and curses matter more
+                quiet={calm}
                 about={
                     span
                         ? [
@@ -239,7 +246,7 @@ export function EndgameBanner() {
             />
             <Line
                 id="endgame"
-                Icon={Flag}
+                Icon={away > 0 ? TriangleAlert : Flag}
                 tone={away > 0 ? "warn" : unset ? "ask" : undefined}
                 title={title}
                 detail={

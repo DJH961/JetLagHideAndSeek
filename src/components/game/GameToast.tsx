@@ -47,9 +47,9 @@ const PlayedTile = ({ Icon }: { Icon: LucideIcon }) => (
     </span>
 );
 
-const AskTile = ({ ask }: { ask: Pick<Ask, "type" | "subject" | "label"> }) => {
+const AskTile = ({ ask }: { ask: Ask }) => {
     const { kind, Icon } = askSign(ask);
-    return <KindTile kind={kind} Icon={Icon} />;
+    return <KindTile kind={kind} of={ask.key} Icon={Icon} />;
 };
 
 /** The question a randomize gave, once the reel has told it. */
@@ -114,7 +114,13 @@ export const showGameToast = (
 ) => {
     const label =
         named ?? (question ? questionTitle(question) : (ask?.label ?? ""));
-    const disc = <Disc number={number} kind={question?.id ?? "photo"} />;
+    const disc = (
+        <Disc
+            number={number}
+            kind={question?.id ?? "photo"}
+            of={question ?? undefined}
+        />
+    );
     const tile = ask ? (
         <AskTile ask={ask} />
     ) : (

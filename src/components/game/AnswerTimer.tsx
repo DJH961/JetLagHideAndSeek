@@ -100,7 +100,7 @@ export const useOpenAnswers = () => {
         const free = isUntimed(ask)
             ? "Not answered yet"
             : time !== "Paused" && spent !== null
-              ? `Asked ${formatClock(spent)} ago`
+              ? `${formatClock(spent)} ago`
               : undefined;
         return [
             {
@@ -241,6 +241,7 @@ const AskLine = ({
         >
             <AskPlate
                 kind={kind}
+                of={ask.key}
                 Icon={Icon}
                 name={
                     <>
@@ -351,6 +352,7 @@ export const AnswerTimer = () => {
                     id={`answer-${ask.key}`}
                     {...item}
                     kind={kind}
+                    of={ask.key}
                     Icon={Icon}
                     text={name}
                     say={`${title}: ${detail}`}

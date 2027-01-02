@@ -3,9 +3,21 @@
  * words and at most one short line. The full sentence is what is read out.
  */
 import type { ReactNode } from "react";
-import { toast, type ToastOptions } from "react-toastify";
+import {
+    type IconProps,
+    toast,
+    type ToastOptions,
+    type TypeOptions,
+} from "react-toastify";
 
-import { type LucideIcon, Skull } from "@/components/icons";
+import {
+    Check,
+    Info,
+    type LucideIcon,
+    RefreshCw,
+    Skull,
+    TriangleAlert,
+} from "@/components/icons";
 import { whenSeen } from "@/lib/toasts";
 import type { TopTone } from "@/lib/topItems";
 
@@ -20,8 +32,27 @@ export interface NoticeLook {
     /** Makes the toast a button. */
     onOpen?: () => void;
     /** The plate of the show it is written on. */
-    plate?: "ask" | "answer" | "veto" | "random";
+    plate?: "ask" | "answer" | "veto" | "random" | "curse";
 }
+
+/** The sign of a plain message, by what it is. */
+const SIGNS: Partial<Record<TypeOptions, LucideIcon>> = {
+    success: Check,
+    error: TriangleAlert,
+    warning: TriangleAlert,
+};
+
+export const toastSign = ({ type, isLoading }: IconProps) => (
+    <IconTile
+        Icon={isLoading ? RefreshCw : (SIGNS[type] ?? Info)}
+        tone={type === "error" ? "warn" : undefined}
+        className={
+            isLoading
+                ? "[&>svg]:animate-spin motion-reduce:[&>svg]:animate-none"
+                : undefined
+        }
+    />
+);
 
 export const NoticeBody = ({
     lead,
@@ -38,7 +69,7 @@ export const NoticeBody = ({
             <span className="min-w-0 flex-1">
                 <span
                     data-title
-                    className="line-clamp-2 break-words text-[15px] font-semibold leading-tight tabular-nums"
+                    className="line-clamp-2 break-words font-show text-[15px] leading-tight tabular-nums"
                 >
                     {title}
                 </span>
@@ -106,7 +137,17 @@ export const noticeToast = (
 ) =>
     showNotice(
         {
-            lead: <IconTile Icon={Icon} tone={tone} />,
+            lead: (
+                <IconTile
+                    Icon={Icon}
+                    tone={tone}
+                    // Dark on its plate, as the signs of a veto
+                    className={
+                        tone === "curse" ? "bg-[#14202b] text-white" : undefined
+                    }
+                />
+            ),
+            ...(tone === "curse" && { plate: "curse" as const }),
             title,
             detail,
             sentence: sentence ?? (detail ? `${title}. ${detail}` : title),

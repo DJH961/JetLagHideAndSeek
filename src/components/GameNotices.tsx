@@ -735,7 +735,7 @@ const watchSignals = () => {
         const spot = warning.of === "spot";
         noticeToast(
             Footprints,
-            spot ? "You left your spot" : "You left your hiding zone",
+            spot ? "You left your spot" : "You left your zone",
             {
                 detail: awayDetail(),
                 tone: "warn",

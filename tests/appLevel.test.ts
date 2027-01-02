@@ -41,6 +41,7 @@ describe("an older app in the room", () => {
     it("matters once the rules have new questions", () => {
         expect(levelNeeded(usual)).toBe(0);
         expect(levelNeeded(weather)).toBe(1);
+        expect(levelNeeded({ ...usual, noTimer: true })).toBe(APP_LEVEL);
         expect(levelNeeded({ ...usual, picks: { "matching:sea": true } })).toBe(
             1,
         );

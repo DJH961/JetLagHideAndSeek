@@ -2,43 +2,52 @@
 import type { CSSProperties, ReactNode } from "react";
 
 import { Check, Clock, type LucideIcon, Skull } from "@/components/icons";
-import { type Kind, KIND_COLORS } from "@/lib/kinds";
+import type { Kind } from "@/lib/kinds";
+import { useQuestionStyle } from "@/lib/useQuestionStyle";
 import { cn } from "@/lib/utils";
 
-/** The icon of a question on the colour of its kind. */
+/** The icon of a question on its colour. */
 export const KindTile = ({
     kind,
+    of,
     Icon,
     done,
     className,
 }: {
     kind: Kind;
+    /** The key of the question, if it may have a colour of its own. */
+    of?: number;
     Icon: LucideIcon;
     /** Stripes, as for all that is over. */
     done?: boolean;
     className?: string;
-}) => (
-    <span
-        aria-hidden
-        className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-[5px] text-white [&>svg]:size-6",
-            done && "jl-done-tile",
-            className,
-        )}
-        style={
-            {
-                "--kind": KIND_COLORS[kind].fill,
-                backgroundColor: KIND_COLORS[kind].fill,
-            } as CSSProperties
-        }
-    >
-        <Icon />
-    </span>
-);
+}) => {
+    const { fill, icon } = useQuestionStyle(kind, of);
+    return (
+        <span
+            aria-hidden
+            className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-[5px] [&>svg]:size-6",
+                done && "jl-done-tile",
+                className,
+            )}
+            style={
+                {
+                    "--kind": fill,
+                    backgroundColor: fill,
+                    color: icon,
+                } as CSSProperties
+            }
+        >
+            <Icon />
+        </span>
+    );
+};
 
 /** A white plate with the tile at its right end. */
 export const AskPlate = ({
     kind,
+    of,
     Icon,
     name,
     sub,
@@ -49,6 +58,8 @@ export const AskPlate = ({
     className,
 }: {
     kind: Kind;
+    /** The key of the question, if it may have a colour of its own. */
+    of?: number;
     Icon: LucideIcon;
     name: ReactNode;
     sub?: ReactNode;
@@ -88,6 +99,7 @@ export const AskPlate = ({
         </span>
         <KindTile
             kind={kind}
+            of={of}
             Icon={Icon}
             done={done}
             className={cn(
@@ -102,12 +114,15 @@ export const AskPlate = ({
 /** Only the tile, with the time below the icon. */
 export const AskBadge = ({
     kind,
+    of,
     Icon,
     end,
     done,
     scheduled,
 }: {
     kind: Kind;
+    /** The key of the question, if it may have a colour of its own. */
+    of?: number;
     Icon: LucideIcon;
     end?: string;
     done?: boolean;
@@ -117,6 +132,7 @@ export const AskBadge = ({
     <span className="flex h-8 min-w-8 flex-col overflow-hidden rounded-[4px]">
         <KindTile
             kind={kind}
+            of={of}
             Icon={scheduled ? Clock : Icon}
             done={done}
             className={cn(

@@ -77,13 +77,14 @@ import {
     type Unasked,
     type Undone,
 } from "./model";
+import { type PinOff, pinOffNow } from "./pinCheck";
 import { withRests } from "./rests";
 import { answerMinutes, MINUTE, readRulesFrom, subjectOf } from "./rules";
 
 type Records = Record<string, unknown>;
 
 const PREFIX =
-    /^q:(game|hold|queue|wait-|pdraft-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-|resume-|sent-|got-)/;
+    /^q:(game|hold|queue|wait-|pdraft-|rules|ask-|reply-|penalty-|result-|request-|short-|size|undo-|unask-|draw|check|bonus|curse-|deck|dealer|plan|agree-|travel-|reveal-|cursenext|trap-|solo|entered-|ignored|cut-|over|place-|moved-|kept-|flag-|resume-|sent-|got-|off-)/;
 
 const local = persistentAtom<Records>(
     "gameRecords",
@@ -833,6 +834,38 @@ export const sendPhotoAsk = (
     );
 };
 
+const pinsOff = list<PinOff & { key: number }>("q:off-");
+
+/** Tells the hiders if the pin of a question just asked is not where we are. */
+export const notePinOff = (key: number) => {
+    const metres = pinOffNow(key);
+    const at = (
+        questions.get().find((q) => q.key === key)?.data as
+            | { submittedAt?: number }
+            | undefined
+    )?.submittedAt;
+    if (!metres || at === undefined) return;
+    writeRecords({ [`q:off-${key}`]: { key, metres, at } }, { soon: true });
+};
+
+/** Metres by key, for questions which are still as they were asked. */
+export const offPins = computed(
+    [pinsOff, questions],
+    (all, $questions) =>
+        new Map(
+            all
+                .filter(({ key, at }) =>
+                    $questions.some(
+                        (q) =>
+                            q.key === key &&
+                            (q.data as { submittedAt?: number }).submittedAt ===
+                                at,
+                    ),
+                )
+                .map(({ key, metres }) => [key, metres]),
+        ),
+);
+
 const askNow = ({ key, photo }: Queue) => {
     // A pin that was just moved counts where it is now
     commitPinMove();
@@ -847,7 +880,9 @@ const askNow = ({ key, photo }: Queue) => {
         if (!field) return false;
         updateQuestionData(key, { field });
     }
-    return submitQuestion(key);
+    if (!submitQuestion(key)) return false;
+    notePinOff(key);
+    return true;
 };
 
 /** Puts a question to the hiders, or on the list until it is allowed. */

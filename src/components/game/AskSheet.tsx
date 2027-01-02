@@ -29,6 +29,7 @@ import {
     waiting as waitingList,
 } from "@/lib/game/ledger";
 import { type Blocked, formatClock, type Queue } from "@/lib/game/model";
+import { checkPin, notThere } from "@/lib/game/pinCheck";
 import { previewBlock, reportBlock } from "@/lib/game/requests";
 import { stopForRest } from "@/lib/game/resting";
 import { answerMinutes, MINUTE } from "@/lib/game/rules";
@@ -43,19 +44,30 @@ import { Minutes } from "./ProposePenalty";
 const wanted = atom<{ question: Queue; report: boolean } | null>(null);
 
 /** Asks, or lets it wait; of a thermometer draft only the start goes out. */
-const put = (question: Queue) =>
-    !question.photo &&
-    startsTravel(question.key) &&
-    !blockedNow(undefined, question.key) &&
-    queueWaitsUntil() === null
+export const put = (question: Queue) => {
+    notThere(question.key);
+    return !question.photo &&
+        startsTravel(question.key) &&
+        !blockedNow(undefined, question.key) &&
+        queueWaitsUntil() === null
         ? startTravel(question.key)
         : ask(question);
+};
 
 /** Asks at once, or says why not and what can be done about it. */
 export const askOrExplain = (question: Queue, anyway = false) => {
     if (stopForRest()) return;
     // A curse closes circles for asking; the seekers know if they are out
     if (!anyway && inClosedCircle(question)) return closedAsk.set(question);
+    if (question.photo) return explainOrPut(question);
+    // Of a thermometer on its way only the start goes out now
+    void checkPin(question.key, () => explainOrPut(question), {
+        start: startsTravel(question.key),
+        later: true,
+    });
+};
+
+const explainOrPut = (question: Queue) => {
     const blocked = blockedNow(undefined, question.key);
     const held = !blocked && queueWaitsUntil() !== null;
     if (held || (blocked && blocked.why !== "found")) {

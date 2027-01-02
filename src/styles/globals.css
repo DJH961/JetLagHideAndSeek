@@ -128,7 +128,7 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
     margin: 0 8px 6px;
     padding: 7px 44px 7px 8px;
     border: 1px solid hsl(var(--border));
-    border-radius: 12px;
+    border-radius: 5px;
     box-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
     font-family: inherit;
     font-size: 15px;
@@ -158,10 +158,14 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
 .Toastify .jl-plate [data-detail] {
     color: inherit;
 }
-.Toastify .jl-plate [data-title] {
-    font-family: Montserrat, system-ui, sans-serif;
-    font-weight: 800;
-    text-transform: uppercase;
+/* The sign of a plain message, as large as in the others */
+.Toastify .Toastify__toast-icon {
+    width: auto;
+    margin-inline-end: 12px;
+}
+[data-sheet="full"] .Toastify .Toastify__toast-icon > * {
+    width: 30px;
+    height: 30px;
 }
 .jl-plate-ask {
     --plate: #fff;
@@ -178,6 +182,11 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
 .jl-plate-random {
     --plate: #a9d3e6;
     --plate-ink: #14202b;
+}
+
+.jl-plate-curse {
+    --plate: hsl(var(--curse));
+    --plate-ink: hsl(var(--curse-foreground));
 }
 
 /* White in both themes, with an edge where the row is white too */
@@ -304,7 +313,7 @@ main:has([aria-label="Passenger Princess"]) .Toastify__toast-container {
         width: calc(100% - 8px);
         margin: 0 4px;
         padding: 3px 40px 3px 6px;
-        border-radius: 10px;
+        border-radius: 5px;
         box-shadow: none;
     }
     [data-sheet="full"] .Toastify__toast:not(:last-child),
@@ -453,7 +462,7 @@ textarea {
         --destructive: 3.2 71.3% 41%;
         --destructive-foreground: 0 0% 100%;
         /* The purple of the printed curse cards, and the rim of the show's star */
-        --curse: 260 48% 34%;
+        --curse: 267 60% 38%;
         --curse-rim: 196 33% 63%;
         --curse-foreground: 0 0% 100%;
         /* Who or where in this round, as the seekers on the map; for white text */
@@ -490,7 +499,7 @@ textarea {
         --accent-foreground: 204 26.3% 96.3%;
         --destructive: 4.7 100% 75.1%;
         --destructive-foreground: 208.7 36.5% 12.4%;
-        --curse: 261 46% 39%;
+        --curse: 268 56% 44%;
         --curse-rim: 196 33% 63%;
         --curse-foreground: 0 0% 100%;
         /* Who or where in this round, as the seekers on the map; for white text */

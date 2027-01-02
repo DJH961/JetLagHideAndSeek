@@ -7,6 +7,7 @@ import { useStore } from "@nanostores/react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { distanceText } from "@/components/EndgameBanner";
+import { IconTile } from "@/components/game/Line";
 import {
     ArrowLeft,
     Check,
@@ -95,8 +96,8 @@ const Pop = ({
             onDismiss={() => Date.now() - cameAt > UNREAD_MS && onDismiss?.()}
         >
             <div className="flex items-center gap-3">
-                <Icon className="size-6 shrink-0" aria-hidden />
-                <h2 className="min-w-0 flex-1 text-[19px] font-semibold leading-tight">
+                <IconTile Icon={Icon} />
+                <h2 className="min-w-0 flex-1 font-show text-[17px] leading-tight">
                     {title}
                 </h2>
             </div>

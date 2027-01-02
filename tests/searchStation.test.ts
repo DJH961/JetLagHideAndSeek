@@ -244,7 +244,10 @@ describe("the hider's own zone", () => {
         });
 
     it("takes what was sent over the automatic rule", async () => {
-        expect((await own(state)).rows[0].basis).toBe("station");
+        const off: HiderState = { ...state, endgame: "off" };
+        expect((await own(off)).rows[0].basis).toBe("station");
+        // Its pin is in the zone
+        expect((await own(state)).rows[0].basis).toBe("spot");
         const on: HiderState = {
             ...state,
             endgameSpans: [{ from: 1, to: null, by: "auto" }],

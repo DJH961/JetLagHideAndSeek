@@ -142,7 +142,8 @@ export const attachOverlays = (
         map.createPane("jl-points").style.zIndex = "590";
         map.createPane("jl-tags").style.zIndex = "425";
     }
-    const renderer = L.svg({ pane: "jl-areas" });
+    // Past the screen, for zooming out
+    const renderer = L.svg({ pane: "jl-areas", padding: 0.5 });
 
     const defsRoot = document.createElementNS(SVG, "svg");
     defsRoot.setAttribute("width", "0");

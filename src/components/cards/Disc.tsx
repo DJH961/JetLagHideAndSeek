@@ -1,21 +1,22 @@
-import { useStore } from "@nanostores/react";
-
 import { PatternFill } from "@/components/PatternFill";
-import { colorblindMode } from "@/lib/appearance";
 import type { Kind } from "@/lib/kinds";
-import { kindStyle } from "@/lib/questionStyle";
+import { useQuestionStyle } from "@/lib/useQuestionStyle";
+import type { Question } from "@/maps/schema";
 
 /** The question's number as in its pin, on a white disc. */
 export const Disc = ({
     number,
     kind,
+    of,
 }: {
     number: number;
     /** For the ring in its colour. */
     kind?: Kind;
+    /** The question or its key, if it may have a colour of its own. */
+    of?: Question | number;
 }) => {
-    const colorblind = useStore(colorblindMode);
-    const style = kind ? kindStyle(kind, colorblind) : null;
+    const found = useQuestionStyle(kind ?? "photo", of);
+    const style = kind ? found : null;
     return (
         <span
             className="relative inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-input"

@@ -6,7 +6,7 @@ import { distanceText } from "@/components/EndgameBanner";
 import { Line, lineAction } from "@/components/game/Line";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { Top } from "@/components/game/Top";
-import { Snowflake } from "@/components/icons";
+import { Snowflake, TriangleAlert } from "@/components/icons";
 import { here } from "@/lib/game/cursePlace";
 import { raiseFlag } from "@/lib/game/flags";
 import {
@@ -110,7 +110,7 @@ export const FreezeLine = () => {
             <Top
                 id="frozen"
                 rank={away ? RANK.away : RANK.frozen}
-                Icon={Snowflake}
+                Icon={away ? TriangleAlert : Snowflake}
                 text={
                     away ? `Go back, ${distanceText(metres!)} off` : "Stay here"
                 }
@@ -120,7 +120,7 @@ export const FreezeLine = () => {
             />
             <Line
                 id="frozen"
-                Icon={Snowflake}
+                Icon={away ? TriangleAlert : Snowflake}
                 tone={away ? "warn" : undefined}
                 title={
                     away

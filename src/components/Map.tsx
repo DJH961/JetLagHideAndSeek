@@ -7,13 +7,13 @@ import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, ScaleControl, TileLayer } from "react-leaflet";
+import { MapContainer, ScaleControl } from "react-leaflet";
 import { toast } from "react-toastify";
 
 import { zoneStatus } from "@/components/hider/stationsController";
 import { fadeIn, fadeOut, openSoftly } from "@/components/map/fade";
 import { answerPreviews, startAnswerPreviews } from "@/lib/answerPreviews";
-import { colorblindMode, isDark } from "@/lib/appearance";
+import { colorblindMode, isDark, questionColours } from "@/lib/appearance";
 import { areaSwitches, areaTitle } from "@/lib/areaChange";
 import {
     additionalMapGeoLocations,
@@ -84,6 +84,7 @@ import { attachRoundOver } from "./map/roundOver";
 import { RoundOver } from "./map/RoundOverFrame";
 import { SatelliteButton } from "./map/SatelliteButton";
 import { SatelliteLayer } from "./map/SatelliteLayer";
+import { SmoothTiles } from "./map/SmoothTiles";
 import { SyncButton } from "./map/SyncButton";
 import { attachView } from "./map/view";
 import { attachWalk } from "./map/walkLayer";
@@ -138,7 +139,7 @@ const getTileLayer = (
 
         case "light":
             return (
-                <TileLayer
+                <SmoothTiles
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
                     url={`https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`}
                     subdomains="abcd"
@@ -150,7 +151,7 @@ const getTileLayer = (
 
         case "dark":
             return (
-                <TileLayer
+                <SmoothTiles
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
                     url={`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`}
                     subdomains="abcd"
@@ -165,7 +166,7 @@ const getTileLayer = (
         case "neighbourhood":
             if (thunderforestApiKey)
                 return (
-                    <TileLayer
+                    <SmoothTiles
                         key={tileLayer}
                         url={`https://tile.thunderforest.com/${tileLayer}/{z}/{x}/{y}{r}.png?apikey=${thunderforestApiKey}`}
                         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://www.thunderforest.com/">Thunderforest</a>'
@@ -179,9 +180,10 @@ const getTileLayer = (
 
         case "osmcarto":
             return (
-                <TileLayer
+                <SmoothTiles
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    below={false}
                     maxZoom={19}
                     minZoom={2}
                     noWrap
@@ -190,7 +192,7 @@ const getTileLayer = (
     }
 
     return (
-        <TileLayer
+        <SmoothTiles
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
             url={`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`}
             subdomains="abcd"
@@ -406,11 +408,15 @@ export const Map = ({ className }: { className?: string }) => {
             shade?.setStyle(shadeStyle());
             drawSearch();
         };
+        // Far past the screen, or its edge comes into view when zooming out
+        const wide = L.svg({ padding: 1.5 }).addTo(map);
+        (wide as any)._container.style.zIndex = "-1";
         const shadeOf = (mask: any) =>
             L.geoJSON(mask, {
                 interactive: false,
+                renderer: wide,
                 style: { weight: 2.5, opacity: 1, ...shadeStyle() },
-            });
+            } as L.GeoJSONOptions);
         const drawSearch = () => {
             search?.remove();
             search = null;
@@ -619,6 +625,7 @@ export const Map = ({ className }: { className?: string }) => {
         drawSearch();
         const stopSearchState = searchState.listen(drawSearch);
         const stopAlone = zoneAnswer.listen(drawSearch);
+        const stopColours = questionColours.listen(drawSearch);
         const stopFit = zoneFit.listen(() => {
             if (stationSearch.get()?.hider) fitted = "";
             drawSearch();
@@ -685,6 +692,7 @@ export const Map = ({ className }: { className?: string }) => {
             stopRoom();
             stopHider();
             stopHiding();
+            wide.remove();
             stopPreviews();
             stopTravel();
             showNow();
@@ -700,6 +708,7 @@ export const Map = ({ className }: { className?: string }) => {
             stopTiles();
             stopSearchState();
             stopAlone();
+            stopColours();
             stopFit();
             stopSearchMode();
             search?.remove();
