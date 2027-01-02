@@ -48,9 +48,10 @@ import {
 } from "@/lib/game/catalog";
 import { setHouseRules } from "@/lib/game/clock";
 import { ruleChangeText, setupNow, setupSentences } from "@/lib/game/flow";
-import { houseRules } from "@/lib/game/ledger";
+import { houseRules, writeRecords } from "@/lib/game/ledger";
 import { DEFAULT_RULES, type HouseRules } from "@/lib/game/model";
 import { photosInPlay, ruleOfSubject } from "@/lib/game/photoRules";
+import { presetRegional } from "@/lib/game/regional";
 import {
     pickRegional,
     regionHere,
@@ -210,7 +211,7 @@ describe("other places", () => {
         const none = everything(DEFAULT_RULES);
         expect(none).not.toMatch(/lc-|lake-constance/i);
         const off = { ...DEFAULT_RULES, ...switchRegion(ON, lake, false) };
-        expect(off.regional).toBeUndefined();
+        expect(off.regional).toEqual({ "lake-constance": { on: false } });
         expect(everything(off)).toBe(none);
         // Switches are kept for the next time, and do nothing
         const later = {
@@ -238,6 +239,47 @@ describe("other places", () => {
             "zoo-full",
             "park-full",
         ]);
+    });
+});
+
+describe("the preset of a place", () => {
+    const clock = (foundAt: number | null) =>
+        writeRecords({
+            "q:game": {
+                size: "large",
+                hidingFrom: Date.now(),
+                hidingMinutes: 60,
+                seekFrom: null,
+                foundAt,
+                pauses: [],
+                team: "",
+                hiders: [],
+            },
+        });
+
+    it("is common with its questions, until they are switched off", () => {
+        presetRegional();
+        expect(houseRules.get().regional).toEqual(ON.regional);
+        expect(presetOf(houseRules.get(), "large")).toBe("common");
+        setHouseRules({
+            ...houseRules.get(),
+            ...switchRegion(houseRules.get(), lake, false),
+        });
+        presetRegional();
+        expect(isAsked("tentacles:lc-brewery", houseRules.get())).toBe(false);
+    });
+
+    it("changes nothing elsewhere, nor while a clock runs", () => {
+        goBerlin();
+        presetRegional();
+        expect(houseRules.get()).toEqual(DEFAULT_RULES);
+        goLake();
+        clock(null);
+        presetRegional();
+        expect(houseRules.get()).toEqual(DEFAULT_RULES);
+        writeRecords({ "q:game": null });
+        presetRegional();
+        expect(houseRules.get().regional).toEqual(ON.regional);
     });
 });
 
