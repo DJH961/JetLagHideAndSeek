@@ -26,7 +26,8 @@
 .jl-pin > svg {
     display: block;
     overflow: visible;
-    transform: scale(var(--jl-pin-scale, 1));
+    /* A little larger than players, which matter less */
+    transform: scale(calc(1.08 * var(--jl-pin-scale, 1)));
     transform-origin: 50% 98%;
     transition: transform 0.2s;
 }
@@ -81,7 +82,9 @@
     display: block;
     overflow: visible;
     filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.47));
+    transform: scale(var(--jl-pin-scale, 1));
     transform-origin: 50% 98%;
+    transition: transform 0.2s;
 }
 
 .jl-player text {
@@ -102,11 +105,11 @@
 
 /* Lying beside a question pin, with the face upright */
 .jl-player.jl-lean-left > svg {
-    transform: rotate(-95deg);
+    transform: rotate(-95deg) scale(var(--jl-pin-scale, 1));
 }
 
 .jl-player.jl-lean-right > svg {
-    transform: rotate(95deg);
+    transform: rotate(95deg) scale(var(--jl-pin-scale, 1));
 }
 
 .jl-player .jl-head {
