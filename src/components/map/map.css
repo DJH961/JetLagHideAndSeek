@@ -114,6 +114,7 @@
 
 .jl-player .jl-head {
     transform-origin: 20px 20px;
+    transition: transform 0.2s;
 }
 
 .jl-player.jl-lean-left .jl-head {
