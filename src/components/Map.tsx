@@ -80,6 +80,7 @@ import { MapButtons } from "./map/MapButton";
 import { attachMeasure } from "./map/measure";
 import { MyPlaceMarker } from "./map/NoGps";
 import { attachOverlays } from "./map/overlayLayers";
+import { attachPinScale } from "./map/pinScale";
 import { attachRoundOver } from "./map/roundOver";
 import { RoundOver } from "./map/RoundOverFrame";
 import { SatelliteButton } from "./map/SatelliteButton";
@@ -653,6 +654,7 @@ export const Map = ({ className }: { className?: string }) => {
         const detachOverlays = attachOverlays(map);
         const detachLines = attachLineOverlay(map);
         const detachMeasure = attachMeasure(map);
+        const detachPinScale = attachPinScale(map);
         const detachWalk = attachWalk(map);
         const stopPhotoSpots = startPhotoSpots();
         const detachRoundOver = attachRoundOver();
@@ -698,6 +700,7 @@ export const Map = ({ className }: { className?: string }) => {
             showNow();
             detachOverlays();
             detachLines();
+            detachPinScale();
             detachMeasure();
             detachWalk();
             stopPhotoSpots();

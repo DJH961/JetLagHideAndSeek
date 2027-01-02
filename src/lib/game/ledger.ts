@@ -265,7 +265,7 @@ export const keeps = list<Kept>("q:kept-");
 /** Times the hiders moved to another zone, see `move.ts`. */
 export const moves = list<Moved>("q:moved-");
 /** What a curse gives away: on the map like an answer, but never asked. */
-const isOfCurse = (q: { data: unknown }) =>
+export const isOfCurse = (q: { data: unknown }) =>
     (q.data as { curse?: string }).curse !== undefined;
 const allPhotoAsks = list<Ask>("q:ask-");
 let shownPhotos: Ask[] = [];

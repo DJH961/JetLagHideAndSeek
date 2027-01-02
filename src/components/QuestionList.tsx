@@ -2,6 +2,7 @@ import { useStore } from "@nanostores/react";
 import { computed } from "nanostores";
 import { useEffect } from "react";
 
+import { EraseQuestions } from "@/components/game/EraseQuestions";
 import { noticeToast } from "@/components/game/NoticeToast";
 import { QueueNotice } from "@/components/game/QueueNotice";
 import {
@@ -267,6 +268,7 @@ export const QuestionList = () => {
                         </button>
                     </div>
                 )}
+                {!hiding && <EraseQuestions />}
             </div>
             <AddQuestion />
         </div>
