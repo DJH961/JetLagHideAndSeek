@@ -268,7 +268,7 @@ const ruleParts = (
     ],
     late: [
         rules.clockStops !== false,
-        rules.noCards !== false,
+        rules.noCards === true,
         // Only when it differs, so that older phones read the same text
         ...(rules.lateResume === false ? ["no resume"] : []),
         ...(rules.queueGap === false ? ["no minute between"] : []),

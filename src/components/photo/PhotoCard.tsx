@@ -145,7 +145,7 @@ const Seekers = ({ ask, reply }: { ask: Ask; reply: Reply | undefined }) => {
             )}
             {isLate(ask, reply, clock, reply.at) && (
                 <p className="text-[13px]">
-                    {rules.noCards !== false
+                    {rules.noCards === true
                         ? "Answered late: no cards for the hiders."
                         : "Answered late."}
                 </p>

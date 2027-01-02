@@ -77,7 +77,7 @@ export const noCardsReason = (
     // They come with the answer to the new question
     if (reply.outcome === "randomize") return null;
     if (reply.die && reply.die <= 3) return `Fortuna rolled ${reply.die}`;
-    return rules.noCards !== false && isLate(ask, reply, clock, reply.at)
+    return rules.noCards === true && isLate(ask, reply, clock, reply.at)
         ? "The answer was late"
         : (cardEffect(ask).none ?? null);
 };

@@ -275,7 +275,7 @@ export const ruleGroups = (
     const photoMinutes = answerMinutes("photo", size, rules);
     const late = [
         rules.clockStops === false && "clock runs on",
-        rules.noCards === false && "cards all the same",
+        rules.noCards === true && "no cards",
         rules.clockStops !== false &&
             rules.lateResume === false &&
             "no resuming",
@@ -346,7 +346,7 @@ export const ruleGroups = (
                     text:
                         [
                             rules.clockStops !== false && "Clock stops",
-                            rules.noCards !== false && "No cards",
+                            rules.noCards === true && "No cards",
                             rules.clockStops !== false &&
                                 rules.lateResume === false &&
                                 "No resuming",

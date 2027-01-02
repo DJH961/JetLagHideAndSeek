@@ -1126,7 +1126,7 @@ const Answers = () => {
             )}
             <SwitchRow
                 title="Late: no cards"
-                checked={rules.noCards !== false}
+                checked={rules.noCards === true}
                 onChange={(noCards) =>
                     requestRules(
                         { noCards },

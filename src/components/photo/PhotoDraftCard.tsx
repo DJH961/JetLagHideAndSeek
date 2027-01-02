@@ -199,7 +199,8 @@ export const PhotoDraftCard = ({ draft }: { draft: PhotoDraft }) => {
                         />
                     ) : (
                         <p className="text-[13px]">
-                            Join a room to send it to the hiders.
+                            Send the copied request to the hiders. In a room,
+                            the app sends it for you.
                         </p>
                     )}
                 </div>

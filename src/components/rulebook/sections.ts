@@ -512,7 +512,7 @@ export const ruleSections = (
                             `${name}: draw ${CARDS[type].draw}, keep ${CARDS[type].keep}`,
                     ),
                     text: [
-                        "No cards for a late answer or a veto. Randomize: you draw cards once, for the answer to the new question.",
+                        `No cards for ${rules.noCards ? "a late answer or " : ""}a veto. Randomize: you draw cards once, for the answer to the new question.`,
                         "Hand limit is 6 cards. Above that, play or discard at once.",
                     ],
                 },

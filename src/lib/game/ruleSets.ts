@@ -318,7 +318,7 @@ const USUAL = {
     minutes: undefined,
     photoMinutes: undefined,
     clockStops: true,
-    noCards: true,
+    noCards: false,
     lateResume: true,
     queueGap: true,
     paste: false,

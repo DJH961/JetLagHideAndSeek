@@ -181,7 +181,7 @@ const LateNote = ({ askKey }: { askKey: number }) => {
     );
     const rules = useStore(houseRules);
     const hiding = useStore(hider).enabled;
-    const effect = rules.noCards !== false ? " No cards for the hiders." : "";
+    const effect = rules.noCards === true ? " No cards for the hiders." : "";
     if (!late) return null;
     return (
         <>

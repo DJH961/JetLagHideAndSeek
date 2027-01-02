@@ -10,8 +10,11 @@ const PHOTOS =
 /** The finest photos asked for; where there are none, coarser ones fill in. */
 const FINEST = 20;
 const COARSER = 4;
-/** Of the photos below: a few of these fill the whole screen. */
-const BELOW = 10;
+/** Each photo below is this much larger, so a few reach past the screen. */
+const LARGER = 2;
+/** The old photos stay until the new ones are all there, at most this long. */
+const PATIENCE = 1500;
+const FADE = 200;
 /** Where there is no photo yet: dark, as most photos are. */
 const NOTHING = "#1b2430";
 
@@ -24,9 +27,83 @@ interface Tile {
     loaded?: number;
 }
 
+/** All photos of one zoom. */
+interface Level {
+    el: HTMLElement;
+    state?: "waiting" | "fading" | "shown";
+    timer?: ReturnType<typeof setTimeout>;
+}
+
 /** Photos whose finest zoom differs from place to place. */
 class Photos extends L.TileLayer {
     declare _tileZoom: number | undefined;
+    declare _level: Level | undefined;
+    declare _levels: Record<string, Level>;
+
+    /**
+     * Leaflet fades in each tile by itself, which flickers all over the screen
+     * at every zoom. Here a new zoom comes as one picture over the old one.
+     */
+    _onCreateLevel(level: Level) {
+        const first = Object.keys(this._levels).length === 1;
+        // @ts-expect-error Not part of Leaflet's types
+        if (first || !this._map._fadeAnimated) {
+            level.state = "shown";
+            return;
+        }
+        level.state = "waiting";
+        level.el.style.opacity = "0";
+    }
+
+    _reveal(level: Level) {
+        if (!this._map || level !== this._level || level.state !== "waiting")
+            return;
+        level.state = "fading";
+        // Not "transition" alone: Leaflet moves the level with one of its own
+        const fade = level.el.animate([{ opacity: 0 }, { opacity: 1 }], FADE);
+        level.el.style.opacity = "";
+        // By its end, not by the clock: a slow phone is late with both
+        fade.onfinish = () => {
+            level.state = "shown";
+            if (this._map) this._updateOpacity();
+        };
+    }
+
+    _updateOpacity() {
+        if (!this._map) return;
+        const level = this._level;
+        if (!level || level.state === "shown") {
+            // @ts-expect-error Not part of Leaflet's types
+            super._updateOpacity();
+            return;
+        }
+        for (const { el, loaded } of Object.values(
+            this._tiles as Record<string, Tile>,
+        ))
+            if (loaded) el.style.opacity = "1";
+        // @ts-expect-error Not part of Leaflet's types
+        if (this._noTilesToLoad()) this._reveal(level);
+    }
+
+    _update(center?: L.LatLng) {
+        // @ts-expect-error Not part of Leaflet's types
+        super._update(center);
+        const level = this._level;
+        if (level?.state !== "waiting") return;
+        // Nothing old to wait behind
+        if (
+            !Object.values(this._levels).some(
+                ({ state, el }) => state !== "waiting" && el.children.length,
+            )
+        ) {
+            level.state = "shown";
+            level.el.style.opacity = "";
+        }
+        clearTimeout(level.timer);
+        level.timer = setTimeout(() => this._reveal(level), PATIENCE);
+        // Back at a zoom that was left before it was shown: nothing loads
+        L.Util.requestAnimFrame(this._updateOpacity, this);
+    }
 
     /**
      * Leaflet drops what still loads when the zoom changes, and takes each box
@@ -90,21 +167,23 @@ export const SatelliteLayer = ({
     useEffect(() => {
         // Two pixels of the photo for each of the map on a sharp screen
         const sharp = L.Browser.retina ? 1 : 0;
-        const layer = (finest: number, zIndex: number) =>
+        const layer = (offset: number, zIndex: number) =>
             new Photos(PHOTOS, {
                 attribution:
                     "Photos &copy; Esri, Maxar, Earthstar Geographics, GIS User Community",
-                tileSize: 256 >> sharp,
-                zoomOffset: sharp,
-                maxNativeZoom: finest - sharp,
+                tileSize: 256 / 2 ** offset,
+                zoomOffset: offset,
+                maxNativeZoom: Math.min(FINEST - offset, 22),
+                // While zooming, what is there only grows or shrinks
+                updateWhenZooming: false,
                 maxZoom: 22,
                 minZoom: 2,
                 noWrap: true,
                 zIndex,
             });
         // Blurred, but there at once where the sharp ones are still to come
-        const below = layer(BELOW, 0).addTo(map);
-        const photos = layer(FINEST, 1).on(eventHandlers).addTo(map);
+        const below = layer(-LARGER, 0).addTo(map);
+        const photos = layer(sharp, 1).on(eventHandlers).addTo(map);
         const { style } = map.getContainer();
         style.backgroundColor = NOTHING;
         return () => {
@@ -123,6 +202,7 @@ export const SatelliteLayer = ({
             maxZoom={22}
             minZoom={2}
             noWrap
+            updateWhenZooming={false}
             zIndex={2}
         />
     );
