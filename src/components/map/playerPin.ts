@@ -110,6 +110,42 @@ export interface PinState {
     lean?: "left" | "right";
 }
 
+type Lean = PinState["lean"];
+
+/** A pin placed before, in pixels; `you` may be marked twice at one place. */
+export interface PlacedPin {
+    x: number;
+    y: number;
+    lean?: Lean;
+    you?: boolean;
+}
+
+/**
+ * To which side a player leans so that the pins before do not cover it. Once
+ * turned it stays so until they are clearly apart, or it would flip with every
+ * few pixels of GPS or zoom.
+ */
+export const leanOf = (
+    { x, y, you, lean: before }: PlacedPin,
+    placed: PlacedPin[],
+    scale = 1,
+): Lean => {
+    const reach = (before ? 1.45 : 1) * scale;
+    const near = placed.filter(
+        (one) =>
+            !(you && one.you) &&
+            Math.abs(one.x - x) < 24 * reach &&
+            Math.abs(one.y - y) < 30 * reach,
+    );
+    if (!near.length) return undefined;
+    const sides: Lean[] =
+        near[0].x < x - 1
+            ? [undefined, "right", "left"]
+            : [undefined, "left", "right"];
+    const free = sides.filter((side) => !near.some((one) => one.lean === side));
+    return before && free.includes(before) ? before : free[0];
+};
+
 /** "ID" stands for the ids, which differ on every pin. */
 export const playerMarkup = (
     point: OverlayPoint,

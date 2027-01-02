@@ -18,10 +18,13 @@ import { roomName } from "@/lib/share/incoming";
 import { fadeIn, fadeOut } from "./fade";
 import { GLYPHS } from "./glyphs";
 import { findLabelSpot, labelWidth, screenRings } from "./labels";
+import { pinScale } from "./pinScale";
 import {
     escapeHtml,
+    leanOf,
     type PinMarkup,
     type PinState,
+    type PlacedPin,
     playerMarkup,
 } from "./playerPin";
 import { splitLayers } from "./splitLayers";
@@ -143,6 +146,7 @@ export const attachOverlays = (
         map.createPane("jl-tags").style.zIndex = "425";
     }
     // Past the screen, for zooming out
+    const container = map.getContainer();
     const renderer = L.svg({ pane: "jl-areas", padding: 0.5 });
 
     const defsRoot = document.createElementNS(SVG, "svg");
@@ -252,13 +256,16 @@ export const attachOverlays = (
         const point = record.overlay as OverlayPoint;
         const pin = record.pin!;
         const markup = playerMarkup(point, pin);
-        if (
-            markup.svg !== pin.markup?.svg ||
-            markup.className !== pin.markup.className
-        ) {
-            pin.markup = markup;
+        const classes = pin.markup?.className.split(" ");
+        const element = marker.getElement();
+        if (markup.svg !== pin.markup?.svg || !element) {
             marker.setIcon(playerIcon(markup));
+        } else if (classes && markup.className !== pin.markup.className) {
+            // It turns; a new drawing would jump
+            element.classList.remove(...classes);
+            element.classList.add(...markup.className.split(" "));
         }
+        pin.markup = markup;
         const shown = !!(pin.big || point.permanent);
         // Below the point; where the pin lies there, above
         const top = pin.lean ? -56 : 0;
@@ -281,6 +288,8 @@ export const attachOverlays = (
         });
     };
 
+    /** The player under a finger: nothing else moves or redraws it. */
+    let held: Drawn | undefined;
     let big: Drawn | undefined;
     const enlarge = (record?: Drawn) => {
         const before = big;
@@ -307,9 +316,17 @@ export const attachOverlays = (
             zIndexOffset: 500,
         });
         marker.on("click", () => enlarge(big === record ? undefined : record));
+        marker.on("dragstart", () => {
+            // Upright, so that its point shows where it will be
+            record.pin!.lean = undefined;
+            updatePlayer(record);
+            held = record;
+        });
         marker.on("dragend", () => {
+            held = undefined;
             const { lat, lng } = marker.getLatLng().wrap();
             (record.overlay as OverlayPoint).onMove?.(lat, lng);
+            relabel();
         });
         record.layers.push(marker);
         updatePlayer(record);
@@ -320,21 +337,20 @@ export const attachOverlays = (
      * leans out to a free side.
      */
     const leanPlayers = () => {
+        // Nobody turns while a pin is dragged past them
+        if (held || container.querySelector(".jl-pin .leaflet-drag-target"))
+            return;
+        const scale = pinScale(map.getZoom());
         const origin = map.getContainer().getBoundingClientRect();
-        const placed: {
-            x: number;
-            y: number;
-            lean?: PinState["lean"];
-            you?: boolean;
-        }[] = [...map.getContainer().querySelectorAll(".jl-pin")].map(
-            (element) => {
-                const box = element.getBoundingClientRect();
-                return {
-                    x: (box.left + box.right) / 2 - origin.left,
-                    y: box.bottom - origin.top,
-                };
-            },
-        );
+        const placed: PlacedPin[] = [
+            ...map.getContainer().querySelectorAll(".jl-pin"),
+        ].map((element) => {
+            const box = element.getBoundingClientRect();
+            return {
+                x: (box.left + box.right) / 2 - origin.left,
+                y: box.bottom - origin.top,
+            };
+        });
         const playerOf = (record: Drawn) =>
             (record.overlay as OverlayPoint).player!;
         const players = [...drawn.values()]
@@ -345,21 +361,9 @@ export const attachOverlays = (
                 (record.layers.at(-1) as L.Marker).getLatLng(),
             );
             const { you } = playerOf(record);
-            // I may be marked twice at one place
-            const near = placed.filter(
-                (one) =>
-                    !(you && one.you) &&
-                    Math.abs(one.x - x) < 24 &&
-                    Math.abs(one.y - y) < 30,
-            );
-            const sides: PinState["lean"][] =
-                near.length && near[0].x < x - 1
-                    ? [undefined, "right", "left"]
-                    : [undefined, "left", "right"];
-            const lean = sides.find(
-                (side) => !near.some((one) => one.lean === side),
-            );
-            record.pin!.lean = near.length ? lean : undefined;
+            const before = record.pin!.lean;
+            const lean = leanOf({ x, y, you, lean: before }, placed, scale);
+            record.pin!.lean = lean;
             placed.push({ x, y, lean, you });
             updatePlayer(record);
         }
@@ -418,6 +422,7 @@ export const attachOverlays = (
 
     const remove = (record: Drawn, softly = false) => {
         if (big === record) big = undefined;
+        if (held === record) held = undefined;
         if (record.popup && map.hasLayer(record.popup)) map.closePopup();
         const take = softly ? fadeOut : (layer: L.Layer) => layer.remove();
         if (record.label) take(record.label);
@@ -534,7 +539,7 @@ export const attachOverlays = (
             const old = drawn.get(id);
             if (old?.signature === signature) {
                 old.overlay = overlay;
-                if (overlay.type === "point") {
+                if (overlay.type === "point" && old !== held) {
                     (old.layers[old.layers.length - 1] as L.Marker).setLatLng([
                         overlay.lat,
                         overlay.lng,
@@ -575,7 +580,6 @@ export const attachOverlays = (
     };
 
     /* While picking, the next tap does nothing but pick. */
-    const container = map.getContainer();
     let down: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => {
         down = { x: e.clientX, y: e.clientY };
